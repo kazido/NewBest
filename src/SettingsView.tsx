@@ -198,12 +198,12 @@ export function SettingsView(props: Props) {
 
         <div className="setting-line">
           <div className="line-text">
-            <strong data-hint="Premium themes draw a live effect behind the app. High is the smoothest. Balanced uses half the work, with half the particles. Light skips the particles and shows only soft moving colors, the easiest on your graphics card. Any of them drops to 30 fps while ClipDeck is in the background, and ClipDeck lowers the setting by itself if your computer struggles.">Effect quality</strong>
+            <strong data-hint="Premium themes draw a live effect behind the app. High is the smoothest and adds extra large, soft particles (drifting ash, mist, glowing orbs, big petals). Balanced keeps the standard particles at 30 fps. Light skips the particles and shows only soft moving colors, the easiest on your graphics card. Any of them drops to 30 fps while ClipDeck is in the background, and ClipDeck lowers the setting by itself if your computer struggles.">Effect quality</strong>
             <span className="muted small">For the premium themes' moving backgrounds.</span>
           </div>
           <select value={props.fxQuality} onChange={(e) => props.onFxQualityChange(e.target.value as FxQuality)}>
-            <option value="high">High (60 fps, full effects)</option>
-            <option value="balanced">Balanced (30 fps, half the particles)</option>
+            <option value="high">High (60 fps, extra particles)</option>
+            <option value="balanced">Balanced (30 fps, standard particles)</option>
             <option value="light">Light (soft gradients only)</option>
           </select>
         </div>
