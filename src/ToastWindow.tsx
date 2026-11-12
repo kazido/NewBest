@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { onToast, type Toast } from "./api";
-import { applyMotion, applyTheme, storedMotion, storedTheme } from "./useTheme";
+import { applyFont, applyMotion, applyTheme, storedFont, storedMotion, storedTheme } from "./useTheme";
 
 /** The whole content of the popup window: one card that slides in and fades out. */
 export function ToastWindow() {
@@ -12,6 +12,7 @@ export function ToastWindow() {
       // This window is made once at startup, so pick up any theme change made since.
       applyTheme(storedTheme());
       applyMotion(storedMotion());
+      applyFont(storedFont());
       setToast({ ...next, id: ++id });
     });
     return () => void unlisten.then((off) => off());

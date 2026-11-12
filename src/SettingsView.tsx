@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { UI_SCALES } from "./useUiScale";
-import { THEMES, THEME_GROUPS, type ThemeName } from "./useTheme";
+import { FONTS, THEMES, THEME_GROUPS, type ThemeName } from "./useTheme";
 import { assignGames, suggestGames, type GameSuggestion } from "./api";
 import {
   errorMessage,
@@ -38,6 +38,8 @@ interface Props {
   onSortByGameChange: (enabled: boolean) => void;
   onGamesChanged: () => void;
   page: SettingsPage;
+  font: string;
+  onFontChange: (key: string) => void;
   motion: boolean;
   onMotionChange: (on: boolean) => void;
   theme: ThemeName;
@@ -162,6 +164,20 @@ export function SettingsView(props: Props) {
                   </option>
                 ))}
               </optgroup>
+            ))}
+          </select>
+        </div>
+
+        <div className="setting-line">
+          <div className="line-text">
+            <strong>Font</strong>
+            <span className="muted small">Use one font everywhere, or let each theme pick its own look for headings.</span>
+          </div>
+          <select value={props.font} onChange={(e) => props.onFontChange(e.target.value)}>
+            {FONTS.map((f) => (
+              <option key={f.key} value={f.key}>
+                {f.label}
+              </option>
             ))}
           </select>
         </div>

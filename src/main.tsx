@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import { ToastWindow } from "./ToastWindow";
 import "./styles.css";
-import { applyMotion, applyTheme, storedMotion, storedTheme } from "./useTheme";
+import { applyFont, applyMotion, applyTheme, storedFont, storedMotion, storedTheme } from "./useTheme";
 
 // The same page is loaded in two windows: the app itself, and the small
 // popup window (opened with "#toast" on the address).
@@ -12,11 +12,13 @@ const isToastWindow = window.location.hash === "#toast";
 // Set the colours before anything is drawn, so the theme never flashes.
 applyTheme(storedTheme());
 applyMotion(storedMotion());
+applyFont(storedFont());
 
 // The popup window lives in its own page, so it hears about theme changes through storage.
 window.addEventListener("storage", (e) => {
   if (e.key === "theme") applyTheme(storedTheme());
   if (e.key === "motion") applyMotion(storedMotion());
+  if (e.key === "font") applyFont(storedFont());
 });
 
 // Clicking a button, slider or tick box should not leave it "selected": a

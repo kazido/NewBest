@@ -32,7 +32,7 @@ import { CleanupView } from "./CleanupView";
 import { PlayerView } from "./PlayerView";
 import { TitleBar } from "./TitleBar";
 import { useUiScale } from "./useUiScale";
-import { useMotion, useTheme } from "./useTheme";
+import { useFont, useMotion, useTheme } from "./useTheme";
 import { ThemeFX } from "./ThemeFX";
 import { SettingsView, SETTINGS_PAGES, type SettingsPage } from "./SettingsView";
 import { HOME, useNavigation } from "./navigation";
@@ -84,6 +84,7 @@ export default function App() {
   const [uiScale, setUiScale] = useUiScale();
   const [theme, setTheme] = useTheme();
   const [motion, setMotion] = useMotion();
+  const [font, setFont] = useFont();
   const [cleanupPlaying, setCleanupPlaying] = useState(false);
   const shownOrder = useRef<Clip[]>([]);
   const updateClip = (updated: Clip) => {
@@ -401,6 +402,8 @@ export default function App() {
             onSortByGameChange={saveSortByGame}
             onGamesChanged={refresh}
             page={settingsPage}
+            font={font}
+            onFontChange={setFont}
             motion={motion}
             onMotionChange={setMotion}
             theme={theme}

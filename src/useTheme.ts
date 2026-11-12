@@ -75,3 +75,57 @@ export function useMotion(): [boolean, (on: boolean) => void] {
   }, []);
   return [on, set];
 }
+
+/** Fonts the person can choose to use everywhere, in place of each theme's own. All come with Windows. */
+export const FONTS: { key: string; label: string; stack: string }[] = [
+  { key: "theme", label: "Each theme's own", stack: "" },
+  { key: "segoe", label: "Segoe UI", stack: '"Segoe UI Variable", "Segoe UI", sans-serif' },
+  { key: "arial", label: "Arial", stack: "Arial, Helvetica, sans-serif" },
+  { key: "calibri", label: "Calibri", stack: "Calibri, Candara, sans-serif" },
+  { key: "candara", label: "Candara", stack: "Candara, Calibri, sans-serif" },
+  { key: "bahnschrift", label: "Bahnschrift", stack: 'Bahnschrift, "Segoe UI", sans-serif' },
+  { key: "verdana", label: "Verdana", stack: "Verdana, Geneva, sans-serif" },
+  { key: "tahoma", label: "Tahoma", stack: "Tahoma, Geneva, sans-serif" },
+  { key: "trebuchet", label: "Trebuchet MS", stack: '"Trebuchet MS", sans-serif' },
+  { key: "georgia", label: "Georgia (serif)", stack: "Georgia, serif" },
+  { key: "palatino", label: "Palatino (serif)", stack: '"Palatino Linotype", Palatino, serif' },
+  { key: "consolas", label: "Consolas (monospace)", stack: "Consolas, monospace" },
+  { key: "cascadia", label: "Cascadia Code (monospace)", stack: '"Cascadia Code", "Cascadia Mono", Consolas, monospace' },
+  { key: "comic", label: "Comic Sans", stack: '"Comic Sans MS", "Comic Neue", cursive' },
+];
+
+export function storedFont(): string {
+  try {
+    const v = localStorage.getItem("font");
+    return FONTS.some((f) => f.key === v) ? (v as string) : "theme";
+  } catch {
+    return "theme";
+  }
+}
+
+export function applyFont(key: string) {
+  const root = document.documentElement;
+  const font = FONTS.find((f) => f.key === key);
+  if (!font || key === "theme") {
+    delete root.dataset.font;
+    root.style.removeProperty("--font-override");
+  } else {
+    root.dataset.font = "custom";
+    root.style.setProperty("--font-override", font.stack);
+  }
+}
+
+/** The font used everywhere, or "theme" to let each theme pick its own. */
+export function useFont(): [string, (key: string) => void] {
+  const [font, setState] = useState<string>(storedFont);
+  const set = useCallback((next: string) => {
+    setState(next);
+    applyFont(next);
+    try {
+      localStorage.setItem("font", next);
+    } catch {
+      /* not saved */
+    }
+  }, []);
+  return [font, set];
+}
