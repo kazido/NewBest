@@ -212,6 +212,15 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
               onClose={() => setTrim(null)}
               onExported={onExported}
               onOpenClip={onOpenClip}
+              onBeforeReplace={() => mpv.stop().catch(() => {})}
+              onReplaced={(made) => {
+                setTrim(null);
+                onChange(made);
+                run(mpv.loadFile(made.path));
+              }}
+              onReplaceFailed={() => {
+                run(mpv.loadFile(clip.path));
+              }}
             />
           )}
           <input
@@ -256,7 +265,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
               </svg>
               Trim
             </button>
-            <Visualizer clipId={clip.id} time={time} paused={state.paused || state.ended} />
+            <Visualizer key={`${clip.id}-${clip.sizeBytes}`} clipId={clip.id} time={time} paused={state.paused || state.ended} />
 
             {state.audioTracks.length > 1 && (
               <label className="audio-select">

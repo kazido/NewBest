@@ -130,8 +130,8 @@ export const deleteClips = (ids: number[]) => invoke<number[]>("delete_clips", {
 export const setClipTags = (id: number, tags: string[]) => invoke<Clip>("set_clip_tags", { id, tags });
 export const listTags = () => invoke<string[]>("list_tags");
 export const clipKeyframes = (id: number) => invoke<number[]>("clip_keyframes", { id });
-export const exportTrim = (id: number, start: number, end: number, precise: boolean) =>
-  invoke<Clip>("export_trim", { id, start, end, precise });
+export const exportTrim = (id: number, start: number, end: number, precise: boolean, keepOriginal: boolean) =>
+  invoke<Clip>("export_trim", { id, start, end, precise, keepOriginal });
 export const listGames = () => invoke<string[]>("list_games");
 export const renameGame = (oldName: string, newName: string) =>
   invoke<number>("rename_game", { old: oldName, new: newName });

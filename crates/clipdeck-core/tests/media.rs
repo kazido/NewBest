@@ -57,6 +57,9 @@ fn probe_and_thumbnail() {
         clipdeck_core::media::trim::cut(&tools, &clip, &cut_path, 0.0, 1.0, false).unwrap();
         let cut_info = probe(&tools, &cut_path).unwrap();
         assert!((800..=1300).contains(&cut_info.duration_ms), "lossless {}", cut_info.duration_ms);
+        let part = dir.join(format!("{name}.trimming"));
+        clipdeck_core::media::trim::cut(&tools, &clip, &part, 0.0, 1.0, false).unwrap();
+        assert_eq!(probe(&tools, &part).unwrap().audio.len(), 1);
         let again = clipdeck_core::media::trim::unique_trim_path(&clip);
         assert!(again.to_string_lossy().contains("(trim)"));
         assert_eq!(info.audio[0].codec, "aac");

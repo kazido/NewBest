@@ -37,6 +37,9 @@ export function TrimPanel({
   onClose,
   onExported,
   onOpenClip,
+  onBeforeReplace,
+  onReplaced,
+  onReplaceFailed,
 }: {
   clip: Clip;
   duration: number;
@@ -48,12 +51,18 @@ export function TrimPanel({
   onClose: () => void;
   onExported: (clip: Clip) => void;
   onOpenClip: (clip: Clip) => void;
+  /** Called before the original is replaced, so the player can let go of the file. */
+  onBeforeReplace: () => Promise<void>;
+  /** The clip now is the trimmed version. */
+  onReplaced: (clip: Clip) => void;
+  onReplaceFailed: () => void;
 }) {
   const track = useRef<HTMLDivElement>(null);
   const lastSeek = useRef(0);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState<Clip | null>(null);
+  const [keepOriginal, setKeepOriginal] = useState(false);
 
   const total = Math.max(duration, 0.1);
   const start = effectiveStart(trim, keyframes);
@@ -95,11 +104,17 @@ export function TrimPanel({
     setProblem(null);
     setSaved(null);
     try {
-      const made = await exportTrim(clip.id, start, trim.end, trim.precise);
-      setSaved(made);
-      onExported(made);
+      if (!keepOriginal) await onBeforeReplace();
+      const made = await exportTrim(clip.id, start, trim.end, trim.precise, keepOriginal);
+      if (keepOriginal) {
+        setSaved(made);
+        onExported(made);
+      } else {
+        onReplaced(made);
+      }
     } catch (e) {
       setProblem(errorMessage(e));
+      if (!keepOriginal) onReplaceFailed();
     } finally {
       setSaving(false);
     }
@@ -140,9 +155,14 @@ export function TrimPanel({
           Precise cut (slower)
         </label>
 
+        <label className="trim-mode" title="Off: the trimmed version replaces this clip, and the original goes to the Windows Recycle Bin. On: the trimmed version is saved as a separate clip next to the original.">
+          <input type="checkbox" checked={keepOriginal} onChange={(e) => setKeepOriginal(e.target.checked)} />
+          Keep the original too
+        </label>
+
         <span className="spacer" />
         <button className="primary" onClick={save} disabled={saving || trim.end - start < 0.1}>
-          {saving ? "Saving…" : "Save trimmed clip"}
+          {saving ? "Saving…" : keepOriginal ? "Save as new clip" : "Save trim"}
         </button>
         <button onClick={onClose} disabled={saving}>
           Close
@@ -153,7 +173,7 @@ export function TrimPanel({
       )}
       {saved && (
         <div className="good small">
-          Saved “{saved.title}” next to the original.{" "}
+          Saved “{saved.title}” as a new clip next to the original.{" "}
           <button className="link" onClick={() => onOpenClip(saved)}>
             Open it
           </button>

@@ -255,7 +255,8 @@ pub async fn clip_keyframes(app: AppHandle, state: State<'_, AppState>, id: i64)
     .await
 }
 
-/// Save part of a clip as a new clip next to the original.
+/// Save part of a clip: as the clip itself (the original goes to the Recycle Bin),
+/// or as a new clip next to it when `keep_original` is set.
 #[tauri::command]
 pub async fn export_trim(
     app: AppHandle,
@@ -264,11 +265,18 @@ pub async fn export_trim(
     start: f64,
     end: f64,
     precise: bool,
+    keep_original: bool,
 ) -> CommandResult<Clip> {
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
     let library = state.library.clone();
     blocking(move || {
-        let new_id = clipdeck_core::scan::export_trim(&library, &tools, id, start, end, precise)?;
+        // Replacing: the original goes to the Recycle Bin, so it can still be restored.
+        let to_bin = |path: &Path| -> clipdeck_core::Result<()> {
+            trash::delete(path).map_err(|e| Error::Io(std::io::Error::other(e.to_string())))
+        };
+        let replace: Option<&dyn Fn(&Path) -> clipdeck_core::Result<()>> =
+            if keep_original { None } else { Some(&to_bin) };
+        let new_id = clipdeck_core::scan::export_trim(&library, &tools, id, start, end, precise, replace)?;
         library
             .get(new_id)?
             .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {new_id}"))))

@@ -50,6 +50,17 @@ pub fn cut(tools: &Tools, input: &Path, output: &Path, start: f64, end: f64, pre
     } else {
         cmd.args(["-c", "copy", "-avoid_negative_ts", "make_zero"]);
     }
+    // The container follows the original, whatever the output file is called.
+    let format = match input.extension().and_then(|e| e.to_str()).map(str::to_lowercase).as_deref() {
+        Some("mkv") => Some("matroska"),
+        Some("mp4") | Some("m4v") => Some("mp4"),
+        Some("mov") => Some("mov"),
+        Some("webm") => Some("webm"),
+        _ => None,
+    };
+    if let Some(format) = format {
+        cmd.args(["-f", format]);
+    }
     cmd.arg(output);
     run("ffmpeg", &mut cmd)?;
     Ok(())

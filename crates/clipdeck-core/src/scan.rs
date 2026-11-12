@@ -188,9 +188,14 @@ pub fn is_video(path: &Path) -> bool {
         .is_some_and(|e| VIDEO_EXTENSIONS.iter().any(|v| v.eq_ignore_ascii_case(e)))
 }
 
-/// Save `start..end` seconds of a clip as a new clip next to the original and
-/// add it to the library. The new clip keeps the original's recording date,
-/// game and tags. Returns the new clip's id.
+/// Cut `start..end` seconds out of a clip and add the result to the library.
+///
+/// With `replace` set, the cut becomes the clip itself: the callback is asked
+/// to get rid of the original file (the app sends it to the Recycle Bin), the
+/// cut takes its place, and the clip keeps its id, name, game, tags and
+/// favourite. Without it, the cut is saved as a separate clip next to the
+/// original. Either way the result keeps the original recording date.
+/// Returns the id of the resulting clip.
 pub fn export_trim(
     library: &Library,
     tools: &Tools,
@@ -198,17 +203,44 @@ pub fn export_trim(
     start: f64,
     end: f64,
     precise: bool,
+    replace: Option<&dyn Fn(&Path) -> Result<()>>,
 ) -> Result<i64> {
     let original = library
         .get(id)?
         .ok_or_else(|| crate::Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
     let input = Path::new(&original.path);
-    let output = crate::media::trim::unique_trim_path(input);
-    crate::media::trim::cut(tools, input, &output, start, end, precise)?;
 
-    // The trimmed clip belongs to the month the moment was recorded, not to today.
+    // The cut is written under a name the folder watcher ignores, then moved into place.
+    let output = match replace {
+        Some(_) => {
+            let mut name = input.as_os_str().to_owned();
+            name.push(".trimming");
+            PathBuf::from(name)
+        }
+        None => crate::media::trim::unique_trim_path(input),
+    };
+    if let Err(e) = crate::media::trim::cut(tools, input, &output, start, end, precise) {
+        let _ = std::fs::remove_file(&output);
+        return Err(e);
+    }
+
+    let final_path = match replace {
+        Some(remove_original) => {
+            if let Err(e) = remove_original(input).and_then(|_| Ok(std::fs::rename(&output, input)?)) {
+                // Keep the original if it is still there; drop the unfinished cut.
+                if input.exists() {
+                    let _ = std::fs::remove_file(&output);
+                }
+                return Err(e);
+            }
+            input.to_path_buf()
+        }
+        None => output,
+    };
+
+    // The result belongs to the month the moment was recorded, not to today.
     let when = std::time::UNIX_EPOCH + std::time::Duration::from_millis(original.created_at_ms.max(0) as u64);
-    if let Ok(file) = std::fs::OpenOptions::new().write(true).open(&output) {
+    if let Ok(file) = std::fs::OpenOptions::new().write(true).open(&final_path) {
         let times = std::fs::FileTimes::new().set_modified(when);
         #[cfg(windows)]
         let times = {
@@ -218,11 +250,14 @@ pub fn export_trim(
         let _ = file.set_times(times);
     }
 
-    let stamp = FileStamp::of(&std::fs::metadata(&output)?);
-    let new_id = index_one(library, tools, &output, &stamp)?;
-    library.set_game(new_id, original.game.as_deref())?;
-    if !original.tags.is_empty() {
-        library.set_tags(new_id, &original.tags)?;
+    let stamp = FileStamp::of(&std::fs::metadata(&final_path)?);
+    // Same path means the same clip row: its name, game, tags and favourite stay.
+    let new_id = index_one(library, tools, &final_path, &stamp)?;
+    if replace.is_none() {
+        library.set_game(new_id, original.game.as_deref())?;
+        if !original.tags.is_empty() {
+            library.set_tags(new_id, &original.tags)?;
+        }
     }
     Ok(new_id)
 }
