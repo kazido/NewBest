@@ -1,7 +1,8 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { clipDetails, errorMessage, type Clip } from "./api";
+import { clipDetails, clipKeyframes, errorMessage, type Clip } from "./api";
 import { ClipEditor } from "./ClipEditor";
 import { Visualizer } from "./Visualizer";
+import { TrimPanel, type TrimState } from "./TrimPanel";
 import { ClipFacts } from "./Player";
 import * as mpv from "./mpv";
 
@@ -11,6 +12,9 @@ interface Props {
   onChange: (clip: Clip) => void;
   /** Go to the neighbouring clips in the library; missing at either end. */
   onPrev?: () => void;
+  /** A trimmed copy was saved and added to the library. */
+  onExported: (clip: Clip) => void;
+  onOpenClip: (clip: Clip) => void;
   onNext?: () => void;
   onClose: () => void;
   /** Called when mpv can't start, so the app can use the basic player instead. */
@@ -20,7 +24,7 @@ interface Props {
 const MIX = "mix";
 
 /** Full-size player built on mpv, with our own controls. */
-export function PlayerView({ clip, onChange, onPrev, onNext, onClose, onUnavailable }: Props) {
+export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenClip, onClose, onUnavailable }: Props) {
   const [state, patch] = useReducer(
     (s: mpv.PlayerState, p: Partial<mpv.PlayerState>) => ({ ...s, ...p }),
     mpv.INITIAL_STATE,
@@ -31,9 +35,23 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onClose, onUnavaila
   const [scrubTime, setScrubTime] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [showDetails, setShowDetails] = useState(false);
+  const [trim, setTrim] = useState<TrimState | null>(null);
+  const [keyframes, setKeyframes] = useState<number[]>([]);
   // Track names as written by the recorder (e.g. OBS). mpv doesn't read the
   // place MP4 files keep them, so they come from our own probe of the file.
   const [trackNames, setTrackNames] = useState<(string | null)[]>([]);
+
+  // Each clip starts with the trim panel closed.
+  useEffect(() => {
+    setTrim(null);
+    setKeyframes([]);
+  }, [clip.id]);
+
+  function openTrim() {
+    if (trim) return setTrim(null);
+    setTrim({ start: 0, end: state.duration || clip.durationMs / 1000, precise: false });
+    clipKeyframes(clip.id).then(setKeyframes).catch(() => {});
+  }
 
   useEffect(() => {
     let active = true;
@@ -128,6 +146,8 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onClose, onUnavaila
     else if (e.key === "ArrowRight") run(mpv.seekBy(5));
     else if (e.key === ",") run(mpv.stepFrame(-1));
     else if (e.key === ".") run(mpv.stepFrame(1));
+    else if (trim && e.key.toLowerCase() === "i") setTrim({ ...trim, start: Math.min(state.time, trim.end - 0.1) });
+    else if (trim && e.key.toLowerCase() === "o") setTrim({ ...trim, end: Math.max(state.time, trim.start + 0.1) });
     else if (e.key.toLowerCase() === "m") run(mpv.setMuted(!state.muted));
     else if (digit !== null) run(mpv.seekToPercent(digit * 10));
     else return;
@@ -180,6 +200,20 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onClose, onUnavaila
         </div>
 
         <div className="controls">
+          {trim && (
+            <TrimPanel
+              clip={clip}
+              duration={state.duration || clip.durationMs / 1000}
+              time={time}
+              keyframes={keyframes}
+              trim={trim}
+              onTrim={setTrim}
+              onSeek={(t) => run(mpv.seekTo(t))}
+              onClose={() => setTrim(null)}
+              onExported={onExported}
+              onOpenClip={onOpenClip}
+            />
+          )}
           <input
             className="seek"
             type="range"
@@ -214,6 +248,14 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onClose, onUnavaila
             </span>
 
             <span className="spacer" />
+            <button className={trim ? "frame-btn on" : "frame-btn"} onClick={openTrim} title="Trim this clip into a new one" aria-label="Trim">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="6" cy="6" r="3" />
+                <circle cx="6" cy="18" r="3" />
+                <path d="M8.5 8l11.5 9M8.5 16L20 7" />
+              </svg>
+              Trim
+            </button>
             <Visualizer clipId={clip.id} time={time} paused={state.paused || state.ended} />
 
             {state.audioTracks.length > 1 && (

@@ -3,6 +3,7 @@
 pub mod levels;
 pub mod probe;
 pub mod thumbnail;
+pub mod trim;
 pub mod tools;
 
 pub use probe::{probe, AudioInfo, ClipInfo, VideoInfo};

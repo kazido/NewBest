@@ -292,6 +292,11 @@ export default function App() {
           <PlayerView
             clip={openClip}
             onChange={updateClip}
+            onExported={(made) => {
+              seenClips.current.set(made.id, made);
+              refresh();
+            }}
+            onOpenClip={showClip}
             onPrev={neighbour(-1)}
             onNext={neighbour(1)}
             onClose={goUp}

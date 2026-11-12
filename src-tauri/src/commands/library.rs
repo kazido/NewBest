@@ -240,3 +240,38 @@ pub fn set_clip_tags(state: State<'_, AppState>, id: i64, tags: Vec<String>) -> 
 pub fn list_tags(state: State<'_, AppState>) -> CommandResult<Vec<String>> {
     state.library.tags().map_err(|e| e.to_string())
 }
+
+/// Times of a clip's keyframes, for the trim bar.
+#[tauri::command]
+pub async fn clip_keyframes(app: AppHandle, state: State<'_, AppState>, id: i64) -> CommandResult<Vec<f64>> {
+    let tools = state.tools(&app).map_err(|e| e.to_string())?;
+    let library = state.library.clone();
+    blocking(move || {
+        let clip = library
+            .get(id)?
+            .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
+        clipdeck_core::media::trim::keyframes(&tools, Path::new(&clip.path))
+    })
+    .await
+}
+
+/// Save part of a clip as a new clip next to the original.
+#[tauri::command]
+pub async fn export_trim(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: i64,
+    start: f64,
+    end: f64,
+    precise: bool,
+) -> CommandResult<Clip> {
+    let tools = state.tools(&app).map_err(|e| e.to_string())?;
+    let library = state.library.clone();
+    blocking(move || {
+        let new_id = clipdeck_core::scan::export_trim(&library, &tools, id, start, end, precise)?;
+        library
+            .get(new_id)?
+            .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {new_id}"))))
+    })
+    .await
+}

@@ -187,3 +187,42 @@ pub fn is_video(path: &Path) -> bool {
         .and_then(|e| e.to_str())
         .is_some_and(|e| VIDEO_EXTENSIONS.iter().any(|v| v.eq_ignore_ascii_case(e)))
 }
+
+/// Save `start..end` seconds of a clip as a new clip next to the original and
+/// add it to the library. The new clip keeps the original's recording date,
+/// game and tags. Returns the new clip's id.
+pub fn export_trim(
+    library: &Library,
+    tools: &Tools,
+    id: i64,
+    start: f64,
+    end: f64,
+    precise: bool,
+) -> Result<i64> {
+    let original = library
+        .get(id)?
+        .ok_or_else(|| crate::Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
+    let input = Path::new(&original.path);
+    let output = crate::media::trim::unique_trim_path(input);
+    crate::media::trim::cut(tools, input, &output, start, end, precise)?;
+
+    // The trimmed clip belongs to the month the moment was recorded, not to today.
+    let when = std::time::UNIX_EPOCH + std::time::Duration::from_millis(original.created_at_ms.max(0) as u64);
+    if let Ok(file) = std::fs::OpenOptions::new().write(true).open(&output) {
+        let times = std::fs::FileTimes::new().set_modified(when);
+        #[cfg(windows)]
+        let times = {
+            use std::os::windows::fs::FileTimesExt;
+            times.set_created(when)
+        };
+        let _ = file.set_times(times);
+    }
+
+    let stamp = FileStamp::of(&std::fs::metadata(&output)?);
+    let new_id = index_one(library, tools, &output, &stamp)?;
+    library.set_game(new_id, original.game.as_deref())?;
+    if !original.tags.is_empty() {
+        library.set_tags(new_id, &original.tags)?;
+    }
+    Ok(new_id)
+}

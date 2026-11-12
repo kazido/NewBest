@@ -365,3 +365,15 @@ button.danger:hover:not(:disabled) { background: #d6402f; border-color: #d6402f;
 .tag-chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 9px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); font-size: 12px; white-space: nowrap; }
 .tag-chip button { padding: 0 5px; border: none; background: transparent; color: var(--muted); font-size: 14px; line-height: 1; }
 .tag-chip button:hover { color: var(--text); }
+.trim-panel { display: grid; gap: 8px; padding: 10px 0 12px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.trim-track { position: relative; height: 38px; background: var(--panel-2); border-radius: 6px; touch-action: none; user-select: none; }
+.trim-range { position: absolute; top: 0; bottom: 0; background: rgba(79, 139, 255, 0.3); border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); }
+.trim-tick { position: absolute; bottom: 0; width: 1px; height: 8px; background: rgba(255, 255, 255, 0.28); }
+.trim-playhead { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: #ffc857; pointer-events: none; }
+.trim-handle { position: absolute; top: -4px; bottom: -4px; width: 12px; margin-left: -12px; background: var(--accent); border-radius: 5px 0 0 5px; cursor: ew-resize; }
+.trim-handle.end { margin-left: 0; border-radius: 0 5px 5px 0; }
+.trim-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.trim-row strong { font-variant-numeric: tabular-nums; }
+.trim-mode { display: flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; }
+.frame-btn.on { border-color: var(--accent); color: #9dbcff; }
+button.link { background: transparent; border: none; padding: 0; color: #9dbcff; text-decoration: underline; }

@@ -100,6 +100,8 @@ pub fn run() {
             commands::library::delete_clips,
             commands::library::set_clip_tags,
             commands::library::list_tags,
+            commands::library::clip_keyframes,
+            commands::library::export_trim,
             commands::library::rename_clip,
             commands::library::set_clip_game,
             commands::library::list_games,
