@@ -534,7 +534,6 @@ function CleanupPreview({ sample }: { sample: Clip | null }) {
         className="mock-video"
         style={sample?.thumbPath ? { backgroundImage: `linear-gradient(rgba(0,0,0,0.25), rgba(0,0,0,0.55)), url("${fileUrl(sample.thumbPath)}")` } : undefined}
       >
-        <div className="mock-play" />
         <div className="mock-title">{sample?.title ?? "Funny moment"}</div>
         <div className="mock-caption c1">Watch it. Rename, tag or trim it if you like.</div>
         <div className="mock-caption c2">Not a keeper? Delete. It only goes to the Recycle Bin when you finish, so Back can undo it.</div>

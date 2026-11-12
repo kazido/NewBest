@@ -187,15 +187,18 @@ function GamePicker({
   const options = games.filter((g) => label(g).toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <div className="filter-games">
-      {selected.length > 0 && (
-        <div className="chips">
-          {selected.map((g) => (
-            <button key={g} className="chip on" onClick={() => onToggle(g)} title="Remove from filter">
-              {label(g)} <span aria-hidden>×</span>
+      <div className="picked-line">
+        {selected.length === 0 ? (
+          <span className="muted small">Nothing picked</span>
+        ) : (
+          <>
+            <span className="small">{selected.length} picked</span>
+            <button className="link" onClick={() => selected.forEach((g) => onToggle(g))}>
+              Clear
             </button>
-          ))}
-        </div>
-      )}
+          </>
+        )}
+      </div>
       {games.length > 5 && (
         <input type="search" placeholder="Search games" value={search} onChange={(e) => setSearch(e.target.value)} />
       )}
