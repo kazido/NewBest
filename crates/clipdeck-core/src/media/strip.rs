@@ -8,11 +8,12 @@ use serde::Serialize;
 use super::tools::{command, run, Tools};
 use crate::Result;
 
-pub const FRAME_WIDTH: u32 = 192;
-pub const FRAME_HEIGHT: u32 = 108;
+pub const FRAME_WIDTH: u32 = 240;
+pub const FRAME_HEIGHT: u32 = 135;
 const COLUMNS: u32 = 12;
-/// A frame every half second, but never more than this many frames in total.
-const MAX_FRAMES: f64 = 240.0;
+/// A frame every 0.2 seconds, but never more than this many frames in total.
+const MIN_INTERVAL: f64 = 0.2;
+const MAX_FRAMES: f64 = 360.0;
 /// The cache folder is trimmed to this size, oldest files first.
 const MAX_CACHE_BYTES: u64 = 300 * 1024 * 1024;
 
@@ -30,7 +31,7 @@ pub struct Layout {
 }
 
 pub fn layout(duration_secs: f64) -> Layout {
-    let interval = (duration_secs / MAX_FRAMES).max(0.5);
+    let interval = (duration_secs / MAX_FRAMES).max(MIN_INTERVAL);
     let frames = ((duration_secs / interval).ceil() as u32).max(1);
     Layout {
         columns: COLUMNS,
@@ -70,7 +71,7 @@ pub fn ensure(tools: &Tools, input: &Path, output: &Path, duration_secs: f64) ->
             .arg("-i")
             .arg(input)
             .args(["-an", "-vf", &filter])
-            .args(["-frames:v", "1", "-q:v", "6", "-f", "image2"])
+            .args(["-frames:v", "1", "-q:v", "8", "-f", "image2"])
             .arg(&partial),
     );
     if let Err(e) = made {
@@ -81,8 +82,16 @@ pub fn ensure(tools: &Tools, input: &Path, output: &Path, duration_secs: f64) ->
     Ok(layout)
 }
 
-/// Delete the oldest files in `folder` while it is over the size limit.
+/// Delete leftovers of older layouts, then the oldest files while the folder is over the size limit.
 fn prune(folder: &Path, keep: &Path) {
+    let Ok(entries) = std::fs::read_dir(folder) else { return };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_lowercase();
+        let old_layout = name.ends_with(".jpg") && !name.ends_with("-v2.jpg");
+        if (old_layout || name.ends_with(".part")) && entry.path() != keep {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
     let Ok(entries) = std::fs::read_dir(folder) else { return };
     let mut files: Vec<(std::time::SystemTime, u64, std::path::PathBuf)> = entries
         .flatten()
@@ -110,9 +119,9 @@ mod tests {
     #[test]
     fn layout_follows_the_length() {
         let short = layout(10.0);
-        assert_eq!((short.interval, short.frames, short.rows), (0.5, 20, 2));
+        assert_eq!((short.interval, short.frames, short.rows), (0.2, 50, 5));
         let long = layout(600.0);
-        assert!(long.frames <= 241 && long.interval > 2.0, "{long:?}");
+        assert!(long.frames <= 361 && long.interval > 1.5, "{long:?}");
         assert_eq!(long.rows, long.frames.div_ceil(12));
     }
 }

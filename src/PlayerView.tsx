@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { clipDetails, clipFilmstrip, clipKeyframes, errorMessage, type Clip, type Filmstrip } from "./api";
-import { FramePreview } from "./FramePreview";
+import { BigFrame, FramePreview } from "./FramePreview";
 import { ClipEditor } from "./ClipEditor";
 import { Visualizer } from "./Visualizer";
 import { TrimPanel, type TrimState } from "./TrimPanel";
@@ -175,6 +175,9 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   // it does so for good when you let go. Frame buttons (and the , and . keys)
   // fine-tune from there. Playback pauses during a drag and resumes after.
   const scrubbing = useRef(false);
+  // True from the start of a drag until the player has landed on the exact frame.
+  const [dragging, setDragging] = useState(false);
+  const [dragTime, setDragTime] = useState(0);
   const resumeAfter = useRef(false);
   const settleTimer = useRef<number | undefined>(undefined);
   const latest = useRef(state);
@@ -182,10 +185,10 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
 
   // Seeks go out one at a time, keeping only the newest one waiting.
   const seekBusy = useRef(false);
-  const seekNext = useRef<{ t: number; fast: boolean } | null>(null);
-  function seekSmooth(t: number, fast: boolean) {
+  const seekNext = useRef<{ t: number; fast: boolean; done?: () => void } | null>(null);
+  function seekSmooth(t: number, fast: boolean, done?: () => void) {
     if (seekBusy.current) {
-      seekNext.current = { t, fast };
+      seekNext.current = { t, fast, done };
       return;
     }
     seekBusy.current = true;
@@ -194,9 +197,10 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
       .catch(() => {})
       .finally(() => {
         seekBusy.current = false;
+        done?.();
         const next = seekNext.current;
         seekNext.current = null;
-        if (next) seekSmooth(next.t, next.fast);
+        if (next) seekSmooth(next.t, next.fast, next.done);
       });
   }
 
@@ -205,8 +209,11 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
     setScrubTime(final ? null : seconds);
     window.clearTimeout(settleTimer.current);
     if (!final) {
+      setDragTime(seconds);
       if (!scrubbing.current) {
         scrubbing.current = true;
+        setDragging(true);
+        askForStrip();
         const s = latest.current;
         resumeAfter.current = !s.paused && !s.ended;
         if (resumeAfter.current) run(mpv.setPaused(true));
@@ -215,14 +222,14 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
       settleTimer.current = window.setTimeout(() => seekSmooth(seconds, false), 90);
       return;
     }
-    seekSmooth(seconds, false);
-    if (scrubbing.current) {
-      scrubbing.current = false;
-      if (resumeAfter.current) {
-        // Resume once the exact jump has had time to land.
-        window.setTimeout(() => run(mpv.setPaused(false)), 150);
-      }
-    }
+    setDragTime(seconds);
+    const wasScrubbing = scrubbing.current;
+    scrubbing.current = false;
+    seekSmooth(seconds, false, () => {
+      // The player is on the exact frame now: swap the stand-in picture away.
+      window.setTimeout(() => setDragging(false), 80);
+      if (wasScrubbing && resumeAfter.current) run(mpv.setPaused(false));
+    });
   }
 
   // Keyboard shortcuts.
@@ -286,6 +293,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
         {/* Transparent: mpv's picture shows through here. */}
         <div className="video-wrap">
           <div className="video-area" ref={videoArea} onClick={togglePlay} />
+          {dragging && strip && <BigFrame strip={strip} time={dragTime} />}
           {onPrev && (
             <button className="nav-arrow prev" onClick={onPrev} title="Previous clip (Ctrl+Left)" aria-label="Previous clip">
               <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

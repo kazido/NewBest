@@ -307,7 +307,7 @@ pub async fn clip_filmstrip(app: AppHandle, state: State<'_, AppState>, id: i64)
             .parent()
             .map(|p| p.join("previews"))
             .unwrap_or_else(|| PathBuf::from("previews"));
-        let output = folder.join(format!("{}-{}.jpg", clip.id, clip.size_bytes));
+        let output = folder.join(format!("{}-{}-v2.jpg", clip.id, clip.size_bytes));
         let layout = clipdeck_core::media::strip::ensure(
             &tools,
             Path::new(&clip.path),

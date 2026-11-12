@@ -34,6 +34,9 @@ pub fn run() {
             // The webview may only load local files from folders we allow.
             let scope = app.asset_protocol_scope();
             scope.allow_directory(library.thumbs_dir(), true)?;
+            let previews = data_dir.join("previews");
+            std::fs::create_dir_all(&previews)?;
+            scope.allow_directory(&previews, true)?;
             if let Some(dir) = &source_dir {
                 scope.allow_directory(dir, true)?;
             }

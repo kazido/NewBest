@@ -406,3 +406,5 @@ button.link { background: transparent; border: none; padding: 0; color: #9dbcff;
 .trim-row strong, .trim-row .muted { font-variant-numeric: tabular-nums; }
 .trim-time { min-width: 132px; justify-content: flex-start; }
 .trim-length { display: inline-block; min-width: 110px; }
+.big-frame { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: #000; pointer-events: none; }
+.big-frame > div { background-color: #000; }
