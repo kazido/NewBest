@@ -213,7 +213,7 @@ pub fn copy_files_to_clipboard(paths: &[PathBuf]) -> Result<()> {
     }
     let list = paths
         .iter()
-        .map(|p| format!("'{}'", p.to_string_lossy().replace(''', "''")))
+        .map(|p| format!("'{}'", p.to_string_lossy().replace(char::from(39), "''")))
         .collect::<Vec<_>>()
         .join(",");
     run(
