@@ -18,6 +18,7 @@ import {
   setPopupOptions,
   setPopups,
   setStartWithWindows,
+  setStartupSound,
   testPopup,
   type AppPrefs,
   type ObsSettings,
@@ -497,6 +498,7 @@ function AppPrefsForm() {
               <option value="small">Small</option>
               <option value="medium">Medium</option>
               <option value="large">Large</option>
+              <option value="xlarge">Extra large</option>
             </select>
           </label>
         </div>
@@ -509,7 +511,7 @@ function AppPrefsForm() {
                 <option value="">None</option>
                 {prefs.sounds.map((name) => (
                   <option key={name} value={name}>
-                    {name.replace(/\.wav$/i, "")}
+                    {name.replace(/\.wav$/i, "").replace(/_+$/, "")}
                   </option>
                 ))}
               </select>
@@ -572,6 +574,14 @@ function AppPrefsForm() {
           }
         />
         <span>Start with Windows</span>
+      </label>
+      <label className="check" data-hint="Plays a short sound as ClipDeck opens, while the window fades in. It uses the popup volume.">
+        <input
+          type="checkbox"
+          checked={prefs.startupSound}
+          onChange={(e) => change(setStartupSound(e.target.checked), { startupSound: e.target.checked })}
+        />
+        <span>Play a sound when ClipDeck opens</span>
       </label>
       {problem && <p className="bad">{problem}</p>}
     </>

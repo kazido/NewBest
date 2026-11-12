@@ -14,6 +14,28 @@ const SAMPLE_RATE: u32 = 44_100;
 /// The sound used until the user picks another.
 pub const DEFAULT_SOUND: &str = "Chime.wav";
 
+/// Sounds that ship with ClipDeck as ready-made .wav files (the generated ones are below).
+const SHIPPED: [(&str, &[u8]); 4] = [
+    ("HappyBeep.wav", include_bytes!("../assets/sounds/HappyBeep.wav")),
+    ("Kaplink.wav", include_bytes!("../assets/sounds/Kaplink.wav")),
+    ("Update_.wav", include_bytes!("../assets/sounds/Update_.wav")),
+    ("Zoom Pop!.wav", include_bytes!("../assets/sounds/Zoom Pop!.wav")),
+];
+
+/// The sound played when ClipDeck opens.
+const STARTUP_WAV: &[u8] = include_bytes!("../assets/startup.wav");
+
+/// Where the startup sound is kept on disk (it is not one of the choosable sounds).
+pub fn startup_sound_path(cache: &Path) -> Option<PathBuf> {
+    std::fs::create_dir_all(cache).ok()?;
+    let path = cache.join("startup.wav");
+    let current = std::fs::metadata(&path).is_ok_and(|m| m.len() == STARTUP_WAV.len() as u64);
+    if !current {
+        std::fs::write(&path, STARTUP_WAV).ok()?;
+    }
+    Some(path)
+}
+
 /// Create the folder and write any built-in sound that is missing.
 /// A file the user has replaced with their own is left alone; only an
 /// untouched first-version built-in (recognised by its exact size) is
@@ -27,6 +49,12 @@ pub fn ensure_builtin(folder: &Path) -> Result<()> {
         ("Pop.wav", pop, 9_746),
         ("Click.wav", click, 3_572),
     ];
+    for (name, bytes) in SHIPPED {
+        let path = folder.join(name);
+        if !path.exists() {
+            std::fs::write(path, bytes)?;
+        }
+    }
     for (name, make, first_version_size) in builtin {
         let path = folder.join(name);
         let outdated = std::fs::metadata(&path).is_ok_and(|m| m.len() == first_version_size);
@@ -391,5 +419,27 @@ mod tests {
         assert_eq!(std::fs::read(folder.join("Click.wav")).unwrap(), b"mine");
 
         std::fs::remove_dir_all(&root).ok();
+    }
+}
+
+#[cfg(test)]
+mod shipped_tests {
+    use super::*;
+
+    #[test]
+    fn shipped_sounds_are_written_once() {
+        let dir = std::env::temp_dir().join(format!("clipdeck-shipped-{}", std::process::id()));
+        ensure_builtin(&dir).unwrap();
+        let names = list(&dir);
+        for expected in ["HappyBeep.wav", "Kaplink.wav", "Update_.wav", "Zoom Pop!.wav", "Chime.wav"] {
+            assert!(names.iter().any(|n| n == expected), "{expected} in {names:?}");
+        }
+        // A sound the user replaced is left alone
+        std::fs::write(dir.join("Kaplink.wav"), b"mine").unwrap();
+        ensure_builtin(&dir).unwrap();
+        assert_eq!(std::fs::read(dir.join("Kaplink.wav")).unwrap(), b"mine");
+        let startup = startup_sound_path(&dir.join("cache")).unwrap();
+        assert!(std::fs::metadata(startup).unwrap().len() > 100_000);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

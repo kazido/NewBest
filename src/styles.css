@@ -241,6 +241,10 @@ input[type="text"]:focus, input[type="search"]:focus, input:not([type]):focus { 
 .toast.large .toast-mark { width: 14px; height: 14px; }
 .toast.large .toast-title { font-size: 18px; }
 .toast.large .toast-body { font-size: 14px; }
+.toast.xlarge { gap: 20px; padding: 0 28px; }
+.toast.xlarge .toast-mark { width: 18px; height: 18px; }
+.toast.xlarge .toast-title { font-size: 22px; }
+.toast.xlarge .toast-body { font-size: 16px; }
 button.link { background: none; border: none; padding: 0; color: var(--accent); text-decoration: underline; }
 .toast-mark { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
 .toast.good .toast-mark { background: var(--good); box-shadow: 0 0 10px var(--good); }
@@ -435,9 +439,9 @@ button.link { background: transparent; border: none; padding: 0; color: var(--ac
 .cleanup-problem { padding: 6px 16px; }
 .cleanup-start { flex: 1; padding: 0; background: var(--bg); user-select: text; display: flex; align-items: stretch; overflow-y: auto; }
 .cleanup-intro { flex: none; width: 400px; padding: 36px 32px 36px 40px; }
-.mock-wrap { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; padding: 32px 0 32px 8px; }
+.mock-wrap { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 32px 48px; }
 /* The looping picture on the Cleanup start page */
-.mock { margin: 0 0 0 auto; width: 100%; min-width: 340px; max-width: 780px; border-right: none; border-radius: var(--radius-lg) 0 0 var(--radius-lg); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; background: var(--panel); position: relative; pointer-events: none; }
+.mock { margin: 0 auto; width: 100%; min-width: 340px; max-width: 760px; border-radius: var(--radius-lg); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; background: var(--panel); position: relative; pointer-events: none; }
 .mock-bar { display: flex; gap: 14px; align-items: center; padding: 10px 16px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--border); }
 .mock-bar strong { color: var(--text); }
 .mock-end { margin-left: auto; padding: 2px 8px; border: 1px solid var(--border); border-radius: 5px; }
@@ -743,3 +747,9 @@ button:hover:not(:disabled), select:hover { border-color: rgb(var(--accent-rgb) 
 @keyframes confetti-fall { 0% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 40px 105vh; rotate: 540deg; } }
 .picked-line { display: flex; align-items: center; gap: 10px; height: 22px; }
 .picked-line .link { font-size: 12px; }
+
+/* The whole app fades in as it opens, while the opening sound plays */
+@keyframes app-in { from { opacity: 0; } }
+.shell { animation: app-in 2.2s ease-out backwards; }
+
+.toast::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }

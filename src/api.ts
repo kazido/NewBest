@@ -206,7 +206,7 @@ export const onScanFinished = (handler: (f: ScanFinished) => void): Promise<Unli
 
 // --- App preferences and popups ------------------------------------------------
 
-export type PopupSize = "small" | "medium" | "large";
+export type PopupSize = "small" | "medium" | "large" | "xlarge";
 
 export interface PopupOptions {
   durationMs: number;
@@ -226,6 +226,7 @@ export interface AppPrefs {
   /** File names of the sounds that can be chosen. */
   sounds: string[];
   startWithWindows: boolean;
+  startupSound: boolean;
 }
 
 export const getAppPrefs = () => invoke<AppPrefs>("get_app_prefs");
@@ -246,6 +247,7 @@ export async function pickAudioFile(): Promise<string | null> {
   });
   return typeof picked === "string" ? picked : null;
 }
+export const setStartupSound = (enabled: boolean) => invoke<void>("set_startup_sound", { enabled });
 export const setStartWithWindows = (enabled: boolean) =>
   invoke<void>("set_start_with_windows", { enabled });
 

@@ -15,6 +15,7 @@ const SOURCE_DIR_KEY: &str = "source_dir";
 const SORT_BY_GAME_KEY: &str = "sort_by_game";
 const HOTKEY_KEY: &str = "toggle_hotkey";
 const POPUPS_KEY: &str = "popups";
+const STARTUP_SOUND_KEY: &str = "startup_sound";
 const POPUP_OPTIONS_KEY: &str = "popup_options";
 
 /// How the on-screen popups look and sound.
@@ -43,6 +44,8 @@ pub enum PopupSize {
     Small,
     Medium,
     Large,
+    /// The biggest popup.
+    Xlarge,
 }
 
 impl PopupSize {
@@ -52,6 +55,7 @@ impl PopupSize {
             Self::Small => (280.0, 64.0),
             Self::Medium => (340.0, 76.0),
             Self::Large => (440.0, 100.0),
+            Self::Xlarge => (560.0, 132.0),
         }
     }
 }
@@ -320,6 +324,15 @@ impl Library {
     }
 
     /// Whether on-screen popups ("Clip saved" and so on) are shown. On by default.
+    /// Whether a sound plays when ClipDeck opens. On by default.
+    pub fn startup_sound(&self) -> Result<bool> {
+        Ok(self.setting(STARTUP_SOUND_KEY)?.as_deref() != Some("false"))
+    }
+
+    pub fn set_startup_sound(&self, enabled: bool) -> Result<()> {
+        self.set_setting(STARTUP_SOUND_KEY, if enabled { "true" } else { "false" })
+    }
+
     pub fn popups_enabled(&self) -> Result<bool> {
         Ok(self.setting(POPUPS_KEY)?.as_deref() != Some("false"))
     }

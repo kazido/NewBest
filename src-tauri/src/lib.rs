@@ -70,6 +70,16 @@ pub fn run() {
             // The window starts hidden; show it unless Windows launched us at login.
             if !std::env::args().any(|arg| arg == STARTED_AT_LOGIN) {
                 tray::show_main_window(app.handle());
+                // The opening sound, as the window fades in
+                let state = app.state::<state::AppState>();
+                if state.library.startup_sound().unwrap_or(true) {
+                    let volume = state.library.popup_options().map(|o| o.volume).unwrap_or(70);
+                    if volume > 0 {
+                        if let Some(path) = clipdeck_core::sounds::startup_sound_path(&state.sound_cache_dir) {
+                            clipdeck_core::sounds::play(&clipdeck_core::sounds::at_volume(&path, volume, &state.sound_cache_dir));
+                        }
+                    }
+                }
             }
 
             // A hotkey that is taken by another program must not stop the app starting.
@@ -139,6 +149,7 @@ pub fn run() {
             commands::app::open_sounds_folder,
             commands::app::test_popup,
             commands::app::set_start_with_windows,
+            commands::app::set_startup_sound,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

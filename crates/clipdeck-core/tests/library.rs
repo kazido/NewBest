@@ -75,7 +75,10 @@ fn scan_and_query() {
     // Sounds: built-ins are written once, custom files are listed, odd names are refused.
     let sound_dir = root.join("sounds");
     sounds::ensure_builtin(&sound_dir).unwrap();
-    assert_eq!(sounds::list(&sound_dir), ["Chime.wav", "Click.wav", "Ding.wav", "Pop.wav"]);
+    assert_eq!(
+        sounds::list(&sound_dir),
+        ["Chime.wav", "Click.wav", "Ding.wav", "HappyBeep.wav", "Kaplink.wav", "Pop.wav", "Update_.wav", "Zoom Pop!.wav"]
+    );
     for name in sounds::list(&sound_dir) {
         // ffprobe confirms each generated file is a real, non-empty WAV.
         let out = std::process::Command::new("ffprobe")
@@ -84,14 +87,14 @@ fn scan_and_query() {
             .output()
             .unwrap();
         let text = String::from_utf8_lossy(&out.stdout);
-        assert!(text.contains("pcm_s16le,44100,1"), "{name}: {text}");
+        assert!(text.contains("pcm_s16le,44100,"), "{name}: {text}");
     }
     std::fs::write(sound_dir.join("Chime.wav"), b"mine").unwrap();
     std::fs::write(sound_dir.join("airhorn.WAV"), b"x").unwrap();
     std::fs::write(sound_dir.join("notes.txt"), b"x").unwrap();
     sounds::ensure_builtin(&sound_dir).unwrap();
     assert_eq!(std::fs::read(sound_dir.join("Chime.wav")).unwrap(), b"mine"); // not overwritten
-    assert_eq!(sounds::list(&sound_dir), ["airhorn.WAV", "Chime.wav", "Click.wav", "Ding.wav", "Pop.wav"]);
+    assert_eq!(sounds::list(&sound_dir), ["airhorn.WAV", "Chime.wav", "Click.wav", "Ding.wav", "HappyBeep.wav", "Kaplink.wav", "Pop.wav", "Update_.wav", "Zoom Pop!.wav"]);
     assert_eq!(sounds::resolve(&sound_dir, "Pop.wav"), Some(sound_dir.join("Pop.wav")));
     assert_eq!(sounds::resolve(&sound_dir, ""), None);
     assert_eq!(sounds::resolve(&sound_dir, "gone.wav"), None);

@@ -20,6 +20,8 @@ pub struct AppPrefs {
     /// File names of the sounds that can be chosen.
     sounds: Vec<String>,
     start_with_windows: bool,
+    /// A sound plays when ClipDeck opens.
+    startup_sound: bool,
 }
 
 #[tauri::command]
@@ -30,6 +32,7 @@ pub fn get_app_prefs(app: AppHandle, state: State<'_, AppState>) -> CommandResul
         popup_options: state.library.popup_options().map_err(|e| e.to_string())?,
         sounds: sounds::list(&state.sounds_dir),
         start_with_windows: app.autolaunch().is_enabled().unwrap_or(false),
+        startup_sound: state.library.startup_sound().map_err(|e| e.to_string())?,
     })
 }
 
@@ -110,6 +113,11 @@ pub async fn import_sound(app: AppHandle, state: State<'_, AppState>, path: Stri
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
     let folder = state.sounds_dir.clone();
     super::blocking(move || sounds::import(&tools, std::path::Path::new(&path), &folder)).await
+}
+
+#[tauri::command]
+pub fn set_startup_sound(state: State<'_, AppState>, enabled: bool) -> CommandResult<()> {
+    state.library.set_startup_sound(enabled).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
