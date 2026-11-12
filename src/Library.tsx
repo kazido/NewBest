@@ -1,19 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMenu } from "./ContextMenu";
-import { errorMessage, fileUrl, renameClip, revealInFolder, setFavorite, type Clip, type ClipQuery, type Folder, type SortKey } from "./api";
+import { FilterMenu, StatusChip } from "./FilterMenu";
+import { errorMessage, fileUrl, renameClip, revealInFolder, setFavorite, type Clip, type ClipQuery, type Folder } from "./api";
 import { formatBytes, formatDate, formatDuration, formatFps } from "./format";
 
 const MIN_CARD_WIDTH = 260;
 const GAP = 16;
-const CARD_TEXT_HEIGHT = 60;
-
-const SORTS: { key: SortKey; label: string }[] = [
-  { key: "date", label: "Date" },
-  { key: "name", label: "Name" },
-  { key: "duration", label: "Duration" },
-  { key: "size", label: "File size" },
-];
+const CARD_TEXT_HEIGHT = 56;
 
 interface Props {
   clips: Clip[];
@@ -30,17 +24,22 @@ interface Props {
   onEditClip: (clip: Clip) => void;
   onOpenFolder: (path: string) => void;
   layout: "folders" | "all";
-  groupBy: GroupBy;
-  onGroupByChange: (g: GroupBy) => void;
-  /** "" for every game, NO_GAME for clips without one, or a game name. */
-  gameFilter: string;
-  onGameFilterChange: (game: string) => void;
+  filters: Filters;
+  onFiltersChange: (filters: Filters) => void;
   /** Tells the app the clips in the order they are shown, for the player's arrows. */
   onOrder: (clips: Clip[]) => void;
 }
 
-type GroupBy = "none" | "game" | "month";
+export type GroupBy = "none" | "game" | "month";
 const NO_GAME = "\u0000none";
+
+/** What the Filters popup controls. An empty `games` list means every game. */
+export interface Filters {
+  games: string[];
+  favoritesOnly: boolean;
+  groupBy: GroupBy;
+}
+export const DEFAULT_FILTERS: Filters = { games: [], favoritesOnly: false, groupBy: "none" };
 
 type Item = { kind: "folder"; folder: Folder } | { kind: "clip"; clip: Clip };
 interface Section {
@@ -54,12 +53,15 @@ function monthLabel(ms: number): string {
 }
 
 /** Folders first, then favourites, then the rest (grouped if asked). */
-function buildSections(folders: Folder[], clips: Clip[], groupBy: GroupBy, gameFilter: string): Section[] {
-  const shown = gameFilter
-    ? clips.filter((c) => (gameFilter === NO_GAME ? !c.game : c.game === gameFilter))
-    : clips;
+function buildSections(folders: Folder[], clips: Clip[], filters: Filters): Section[] {
+  const { groupBy, games, favoritesOnly } = filters;
+  const filtering = games.length > 0 || favoritesOnly;
+  const shown = clips.filter(
+    (c) =>
+      (games.length === 0 || games.includes(c.game ?? NO_GAME)) && (!favoritesOnly || c.favorite),
+  );
   const sections: Section[] = [];
-  if (folders.length > 0 && !gameFilter) {
+  if (folders.length > 0 && !filtering) {
     sections.push({ items: folders.map((folder): Item => ({ kind: "folder", folder })) });
   }
   const asItems = (list: Clip[]) => list.map((clip): Item => ({ kind: "clip", clip }));
@@ -89,7 +91,7 @@ function buildSections(folders: Folder[], clips: Clip[], groupBy: GroupBy, gameF
 
 export function Library(props: Props) {
   const { clips, rootDir, currentDir, query, onQueryChange, onOpen, onOpenFolder, onClipChange, onEditClip } = props;
-  const { groupBy, gameFilter, onOrder } = props;
+  const { filters, onFiltersChange, onOrder } = props;
   const searching = query.search.trim() !== "";
   const folders = searching ? [] : props.folders;
   const games = useMemo(
@@ -97,8 +99,8 @@ export function Library(props: Props) {
     [clips],
   );
   const sections = useMemo(
-    () => buildSections(folders, clips, groupBy, gameFilter),
-    [folders, clips, groupBy, gameFilter],
+    () => buildSections(folders, clips, filters),
+    [folders, clips, filters],
   );
   const shownClips = sections.flatMap((s) => s.items.flatMap((i) => (i.kind === "clip" ? [i.clip] : [])));
   useEffect(() => {
@@ -118,55 +120,23 @@ export function Library(props: Props) {
           value={query.search}
           onChange={(e) => onQueryChange({ ...query, search: e.target.value })}
         />
+        <StatusChip />
         <span className="count">
           {folders.length > 0 && `${plural(folders.length, "folder")}, `}
           {plural(shownClips.length, "clip")}
         </span>
-        <label className="sort">
-          Game
-          <select value={gameFilter} onChange={(e) => props.onGameFilterChange(e.target.value)}>
-            <option value="">All games</option>
-            {games.map((g) => (
-              <option key={g} value={g}>
-                {g}
-              </option>
-            ))}
-            <option value={NO_GAME}>No game</option>
-          </select>
-        </label>
-        <label className="sort">
-          Group by
-          <select value={groupBy} onChange={(e) => props.onGroupByChange(e.target.value as GroupBy)}>
-            <option value="none">Nothing</option>
-            <option value="game">Game</option>
-            <option value="month">Month</option>
-          </select>
-        </label>
-        <label className="sort">
-          Sort by
-          <select
-            value={query.sort}
-            onChange={(e) => onQueryChange({ ...query, sort: e.target.value as SortKey })}
-          >
-            {SORTS.map((s) => (
-              <option key={s.key} value={s.key}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          onClick={() => onQueryChange({ ...query, ascending: !query.ascending })}
-          title={query.ascending ? "Ascending" : "Descending"}
-          aria-label="Toggle sort direction"
-        >
-          {query.ascending ? "\u2191" : "\u2193"}
-        </button>
+        <FilterMenu
+          filters={filters}
+          onFiltersChange={onFiltersChange}
+          games={games}
+          query={query}
+          onQueryChange={onQueryChange}
+        />
       </div>
 
       {empty ? (
         <div className="empty">
-          <p>{searching || gameFilter ? "No clips match." : "No clips in this folder yet."}</p>
+          <p>{searching || filters.games.length > 0 || filters.favoritesOnly ? "No clips match." : "No clips in this folder yet."}</p>
         </div>
       ) : (
         <Grid
@@ -403,7 +373,7 @@ function ClipCard({
           {clip.title}
         </div>
       )}
-      <div className="card-meta">
+      <div className="card-meta hover-only">
         {clip.height}p{formatFps(clip)} · {formatBytes(clip.sizeBytes)} · {formatDate(clip.createdAtMs)}
       </div>
     </div>

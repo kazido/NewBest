@@ -25,6 +25,7 @@ import { Library } from "./Library";
 import { ObsStatusPanel } from "./ObsStatusPanel";
 import { ClipPreview } from "./Player";
 import { ClipDialog } from "./ClipEditor";
+import { DEFAULT_FILTERS, type Filters } from "./Library";
 import { MenuProvider } from "./ContextMenu";
 import { PlayerView } from "./PlayerView";
 import { TitleBar } from "./TitleBar";
@@ -49,11 +50,11 @@ export default function App() {
   const [mpvProblem, setMpvProblem] = useState<string | null>(null);
 
   // Library view preferences, remembered between runs.
-  const pref = <T extends string>(key: string, fallback: T): [T, (v: T) => void] => {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
+  function usePref<T>(key: string, fallback: T): [T, (v: T) => void] {
     const [value, setValue] = useState<T>(() => {
       try {
-        return (localStorage.getItem(key) as T | null) ?? fallback;
+        const stored = localStorage.getItem(key);
+        return stored === null ? fallback : { ...fallback, ...JSON.parse(stored) };
       } catch {
         return fallback;
       }
@@ -63,16 +64,17 @@ export default function App() {
       (v: T) => {
         setValue(v);
         try {
-          localStorage.setItem(key, v);
+          localStorage.setItem(key, JSON.stringify(v));
         } catch {
           /* not saved */
         }
       },
     ];
-  };
-  const [layout, setLayout] = pref<"folders" | "all">("layout", "folders");
-  const [groupBy, setGroupBy] = pref<"none" | "game" | "month">("groupBy", "none");
-  const [gameFilter, setGameFilter] = pref<string>("gameFilter", "");
+  }
+  const [layoutPref, setLayoutPref] = usePref<{ v: "folders" | "all" }>("layout2", { v: "folders" });
+  const layout = layoutPref.v;
+  const setLayout = (v: "folders" | "all") => setLayoutPref({ v });
+  const [filters, setFilters] = usePref<Filters>("filters2", DEFAULT_FILTERS);
   const shownOrder = useRef<Clip[]>([]);
   const [editingClip, setEditingClip] = useState<Clip | null>(null);
   const updateClip = (updated: Clip) => {
@@ -299,10 +301,8 @@ export default function App() {
             onOpen={showClip}
             onClipChange={updateClip}
             layout={layout}
-            groupBy={groupBy}
-            onGroupByChange={setGroupBy}
-            gameFilter={gameFilter}
-            onGameFilterChange={setGameFilter}
+            filters={filters}
+            onFiltersChange={setFilters}
             onOrder={(list) => (shownOrder.current = list)}
             onEditClip={setEditingClip}
             onOpenFolder={(path) =>
