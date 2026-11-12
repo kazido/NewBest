@@ -10,6 +10,10 @@ use crate::{Error, Result};
 const AUDIO_KBPS: f64 = 96.0;
 /// Aim a little under the limit, since muxing adds some overhead.
 const SAFETY: f64 = 0.94;
+/// Picture heights to choose from, largest first.
+const SIZES: [u32; 6] = [1080, 720, 540, 480, 360, 240];
+/// How many bits each pixel of each frame gets, for a result that still looks clean.
+const BITS_PER_PIXEL: f64 = 0.04;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Audio {
@@ -61,17 +65,28 @@ pub fn encode(tools: &Tools, source: &Source<'_>, output: &Path, limit_bytes: u6
 }
 
 fn encode_once(tools: &Tools, source: &Source<'_>, output: &Path, video_kbps: f64, audio: Audio) -> Result<()> {
-    // Smaller pictures for lower bitrates keep the quality reasonable.
-    let height_cap = if video_kbps < 700.0 {
-        480
-    } else if video_kbps < 2500.0 {
-        720
+    // The frame rate is kept (up to 60); when the size limit is tight, the picture
+    // gets smaller instead. Pick the largest standard height that leaves enough
+    // bits per pixel for a clean-looking result.
+    let fps = source.fps.clamp(1.0, 60.0);
+    let aspect = source.width.max(1) as f64 / source.height.max(1) as f64;
+    let bits_per_second = video_kbps * 1000.0;
+    let mut height = *SIZES.last().unwrap();
+    for candidate in SIZES {
+        let width = candidate as f64 * aspect;
+        if candidate <= source.height && width * candidate as f64 * fps * BITS_PER_PIXEL <= bits_per_second {
+            height = candidate;
+            break;
+        }
+    }
+    height = height.min(source.height.max(2));
+    // Only when even the smallest picture would be starved does the frame rate drop.
+    let smallest_width = *SIZES.last().unwrap() as f64 * aspect;
+    let fps = if fps > 30.0 && smallest_width * *SIZES.last().unwrap() as f64 * fps * BITS_PER_PIXEL > bits_per_second {
+        30.0
     } else {
-        1080
+        fps
     };
-    let height = source.height.min(height_cap);
-    let fps_cap = if video_kbps < 3000.0 { 30.0 } else { 60.0 };
-    let fps = source.fps.min(fps_cap);
     let video_filter = format!("scale=-2:{height},fps={fps:.3}");
 
     let log = std::env::temp_dir().join(format!("clipdeck-pass-{}-{}", std::process::id(), video_kbps as u64));
