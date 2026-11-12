@@ -48,10 +48,44 @@ export default function App() {
   // Set when the mpv player failed to start; the basic player is used instead.
   const [mpvProblem, setMpvProblem] = useState<string | null>(null);
 
+  // Library view preferences, remembered between runs.
+  const pref = <T extends string>(key: string, fallback: T): [T, (v: T) => void] => {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    const [value, setValue] = useState<T>(() => {
+      try {
+        return (localStorage.getItem(key) as T | null) ?? fallback;
+      } catch {
+        return fallback;
+      }
+    });
+    return [
+      value,
+      (v: T) => {
+        setValue(v);
+        try {
+          localStorage.setItem(key, v);
+        } catch {
+          /* not saved */
+        }
+      },
+    ];
+  };
+  const [layout, setLayout] = pref<"folders" | "all">("layout", "folders");
+  const [groupBy, setGroupBy] = pref<"none" | "game" | "month">("groupBy", "none");
+  const [gameFilter, setGameFilter] = pref<string>("gameFilter", "");
+  const shownOrder = useRef<Clip[]>([]);
   const [editingClip, setEditingClip] = useState<Clip | null>(null);
   const updateClip = (updated: Clip) => {
     seenClips.current.set(updated.id, updated);
     setClips((all) => all.map((c) => (c.id === updated.id ? updated : c)));
+  };
+
+  // The clip before or after the open one, in the order the library shows them.
+  const neighbour = (step: number) => {
+    const list = shownOrder.current;
+    const at = openClip ? list.findIndex((c) => c.id === openClip.id) : -1;
+    const next = at >= 0 ? list[at + step] : undefined;
+    return next ? () => showClip(next) : undefined;
   };
 
   const view = place.view;
@@ -89,18 +123,19 @@ export default function App() {
   }, [goUp]);
 
   // Always fetch with the newest query and folder, and ignore out-of-date responses.
-  const wanted = { query, currentDir };
+  const wanted = { query, currentDir, layout };
   const wantedRef = useRef(wanted);
   wantedRef.current = wanted;
   const requestId = useRef(0);
 
   const refresh = useCallback(() => {
-    const { query, currentDir } = wantedRef.current;
+    const { query, currentDir, layout } = wantedRef.current;
     if (currentDir === null) return;
     const id = ++requestId.current;
     // Searching looks through subfolders as well; browsing shows one folder at a time.
     const searching = query.search.trim() !== "";
-    Promise.all([listClips(query, currentDir, searching), listFolders(currentDir)])
+    const all = layout === "all";
+    Promise.all([listClips(query, currentDir, searching || all), all ? Promise.resolve([]) : listFolders(currentDir)])
       .then(([clips, folders]) => {
         if (id !== requestId.current) return;
         setClips(clips);
@@ -126,7 +161,7 @@ export default function App() {
   useEffect(() => {
     const timer = setTimeout(refresh, 150);
     return () => clearTimeout(timer);
-  }, [query, currentDir, refresh]);
+  }, [query, currentDir, layout, refresh]);
 
   // Follow background scans.
   useEffect(() => {
@@ -236,6 +271,8 @@ export default function App() {
           <PlayerView
             clip={openClip}
             onChange={updateClip}
+            onPrev={neighbour(-1)}
+            onNext={neighbour(1)}
             onClose={goUp}
             onUnavailable={setMpvProblem}
           />
@@ -261,6 +298,12 @@ export default function App() {
             onQueryChange={setQuery}
             onOpen={showClip}
             onClipChange={updateClip}
+            layout={layout}
+            groupBy={groupBy}
+            onGroupByChange={setGroupBy}
+            gameFilter={gameFilter}
+            onGameFilterChange={setGameFilter}
+            onOrder={(list) => (shownOrder.current = list)}
             onEditClip={setEditingClip}
             onOpenFolder={(path) =>
               go({ view: "library", folder: path === rootDir ? null : path, clipId: null })
@@ -279,6 +322,8 @@ export default function App() {
             onRescan={rescan}
             onSortByGameChange={saveSortByGame}
             onGamesChanged={refresh}
+            layout={layout}
+            onLayoutChange={setLayout}
           />
         )}
       </main>

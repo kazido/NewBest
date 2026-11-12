@@ -30,6 +30,8 @@ interface Props {
   onRescan: () => void;
   onSortByGameChange: (enabled: boolean) => void;
   onGamesChanged: () => void;
+  layout: "folders" | "all";
+  onLayoutChange: (layout: "folders" | "all") => void;
 }
 
 export function SettingsView(props: Props) {
@@ -98,6 +100,18 @@ export function SettingsView(props: Props) {
           OBS
         </Heading>
         <ObsSettingsForm />
+      </section>
+
+      <section>
+        <Heading hint="Folders shows clips the way they are laid out on the drive. All clips shows every clip together, with no folders.">
+          Library view
+        </Heading>
+        <label>
+          <select value={props.layout} onChange={(e) => props.onLayoutChange(e.target.value as "folders" | "all")}>
+            <option value="folders">Folders, as on the drive</option>
+            <option value="all">All clips together</option>
+          </select>
+        </label>
       </section>
 
       <section>

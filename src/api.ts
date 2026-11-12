@@ -53,6 +53,7 @@ export interface Clip {
   thumbPath: string | null;
   status: ClipStatus;
   game: string | null;
+  favorite: boolean;
 }
 
 export type SortKey = "date" | "name" | "duration" | "size";
@@ -116,6 +117,7 @@ export const listFolders = (parent: string) => invoke<Folder[]>("list_folders", 
 export const renameClip = (id: number, title: string) => invoke<Clip>("rename_clip", { id, title });
 export const setClipGame = (id: number, game: string | null) => invoke<Clip>("set_clip_game", { id, game });
 export const revealInFolder = (path: string) => invoke<void>("reveal_in_folder", { path });
+export const setFavorite = (id: number, favorite: boolean) => invoke<Clip>("set_favorite", { id, favorite });
 export const listGames = () => invoke<string[]>("list_games");
 export const renameGame = (oldName: string, newName: string) =>
   invoke<number>("rename_game", { old: oldName, new: newName });

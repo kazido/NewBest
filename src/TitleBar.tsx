@@ -14,7 +14,7 @@ export function TitleBar() {
         <button onClick={() => win.toggleMaximize()} aria-label="Maximize">
           <svg width="10" height="10" viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9" fill="none" stroke="currentColor" /></svg>
         </button>
-        <button className="close" onClick={() => win.close()} aria-label="Close to tray">
+        <button className="win-close" onClick={() => win.close()} aria-label="Close to tray">
           <svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor" /></svg>
         </button>
       </div>

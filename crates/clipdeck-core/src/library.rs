@@ -109,6 +109,8 @@ pub struct Clip {
     pub status: ClipStatus,
     /// The game this clip is from, when known.
     pub game: Option<String>,
+    /// Starred by the user; favourites are shown first.
+    pub favorite: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -425,6 +427,12 @@ impl Library {
         Ok(())
     }
 
+    pub fn set_favorite(&self, id: i64, favorite: bool) -> Result<()> {
+        self.conn()
+            .execute("UPDATE clips SET favorite = ?2 WHERE id = ?1", params![id, favorite as i64])?;
+        Ok(())
+    }
+
     /// Every game name used by at least one clip, sorted.
     pub fn games(&self) -> Result<Vec<String>> {
         let conn = self.conn();
@@ -553,7 +561,7 @@ impl Library {
 
 const CLIP_COLUMNS: &str = "id, path, file_name, title, size_bytes, created_at_ms, duration_ms, \
      width, height, fps_num, fps_den, video_codec, container, bit_rate, audio_tracks, \
-     thumb_path, status, game";
+     thumb_path, status, game, favorite";
 
 fn clip_from_row(row: &Row<'_>) -> rusqlite::Result<Clip> {
     Ok(Clip {
@@ -575,6 +583,7 @@ fn clip_from_row(row: &Row<'_>) -> rusqlite::Result<Clip> {
         thumb_path: row.get(15)?,
         status: ClipStatus::parse(&row.get::<_, String>(16)?),
         game: row.get(17)?,
+        favorite: row.get::<_, i64>(18)? != 0,
     })
 }
 

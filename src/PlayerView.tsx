@@ -9,6 +9,9 @@ interface Props {
   clip: Clip;
   /** The clip was renamed or given a different game. */
   onChange: (clip: Clip) => void;
+  /** Go to the neighbouring clips in the library; missing at either end. */
+  onPrev?: () => void;
+  onNext?: () => void;
   onClose: () => void;
   /** Called when mpv can't start, so the app can use the basic player instead. */
   onUnavailable: (reason: string) => void;
@@ -17,7 +20,7 @@ interface Props {
 const MIX = "mix";
 
 /** Full-size player built on mpv, with our own controls. */
-export function PlayerView({ clip, onChange, onClose, onUnavailable }: Props) {
+export function PlayerView({ clip, onChange, onPrev, onNext, onClose, onUnavailable }: Props) {
   const [state, patch] = useReducer(
     (s: mpv.PlayerState, p: Partial<mpv.PlayerState>) => ({ ...s, ...p }),
     mpv.INITIAL_STATE,
@@ -147,7 +150,19 @@ export function PlayerView({ clip, onChange, onClose, onUnavailable }: Props) {
         </header>
 
         {/* Transparent: mpv's picture shows through here. */}
-        <div className="video-area" ref={videoArea} onClick={togglePlay} />
+        <div className="video-wrap">
+          <div className="video-area" ref={videoArea} onClick={togglePlay} />
+          {onPrev && (
+            <button className="nav-arrow prev" onClick={onPrev} title="Previous clip" aria-label="Previous clip">
+              ‹
+            </button>
+          )}
+          {onNext && (
+            <button className="nav-arrow next" onClick={onNext} title="Next clip" aria-label="Next clip">
+              ›
+            </button>
+          )}
+        </div>
 
         <div className="controls">
           <input

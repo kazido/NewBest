@@ -178,3 +178,11 @@ pub fn rename_game(state: State<'_, AppState>, old: String, new: String) -> Comm
     }
     state.library.rename_game(&old, new).map_err(|e| e.to_string())
 }
+
+/// Star or unstar a clip.
+#[tauri::command]
+pub fn set_favorite(state: State<'_, AppState>, id: i64, favorite: bool) -> CommandResult<Clip> {
+    let e = |e: Error| e.to_string();
+    state.library.set_favorite(id, favorite).map_err(e)?;
+    state.library.get(id).map_err(e)?.ok_or_else(|| "Clip not found.".to_string())
+}

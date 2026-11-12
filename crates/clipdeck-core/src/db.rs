@@ -43,6 +43,8 @@ const MIGRATIONS: &[&str] = &[
         exe  TEXT PRIMARY KEY,
         name TEXT NOT NULL
     );",
+    // 3: favourite clips
+    "ALTER TABLE clips ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

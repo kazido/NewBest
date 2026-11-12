@@ -177,6 +177,8 @@ fn scan_and_query() {
     assert_eq!(library.games().unwrap(), ["Old"]);
     assert_eq!(library.rename_game("Old", "New").unwrap(), 1);
     assert_eq!(library.get(first).unwrap().unwrap().game.as_deref(), Some("New"));
+    library.set_favorite(first, true).unwrap();
+    assert!(library.get(first).unwrap().unwrap().favorite);
 
     // Audio track counts survive.
     let tracks = |title: &str| all.iter().find(|c| c.title == title).unwrap().audio_tracks;
