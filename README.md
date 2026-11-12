@@ -1,108 +1,55 @@
 # ClipDeck
 
-A local, Medal-style clip manager for OBS replay clips. Windows, Tauri 2, Rust, React.
+A clip manager for your OBS replay clips, in the style of Medal. It keeps your gameplay clips tidy,
+sorted by game, and easy to watch, trim and share. Everything stays on your PC: no account, no cloud,
+no tracking.
 
-"ClipDeck" is a placeholder name.
+> Early version (0.1). It works well, but expect rough edges. Feedback is welcome.
 
-## Status
+## Download
 
-- **Library:** indexed, searchable, sortable grid; subfolders open like folders.
-- **Player:** mpv with our own controls: audio track switching, frame stepping, jump buttons.
-- **Live watching:** new clips appear automatically while the app is running. Closing the
-  window keeps it running in the system tray; use the tray menu to quit.
-- **Game sorting:** a new clip is moved into a folder named after the game that had focus
-  when it was saved, and renamed to start with the game. Can be turned off in Settings.
+Get the latest installer from the **[Releases page](../../releases/latest)**. Download the
+`ClipDeck_..._x64-setup.exe` file and run it.
 
-- **OBS control:** the sidebar shows whether OBS is ready to clip, with a button to turn the
-  replay buffer on or off, or to start OBS. Optionally ClipDeck starts OBS for you.
+Windows may say **"Windows protected your PC"** because the installer isn't signed yet. Click
+**More info**, then **Run anyway**.
 
-- **Hotkey:** Alt+Z shows or hides the window from anywhere. Change it in Settings by
-  clicking the hotkey button and pressing the keys you want.
-- **Navigation:** works like a browser. Mouse back/forward and Alt+Left/Right move between
-  pages, folders and clips; Escape goes up one level until the top of the library.
-- **Popups:** a small note in the top right when a clip is saved, or recording starts or stops.
-  Duration, size and sound are set in Settings > App. Sounds are .wav files in
-  `%APPDATA%\com.bryson.clipdeck\sounds`; add your own there.
-- **Start with Windows:** optional; opens hidden in the tray.
+ClipDeck needs Windows 10 or 11 and [OBS Studio](https://obsproject.com) (free). The first time you open
+ClipDeck, its **Guide** sets OBS up for clipping in a few clicks and gives you a short tour.
 
-Not yet: tags, rename, delete, trimming, Discord export, themes.
+## What it does
 
-## One-time setup (Windows)
+- **Library:** all your clips in one place, with thumbnails, search, filters and sorting. Folders work
+  like real folders, and moving a clip in the app moves the file on your drive.
+- **Sorted by game:** new clips are filed into a folder for the game you were playing.
+- **Player:** switch between audio tracks (game, voice, music), step frame by frame, scrub quickly.
+- **Trim and share:** lossless or precise trimming, and a Discord-sized copy placed on your clipboard.
+- **Tags, favorites, notes** and powerful filters.
+- **Cleanup:** a quick round of keep, delete, move or skip to clear out old clips.
+- **Storage:** see what's using your space.
+- **Popups and sounds** when a clip is saved, with themes to match, including animated premium themes.
 
-Run these in PowerShell. Skip any you already have.
+## Privacy
 
-```powershell
-winget install Rustlang.Rustup
-winget install OpenJS.NodeJS.LTS
-winget install Gyan.FFmpeg
-winget install Microsoft.VisualStudio.2022.BuildTools --override "--passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
-```
+ClipDeck only talks to OBS running on your own computer. It has no accounts, no telemetry and makes no
+other network connections. Your clips are never uploaded or modified in place.
 
-Close and reopen the terminal afterwards so `cargo`, `node` and `ffmpeg` are on the PATH.
+## Building from source
 
-## Run
+You need Rust, Node.js, FFmpeg and the Visual Studio C++ build tools (Windows).
 
 ```powershell
-cd ClipDeck
 npm install
-npx tauri-plugin-libmpv-api setup-lib
-npm run tauri dev
+npx tauri-plugin-libmpv-api setup-lib   # downloads the mpv player libraries
+npm run tauri dev                       # run the app
+npm run setup-ffmpeg                    # before building an installer: bundles FFmpeg
+npm run tauri build                     # creates the installer
 ```
 
-`setup-lib` downloads the two mpv libraries into `src-tauri/lib`. It only needs to run once.
+Tests for the core logic: `cd crates/clipdeck-core && cargo test` (needs FFmpeg on your PATH).
 
-The first run compiles a few hundred Rust crates and takes several minutes. Later runs take seconds.
+## Third-party software
 
-## One-time OBS setup
-
-1. In OBS: Tools > WebSocket Server Settings > tick "Enable WebSocket server".
-2. Click "Show Connect Info" and copy the password.
-3. In ClipDeck: Settings > OBS > paste the password > Save and connect.
-
-The replay buffer must also be enabled in OBS (Settings > Output > Replay Buffer), which it
-already is if Alt+S works for you today.
-
-## What to test (hotkey, popups, startup)
-
-1. Settings > App > "Test popup": a card should slide in at the top right of your main
-   screen and fade after a few seconds, without taking focus.
-2. Press Alt+S in a game: "Clip saved" should pop up. Try a game in borderless and one in
-   fullscreen to see where it shows.
-3. Turn the replay buffer off and on from the sidebar: "Not recording" then "Ready to clip".
-4. Press Alt+Z from another program: the window appears. Press it again: it hides.
-5. "Start with Windows" only works properly from an installed build, not from
-   `npm run tauri dev`. To make one: `npm run tauri build`, then run the installer it
-   reports under `src-tauri\target\release\bundle`.
-
-Shortcuts: Space play/pause, Left/Right 5 seconds, `,` and `.` one frame, M mute, Esc back.
-
-If the mpv libraries are missing or fail to load, the app falls back to the basic
-browser player and says why in the preview.
-
-The index and thumbnails live in `%APPDATA%\com.bryson.clipdeck`. Delete that folder to start fresh.
-
-## Layout
-
-```
-src/                      React UI
-  api.ts                  the only file that calls the Rust backend
-  mpv.ts                  the only file that talks to the mpv player
-  PlayerView.tsx          mpv player with our controls
-  Player.tsx              basic fallback player
-src-tauri/                Tauri shell: commands and app state, no logic
-crates/clipdeck-core/     all real logic; no Tauri dependency
-  src/media/              FFmpeg and FFprobe: locate, probe, thumbnail
-  src/db.rs               SQLite connection and schema migrations
-  src/library.rs          the clip index: queries, settings
-  src/scan.rs             sync the index with the clips folder
-  src/live.rs             watch the folder and add new clips as they are saved
-  src/games.rs            detect the game in focus; game folder and file names
-  src/obs.rs              talk to OBS: replay buffer status and control, launch OBS
-```
-
-Test the core logic without launching the app:
-
-```powershell
-cd crates/clipdeck-core
-cargo test
-```
+ClipDeck's installer includes [FFmpeg](https://ffmpeg.org) and [mpv](https://mpv.io)
+(libmpv), which are separate projects with their own licenses. OBS Studio is not included; install
+it from [obsproject.com](https://obsproject.com).
