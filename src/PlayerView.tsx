@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { clipDetails, clipKeyframes, errorMessage, type Clip } from "./api";
+import { clipDetails, clipKeyframes, ensureScrubProxy, errorMessage, fileUrl, type Clip } from "./api";
 import { ClipEditor } from "./ClipEditor";
 import { Visualizer } from "./Visualizer";
 import { TrimPanel, type TrimState } from "./TrimPanel";
@@ -149,9 +149,40 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
     });
   }
 
-  // Seeks go out one at a time, and only the newest waiting one is kept, so
-  // dragging never builds up a queue. While moving they land on keyframes
-  // (fast); the last one, when the pointer is released, is exact.
+  // ---- scrubbing ----
+  // Dragging the playhead shows frames from a small copy of the clip in which
+  // every frame is a keyframe (made the first time you scrub, then kept), so
+  // the picture follows the pointer at full speed. The real player makes one
+  // exact jump when you let go. Until the copy is ready, dragging uses quick
+  // keyframe jumps instead.
+  const [proxyUrl, setProxyUrl] = useState<string | null>(null);
+  const [overlayOn, setOverlayOn] = useState(false);
+  const proxyAsked = useRef<string | null>(null);
+  const scrubVideo = useRef<HTMLVideoElement>(null);
+  const scrubbing = useRef(false);
+  const resumeAfter = useRef(false);
+  const latest = useRef(state);
+  latest.current = state;
+
+  useEffect(() => {
+    setProxyUrl(null);
+    setOverlayOn(false);
+    proxyAsked.current = null;
+    scrubbing.current = false;
+  }, [clip.id, clip.sizeBytes]);
+
+  function askForProxy() {
+    const key = `${clip.id}-${clip.sizeBytes}`;
+    if (proxyAsked.current === key) return;
+    proxyAsked.current = key;
+    ensureScrubProxy(clip.id)
+      .then((path) => proxyAsked.current === key && setProxyUrl(fileUrl(path)))
+      .catch(() => {
+        if (proxyAsked.current === key) proxyAsked.current = null;
+      });
+  }
+
+  // Seeks go out one at a time, keeping only the newest one waiting.
   const seekBusy = useRef(false);
   const seekNext = useRef<{ t: number; fast: boolean } | null>(null);
   function seekSmooth(t: number, fast: boolean) {
@@ -171,10 +202,40 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
       });
   }
 
-  // While dragging, show the pointer's position at once.
+  // Called for every move of a drag (final = false) and once on release (final = true).
   function scrub(seconds: number, final: boolean) {
     setScrubTime(final ? null : seconds);
-    seekSmooth(seconds, !final);
+    if (!final) {
+      if (!scrubbing.current) {
+        scrubbing.current = true;
+        const s = latest.current;
+        resumeAfter.current = !s.paused && !s.ended;
+        if (resumeAfter.current) run(mpv.setPaused(true));
+        askForProxy();
+        if (scrubVideo.current) scrubVideo.current.currentTime = s.time;
+      }
+      if (proxyUrl && scrubVideo.current) {
+        scrubVideo.current.currentTime = seconds;
+        setOverlayOn(true);
+      } else {
+        seekSmooth(seconds, true);
+      }
+      return;
+    }
+    if (!scrubbing.current) {
+      seekSmooth(seconds, false);
+      return;
+    }
+    scrubbing.current = false;
+    // Put the real player exactly there, then swap the stand-in picture away.
+    seekNext.current = null;
+    mpv
+      .seekTo(seconds)
+      .catch(() => {})
+      .finally(() => {
+        setTimeout(() => setOverlayOn(false), 120);
+        if (resumeAfter.current) run(mpv.setPaused(false));
+      });
   }
 
   // Keyboard shortcuts.
@@ -230,6 +291,16 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
         {/* Transparent: mpv's picture shows through here. */}
         <div className="video-wrap">
           <div className="video-area" ref={videoArea} onClick={togglePlay} />
+          {proxyUrl && (
+            <video
+              ref={scrubVideo}
+              className={overlayOn ? "scrub-video on" : "scrub-video"}
+              src={proxyUrl}
+              muted
+              preload="auto"
+              tabIndex={-1}
+            />
+          )}
           {onPrev && (
             <button className="nav-arrow prev" onClick={onPrev} title="Previous clip" aria-label="Previous clip">
               ‹
@@ -251,7 +322,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
               keyframes={keyframes}
               trim={trim}
               onTrim={setTrim}
-              onSeek={(t, final) => seekSmooth(t, !final)}
+              onSeek={scrub}
               onClose={() => setTrim(null)}
               onExported={onExported}
               onOpenClip={onOpenClip}

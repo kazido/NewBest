@@ -283,3 +283,25 @@ pub async fn export_trim(
     })
     .await
 }
+
+/// The small every-frame-is-a-keyframe copy of a clip that makes scrubbing smooth.
+/// Made the first time it is asked for and kept for next time. Returns its path.
+#[tauri::command]
+pub async fn ensure_scrub_proxy(app: AppHandle, state: State<'_, AppState>, id: i64) -> CommandResult<String> {
+    let tools = state.tools(&app).map_err(|e| e.to_string())?;
+    let library = state.library.clone();
+    blocking(move || {
+        let clip = library
+            .get(id)?
+            .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
+        let folder = library
+            .thumbs_dir()
+            .parent()
+            .map(|p| p.join("scrub"))
+            .unwrap_or_else(|| PathBuf::from("scrub"));
+        let output = folder.join(format!("{}-{}.mp4", clip.id, clip.size_bytes));
+        clipdeck_core::media::proxy::ensure(&tools, Path::new(&clip.path), &output)?;
+        Ok(output.to_string_lossy().into_owned())
+    })
+    .await
+}
