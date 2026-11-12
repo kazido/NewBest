@@ -2,7 +2,7 @@ import { useState } from "react";
 import { errorMessage, revealInFolder, shareClip, type Clip, type Shared } from "./api";
 import { clock } from "./TrimPanel";
 
-const LIMITS = [8, 10, 25, 50, 100];
+const LIMITS = [8, 10, 20, 50, 100];
 
 function stored<T>(key: string, fallback: T): T {
   try {
@@ -34,7 +34,10 @@ export function SharePanel({
   trackNames: string[];
   onClose: () => void;
 }) {
-  const [limit, setLimit] = useState<number>(() => stored("shareLimit", 10));
+  const [limit, setLimit] = useState<number>(() => {
+    const saved = stored("shareLimit", 20);
+    return LIMITS.includes(saved) ? saved : 20;
+  });
   const [audio, setAudio] = useState<string>(clip.audioTracks > 1 ? "mix" : clip.audioTracks === 1 ? "0" : "none");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Shared | null>(null);
@@ -64,7 +67,7 @@ export function SharePanel({
         <span className="muted">
           {range ? `Selection ${clock(start)} to ${clock(end)}` : `Whole clip, ${clock(end)}`}
         </span>
-        <label className="trim-mode" title="The copy is squeezed to fit under this size. Discord's limit for most people is 10 MB.">
+        <label className="trim-mode" title="The copy is squeezed to fit under this size. Discord's limit is 20 MB.">
           Size limit
           <select value={limit} onChange={(e) => setLimit(Number(e.target.value))}>
             {LIMITS.map((l) => (
