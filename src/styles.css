@@ -760,14 +760,13 @@ button:hover:not(:disabled), select:hover { border-color: rgb(var(--accent-rgb) 
    Headings (and a few big numbers) use the theme's heading font; everything else uses the body font.
    font-size-adjust keeps every font at about the same visual size, so switching never makes text jump. */
 h1, h2, h3, .cu-big, .cu-num, .age-size, .toast-title, .cu-round-name { font-family: var(--font-heading); font-size-adjust: 0.5; }
-:root[data-theme="black"] { --font-heading: Bahnschrift, "Segoe UI", sans-serif; }
-:root[data-theme="nord"] { --font-heading: "Segoe UI Semilight", "Segoe UI", sans-serif; }
-:root[data-theme="dracula"] { --font-heading: "Cascadia Code", "Cascadia Mono", Consolas, monospace; }
-:root[data-theme="obsidian"], :root[data-theme="lavender"] { --font-heading: Constantia, Georgia, serif; }
-:root[data-theme="mocha"], :root[data-theme="cappuccino"] { --font-heading: Georgia, serif; }
-:root[data-theme="rose"] { --font-heading: Gabriola, "Palatino Linotype", Georgia, serif; }
-:root[data-theme="mint"] { --font-heading: Candara, "Segoe UI", sans-serif; }
-/* Gabriola is small on the line, :root[data-theme="rose"]:not([data-font="custom"]) h1 { font-size: 34px; }
-:root[data-theme="rose"]:not([data-font="custom"]) h2 { font-size: 22px; }
+/* Gabriola is small on the line { font-size: 34px; }
 /* A font chosen in Settings overrides all of that */
 :root[data-font="custom"] { --font-body: var(--font-override); --font-heading: var(--font-override); font-size-adjust: 0.5; }
+:root[data-font="custom"] { --font-body: var(--font-override); --font-heading: var(--font-override); font-size-adjust: 0.5; }
+.game-row { gap: 14px; }
+.game-icon { width: 34px; height: 34px; border-radius: 8px; object-fit: contain; flex: none; background: var(--panel-2); padding: 3px; }
+.game-icon.placeholder { display: grid; place-items: center; font-weight: 700; color: var(--muted); padding: 0; }
+.game-name { display: grid; gap: 1px; font-weight: 600; }
+.game-pill img { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+.game-dot-icon { width: 16px; height: 16px; border-radius: 3px; flex: none; }

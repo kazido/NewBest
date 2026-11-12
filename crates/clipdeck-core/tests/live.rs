@@ -42,6 +42,7 @@ fn new_clips_are_sorted_and_indexed() {
             focus.lock().unwrap().map(|exe| ForegroundApp {
                 exe: exe.to_string(),
                 window_title: String::new(),
+                path: String::new(),
             })
         })
     };

@@ -144,6 +144,43 @@ pub fn play(path: &Path) {
     }
 }
 
+/// Until when a sound that must not be interrupted is still playing.
+static BUSY_UNTIL: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+/// Play a sound that others should wait for (the one when the app opens). Windows can only
+/// play one sound at a time, and a new one cuts the old one off.
+pub fn play_tracked(path: &Path, length: std::time::Duration) {
+    play(path);
+    if let Ok(mut busy) = BUSY_UNTIL.lock() {
+        *busy = Some(std::time::Instant::now() + length);
+    }
+}
+
+/// Play a sound, but if a tracked one is still going, wait for it to finish first.
+pub fn play_when_free(path: &Path) {
+    let wait = BUSY_UNTIL
+        .lock()
+        .ok()
+        .and_then(|busy| *busy)
+        .map(|until| until.saturating_duration_since(std::time::Instant::now()))
+        .unwrap_or_default();
+    if wait.is_zero() {
+        play(path);
+    } else {
+        let path = path.to_path_buf();
+        std::thread::spawn(move || {
+            std::thread::sleep(wait);
+            play(&path);
+        });
+    }
+}
+
+/// How long the startup sound lasts.
+pub fn startup_sound_length() -> std::time::Duration {
+    // 44.1 kHz, stereo, 16-bit: 176,400 bytes a second
+    std::time::Duration::from_secs_f64((STARTUP_WAV.len().saturating_sub(44)) as f64 / 176_400.0)
+}
+
 // --- Built-in sounds, made from sine waves ------------------------------------
 
 /// A sine tone that swells in gently and dies away, ending in silence.

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { gameColor } from "./format";
+import { useGameIcons } from "./GameIcons";
 import { getObsStatus, onObsStatus, type ClipQuery, type ObsStatus, type SortKey } from "./api";
 import type { Filters, GroupBy } from "./Library";
 
@@ -183,6 +184,7 @@ function GamePicker({
   onToggle: (game: string) => void;
 }) {
   const [search, setSearch] = useState("");
+  const icons = useGameIcons();
   const label = (g: string) => g;
   const options = games.filter((g) => label(g).toLowerCase().includes(search.trim().toLowerCase()));
   return (
@@ -206,7 +208,7 @@ function GamePicker({
         {options.map((g) => (
           <label key={g}>
             <input type="checkbox" checked={selected.includes(g)} onChange={() => onToggle(g)} />
-            <i className="game-dot" style={{ background: gameColor(g) }} />
+            {icons.icon(g) ? <img className="game-dot-icon" src={icons.icon(g)} alt="" /> : <i className="game-dot" style={{ background: gameColor(g) }} />}
             {label(g)}
           </label>
         ))}

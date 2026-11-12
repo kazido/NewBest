@@ -198,6 +198,17 @@ pub struct Folder {
     pub thumbs: Vec<String>,
 }
 
+/// A program that is tied to a game.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameProgram {
+    pub game: String,
+    /// The program's file name in lower case, e.g. "rocketleague.exe".
+    pub exe: String,
+    /// Full path, when known.
+    pub path: Option<String>,
+}
+
 /// A named share of the library's space.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -473,19 +484,58 @@ impl Library {
     /// The game name for a program, or None if it is not a game. The first
     /// answer for each program is remembered, so a later rename sticks.
     pub fn game_for_exe(&self, exe: &str) -> Result<Option<String>> {
+        self.game_for_app(exe, None)
+    }
+
+    /// Like `game_for_exe`, and also remembers where the program lives (so its icon can be shown).
+    pub fn game_for_app(&self, exe: &str, path: Option<&str>) -> Result<Option<String>> {
         let key = exe.to_lowercase();
         let conn = self.conn();
         let stored: Option<String> = conn
             .query_row("SELECT name FROM games WHERE exe = ?1", [&key], |row| row.get(0))
             .optional()?;
         if stored.is_some() {
+            if let Some(path) = path.filter(|p| !p.is_empty()) {
+                conn.execute("UPDATE games SET exe_path = ?2 WHERE exe = ?1", params![key, path])?;
+            }
             return Ok(stored);
         }
         let Some(name) = crate::games::default_game_name(exe) else {
             return Ok(None);
         };
-        conn.execute("INSERT INTO games (exe, name) VALUES (?1, ?2)", params![key, name])?;
+        conn.execute(
+            "INSERT INTO games (exe, name, exe_path) VALUES (?1, ?2, ?3)",
+            params![key, name, path.filter(|p| !p.is_empty())],
+        )?;
         Ok(Some(name))
+    }
+
+    /// Every program ClipDeck knows a game for, with where it lives when known.
+    pub fn game_programs(&self) -> Result<Vec<GameProgram>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare("SELECT name, exe, exe_path FROM games ORDER BY name COLLATE NOCASE")?;
+        let rows = stmt
+            .query_map([], |row| Ok(GameProgram { game: row.get(0)?, exe: row.get(1)?, path: row.get(2)? }))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    /// Tell ClipDeck that a program belongs to a game: new clips made while it is in
+    /// front are sorted into that game, and its icon can be shown.
+    pub fn link_program(&self, game: &str, path: &str) -> Result<()> {
+        let exe = Path::new(path)
+            .file_name()
+            .map(|n| n.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        if exe.is_empty() {
+            return Ok(());
+        }
+        self.conn().execute(
+            "INSERT INTO games (exe, name, exe_path) VALUES (?1, ?2, ?3)
+             ON CONFLICT(exe) DO UPDATE SET name = excluded.name, exe_path = excluded.exe_path",
+            params![exe, game, path],
+        )?;
+        Ok(())
     }
 
     pub fn set_game(&self, id: i64, game: Option<&str>) -> Result<()> {

@@ -574,3 +574,58 @@ pub async fn copy_clip_file(state: State<'_, AppState>, id: i64) -> CommandResul
     })
     .await
 }
+
+/// A program tied to a game, with its icon when one could be made.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProgramInfo {
+    game: String,
+    exe: String,
+    icon_path: Option<String>,
+}
+
+fn program_infos(library: &clipdeck_core::library::Library) -> clipdeck_core::Result<Vec<ProgramInfo>> {
+    let folder = library
+        .thumbs_dir()
+        .parent()
+        .map(|p| p.join("game-icons"))
+        .unwrap_or_else(|| PathBuf::from("game-icons"));
+    let mut out = Vec::new();
+    for program in library.game_programs()? {
+        let mut icon_path = None;
+        if let Some(path) = program.path.as_deref().filter(|p| Path::new(p).is_file()) {
+            let file = folder.join(format!("{}.png", program.exe.replace(|c: char| !c.is_alphanumeric(), "_")));
+            let stale = std::fs::metadata(&file)
+                .and_then(|m| m.modified())
+                .ok()
+                .zip(std::fs::metadata(path).and_then(|m| m.modified()).ok())
+                .is_none_or(|(icon, exe)| icon < exe);
+            if stale {
+                let _ = clipdeck_core::games::extract_icon(Path::new(path), &file);
+            }
+            if file.is_file() {
+                icon_path = Some(file.to_string_lossy().into_owned());
+            }
+        }
+        out.push(ProgramInfo { game: program.game, exe: program.exe, icon_path });
+    }
+    Ok(out)
+}
+
+/// The programs ClipDeck knows for each game, with their icons.
+#[tauri::command]
+pub async fn list_game_programs(state: State<'_, AppState>) -> CommandResult<Vec<ProgramInfo>> {
+    let library = state.library.clone();
+    blocking(move || program_infos(&library)).await
+}
+
+/// Tie a program (an .exe the person picked) to a game.
+#[tauri::command]
+pub async fn link_game_program(state: State<'_, AppState>, game: String, path: String) -> CommandResult<Vec<ProgramInfo>> {
+    let library = state.library.clone();
+    blocking(move || {
+        library.link_program(game.trim(), &path)?;
+        program_infos(&library)
+    })
+    .await
+}

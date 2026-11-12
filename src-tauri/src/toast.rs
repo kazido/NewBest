@@ -84,7 +84,8 @@ pub fn show_always(app: &AppHandle, kind: Kind, sound: SoundEvent, title: &str, 
             SoundEvent::Stopped => &options.sound_stopped,
         };
         if let Some(path) = sounds::resolve(&state.sounds_dir, chosen) {
-            sounds::play(&sounds::at_volume(&path, options.volume, &state.sound_cache_dir));
+            // A popup never cuts off the opening sound; it waits its turn
+            sounds::play_when_free(&sounds::at_volume(&path, options.volume, &state.sound_cache_dir));
         }
     }
 

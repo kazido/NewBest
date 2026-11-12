@@ -197,7 +197,7 @@ impl Ingest {
         // already inside a subfolder was put there on purpose.
         let game = match app {
             Some(app) if path.parent() == Some(self.dir.as_path()) && self.library.sort_by_game()? => {
-                self.library.game_for_exe(&app.exe)?
+                self.library.game_for_app(&app.exe, Some(&app.path))?
             }
             _ => None,
         };

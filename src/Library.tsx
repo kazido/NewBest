@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMenu } from "./ContextMenu";
 import { useNotice } from "./Notice";
+import { useGameIcons } from "./GameIcons";
 import * as mpv from "./mpv";
 import { ConfirmDelete, GameDialog, SelectionBar, TagDialog } from "./BulkActions";
 import { FilterMenu, StatusChip } from "./FilterMenu";
@@ -446,6 +447,7 @@ function ClipCard({
   selection: Selection;
 }) {
   const notify = useNotice();
+  const gameIcons = useGameIcons();
   const isSelected = selection.ids.has(clip.id);
   const showMenu = useMenu();
   const [renaming, setRenaming] = useState(false);
@@ -531,7 +533,11 @@ function ClipCard({
         </button>
         {clip.game && (
           <span className="game-pill" title={clip.game}>
-            <i style={{ background: gameColor(clip.game) }} />
+            {gameIcons.icon(clip.game) ? (
+              <img src={gameIcons.icon(clip.game)} alt="" />
+            ) : (
+              <i style={{ background: gameColor(clip.game) }} />
+            )}
             {clip.game}
           </span>
         )}

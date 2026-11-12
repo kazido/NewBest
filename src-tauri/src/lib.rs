@@ -38,6 +38,9 @@ pub fn run() {
             let previews = data_dir.join("previews");
             std::fs::create_dir_all(&previews)?;
             scope.allow_directory(&previews, true)?;
+            let icons = data_dir.join("game-icons");
+            std::fs::create_dir_all(&icons)?;
+            scope.allow_directory(&icons, true)?;
             if let Some(dir) = &source_dir {
                 scope.allow_directory(dir, true)?;
             }
@@ -76,7 +79,10 @@ pub fn run() {
                     let volume = state.library.popup_options().map(|o| o.volume).unwrap_or(70);
                     if volume > 0 {
                         if let Some(path) = clipdeck_core::sounds::startup_sound_path(&state.sound_cache_dir) {
-                            clipdeck_core::sounds::play(&clipdeck_core::sounds::at_volume(&path, volume, &state.sound_cache_dir));
+                            clipdeck_core::sounds::play_tracked(
+                                &clipdeck_core::sounds::at_volume(&path, volume, &state.sound_cache_dir),
+                                clipdeck_core::sounds::startup_sound_length(),
+                            );
                         }
                     }
                 }
@@ -123,6 +129,8 @@ pub fn run() {
             commands::library::suggest_games,
             commands::library::assign_games,
             commands::library::copy_clip_file,
+            commands::library::list_game_programs,
+            commands::library::link_game_program,
             commands::library::copy_clip_files,
             commands::library::cleanup_info,
             commands::library::cleanup_batch,

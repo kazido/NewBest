@@ -26,6 +26,7 @@ import { ObsStatusPanel } from "./ObsStatusPanel";
 import { ClipPreview } from "./Player";
 import { DEFAULT_FILTERS, type Filters } from "./Library";
 import { MenuProvider } from "./ContextMenu";
+import { GameIconProvider } from "./GameIcons";
 import { NoticeProvider } from "./Notice";
 import { StorageView } from "./StorageView";
 import { CleanupView } from "./CleanupView";
@@ -249,6 +250,7 @@ export default function App() {
   const inPlayer = openClip !== null && mpvProblem === null;
 
   return (
+    <GameIconProvider>
     <NoticeProvider>
     <ThemeFX theme={theme} motion={motion} paused={inPlayer || cleanupPlaying} />
     <MenuProvider>
@@ -424,5 +426,6 @@ export default function App() {
     </div>
     </MenuProvider>
     </NoticeProvider>
+    </GameIconProvider>
   );
 }

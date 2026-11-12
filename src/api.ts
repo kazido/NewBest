@@ -193,6 +193,17 @@ export const resetReviewed = () => invoke<void>("reset_reviewed");
 export const clipKeyframes = (id: number) => invoke<number[]>("clip_keyframes", { id });
 export const exportTrim = (id: number, start: number, end: number, precise: boolean, keepOriginal: boolean) =>
   invoke<Clip>("export_trim", { id, start, end, precise, keepOriginal });
+export interface GameProgram {
+  game: string;
+  exe: string;
+  iconPath: string | null;
+}
+export const listGamePrograms = () => invoke<GameProgram[]>("list_game_programs");
+export const linkGameProgram = (game: string, path: string) => invoke<GameProgram[]>("link_game_program", { game, path });
+export async function pickProgramFile(): Promise<string | null> {
+  const picked = await open({ multiple: false, filters: [{ name: "Programs", extensions: ["exe"] }] });
+  return typeof picked === "string" ? picked : null;
+}
 export const listGames = () => invoke<string[]>("list_games");
 export const renameGame = (oldName: string, newName: string) =>
   invoke<number>("rename_game", { old: oldName, new: newName });

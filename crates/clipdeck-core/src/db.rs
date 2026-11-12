@@ -62,6 +62,8 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE clips ADD COLUMN pending_delete INTEGER NOT NULL DEFAULT 0;",
     // 7: a free-text note on each clip
     "ALTER TABLE clips ADD COLUMN notes TEXT NOT NULL DEFAULT '';",
+    // 8: where each game's program lives, so its icon can be shown
+    "ALTER TABLE games ADD COLUMN exe_path TEXT;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

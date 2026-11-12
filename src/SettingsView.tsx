@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { UI_SCALES } from "./useUiScale";
 import { FONTS, THEMES, THEME_GROUPS, type ThemeName } from "./useTheme";
-import { assignGames, suggestGames, type GameSuggestion } from "./api";
+import { assignGames, pickProgramFile, suggestGames, type GameSuggestion } from "./api";
+import { useGameIcons } from "./GameIcons";
 import {
   errorMessage,
   getAppPrefs,
@@ -304,6 +305,7 @@ function GamesList({ onChanged }: { onChanged: () => void }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+  const icons = useGameIcons();
 
   const load = () => listGames().then(setGames).catch((e) => setProblem(errorMessage(e)));
   useEffect(() => {
@@ -318,6 +320,7 @@ function GamesList({ onChanged }: { onChanged: () => void }) {
       }
       setEditing(null);
       load();
+      icons.reload();
     } catch (e) {
       setProblem(errorMessage(e));
     }
@@ -340,8 +343,32 @@ function GamesList({ onChanged }: { onChanged: () => void }) {
             <button onClick={() => setEditing(null)}>Cancel</button>
           </div>
         ) : (
-          <div className="setting-row" key={game}>
-            <span>{game}</span>
+          <div className="setting-row game-row" key={game}>
+            {icons.icon(game) ? (
+              <img className="game-icon" src={icons.icon(game)} alt="" />
+            ) : (
+              <span className="game-icon placeholder" aria-hidden>
+                {game.slice(0, 1).toUpperCase()}
+              </span>
+            )}
+            <span className="game-name">
+              {game}
+              {icons.program(game) && <span className="muted small"> {icons.program(game)}</span>}
+            </span>
+            <span className="spacer" />
+            <button
+              data-hint="Pick the game's program (.exe). ClipDeck then shows its icon, and clips made while it is in front are sorted into this game."
+              onClick={async () => {
+                try {
+                  const file = await pickProgramFile();
+                  if (file) await icons.link(game, file);
+                } catch (e) {
+                  setProblem(errorMessage(e));
+                }
+              }}
+            >
+              Link program…
+            </button>
             <button
               onClick={() => {
                 setEditing(game);

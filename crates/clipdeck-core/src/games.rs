@@ -11,6 +11,8 @@ pub struct ForegroundApp {
     /// Executable file name, e.g. "RocketLeague.exe".
     pub exe: String,
     pub window_title: String,
+    /// Full path of the program, when Windows would tell us.
+    pub path: String,
 }
 
 /// Programs that are never a game, so clips made while they have focus are
@@ -155,6 +157,26 @@ pub fn sorted_file_name(game: &str, original: &str) -> String {
     }
 }
 
+/// Save a program's icon as a small PNG. Windows only; an error elsewhere.
+pub fn extract_icon(exe: &Path, out: &Path) -> crate::Result<()> {
+    if let Some(parent) = out.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let quote = |p: &Path| p.to_string_lossy().replace(char::from(39), "''");
+    let script = format!(
+        "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.Drawing; \
+         $i = [System.Drawing.Icon]::ExtractAssociatedIcon('{}'); \
+         $b = $i.ToBitmap(); $b.Save('{}', [System.Drawing.Imaging.ImageFormat]::Png)",
+        quote(exe),
+        quote(out)
+    );
+    crate::media::tools::run(
+        "powershell",
+        crate::media::tools::command(Path::new("powershell")).args(["-NoProfile", "-NonInteractive", "-Command", &script]),
+    )?;
+    Ok(())
+}
+
 /// The program that has focus right now. Always None off Windows.
 #[cfg(not(windows))]
 pub fn foreground_app() -> Option<ForegroundApp> {
@@ -204,7 +226,7 @@ pub fn foreground_app() -> Option<ForegroundApp> {
         let title_len = GetWindowTextW(window, title.as_mut_ptr(), title.len() as i32);
         let window_title = String::from_utf16_lossy(&title[..title_len.max(0) as usize]);
 
-        Some(ForegroundApp { exe, window_title })
+        Some(ForegroundApp { exe, window_title, path: full_path })
     }
 }
 

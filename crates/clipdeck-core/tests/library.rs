@@ -229,6 +229,11 @@ fn scan_and_query() {
     assert_eq!(library.cleanup_pool(Some(36500)).unwrap().0, 0);
     assert_eq!(library.cleanup_remaining_older(Some(36500)).unwrap(), 0);
     assert!(library.cleanup_batch_older(2, Some(36500)).unwrap().is_empty());
+    assert_eq!(library.game_for_app("RocketLeague.exe", Some("C:/Games/RocketLeague.exe")).unwrap().as_deref(), Some("Rocket League"));
+    let programs = library.game_programs().unwrap();
+    assert!(programs.iter().any(|p| p.exe == "rocketleague.exe" && p.path.as_deref() == Some("C:/Games/RocketLeague.exe")));
+    library.link_program("My Game", "D:/Stuff/mygame.exe").unwrap();
+    assert_eq!(library.game_for_exe("MyGame.exe").unwrap().as_deref(), Some("My Game"));
     library.reset_reviewed().unwrap();
     assert_eq!(library.cleanup_remaining().unwrap(), remaining);
     library.set_favorite(first, true).unwrap();
