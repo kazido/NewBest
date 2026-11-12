@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { UI_SCALES } from "./useUiScale";
+import { THEMES, type ThemeName } from "./useTheme";
 import {
   errorMessage,
   getAppPrefs,
@@ -35,6 +36,8 @@ interface Props {
   onSortByGameChange: (enabled: boolean) => void;
   onGamesChanged: () => void;
   page: SettingsPage;
+  theme: ThemeName;
+  onThemeChange: (theme: ThemeName) => void;
   uiScale: number;
   onUiScaleChange: (scale: number) => void;
   layout: "folders" | "all";
@@ -117,6 +120,21 @@ export function SettingsView(props: Props) {
           OBS
         </Heading>
         <ObsSettingsForm />
+      </section>
+
+      <section hidden={props.page !== "display"}>
+        <Heading hint="The colours of the whole app. Black is black and white with sharp corners and a moving shine on hover.">
+          Theme
+        </Heading>
+        <label>
+          <select value={props.theme} onChange={(e) => props.onThemeChange(e.target.value as ThemeName)}>
+            {THEMES.map((t) => (
+              <option key={t.key} value={t.key}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </label>
       </section>
 
       <section hidden={props.page !== "display"}>

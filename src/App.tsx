@@ -31,6 +31,7 @@ import { CleanupView } from "./CleanupView";
 import { PlayerView } from "./PlayerView";
 import { TitleBar } from "./TitleBar";
 import { useUiScale } from "./useUiScale";
+import { useTheme } from "./useTheme";
 import { SettingsView, SETTINGS_PAGES, type SettingsPage } from "./SettingsView";
 import { HOME, useNavigation } from "./navigation";
 
@@ -79,6 +80,7 @@ export default function App() {
   const [filters, setFilters] = usePref<Filters>("filters2", DEFAULT_FILTERS);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>("clips");
   const [uiScale, setUiScale] = useUiScale();
+  const [theme, setTheme] = useTheme();
   const shownOrder = useRef<Clip[]>([]);
   const [editingClip, setEditingClip] = useState<Clip | null>(null);
   const updateClip = (updated: Clip) => {
@@ -361,6 +363,8 @@ export default function App() {
             onSortByGameChange={saveSortByGame}
             onGamesChanged={refresh}
             page={settingsPage}
+            theme={theme}
+            onThemeChange={setTheme}
             uiScale={uiScale}
             onUiScaleChange={setUiScale}
             layout={layout}
