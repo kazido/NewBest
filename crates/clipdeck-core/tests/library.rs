@@ -242,7 +242,7 @@ fn scan_and_query() {
     library.link_program("My Game", "D:/Stuff/mygame.exe").unwrap();
     assert_eq!(library.game_for_exe("MyGame.exe").unwrap().as_deref(), Some("My Game"));
     library.reset_reviewed().unwrap();
-    assert_eq!(library.cleanup_remaining + 1().unwrap(), remaining);
+    assert_eq!(library.cleanup_remaining().unwrap(), remaining + 1);
     // Tag colors, renaming (with merging) and deleting
     library.set_tags(first, &["Alpha".into(), "Beta".into()]).unwrap();
     library.set_tag_color("Alpha", Some("#ff6b6b")).unwrap();
