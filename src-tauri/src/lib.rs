@@ -157,6 +157,8 @@ pub fn run() {
             obs::get_obs_settings,
             obs::set_obs_settings,
             obs::launch_obs,
+            obs::read_obs_setup,
+            obs::apply_obs_setup,
             commands::app::get_app_prefs,
             commands::app::set_hotkey,
             commands::app::pause_hotkey,

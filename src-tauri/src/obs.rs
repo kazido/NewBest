@@ -143,3 +143,40 @@ pub fn launch_obs() -> CommandResult<()> {
     let exe = obs::find_obs(None).ok_or("Could not find OBS. Is it installed in the default location?")?;
     obs::launch_obs(&exe).map_err(|e| format!("Could not start OBS: {e}"))
 }
+
+fn setup_config(state: &AppState) -> Result<ObsConfig, String> {
+    let settings = state.library.obs_settings().map_err(|e| e.to_string())?;
+    Ok(ObsConfig {
+        host: "127.0.0.1".into(),
+        port: settings.port,
+        password: Some(settings.password),
+        ensure_replay_buffer: false,
+    })
+}
+
+/// What OBS is set to right now (picture size, frame rate, replay buffer, save folder).
+#[tauri::command]
+pub async fn read_obs_setup(state: State<'_, AppState>) -> CommandResult<clipdeck_core::obs_setup::Current> {
+    let config = setup_config(&state)?;
+    tauri::async_runtime::spawn_blocking(move || clipdeck_core::obs_setup::read(&config))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Give OBS good settings for clipping. `replay_seconds` is how long the replay buffer keeps.
+#[tauri::command]
+pub async fn apply_obs_setup(state: State<'_, AppState>, replay_seconds: u32) -> CommandResult<clipdeck_core::obs_setup::Report> {
+    let config = setup_config(&state)?;
+    let folder = state
+        .library
+        .source_dir()
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "Choose a clips folder in ClipDeck first.".to_string())?;
+    let wanted = clipdeck_core::obs_setup::Wanted {
+        replay_seconds: replay_seconds.clamp(10, 300),
+        folder: folder.to_string_lossy().into_owned(),
+    };
+    tauri::async_runtime::spawn_blocking(move || clipdeck_core::obs_setup::apply(&config, &wanted))
+        .await
+        .map_err(|e| e.to_string())?
+}

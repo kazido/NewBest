@@ -148,38 +148,7 @@ impl Connection {
     /// One connection, from handshake until it ends. Ok means we were asked
     /// to stop; Err carries the reason to show the user.
     fn session(&self, commands: &Receiver<Command>) -> Result<(), String> {
-        const NOT_REACHABLE: &str =
-            "OBS is not running, or its WebSocket server is turned off";
-
-        let address = format!("{}:{}", self.config.host, self.config.port);
-        let socket_address: SocketAddr = address.parse().map_err(|_| format!("bad address {address}"))?;
-        let stream = TcpStream::connect_timeout(&socket_address, Duration::from_secs(1))
-            .map_err(|_| NOT_REACHABLE.to_string())?;
-        stream.set_read_timeout(Some(Duration::from_secs(5))).ok();
-        stream.set_nodelay(true).ok();
-
-        let (mut socket, _) = tungstenite::client(format!("ws://{address}"), stream)
-            .map_err(|_| NOT_REACHABLE.to_string())?;
-
-        // Hello -> Identify -> Identified
-        let hello = read_json(&mut socket)?.ok_or("OBS closed the connection")?;
-        let mut identify = json!({
-            "rpcVersion": 1,
-            "eventSubscriptions": EVENT_SUBSCRIPTION_OUTPUTS,
-        });
-        if let Some(auth) = hello["d"].get("authentication") {
-            let password = self.config.password.as_deref().filter(|p| !p.is_empty()).ok_or(
-                "OBS asks for a password. Enter the WebSocket password in Settings",
-            )?;
-            let salt = auth["salt"].as_str().unwrap_or_default();
-            let challenge = auth["challenge"].as_str().unwrap_or_default();
-            identify["authentication"] = json!(auth_response(password, salt, challenge));
-        }
-        send_json(&mut socket, &json!({ "op": 1, "d": identify }))?;
-        let identified = read_json(&mut socket)?.ok_or("OBS closed the connection")?;
-        if identified["op"] != 2 {
-            return Err("unexpected reply from OBS".into());
-        }
+        let mut socket = open_socket(&self.config, EVENT_SUBSCRIPTION_OUTPUTS)?;
 
         socket.get_ref().set_read_timeout(Some(READ_SLICE)).ok();
         send_request(&mut socket, "GetReplayBufferStatus", "status")?;
@@ -285,6 +254,44 @@ impl Connection {
         let _ = socket.close(None);
         Ok(())
     }
+}
+
+/// Connect to OBS, log in and return the open socket. `subscriptions` picks which events
+/// OBS will send (0 for none).
+pub(crate) fn open_socket(config: &ObsConfig, subscriptions: u32) -> Result<WebSocket<TcpStream>, String> {
+        const NOT_REACHABLE: &str =
+            "OBS is not running, or its WebSocket server is turned off";
+
+        let address = format!("{}:{}", config.host, config.port);
+        let socket_address: SocketAddr = address.parse().map_err(|_| format!("bad address {address}"))?;
+        let stream = TcpStream::connect_timeout(&socket_address, Duration::from_secs(1))
+            .map_err(|_| NOT_REACHABLE.to_string())?;
+        stream.set_read_timeout(Some(Duration::from_secs(5))).ok();
+        stream.set_nodelay(true).ok();
+
+        let (mut socket, _) = tungstenite::client(format!("ws://{address}"), stream)
+            .map_err(|_| NOT_REACHABLE.to_string())?;
+
+        // Hello -> Identify -> Identified
+        let hello = read_json(&mut socket)?.ok_or("OBS closed the connection")?;
+        let mut identify = json!({
+            "rpcVersion": 1,
+            "eventSubscriptions": subscriptions,
+        });
+        if let Some(auth) = hello["d"].get("authentication") {
+            let password = config.password.as_deref().filter(|p| !p.is_empty()).ok_or(
+                "OBS asks for a password. Enter the WebSocket password in Settings",
+            )?;
+            let salt = auth["salt"].as_str().unwrap_or_default();
+            let challenge = auth["challenge"].as_str().unwrap_or_default();
+            identify["authentication"] = json!(auth_response(password, salt, challenge));
+        }
+        send_json(&mut socket, &json!({ "op": 1, "d": identify }))?;
+        let identified = read_json(&mut socket)?.ok_or("OBS closed the connection")?;
+        if identified["op"] != 2 {
+            return Err("unexpected reply from OBS".into());
+        }
+    Ok(socket)
 }
 
 /// The reply OBS expects to its password challenge.

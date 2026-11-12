@@ -347,3 +347,22 @@ export const moveClips = (ids: number[], dest: string) => invoke<number[]>("move
 
 /** One clip as it is now (for example after it was moved). */
 export const getClip = (id: number) => invoke<Clip>("get_clip", { id });
+
+/** What OBS is set to right now. */
+export interface ObsSetup {
+  mode: string;
+  width: number;
+  height: number;
+  fps: number;
+  replayBuffer: boolean;
+  replaySeconds: number;
+  format: string;
+  folder: string;
+}
+export interface ObsSetupReport {
+  changes: string[];
+  notes: string[];
+}
+export const readObsSetup = () => invoke<ObsSetup>("read_obs_setup");
+/** Give OBS good settings for clipping. */
+export const applyObsSetup = (replaySeconds: number) => invoke<ObsSetupReport>("apply_obs_setup", { replaySeconds });
