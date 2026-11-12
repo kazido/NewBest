@@ -6,6 +6,10 @@ import {
   errorMessage,
   fileUrl,
   finishPendingDeletes,
+  getClip,
+  getSettings,
+  moveClips,
+  pickFolder,
   markPendingDelete,
   resetReviewed,
   setFavorite,
@@ -266,6 +270,27 @@ export function CleanupView({
     }
   }
 
+  /** Pick a folder, move the clip there, and count it as kept. */
+  async function moveAndKeep() {
+    if (!clip || busyRef.current) return;
+    try {
+      const root = (await getSettings()).sourceDir;
+      const parent = clip.path.slice(0, Math.max(clip.path.lastIndexOf("\\"), clip.path.lastIndexOf("/")));
+      const dest = await pickFolder(parent);
+      if (!dest) return;
+      if (root && !dest.toLowerCase().startsWith(root.toLowerCase())) {
+        setProblem("Pick a folder inside your clips folder.");
+        return;
+      }
+      await mpv.stop().catch(() => {});
+      await moveClips([clip.id], dest);
+      update(await getClip(clip.id));
+      await decide("keep");
+    } catch (e) {
+      setProblem(errorMessage(e));
+    }
+  }
+
   function askKeep() {
     if (clip && !readNoNudge() && !touched(clip, before[clip.id])) {
       setDontAsk(false);
@@ -364,6 +389,9 @@ export function CleanupView({
             <svg width="22" height="22" viewBox="0 0 24 24" fill={clip.favorite ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
               <path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.2 1.3-6.6L2.5 9.4l6.6-.8z" />
             </svg>
+          </button>
+          <button className="big skip" onClick={moveAndKeep} disabled={busy} title="Move it to a folder (it counts as kept)">
+            Move…
           </button>
           <button className="big keep" onClick={askKeep} disabled={busy}>
             Keep

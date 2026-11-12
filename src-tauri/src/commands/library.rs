@@ -685,3 +685,10 @@ pub async fn move_clips(state: State<'_, AppState>, ids: Vec<i64>, dest: String)
     let library = state.library.clone();
     blocking(move || clipdeck_core::organize::move_clips(&library, &root, &ids, Path::new(&dest))).await
 }
+
+/// One clip as it is now (for example after it was moved).
+#[tauri::command]
+pub fn get_clip(state: State<'_, AppState>, id: i64) -> CommandResult<Clip> {
+    let e = |e: Error| e.to_string();
+    state.library.get(id).map_err(e)?.ok_or_else(|| "Clip not found.".to_string())
+}

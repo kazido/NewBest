@@ -344,3 +344,6 @@ export const listDirs = () => invoke<string[]>("list_dirs");
 export const createFolder = (parent: string, name: string) => invoke<string>("create_folder", { parent, name });
 /** Move clips into a folder, on the drive as well. Resolves to the ids that moved. */
 export const moveClips = (ids: number[], dest: string) => invoke<number[]>("move_clips", { ids, dest });
+
+/** One clip as it is now (for example after it was moved). */
+export const getClip = (id: number) => invoke<Clip>("get_clip", { id });

@@ -117,6 +117,7 @@ pub fn run() {
             commands::library::list_dirs,
             commands::library::create_folder,
             commands::library::move_clips,
+            commands::library::get_clip,
             commands::app::reveal_in_folder,
             commands::app::import_sound,
             commands::library::set_favorite,
