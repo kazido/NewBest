@@ -288,17 +288,17 @@ fn scan_and_query() {
     let moved = clipdeck_core::organize::move_clips(&library, &clips, &[gamma.id, beta.id], &folder).unwrap();
     assert_eq!(moved.len(), 2);
     let now = library.get(gamma.id).unwrap().unwrap();
-    assert_eq!(Path::new(&now.path), folder.join("gamma.mp4"));
+    assert_eq!(Path::new(&now.path), folder.join("My clip.mp4"));
     assert!(Path::new(&now.path).exists() && !gamma_path.exists());
     assert_eq!(library.folders(&clips.to_string_lossy()).unwrap().iter().filter(|f| f.name == "Level 1").count(), 1);
-    std::fs::write(clips.join("gamma.mp4"), b"x").unwrap();
+    std::fs::write(clips.join("My clip.mp4"), b"x").unwrap();
     let again = clipdeck_core::organize::move_clips(&library, &clips, &[gamma.id], &clips).unwrap();
     assert_eq!(again.len(), 1);
-    assert_eq!(library.get(gamma.id).unwrap().unwrap().file_name, "gamma (2).mp4");
+    assert_eq!(library.get(gamma.id).unwrap().unwrap().file_name, "My clip (2).mp4");
     assert!(clipdeck_core::organize::move_clips(&library, &clips, &[gamma.id], &root).is_err());
     assert!(clipdeck_core::organize::list_dirs(&clips).iter().any(|d| d.ends_with("Level 1")));
-    std::fs::remove_file(clips.join("gamma.mp4")).unwrap();
-    std::fs::rename(clips.join("gamma (2).mp4"), gamma_path).unwrap();
+    std::fs::remove_file(clips.join("My clip.mp4")).unwrap();
+    std::fs::rename(clips.join("My clip (2).mp4"), gamma_path).unwrap();
     library.set_path(gamma.id, &gamma.path, &gamma.file_name).unwrap();
 
     // Reopening the database keeps everything (and re-running migrations is a no-op).
