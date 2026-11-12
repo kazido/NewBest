@@ -350,7 +350,8 @@ input[type="checkbox"] { width: 16px; height: 16px; padding: 0; accent-color: va
 .filter-games input[type="search"] { width: 100%; }
 .filter-games .list { max-height: 170px; overflow-y: auto; display: grid; margin: 0 -4px; padding: 0 4px; }
 .game-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
-.details-wrap { position: relative; margin-left: auto; }
+.head-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.details-wrap { position: relative; }
 .details-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 61; width: 300px; max-height: 70vh; border: 1px solid var(--pop-border); border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); background: var(--pop); }
 .visualizer { flex: none; width: 180px; height: 30px; margin: 0 12px; cursor: context-menu; }
 .viz-off { margin: 0 12px; font-size: 12px; padding: 4px 10px; color: var(--muted); }
@@ -522,3 +523,5 @@ button.link { background: transparent; border: none; padding: 0; color: var(--ac
 :root[data-theme="black"] .cleanup-actions .keep { background: #fff; border-color: #fff; color: #000; }
 :root[data-theme="black"] .cleanup-actions .keep:hover:not(:disabled) { background: #d8d8d8; border-color: #d8d8d8; }
 :root[data-theme="black"] .trim-range { background: rgb(255 255 255 / 0.18); }
+.delete-btn { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); }
+.delete-btn:hover:not(:disabled) { color: #ff8a80; border-color: #c42b1c; }

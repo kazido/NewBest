@@ -310,6 +310,16 @@ export default function App() {
               refresh();
             }}
             onOpenClip={showClip}
+            onDeleted={(gone) => {
+              // Carry on with the next clip in the list, or the previous one, or go back to the library.
+              const list = shownOrder.current;
+              const at = list.findIndex((c) => c.id === gone.id);
+              const next = list[at + 1] ?? list[at - 1];
+              seenClips.current.delete(gone.id);
+              refresh();
+              if (next && next.id !== gone.id) showClip(next);
+              else goUp();
+            }}
             onPrev={neighbour(-1)}
             onNext={neighbour(1)}
             onClose={goUp}

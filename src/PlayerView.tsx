@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { clipDetails, clipFilmstrip, clipKeyframes, errorMessage, type Clip, type Filmstrip } from "./api";
+import { clipDetails, clipFilmstrip, clipKeyframes, deleteClips, errorMessage, type Clip, type Filmstrip } from "./api";
+import { ConfirmDelete } from "./BulkActions";
 import { BigFrame } from "./FramePreview";
 import { ClipEditor } from "./ClipEditor";
 import { Visualizer } from "./Visualizer";
@@ -17,6 +18,8 @@ interface Props {
   /** A trimmed copy was saved and added to the library. */
   onExported: (clip: Clip) => void;
   onOpenClip: (clip: Clip) => void;
+  /** The clip was moved to the Recycle Bin. When missing, the Delete button is hidden. */
+  onDeleted?: (clip: Clip) => void;
   onNext?: () => void;
   onClose: () => void;
   /** Called when mpv can't start, so the app can use the basic player instead. */
@@ -26,7 +29,7 @@ interface Props {
 const MIX = "mix";
 
 /** Full-size player built on mpv, with our own controls. */
-export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenClip, onClose, onUnavailable }: Props) {
+export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenClip, onDeleted, onClose, onUnavailable }: Props) {
   const [state, patch] = useReducer(
     (s: mpv.PlayerState, p: Partial<mpv.PlayerState>) => ({ ...s, ...p }),
     mpv.INITIAL_STATE,
@@ -39,6 +42,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   const [showDetails, setShowDetails] = useState(false);
   const [trim, setTrim] = useState<TrimState | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [keyframes, setKeyframes] = useState<number[]>([]);
   // Tiny frames along the clip, made the first time they're wanted.
   const [strip, setStrip] = useState<Filmstrip | null>(null);
@@ -326,6 +330,15 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
             ← Library
           </button>
           <ClipEditor clip={clip} onChange={onChange} />
+          <div className="head-actions">
+          {onDeleted && (
+            <button className="delete-btn" onClick={() => setConfirmDelete(true)} title="Move this clip to the Recycle Bin" aria-label="Delete clip">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v6M14 10v6" />
+              </svg>
+              Delete
+            </button>
+          )}
           <div className="details-wrap">
             <button onClick={() => setShowDetails(!showDetails)} aria-expanded={showDetails} title="File details">
               Details
@@ -339,6 +352,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
                 </aside>
               </>
             )}
+          </div>
           </div>
         </header>
 
@@ -495,6 +509,24 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
         </div>
       </div>
 
+      {confirmDelete && onDeleted && (
+        <ConfirmDelete
+          clips={[clip]}
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={async () => {
+            // Windows won't move a file that is still open in the player.
+            await mpv.stop().catch(() => {});
+            try {
+              await deleteClips([clip.id]);
+            } catch (e) {
+              mpv.loadFile(clip.path).catch(() => {});
+              throw e;
+            }
+            setConfirmDelete(false);
+            onDeleted(clip);
+          }}
+        />
+      )}
     </div>
   );
 }
