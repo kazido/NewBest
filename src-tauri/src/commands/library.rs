@@ -380,3 +380,36 @@ pub async fn share_clip(
     })
     .await
 }
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanupInfo {
+    remaining: usize,
+}
+
+/// How many clips a cleanup round can still pick from.
+#[tauri::command]
+pub fn cleanup_info(state: State<'_, AppState>) -> CommandResult<CleanupInfo> {
+    let remaining = state.library.cleanup_remaining().map_err(|e| e.to_string())?;
+    Ok(CleanupInfo { remaining })
+}
+
+/// Random clips (not starred, not already reviewed) for a cleanup round.
+#[tauri::command]
+pub fn cleanup_batch(state: State<'_, AppState>, count: usize) -> CommandResult<Vec<Clip>> {
+    state.library.cleanup_batch(count.clamp(1, 100)).map_err(|e| e.to_string())
+}
+
+/// Mark a clip as reviewed (kept), so cleanup rounds leave it alone.
+#[tauri::command]
+pub fn set_reviewed(state: State<'_, AppState>, id: i64, reviewed: bool) -> CommandResult<Clip> {
+    let e = |e: Error| e.to_string();
+    state.library.set_reviewed(id, reviewed).map_err(e)?;
+    state.library.get(id).map_err(e)?.ok_or_else(|| "Clip not found.".to_string())
+}
+
+/// Let every clip come up in cleanup rounds again.
+#[tauri::command]
+pub fn reset_reviewed(state: State<'_, AppState>) -> CommandResult<()> {
+    state.library.reset_reviewed().map_err(|e| e.to_string())
+}

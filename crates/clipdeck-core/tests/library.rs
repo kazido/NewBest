@@ -189,7 +189,17 @@ fn scan_and_query() {
     assert_eq!(found("clutc"), 1);
     library.set_tags(first, &["clutch".into()]).unwrap();
     assert_eq!(library.tags().unwrap(), ["clutch"]);
+    let remaining = library.cleanup_remaining().unwrap();
+    assert!(remaining >= 1);
+    let batch = library.cleanup_batch(2).unwrap();
+    assert!(!batch.is_empty() && batch.len() <= 2 && batch.iter().all(|c| !c.favorite && !c.reviewed));
+    library.set_reviewed(first, true).unwrap();
+    assert!(library.get(first).unwrap().unwrap().reviewed);
+    assert_eq!(library.cleanup_remaining().unwrap(), remaining - 1);
+    library.reset_reviewed().unwrap();
+    assert_eq!(library.cleanup_remaining().unwrap(), remaining);
     library.set_favorite(first, true).unwrap();
+    assert_eq!(library.cleanup_remaining().unwrap(), remaining - 1);
     assert!(library.get(first).unwrap().unwrap().favorite);
 
     // Audio track counts survive.

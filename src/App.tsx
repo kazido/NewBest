@@ -27,6 +27,7 @@ import { ClipPreview } from "./Player";
 import { ClipDialog } from "./ClipEditor";
 import { DEFAULT_FILTERS, type Filters } from "./Library";
 import { MenuProvider } from "./ContextMenu";
+import { CleanupView } from "./CleanupView";
 import { PlayerView } from "./PlayerView";
 import { TitleBar } from "./TitleBar";
 import { useUiScale } from "./useUiScale";
@@ -260,6 +261,12 @@ export default function App() {
           </svg>
           Settings
         </button>
+        <button className={view === "cleanup" ? "nav active" : "nav"} onClick={() => go({ view: "cleanup", folder: place.folder, clipId: null })}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v6M14 10v6" />
+          </svg>
+          Cleanup
+        </button>
         {view === "settings" && (
           <div className="settings-sub">
             {SETTINGS_PAGES.map((p) => (
@@ -284,7 +291,7 @@ export default function App() {
         </div>
       </nav>
 
-      <main className={inPlayer ? "content player-open" : "content"}>
+      <main className={inPlayer || (view === "cleanup" && mpvProblem === null) ? "content player-open" : "content"}>
         {error && (
           <div className="banner">
             <span>{error}</span>
@@ -339,6 +346,8 @@ export default function App() {
             }
           />
         )}
+
+        {view === "cleanup" && <CleanupView onUnavailable={setMpvProblem} onLeave={goUp} />}
 
         {!inPlayer && view === "settings" && (
           <SettingsView

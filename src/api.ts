@@ -55,6 +55,7 @@ export interface Clip {
   game: string | null;
   favorite: boolean;
   tags: string[];
+  reviewed: boolean;
 }
 
 export type SortKey = "date" | "name" | "duration" | "size";
@@ -151,6 +152,10 @@ export interface Shared {
 /** `audio` is "mix", "none", or the number of one track as text. */
 export const shareClip = (id: number, start: number, end: number, limitMb: number, audio: string) =>
   invoke<Shared>("share_clip", { id, start, end, limitMb, audio });
+export const cleanupInfo = () => invoke<{ remaining: number }>("cleanup_info");
+export const cleanupBatch = (count: number) => invoke<Clip[]>("cleanup_batch", { count });
+export const setReviewed = (id: number, reviewed: boolean) => invoke<Clip>("set_reviewed", { id, reviewed });
+export const resetReviewed = () => invoke<void>("reset_reviewed");
 export const clipKeyframes = (id: number) => invoke<number[]>("clip_keyframes", { id });
 export const exportTrim = (id: number, start: number, end: number, precise: boolean, keepOriginal: boolean) =>
   invoke<Clip>("export_trim", { id, start, end, precise, keepOriginal });

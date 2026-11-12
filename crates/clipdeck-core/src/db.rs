@@ -56,6 +56,8 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (clip_id, tag_id)
     );
     CREATE INDEX clip_tags_tag ON clip_tags(tag_id);",
+    // 5: clips already looked at in a cleanup round
+    "ALTER TABLE clips ADD COLUMN reviewed INTEGER NOT NULL DEFAULT 0;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

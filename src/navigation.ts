@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export type View = "library" | "settings";
+export type View = "library" | "settings" | "cleanup";
 
 export interface Place {
   view: View;

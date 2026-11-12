@@ -113,6 +113,8 @@ pub struct Clip {
     pub favorite: bool,
     /// Labels the user added, sorted by name.
     pub tags: Vec<String>,
+    /// Already looked at in a cleanup round (and kept).
+    pub reviewed: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -452,6 +454,43 @@ impl Library {
         Ok(tags)
     }
 
+    pub fn set_reviewed(&self, id: i64, reviewed: bool) -> Result<()> {
+        self.conn()
+            .execute("UPDATE clips SET reviewed = ?2 WHERE id = ?1", params![id, reviewed as i64])?;
+        Ok(())
+    }
+
+    /// Mark every clip as not yet reviewed, so cleanup rounds can pick them again.
+    pub fn reset_reviewed(&self) -> Result<()> {
+        self.conn().execute("UPDATE clips SET reviewed = 0", [])?;
+        Ok(())
+    }
+
+    /// How many clips a cleanup round can still pick from: not starred, not reviewed.
+    pub fn cleanup_remaining(&self) -> Result<usize> {
+        let n: i64 = self.conn().query_row(
+            "SELECT COUNT(*) FROM clips WHERE status != 'missing' AND favorite = 0 AND reviewed = 0",
+            [],
+            |row| row.get(0),
+        )?;
+        Ok(n as usize)
+    }
+
+    /// Up to `count` random clips for a cleanup round: not starred, not reviewed.
+    pub fn cleanup_batch(&self, count: usize) -> Result<Vec<Clip>> {
+        let sql = format!(
+            "SELECT {CLIP_COLUMNS} FROM clips
+             WHERE status != 'missing' AND favorite = 0 AND reviewed = 0
+             ORDER BY RANDOM() LIMIT ?1"
+        );
+        let conn = self.conn();
+        let mut stmt = conn.prepare(&sql)?;
+        let clips = stmt
+            .query_map([count as i64], clip_from_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(clips)
+    }
+
     /// Forget a clip. The file itself is not touched.
     pub fn delete(&self, id: i64) -> Result<()> {
         self.conn().execute("DELETE FROM clips WHERE id = ?1", [id])?;
@@ -602,7 +641,8 @@ const CLIP_COLUMNS: &str = "id, path, file_name, title, size_bytes, created_at_m
      thumb_path, status, game, favorite, \
      (SELECT group_concat(name, char(31)) FROM (
           SELECT t.name AS name FROM clip_tags ct JOIN tags t ON t.id = ct.tag_id
-          WHERE ct.clip_id = clips.id ORDER BY t.name COLLATE NOCASE))";
+          WHERE ct.clip_id = clips.id ORDER BY t.name COLLATE NOCASE)), \
+     reviewed";
 
 fn clip_from_row(row: &Row<'_>) -> rusqlite::Result<Clip> {
     Ok(Clip {
@@ -629,6 +669,7 @@ fn clip_from_row(row: &Row<'_>) -> rusqlite::Result<Clip> {
             .get::<_, Option<String>>(19)?
             .map(|joined| joined.split('\u{1f}').map(str::to_string).collect())
             .unwrap_or_default(),
+        reviewed: row.get::<_, i64>(20)? != 0,
     })
 }
 
