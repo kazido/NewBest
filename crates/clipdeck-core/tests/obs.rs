@@ -161,3 +161,49 @@ fn wrong_password_and_nothing_listening() {
     assert!(reason.contains("not running"), "{reason}");
     drop(client);
 }
+
+#[test]
+fn early_failures_while_obs_starts_are_not_problems() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    let server = std::thread::spawn(move || {
+        let mut ws = accept(&listener).expect("password accepted");
+
+        // OBS is still starting: the first status request is refused.
+        let request = receive(&mut ws);
+        assert_eq!(request["d"]["requestType"], "GetReplayBufferStatus");
+        send(&mut ws, json!({"op": 7, "d": {"requestType": "GetReplayBufferStatus", "requestId": request["d"]["requestId"],
+            "requestStatus": {"result": false, "code": 207, "comment": "Not ready"}}}));
+
+        // The retry works, and the buffer is off, so the client starts it ...
+        let request = receive(&mut ws);
+        assert_eq!(request["d"]["requestType"], "GetReplayBufferStatus");
+        respond(&mut ws, &request, true, json!({"outputActive": false}));
+        let request = receive(&mut ws);
+        assert_eq!(request["d"]["requestType"], "StartReplayBuffer");
+        // ... but OBS was already starting it, so that request fails.
+        send(&mut ws, json!({"op": 7, "d": {"requestType": "StartReplayBuffer", "requestId": request["d"]["requestId"],
+            "requestStatus": {"result": false, "code": 500, "comment": "Already active"}}}));
+
+        // The follow-up check finds the buffer running.
+        let request = receive(&mut ws);
+        assert_eq!(request["d"]["requestType"], "GetReplayBufferStatus");
+        respond(&mut ws, &request, true, json!({"outputActive": true}));
+        std::thread::sleep(Duration::from_millis(500));
+        let _ = ws.close(None);
+        let _ = ws.flush();
+    });
+
+    let (tx, rx) = mpsc::channel();
+    let client = ObsClient::start(config(port, "supersecretpassword", true), move |event| {
+        let _ = tx.send(event);
+    });
+    let connected = |active| ObsEvent::Status(ObsStatus::Connected { replay_buffer_active: active });
+    assert_eq!(next(&rx), connected(false));
+    assert_eq!(next(&rx), connected(true));
+    // No problem is reported before OBS closes the connection.
+    assert!(matches!(next(&rx), ObsEvent::Status(ObsStatus::Disconnected { .. })));
+    server.join().unwrap();
+    drop(client);
+}

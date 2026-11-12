@@ -184,12 +184,28 @@ impl Connection {
         socket.get_ref().set_read_timeout(Some(READ_SLICE)).ok();
         send_request(&mut socket, "GetReplayBufferStatus", "status")?;
         let mut may_auto_start = self.config.ensure_replay_buffer;
+        // OBS opens its WebSocket server before its outputs are ready, so right
+        // after OBS starts a few early requests fail even though nothing is
+        // wrong. Those are retried quietly instead of being shown as problems.
+        let mut status_retries = 0u8;
+        let mut status_again_at: Option<Instant> = None;
+        let mut verify_at: Option<Instant> = None;
+        let mut auto_problem: Option<String> = None;
 
         while !self.stopped() {
             for command in commands.try_iter() {
                 let Command::SetReplayBuffer(on) = command;
                 let request = if on { "StartReplayBuffer" } else { "StopReplayBuffer" };
                 send_request(&mut socket, request, "set")?;
+            }
+
+            if status_again_at.is_some_and(|t| Instant::now() >= t) {
+                status_again_at = None;
+                send_request(&mut socket, "GetReplayBufferStatus", "status")?;
+            }
+            if verify_at.is_some_and(|t| Instant::now() >= t) {
+                verify_at = None;
+                send_request(&mut socket, "GetReplayBufferStatus", "verify")?;
             }
 
             let Some(message) = read_json(&mut socket)? else {
@@ -213,23 +229,53 @@ impl Connection {
                 // Response to one of our requests
                 Some(7) => {
                     let ok = data["requestStatus"]["result"].as_bool().unwrap_or(false);
-                    let is_status = data["requestId"] == "status";
-                    if is_status {
-                        let active = ok && data["responseData"]["outputActive"].as_bool().unwrap_or(false);
-                        self.set_status(ObsStatus::Connected { replay_buffer_active: active });
-                        if ok && !active && may_auto_start {
-                            send_request(&mut socket, "StartReplayBuffer", "set")?;
+                    let id = data["requestId"].as_str().unwrap_or_default();
+                    let comment = data["requestStatus"]["comment"].as_str();
+                    match id {
+                        "status" => {
+                            if !ok && status_retries < 8 {
+                                status_retries += 1;
+                                status_again_at = Some(Instant::now() + Duration::from_secs(1));
+                                continue;
+                            }
+                            let active = ok && data["responseData"]["outputActive"].as_bool().unwrap_or(false);
+                            self.set_status(ObsStatus::Connected { replay_buffer_active: active });
+                            if ok && !active && may_auto_start {
+                                send_request(&mut socket, "StartReplayBuffer", "auto")?;
+                            }
+                            may_auto_start = false;
+                            if !ok {
+                                (self.on_event)(ObsEvent::Problem {
+                                    message: "The replay buffer is not enabled in OBS. Turn it on under OBS Settings > Output > Replay Buffer".to_string(),
+                                });
+                            }
                         }
-                        may_auto_start = false;
-                    }
-                    if !ok {
-                        let comment = data["requestStatus"]["comment"].as_str();
-                        let message = match (is_status, comment) {
-                            (true, _) => "The replay buffer is not enabled in OBS. Turn it on under OBS Settings > Output > Replay Buffer".to_string(),
-                            (false, Some(comment)) => format!("OBS said: {comment}"),
-                            (false, None) => "OBS could not change the replay buffer".to_string(),
-                        };
-                        (self.on_event)(ObsEvent::Problem { message });
+                        // OBS may already be starting the buffer itself, which makes our
+                        // own start request fail. Check again before calling it a problem.
+                        "auto" if !ok => {
+                            auto_problem = Some(match comment {
+                                Some(comment) => format!("OBS said: {comment}"),
+                                None => "OBS could not change the replay buffer".to_string(),
+                            });
+                            verify_at = Some(Instant::now() + Duration::from_secs(2));
+                        }
+                        "verify" => {
+                            let active = ok && data["responseData"]["outputActive"].as_bool().unwrap_or(false);
+                            if active {
+                                auto_problem = None;
+                                self.set_status(ObsStatus::Connected { replay_buffer_active: true });
+                            } else if let Some(message) = auto_problem.take() {
+                                (self.on_event)(ObsEvent::Problem { message });
+                            }
+                        }
+                        _ if !ok => {
+                            let message = match comment {
+                                Some(comment) => format!("OBS said: {comment}"),
+                                None => "OBS could not change the replay buffer".to_string(),
+                            };
+                            (self.on_event)(ObsEvent::Problem { message });
+                        }
+                        _ => {}
                     }
                 }
                 _ => {}
@@ -289,17 +335,36 @@ pub fn find_obs(preferred: Option<&Path>) -> Option<PathBuf> {
     candidates.into_iter().find(|path| path.is_file())
 }
 
-/// Start OBS in the background with the replay buffer running.
+/// Start OBS minimized, with the replay buffer running.
+///
+/// OBS is started minimized to the taskbar rather than with `--minimize-to-tray`:
+/// hiding OBS's main window to the tray leaves any floating docks stranded on
+/// the desktop, while a minimized main window takes its docks with it.
+/// `--disable-shutdown-check` stops the "OBS crashed, start in safe mode?"
+/// question from blocking an unattended start after a crash.
 pub fn launch_obs(exe: &Path) -> std::io::Result<()> {
-    let mut command = crate::media::tools::command(exe);
-    // OBS only finds its own files when started from its folder.
-    if let Some(folder) = exe.parent() {
-        command.current_dir(folder);
+    let folder = exe.parent().unwrap_or(Path::new("."));
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // `start /MIN` makes Windows show OBS's first window minimized, and
+        // `/D` starts it in its own folder, which is where OBS finds its files.
+        let mut command = crate::media::tools::command(Path::new("cmd"));
+        command.raw_arg(format!(
+            "/C start \"\" /MIN /D \"{}\" \"{}\" --startreplaybuffer --disable-shutdown-check",
+            folder.display(),
+            exe.display()
+        ));
+        command.spawn().map(|_| ())
     }
-    command
-        .args(["--startreplaybuffer", "--minimize-to-tray"])
-        .spawn()
-        .map(|_| ())
+    #[cfg(not(windows))]
+    {
+        crate::media::tools::command(exe)
+            .current_dir(folder)
+            .args(["--startreplaybuffer", "--disable-shutdown-check"])
+            .spawn()
+            .map(|_| ())
+    }
 }
 
 /// Whether an OBS process exists right now. Always false off Windows.
