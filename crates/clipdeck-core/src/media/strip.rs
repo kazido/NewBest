@@ -8,8 +8,8 @@ use serde::Serialize;
 use super::tools::{command, run, Tools};
 use crate::Result;
 
-pub const FRAME_WIDTH: u32 = 240;
-pub const FRAME_HEIGHT: u32 = 135;
+pub const FRAME_WIDTH: u32 = 256;
+pub const FRAME_HEIGHT: u32 = 144;
 const COLUMNS: u32 = 12;
 /// A frame every 0.2 seconds, but never more than this many frames in total.
 const MIN_INTERVAL: f64 = 0.2;
@@ -55,7 +55,7 @@ pub fn ensure(tools: &Tools, input: &Path, output: &Path, duration_secs: f64) ->
     }
 
     let filter = format!(
-        "fps=1/{interval},scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,tile={cols}x{rows}",
+        "fps=1/{interval},scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,tile={cols}x{rows}",
         interval = layout.interval,
         w = FRAME_WIDTH,
         h = FRAME_HEIGHT,
