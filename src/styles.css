@@ -696,6 +696,7 @@ button:hover:not(:disabled), select:hover { border-color: rgb(var(--accent-rgb) 
   --folder-a: #221e10; --folder-b: #0a0a0c; --folder-border: rgb(212 175 55 / 0.38);
   --scroll: #2e2e35; --scroll-hover: #55503a; --radius: 4px; --radius-lg: 8px;
 }
+.shell { position: relative; z-index: 1; }
 .head-btn { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); }
 .head-btn:hover:not(:disabled) { color: var(--text); }
 
