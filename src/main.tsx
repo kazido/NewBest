@@ -13,6 +13,12 @@ const isToastWindow = window.location.hash === "#toast";
 applyTheme(storedTheme());
 applyMotion(storedMotion());
 
+// The popup window lives in its own page, so it hears about theme changes through storage.
+window.addEventListener("storage", (e) => {
+  if (e.key === "theme") applyTheme(storedTheme());
+  if (e.key === "motion") applyMotion(storedMotion());
+});
+
 // Clicking a button, slider or tick box should not leave it "selected": a
 // stuck focus ring looks messy, and Space would press that button again instead
 // of pausing the video. Keyboard use (Tab, arrow keys) is unaffected.

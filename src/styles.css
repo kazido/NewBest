@@ -229,8 +229,10 @@ input[type="text"]:focus, input[type="search"]:focus, input:not([type]):focus { 
 /* The popup window (its page background stays transparent) */
 .toast {
   position: fixed; inset: 6px; display: flex; align-items: center; gap: 12px; padding: 0 16px;
-  background: rgba(20, 22, 28, 0.96); border: 1px solid var(--border); border-radius: 10px;
-  animation: toast-in 0.22s ease-out, toast-out 0.35s ease-in var(--toast-life, 3.1s) forwards;
+  color: var(--text);
+  background: color-mix(in srgb, var(--pop) 97%, transparent); border: 1px solid var(--pop-border); border-radius: var(--radius-lg);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);
+  animation: toast-in 0.45s cubic-bezier(0.2, 1.2, 0.3, 1), toast-out 0.35s ease-in var(--toast-life, 3.1s) forwards;
 }
 .toast.small { gap: 10px; padding: 0 12px; }
 .toast.small .toast-title { font-size: 12px; }
@@ -246,8 +248,10 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 .toast-text { min-width: 0; }
 .toast-title { font-weight: 700; font-size: 14px; }
 .toast-body { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@keyframes toast-in { from { opacity: 0; transform: translateX(24px); } }
-@keyframes toast-out { to { opacity: 0; transform: translateX(24px); } }
+@keyframes toast-in { from { opacity: 0; transform: translateX(46px) scale(0.94); } }
+@keyframes toast-out { to { opacity: 0; transform: translateX(30px); } }
+
+@keyframes toast-burst { 0% { box-shadow: 0 0 0 0 var(--edge-a), 0 8px 26px rgba(0, 0, 0, 0.45); } 40% { box-shadow: 0 0 36px 4px var(--edge-a), 0 8px 26px rgba(0, 0, 0, 0.45); } 100% { box-shadow: 0 0 14px 0 rgb(var(--accent-rgb) / 0.25), 0 8px 26px rgba(0, 0, 0, 0.45); } }
 
 /* Help text that appears on hover, for anything with a data-hint attribute */
 [data-hint] { position: relative; }
