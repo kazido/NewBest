@@ -880,3 +880,7 @@ body.dragging-clips, body.dragging-clips * { cursor: grabbing !important; user-s
 .tour-hero { width: 100%; padding: 34px; text-align: center; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .tour-hero h2 { margin: 0 0 8px; }
 .tour-hero p { margin: 0 auto 18px; max-width: 460px; color: var(--muted); line-height: 1.55; }
+
+/* Light effect quality: no particles { overflow: hidden; }
+@keyframes fx-drift-a { from { transform: translate3d(-4%, -3%, 0) scale(1); } to { transform: translate3d(4%, 3%, 0) scale(1.08); } }
+@keyframes fx-drift-b { from { transform: translate3d(4%, 2%, 0) scale(1.06); opacity: 0.55; } to { transform: translate3d(-4%, -2%, 0) scale(1); opacity: 1; } }

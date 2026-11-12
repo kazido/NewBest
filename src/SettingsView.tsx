@@ -198,13 +198,13 @@ export function SettingsView(props: Props) {
 
         <div className="setting-line">
           <div className="line-text">
-            <strong data-hint="Premium themes draw a live effect behind the app. Balanced is lighter on your graphics card and looks almost the same. Choose Light if it ever stutters, or High if you want it as sharp as possible.">Effect quality</strong>
+            <strong data-hint="Premium themes draw a live effect behind the app. High is the smoothest. Balanced uses half the work. Light skips the particles and shows only soft moving colors, the easiest on your graphics card. Any of them drops to 30 fps while ClipDeck is in the background, and ClipDeck lowers the setting by itself if your computer struggles.">Effect quality</strong>
             <span className="muted small">For the premium themes' moving backgrounds.</span>
           </div>
           <select value={props.fxQuality} onChange={(e) => props.onFxQualityChange(e.target.value as FxQuality)}>
-            <option value="high">High (sharpest, 60 fps)</option>
-            <option value="balanced">Balanced (60 fps)</option>
-            <option value="light">Light (30 fps)</option>
+            <option value="high">High (60 fps, full effects)</option>
+            <option value="balanced">Balanced (30 fps, full effects)</option>
+            <option value="light">Light (soft gradients only)</option>
           </select>
         </div>
 
