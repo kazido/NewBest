@@ -198,17 +198,24 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onClose, onUnavaila
             <button className="play" onClick={togglePlay} title="Play / pause (Space)">
               {state.paused || state.ended ? "▶" : "❚❚"}
             </button>
-            <button onClick={() => run(mpv.stepFrame(-1))} title="Previous frame (,)">
-              ◀ Frame
+            <button className="frame-btn" onClick={() => run(mpv.stepFrame(-1))} title="Back one frame (,)" aria-label="Back one frame">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+                <rect x="4" y="5" width="2.5" height="14" rx="0.5" stroke="none" />
+                <path d="M19 6v12l-10-6z" />
+              </svg>
             </button>
-            <button onClick={() => run(mpv.stepFrame(1))} title="Next frame (.)">
-              Frame ▶
+            <button className="frame-btn" onClick={() => run(mpv.stepFrame(1))} title="Forward one frame (.)" aria-label="Forward one frame">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+                <rect x="17.5" y="5" width="2.5" height="14" rx="0.5" stroke="none" />
+                <path d="M5 6v12l10-6z" />
+              </svg>
             </button>
             <span className="time">
               {formatClock(time)} / {formatClock(state.duration)}
             </span>
 
             <Visualizer clipId={clip.id} time={time} paused={state.paused || state.ended} />
+            <span className="spacer" />
 
             {state.audioTracks.length > 1 && (
               <label className="audio-select">

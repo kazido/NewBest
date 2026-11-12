@@ -82,8 +82,10 @@ export function FilterMenu({
         title={query.ascending ? "Oldest / smallest first. Click to reverse." : "Newest / largest first. Click to reverse."}
         aria-label="Reverse order"
       >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M8 4v16M8 20l-4-4M8 20l4-4M16 20V4M16 4l-4 4M16 4l4 4" />
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          {/* Three lines and an arrow showing which way the list runs. */}
+          <path d="M3 6h9M3 12h6M3 18h3" />
+          {query.ascending ? <path d="M18 20V5M13.5 9.5L18 5l4.5 4.5" /> : <path d="M18 4v15M13.5 14.5L18 19l4.5-4.5" />}
         </svg>
       </button>
       <div className="filter-wrap">
@@ -101,7 +103,7 @@ export function FilterMenu({
               onClick={() => onFiltersChange({ ...filters, favoritesOnly: !filters.favoritesOnly })}
               aria-pressed={filters.favoritesOnly}
             >
-              <svg width="34" height="34" viewBox="0 0 24 24" fill={filters.favoritesOnly ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill={filters.favoritesOnly ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
                 <path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.2 1.3-6.6L2.5 9.4l6.6-.8z" />
               </svg>
               Favorites only
