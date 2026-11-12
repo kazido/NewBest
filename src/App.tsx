@@ -33,6 +33,7 @@ import { PlayerView } from "./PlayerView";
 import { TitleBar } from "./TitleBar";
 import { useUiScale } from "./useUiScale";
 import { useMotion, useTheme } from "./useTheme";
+import { ThemeFX } from "./ThemeFX";
 import { SettingsView, SETTINGS_PAGES, type SettingsPage } from "./SettingsView";
 import { HOME, useNavigation } from "./navigation";
 
@@ -79,10 +80,11 @@ export default function App() {
   const layout = layoutPref.v;
   const setLayout = (v: "folders" | "all") => setLayoutPref({ v });
   const [filters, setFilters] = usePref<Filters>("filters2", DEFAULT_FILTERS);
-  const [settingsPage, setSettingsPage] = useState<SettingsPage>("clips");
+  const [settingsPage, setSettingsPage] = useState<SettingsPage>("recording");
   const [uiScale, setUiScale] = useUiScale();
   const [theme, setTheme] = useTheme();
   const [motion, setMotion] = useMotion();
+  const [cleanupPlaying, setCleanupPlaying] = useState(false);
   const shownOrder = useRef<Clip[]>([]);
   const updateClip = (updated: Clip) => {
     seenClips.current.set(updated.id, updated);
@@ -247,6 +249,7 @@ export default function App() {
 
   return (
     <NoticeProvider>
+    <ThemeFX theme={theme} motion={motion} paused={inPlayer || cleanupPlaying} />
     <MenuProvider>
     <div className="shell">
     <TitleBar />
@@ -305,7 +308,7 @@ export default function App() {
         </div>
       </nav>
 
-      <main className={inPlayer || (view === "cleanup" && mpvProblem === null) ? "content player-open" : "content"}>
+      <main className={inPlayer || (view === "cleanup" && cleanupPlaying && mpvProblem === null) ? "content player-open" : "content"}>
         {error && (
           <div className="banner">
             <span>{error}</span>
@@ -384,7 +387,7 @@ export default function App() {
           />
         )}
 
-        {view === "cleanup" && <CleanupView onUnavailable={setMpvProblem} onLeave={goUp} />}
+        {view === "cleanup" && <CleanupView onUnavailable={setMpvProblem} onLeave={goUp} onPlayingChange={setCleanupPlaying} />}
 
         {!inPlayer && view === "settings" && (
           <SettingsView

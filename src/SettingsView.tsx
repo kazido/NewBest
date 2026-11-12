@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { UI_SCALES } from "./useUiScale";
-import { THEMES, type ThemeName } from "./useTheme";
+import { THEMES, THEME_GROUPS, type ThemeName } from "./useTheme";
 import { assignGames, suggestGames, type GameSuggestion } from "./api";
 import {
   errorMessage,
@@ -47,22 +47,18 @@ interface Props {
   onLayoutChange: (layout: "folders" | "all") => void;
 }
 
-export type SettingsPage = "clips" | "app" | "obs" | "display" | "games" | "ffmpeg";
+export type SettingsPage = "recording" | "app" | "games" | "ffmpeg";
 export const SETTINGS_PAGES: { key: SettingsPage; label: string }[] = [
-  { key: "clips", label: "Clips" },
+  { key: "recording", label: "Recording" },
   { key: "app", label: "App" },
-  { key: "obs", label: "OBS" },
-  { key: "display", label: "Display" },
   { key: "games", label: "Games" },
   { key: "ffmpeg", label: "FFmpeg" },
 ];
 
 const PAGE_SUBTITLES: Record<SettingsPage, string> = {
-  clips: "Where your clips live and how new ones are handled.",
-  app: "The hotkey, popups, sounds and starting with Windows.",
-  obs: "How ClipDeck talks to OBS.",
-  display: "Colours, animations, size and how the library is laid out.",
-  games: "Rename games, and give a game to clips that don't have one.",
+  recording: "Where your clips live, how new ones are handled, and how ClipDeck talks to OBS.",
+  app: "Hotkey, popups and sounds, plus colours, animations, size and how the library is laid out.",
+  games: "Give a game to clips that don't have one, and rename games.",
   ffmpeg: "The tool ClipDeck uses to read and make video.",
 };
 
@@ -73,7 +69,7 @@ export function SettingsView(props: Props) {
       <h1>{SETTINGS_PAGES.find((p) => p.key === props.page)?.label}</h1>
       <p className="page-sub">{PAGE_SUBTITLES[props.page]}</p>
 
-      <section hidden={props.page !== "clips"}>
+      <section hidden={props.page !== "recording"}>
         <Heading hint="The folder OBS saves replays to. Subfolders are included.">Clips folder</Heading>
         <div className="setting-row">
           <code>{settings?.sourceDir ?? "Not set"}</code>
@@ -106,7 +102,7 @@ export function SettingsView(props: Props) {
         )}
       </section>
 
-      <section hidden={props.page !== "clips"}>
+      <section hidden={props.page !== "recording"}>
         <Heading hint="While ClipDeck is running (including in the system tray), clips OBS saves appear in the library automatically.">
           New clips
         </Heading>
@@ -124,33 +120,37 @@ export function SettingsView(props: Props) {
       </section>
 
       <section hidden={props.page !== "app"}>
-        <Heading>App</Heading>
+        <Heading>General</Heading>
         <AppPrefsForm />
       </section>
 
-      <section hidden={props.page !== "obs"}>
+      <section hidden={props.page !== "recording"}>
         <Heading hint={'ClipDeck talks to OBS through its WebSocket server. Turn it on once in OBS under Tools > WebSocket Server Settings, and copy the password from "Show Connect Info".'}>
           OBS
         </Heading>
         <ObsSettingsForm />
       </section>
 
-      <section hidden={props.page !== "display"}>
-        <Heading hint="The colours of the whole app. Black is black and white with sharp corners and a moving shine on hover.">
+      <section hidden={props.page !== "app"}>
+        <Heading hint="The colours of the whole app. Premium themes also have a special effect, such as lightning or drifting embers.">
           Theme
         </Heading>
         <label>
           <select value={props.theme} onChange={(e) => props.onThemeChange(e.target.value as ThemeName)}>
-            {THEMES.map((t) => (
-              <option key={t.key} value={t.key}>
-                {t.label}
-              </option>
+            {THEME_GROUPS.map((group) => (
+              <optgroup key={group} label={group}>
+                {THEMES.filter((t) => t.group === group).map((t) => (
+                  <option key={t.key} value={t.key}>
+                    {t.label}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </label>
       </section>
 
-      <section hidden={props.page !== "display"}>
+      <section hidden={props.page !== "app"}>
         <Heading hint="Fades, slides and hover shines throughout the app. Turn them off if you prefer everything to stay still.">
           Animations
         </Heading>
@@ -160,7 +160,7 @@ export function SettingsView(props: Props) {
         </label>
       </section>
 
-      <section hidden={props.page !== "display"}>
+      <section hidden={props.page !== "app"}>
         <Heading hint="Makes everything bigger or smaller. You can also press Ctrl and + or -, or hold Ctrl and use the mouse wheel. Ctrl and 0 goes back to normal.">
           Interface size
         </Heading>
@@ -175,7 +175,7 @@ export function SettingsView(props: Props) {
         </label>
       </section>
 
-      <section hidden={props.page !== "display"}>
+      <section hidden={props.page !== "app"}>
         <Heading hint="Folders shows clips the way they are laid out on the drive. All clips shows every clip together, with no folders.">
           Library view
         </Heading>
@@ -188,18 +188,19 @@ export function SettingsView(props: Props) {
       </section>
 
       <section hidden={props.page !== "games"}>
+        <Heading hint="Looks at clips that have no game. A clip inside a game's folder gets that folder's name, and a clip whose file name starts with a game you already use gets that game. You choose what to apply.">
+          Find games for clips
+        </Heading>
+        <AutoGames onChanged={props.onGamesChanged} />
+      </section>
+
+      <section hidden={props.page !== "games"}>
         <Heading hint="Rename a game on all its clips. Future clips from the same program use the new name. Files are not renamed or moved.">
           Games
         </Heading>
         <GamesList onChanged={props.onGamesChanged} />
       </section>
 
-      <section hidden={props.page !== "games"}>
-        <Heading hint="Looks at clips that have no game. A clip inside a game's folder gets that folder's name, and a clip whose file name starts with a game you already use gets that game. You choose what to apply.">
-          Find games for clips
-        </Heading>
-        <AutoGames onChanged={props.onGamesChanged} />
-      </section>
 
       <section hidden={props.page !== "ffmpeg"}>
         <Heading hint="The tool ClipDeck uses to read clips and make thumbnails.">FFmpeg</Heading>

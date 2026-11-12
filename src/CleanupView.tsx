@@ -56,7 +56,16 @@ function readNoNudge(): boolean {
  * to the Recycle Bin when the round ends (or the app closes), so Back can
  * always undo a choice before then.
  */
-export function CleanupView({ onUnavailable, onLeave }: { onUnavailable: (reason: string) => void; onLeave: () => void }) {
+export function CleanupView({
+  onUnavailable,
+  onLeave,
+  onPlayingChange,
+}: {
+  onUnavailable: (reason: string) => void;
+  onLeave: () => void;
+  /** True while a clip is on screen (the window has to be see-through for the video). */
+  onPlayingChange: (playing: boolean) => void;
+}) {
   const [size, setSize] = useState(() => {
     try {
       return Number(localStorage.getItem("cleanupSize")) || 10;
@@ -135,6 +144,11 @@ export function CleanupView({ onUnavailable, onLeave }: { onUnavailable: (reason
   }
 
   const clip = round && !done && index < round.length ? round[index] : null;
+  const playing = clip !== null;
+  useEffect(() => {
+    onPlayingChange(playing);
+  }, [playing]);
+  useEffect(() => () => onPlayingChange(false), []);
 
   function update(updated: Clip) {
     setRound((r) => r && r.map((c) => (c.id === updated.id ? updated : c)));
@@ -380,7 +394,11 @@ export function CleanupView({ onUnavailable, onLeave }: { onUnavailable: (reason
         )}
         {problem && <p className="bad small">{problem}</p>}
       </div>
-      {!done && <CleanupPreview sample={sample} />}
+      {!done && (
+        <div className="mock-wrap">
+          <CleanupPreview sample={sample} />
+        </div>
+      )}
     </div>
   );
 }
