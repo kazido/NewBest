@@ -142,3 +142,39 @@ fn run_scan(app: &AppHandle, state: &AppState) -> clipdeck_core::Result<ScanSumm
     };
     scan(&state.library, &tools, &dir, &on_progress)
 }
+
+/// Rename a clip (its display name only; the file is untouched).
+#[tauri::command]
+pub fn rename_clip(state: State<'_, AppState>, id: i64, title: String) -> CommandResult<Clip> {
+    let title = title.trim();
+    if title.is_empty() {
+        return Err("The name can't be empty.".into());
+    }
+    let e = |e: Error| e.to_string();
+    state.library.set_title(id, title).map_err(e)?;
+    state.library.get(id).map_err(e)?.ok_or_else(|| "Clip not found.".to_string())
+}
+
+/// Set or clear the game of a clip.
+#[tauri::command]
+pub fn set_clip_game(state: State<'_, AppState>, id: i64, game: Option<String>) -> CommandResult<Clip> {
+    let game = game.map(|g| g.trim().to_string()).filter(|g| !g.is_empty());
+    let e = |e: Error| e.to_string();
+    state.library.set_game(id, game.as_deref()).map_err(e)?;
+    state.library.get(id).map_err(e)?.ok_or_else(|| "Clip not found.".to_string())
+}
+
+#[tauri::command]
+pub fn list_games(state: State<'_, AppState>) -> CommandResult<Vec<String>> {
+    state.library.games().map_err(|e| e.to_string())
+}
+
+/// Rename a game everywhere. Returns how many clips changed.
+#[tauri::command]
+pub fn rename_game(state: State<'_, AppState>, old: String, new: String) -> CommandResult<usize> {
+    let new = new.trim();
+    if new.is_empty() {
+        return Err("The name can't be empty.".into());
+    }
+    state.library.rename_game(&old, new).map_err(|e| e.to_string())
+}

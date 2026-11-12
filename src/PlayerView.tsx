@@ -1,11 +1,14 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { clipDetails, errorMessage, type Clip } from "./api";
+import { ClipEditor } from "./ClipEditor";
 import { ClipFacts } from "./Player";
 import { channelLabel } from "./format";
 import * as mpv from "./mpv";
 
 interface Props {
   clip: Clip;
+  /** The clip was renamed or given a different game. */
+  onChange: (clip: Clip) => void;
   onClose: () => void;
   /** Called when mpv can't start, so the app can use the basic player instead. */
   onUnavailable: (reason: string) => void;
@@ -14,7 +17,7 @@ interface Props {
 const MIX = "mix";
 
 /** Full-size player built on mpv, with our own controls. */
-export function PlayerView({ clip, onClose, onUnavailable }: Props) {
+export function PlayerView({ clip, onChange, onClose, onUnavailable }: Props) {
   const [state, patch] = useReducer(
     (s: mpv.PlayerState, p: Partial<mpv.PlayerState>) => ({ ...s, ...p }),
     mpv.INITIAL_STATE,
@@ -112,7 +115,9 @@ export function PlayerView({ clip, onClose, onUnavailable }: Props) {
   // Keyboard shortcuts.
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
-    if (e.target instanceof HTMLSelectElement || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (
+      e.target instanceof HTMLSelectElement ||
+      (e.target instanceof HTMLInputElement && e.target.type === "text") || e.ctrlKey || e.altKey || e.metaKey) return;
     const digit = /^[1-9]$/.test(e.key) ? Number(e.key) : null;
     if (e.key === " ") togglePlay();
     else if (e.key === "ArrowLeft") run(mpv.seekBy(-5));
@@ -138,7 +143,7 @@ export function PlayerView({ clip, onClose, onUnavailable }: Props) {
           <button onClick={onClose} title="Back to library (Esc)">
             ← Library
           </button>
-          <h2>{clip.title}</h2>
+          <ClipEditor clip={clip} onChange={onChange} />
         </header>
 
         {/* Transparent: mpv's picture shows through here. */}

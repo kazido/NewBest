@@ -3,6 +3,8 @@ import {
   errorMessage,
   getAppPrefs,
   getObsSettings,
+  listGames,
+  renameGame,
   openSoundsFolder,
   pauseHotkey,
   setHotkey,
@@ -27,6 +29,7 @@ interface Props {
   onChooseFolder: () => void;
   onRescan: () => void;
   onSortByGameChange: (enabled: boolean) => void;
+  onGamesChanged: () => void;
 }
 
 export function SettingsView(props: Props) {
@@ -98,6 +101,13 @@ export function SettingsView(props: Props) {
       </section>
 
       <section>
+        <Heading hint="Rename a game on all its clips. Future clips from the same program use the new name. Files are not renamed or moved.">
+          Games
+        </Heading>
+        <GamesList onChanged={props.onGamesChanged} />
+      </section>
+
+      <section>
         <Heading hint="The tool ClipDeck uses to read clips and make thumbnails.">FFmpeg</Heading>
         {tools && (
           <>
@@ -109,6 +119,65 @@ export function SettingsView(props: Props) {
         )}
         {toolError && <p className="bad">{toolError}</p>}
       </section>
+    </div>
+  );
+}
+
+function GamesList({ onChanged }: { onChanged: () => void }) {
+  const [games, setGames] = useState<string[]>([]);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const load = () => listGames().then(setGames).catch((e) => setProblem(errorMessage(e)));
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function save(old: string) {
+    try {
+      if (name.trim() && name.trim() !== old) {
+        await renameGame(old, name.trim());
+        onChanged();
+      }
+      setEditing(null);
+      load();
+    } catch (e) {
+      setProblem(errorMessage(e));
+    }
+  }
+
+  if (games.length === 0) return <p className="muted">No clips have a game yet.</p>;
+  return (
+    <div className="games-list">
+      {games.map((game) =>
+        editing === game ? (
+          <div className="setting-row" key={game}>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && save(game)}
+              aria-label={`New name for ${game}`}
+              autoFocus
+            />
+            <button onClick={() => save(game)}>Save</button>
+            <button onClick={() => setEditing(null)}>Cancel</button>
+          </div>
+        ) : (
+          <div className="setting-row" key={game}>
+            <span>{game}</span>
+            <button
+              onClick={() => {
+                setEditing(game);
+                setName(game);
+              }}
+            >
+              Rename
+            </button>
+          </div>
+        ),
+      )}
+      {problem && <p className="bad">{problem}</p>}
     </div>
   );
 }

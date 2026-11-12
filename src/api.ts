@@ -113,6 +113,11 @@ export const startScan = () => invoke<void>("start_scan");
 export const listClips = (query: ClipQuery, folder: string | null, recursive: boolean) =>
   invoke<Clip[]>("list_clips", { query: { ...query, folder, recursive } });
 export const listFolders = (parent: string) => invoke<Folder[]>("list_folders", { parent });
+export const renameClip = (id: number, title: string) => invoke<Clip>("rename_clip", { id, title });
+export const setClipGame = (id: number, game: string | null) => invoke<Clip>("set_clip_game", { id, game });
+export const listGames = () => invoke<string[]>("list_games");
+export const renameGame = (oldName: string, newName: string) =>
+  invoke<number>("rename_game", { old: oldName, new: newName });
 export const clipDetails = (id: number) => invoke<ClipInfo>("clip_details", { id });
 
 export const onScanProgress = (handler: (p: ScanProgress) => void): Promise<UnlistenFn> =>

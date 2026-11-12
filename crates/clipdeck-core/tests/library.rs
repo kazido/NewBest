@@ -169,6 +169,15 @@ fn scan_and_query() {
     assert_eq!(folders[0].thumbs.len(), 1);
     assert!(library.folders(&clips.join("sub").to_string_lossy()).unwrap().is_empty());
 
+    // Renaming clips and games.
+    let first = library.list(&ClipQuery::default()).unwrap()[0].id;
+    library.set_title(first, "  My clip ").unwrap();
+    assert_eq!(library.get(first).unwrap().unwrap().title, "My clip");
+    library.set_game(first, Some("Old")).unwrap();
+    assert_eq!(library.games().unwrap(), ["Old"]);
+    assert_eq!(library.rename_game("Old", "New").unwrap(), 1);
+    assert_eq!(library.get(first).unwrap().unwrap().game.as_deref(), Some("New"));
+
     // Audio track counts survive.
     let tracks = |title: &str| all.iter().find(|c| c.title == title).unwrap().audio_tracks;
     assert_eq!((tracks("Alpha win"), tracks("beta 100%"), tracks("gamma")), (1, 3, 0));

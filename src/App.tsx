@@ -227,6 +227,10 @@ export default function App() {
         {inPlayer && (
           <PlayerView
             clip={openClip}
+            onChange={(updated) => {
+              seenClips.current.set(updated.id, updated);
+              setClips((all) => all.map((c) => (c.id === updated.id ? updated : c)));
+            }}
             onClose={goUp}
             onUnavailable={setMpvProblem}
           />
@@ -267,6 +271,7 @@ export default function App() {
             onChooseFolder={chooseFolder}
             onRescan={rescan}
             onSortByGameChange={saveSortByGame}
+            onGamesChanged={refresh}
           />
         )}
       </main>

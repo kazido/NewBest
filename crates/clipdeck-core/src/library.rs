@@ -418,6 +418,31 @@ impl Library {
         Ok(())
     }
 
+    /// Change a clip's display name. The file on disk is never touched.
+    pub fn set_title(&self, id: i64, title: &str) -> Result<()> {
+        self.conn()
+            .execute("UPDATE clips SET title = ?2 WHERE id = ?1", params![id, title.trim()])?;
+        Ok(())
+    }
+
+    /// Every game name used by at least one clip, sorted.
+    pub fn games(&self) -> Result<Vec<String>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(
+            "SELECT DISTINCT game FROM clips WHERE game IS NOT NULL AND game != '' ORDER BY game COLLATE NOCASE",
+        )?;
+        let games = stmt.query_map([], |row| row.get(0))?.collect::<std::result::Result<Vec<String>, _>>()?;
+        Ok(games)
+    }
+
+    /// Rename a game on all its clips, and for future clips from its programs.
+    /// Returns how many clips changed.
+    pub fn rename_game(&self, old: &str, new: &str) -> Result<usize> {
+        let conn = self.conn();
+        conn.execute("UPDATE games SET name = ?2 WHERE name = ?1", params![old, new])?;
+        Ok(conn.execute("UPDATE clips SET game = ?2 WHERE game = ?1", params![old, new])?)
+    }
+
     /// True if this exact file (same path, size and modified time) is already
     /// fully indexed.
     pub fn is_indexed(&self, path: &str, size_bytes: u64, file_mtime_ms: i64) -> Result<bool> {

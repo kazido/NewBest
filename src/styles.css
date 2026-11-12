@@ -76,7 +76,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 }
 .card.folder:hover .folder-art { border-color: #4f8bff; }
 .folder-clip {
-  position: absolute; left: 6%; bottom: 8%; width: 76%; aspect-ratio: 16 / 9; object-fit: cover;
+  position: absolute; left: 6%; bottom: 8%; width: 64%; aspect-ratio: 16 / 9; object-fit: cover;
   border-radius: 7px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5); transform-origin: bottom left;
   transition: transform 0.2s ease, filter 0.2s ease;
 }
@@ -272,3 +272,7 @@ label[data-hint]:hover::after { top: auto; bottom: calc(100% + 6px); }
   border: 1px solid var(--border); color: var(--muted); font-size: 10px; font-weight: 600; cursor: help;
 }
 .settings h2 { margin-bottom: 10px; }
+.game-tag { padding: 2px 8px; border-radius: 10px; background: rgba(79, 139, 255, 0.18); color: #9dbcff; font-size: 12px; white-space: nowrap; }
+.clip-editor { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.clip-editor input { width: 220px; }
+.games-list .setting-row { margin-bottom: 6px; }

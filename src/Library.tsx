@@ -229,14 +229,14 @@ function FolderCard({ folder, onOpen }: { folder: Folder; onOpen: (path: string)
       <div className="folder-art">
         {folder.thumbs.map((thumb, i) => {
           const depth = i;
-          const lift = hover === null ? 0 : [1, 0.45, 0.15][Math.abs(i - hover)] ?? 0;
+          const lift = hover === null ? 0 : [1, 0.4, 0.12][Math.abs(i - hover)] ?? 0;
           return (
             <img
               key={thumb}
               className="folder-clip"
               style={{
-                zIndex: 10 - depth,
-                transform: `translate(${depth * 6}%, ${-depth * 7 - lift * 16}%) scale(${1 - depth * 0.05})`,
+                zIndex: lift === 1 ? 20 : 10 - depth,
+                transform: `translate(${depth * 8}%, ${-depth * 4 - lift * 26}%) scale(${1 - depth * 0.05})`,
                 filter: `brightness(${1 - depth * 0.18 + lift * 0.25})`,
               }}
               src={fileUrl(thumb)}
