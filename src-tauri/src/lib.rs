@@ -101,7 +101,6 @@ pub fn run() {
             commands::library::set_clip_tags,
             commands::library::list_tags,
             commands::library::clip_keyframes,
-            commands::library::ensure_scrub_proxy,
             commands::library::export_trim,
             commands::library::rename_clip,
             commands::library::set_clip_game,

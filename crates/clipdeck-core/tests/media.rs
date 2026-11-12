@@ -57,10 +57,6 @@ fn probe_and_thumbnail() {
         clipdeck_core::media::trim::cut(&tools, &clip, &cut_path, 0.0, 1.0, false).unwrap();
         let cut_info = probe(&tools, &cut_path).unwrap();
         assert!((800..=1300).contains(&cut_info.duration_ms), "lossless {}", cut_info.duration_ms);
-        let proxy = dir.join(format!("proxy-{name}"));
-        clipdeck_core::media::proxy::ensure(&tools, &clip, &proxy).unwrap();
-        let proxy_keys = clipdeck_core::media::trim::keyframes(&tools, &proxy).unwrap();
-        assert!(proxy_keys.len() >= 80, "every frame should be a keyframe: {}", proxy_keys.len());
         let part = dir.join(format!("{name}.trimming"));
         clipdeck_core::media::trim::cut(&tools, &clip, &part, 0.0, 1.0, false).unwrap();
         assert_eq!(probe(&tools, &part).unwrap().audio.len(), 1);
