@@ -104,11 +104,9 @@ export function ClipDialog({
 
 /** The clip's name and game in the player's header, with a small editor. */
 export function ClipEditor({ clip, onChange }: { clip: Clip; onChange: (clip: Clip) => void }) {
-  const [editing, setEditing] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(clip.title);
   useEffect(() => {
-    setEditing(false);
     setRenaming(false);
   }, [clip.id]);
 
@@ -122,18 +120,6 @@ export function ClipEditor({ clip, onChange }: { clip: Clip; onChange: (clip: Cl
     }
   }
 
-  if (editing) {
-    return (
-      <ClipForm
-        clip={clip}
-        onSaved={(c) => {
-          onChange(c);
-          setEditing(false);
-        }}
-        onCancel={() => setEditing(false)}
-      />
-    );
-  }
   return (
     <>
       {renaming ? (
@@ -164,10 +150,67 @@ export function ClipEditor({ clip, onChange }: { clip: Clip; onChange: (clip: Cl
           {clip.title}
         </h2>
       )}
-      {clip.game && <span className="game-tag">{clip.game}</span>}
-      <button onClick={() => setEditing(true)} title="Rename this clip or change its game. The file itself is not changed.">
-        Edit
-      </button>
+      <GamePicker clip={clip} onChange={onChange} />
     </>
+  );
+}
+
+/** The clip's game as a small button; click it to pick another. Choosing saves straight away. */
+function GamePicker({ clip, onChange }: { clip: Clip; onChange: (clip: Clip) => void }) {
+  const [open, setOpen] = useState(false);
+  const [games, setGames] = useState<string[]>([]);
+  const [text, setText] = useState("");
+
+  function show() {
+    setText("");
+    listGames().then(setGames).catch(() => {});
+    setOpen(true);
+  }
+  async function choose(game: string | null) {
+    setOpen(false);
+    if ((game ?? "") === (clip.game ?? "")) return;
+    try {
+      onChange(await setClipGame(clip.id, game));
+    } catch (e) {
+      alert(errorMessage(e));
+    }
+  }
+
+  return (
+    <div className="game-picker">
+      <button
+        className={clip.game ? "game-tag" : "game-tag empty"}
+        onClick={() => (open ? setOpen(false) : show())}
+        title="Change the game"
+      >
+        {clip.game ?? "+ Game"}
+      </button>
+      {open && (
+        <>
+          <div className="filter-back" onMouseDown={() => setOpen(false)} />
+          <div className="game-pop" onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), setOpen(false))}>
+            <input
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && text.trim() && choose(text.trim())}
+              placeholder="Type a new game and press Enter"
+              autoFocus
+            />
+            <div className="game-chips">
+              {games.map((g) => (
+                <button key={g} className={g === clip.game ? "chip on" : "chip"} onClick={() => choose(g)}>
+                  {g}
+                </button>
+              ))}
+            </div>
+            {clip.game && (
+              <button className="chip" onClick={() => choose(null)}>
+                Remove game
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </div>
   );
 }

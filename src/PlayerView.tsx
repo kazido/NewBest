@@ -230,8 +230,23 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onClose, onUnavaila
               </label>
             )}
 
-            <button onClick={() => run(mpv.setMuted(!state.muted))} title="Mute (M)">
-              {state.muted ? "Unmute" : "Mute"}
+            <button
+              className="frame-btn"
+              onClick={() => run(mpv.setMuted(!state.muted))}
+              title={state.muted ? "Unmute (M)" : "Mute (M)"}
+              aria-label={state.muted ? "Unmute" : "Mute"}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" />
+                {state.muted ? (
+                  <path d="M16 9.5l5 5M21 9.5l-5 5" />
+                ) : (
+                  <>
+                    <path d="M15.5 9a4 4 0 010 6" />
+                    <path d="M18 6.5a8 8 0 010 11" />
+                  </>
+                )}
+              </svg>
             </button>
             <input
               className="volume"

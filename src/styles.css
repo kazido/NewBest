@@ -353,3 +353,9 @@ button.danger:hover:not(:disabled) { background: #d6402f; border-color: #d6402f;
 .editable-title { cursor: text; }
 .editable-title:hover { color: #9dbcff; }
 .title-input { width: 320px; font-size: 15px; font-weight: 600; }
+.game-picker { position: relative; }
+.game-tag { cursor: pointer; border: none; }
+.game-tag.empty { background: transparent; border: 1px dashed var(--border); color: var(--muted); }
+.game-tag:hover { filter: brightness(1.25); }
+.game-pop { position: absolute; left: 0; top: calc(100% + 8px); z-index: 61; width: 320px; max-height: 60vh; overflow-y: auto; padding: 12px; display: grid; gap: 10px; background: #0f1218; border: 1px solid #3a4050; border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); }
+.game-pop input { width: 100%; }
