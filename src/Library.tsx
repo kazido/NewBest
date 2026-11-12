@@ -101,7 +101,9 @@ export function Library(props: Props) {
     [folders, clips, groupBy, gameFilter],
   );
   const shownClips = sections.flatMap((s) => s.items.flatMap((i) => (i.kind === "clip" ? [i.clip] : [])));
-  useEffect(() => onOrder(shownClips));
+  useEffect(() => {
+    onOrder(shownClips);
+  });
   const empty = sections.length === 0;
 
   return (
