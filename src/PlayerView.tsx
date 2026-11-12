@@ -64,6 +64,11 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
     setKeyframes([]);
     setStrip(null);
     stripAsked.current = null;
+    // A new clip starts playing by itself; forget anything left over from a drag.
+    scrubbing.current = false;
+    resumeAfter.current = false;
+    setDragging(false);
+    setScrubTime(null);
   }, [clip.id, clip.sizeBytes]);
 
   function openTrim() {
@@ -151,6 +156,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   }, []);
 
   function togglePlay() {
+    resumeAfter.current = false;
     if (state.ended) run(mpv.seekTo(0).then(() => mpv.setPaused(false)));
     else run(mpv.togglePause());
   }
@@ -179,36 +185,56 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   // True from the start of a drag until the player has landed on the exact frame.
   const [dragging, setDragging] = useState(false);
   const [dragTime, setDragTime] = useState(0);
+  // Set when a drag paused playback that should carry on afterwards. It stays
+  // set until playback really resumes (or the user plays or pauses by hand),
+  // so quick back-to-back drags can't lose it.
   const resumeAfter = useRef(false);
   const settleTimer = useRef<number | undefined>(undefined);
+  const lastScrub = useRef(0);
   const latest = useRef(state);
   latest.current = state;
 
-  // Seeks go out one at a time, keeping only the newest one waiting.
+  // Seeks go out one at a time, keeping only the newest one waiting. Callbacks
+  // of waiting seeks that get replaced are kept and run when the next one ends.
   const seekBusy = useRef(false);
-  const seekNext = useRef<{ t: number; fast: boolean; done?: () => void } | null>(null);
+  const seekNext = useRef<{ t: number; fast: boolean; dones: (() => void)[] } | null>(null);
   function seekSmooth(t: number, fast: boolean, done?: () => void) {
     if (seekBusy.current) {
-      seekNext.current = { t, fast, done };
+      const dones = [...(seekNext.current?.dones ?? []), ...(done ? [done] : [])];
+      seekNext.current = { t, fast, dones };
       return;
     }
     seekBusy.current = true;
-    mpv
-      .seekTo(t, fast)
+    // A seek that never answers (for example while the clip is still loading)
+    // must not block the ones after it.
+    Promise.race([mpv.seekTo(t, fast), new Promise((resolve) => setTimeout(resolve, 2000))])
       .catch(() => {})
       .finally(() => {
         seekBusy.current = false;
         done?.();
         const next = seekNext.current;
         seekNext.current = null;
-        if (next) seekSmooth(next.t, next.fast, next.done);
+        if (next) {
+          const [first, ...rest] = next.dones;
+          seekSmooth(next.t, next.fast, () => {
+            first?.();
+            rest.forEach((d) => d());
+          });
+        }
       });
+  }
+
+  function resumePlayback() {
+    if (!resumeAfter.current) return;
+    resumeAfter.current = false;
+    run(mpv.setPaused(false));
   }
 
   // Called for every move of a drag (final = false) and once on release (final = true).
   function scrub(seconds: number, final: boolean) {
     setScrubTime(final ? null : seconds);
     window.clearTimeout(settleTimer.current);
+    lastScrub.current = seconds;
     if (!final) {
       setDragTime(seconds);
       if (!scrubbing.current) {
@@ -216,22 +242,47 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
         setDragging(true);
         askForStrip();
         const s = latest.current;
-        resumeAfter.current = !s.paused && !s.ended;
-        if (resumeAfter.current) run(mpv.setPaused(true));
+        // Keep an unfinished "resume" from an earlier drag: the player may still
+        // report paused from it.
+        if (!s.paused && !s.ended) {
+          resumeAfter.current = true;
+          run(mpv.setPaused(true));
+        }
       }
       seekSmooth(seconds, true);
       settleTimer.current = window.setTimeout(() => seekSmooth(seconds, false), 90);
       return;
     }
     setDragTime(seconds);
-    const wasScrubbing = scrubbing.current;
     scrubbing.current = false;
     seekSmooth(seconds, false, () => {
       // The player is on the exact frame now: swap the stand-in picture away.
       window.setTimeout(() => setDragging(false), 80);
-      if (wasScrubbing && resumeAfter.current) run(mpv.setPaused(false));
+      resumePlayback();
     });
+    // Even if that seek is slow or lost, playback must not stay paused.
+    window.setTimeout(() => {
+      if (!scrubbing.current) {
+        setDragging(false);
+        resumePlayback();
+      }
+    }, 3000);
   }
+
+  // A drag that ends outside the slider (or is interrupted) must still end.
+  useEffect(() => {
+    const end = () => {
+      if (scrubbing.current) scrub(lastScrub.current, true);
+    };
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    window.addEventListener("blur", end);
+    return () => {
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      window.removeEventListener("blur", end);
+    };
+  });
 
   // Keyboard shortcuts.
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
