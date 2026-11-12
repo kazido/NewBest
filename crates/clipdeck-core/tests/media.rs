@@ -57,6 +57,17 @@ fn probe_and_thumbnail() {
         clipdeck_core::media::trim::cut(&tools, &clip, &cut_path, 0.0, 1.0, false).unwrap();
         let cut_info = probe(&tools, &cut_path).unwrap();
         assert!((800..=1300).contains(&cut_info.duration_ms), "lossless {}", cut_info.duration_ms);
+        // Sharing: a copy that fits under a small limit.
+        use clipdeck_core::media::share::{encode, Audio, Source};
+        let shared = dir.join(format!("shared-{name}.mp4"));
+        let source = Source { input: &clip, start: 0.5, end: 2.5, width: 1280, height: 720, fps: 59.94, audio_tracks: 1 };
+        for audio in [Audio::Mix, Audio::Track(0), Audio::None] {
+            let size = encode(&tools, &source, &shared, 250_000, audio).unwrap();
+            assert!(size <= 250_000 && size > 5_000, "{audio:?} {size}");
+            let info = probe(&tools, &shared).unwrap();
+            assert!((1800..=2300).contains(&info.duration_ms), "{}", info.duration_ms);
+            assert_eq!(info.audio.len(), usize::from(audio != Audio::None), "{audio:?}");
+        }
         let strip_base = dir.join(format!("strip-{name}.jpg"));
         let strip = clipdeck_core::media::strip::ensure(&tools, &clip, &strip_base, 3.0).unwrap();
         assert_eq!((strip.frames, strip.pages), (36, 1));

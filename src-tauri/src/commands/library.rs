@@ -321,3 +321,62 @@ pub async fn clip_filmstrip(app: AppHandle, state: State<'_, AppState>, id: i64)
     })
     .await
 }
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Shared {
+    path: String,
+    size_bytes: u64,
+}
+
+/// Make a copy of a clip (or part of it) that fits under a size limit, and put
+/// the file on the clipboard so it can be pasted into Discord.
+/// `audio` is "mix", "none" or the number of one track.
+#[tauri::command]
+pub async fn share_clip(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: i64,
+    start: f64,
+    end: f64,
+    limit_mb: f64,
+    audio: String,
+) -> CommandResult<Shared> {
+    use clipdeck_core::media::share::{self, Audio, Source};
+    let tools = state.tools(&app).map_err(|e| e.to_string())?;
+    let library = state.library.clone();
+    blocking(move || {
+        let clip = library
+            .get(id)?
+            .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
+        let folder = library
+            .thumbs_dir()
+            .parent()
+            .map(|p| p.join("share"))
+            .unwrap_or_else(|| PathBuf::from("share"));
+        std::fs::create_dir_all(&folder)?;
+        share::clean_old(&folder);
+        let output = share::output_path(&folder, &clip.title);
+
+        let audio = match audio.as_str() {
+            "none" => Audio::None,
+            "mix" => Audio::Mix,
+            n => Audio::Track(n.parse().unwrap_or(0)),
+        };
+        let duration = clip.duration_ms as f64 / 1000.0;
+        let source = Source {
+            input: Path::new(&clip.path),
+            start: start.clamp(0.0, duration),
+            end: end.clamp(0.0, duration),
+            width: clip.width as u32,
+            height: clip.height as u32,
+            fps: if clip.fps_den > 0 { clip.fps_num as f64 / clip.fps_den as f64 } else { 30.0 },
+            audio_tracks: clip.audio_tracks as usize,
+        };
+        let limit = (limit_mb.max(1.0) * 1_000_000.0) as u64;
+        let size_bytes = share::encode(&tools, &source, &output, limit, audio)?;
+        share::copy_file_to_clipboard(&output)?;
+        Ok(Shared { path: output.to_string_lossy().into_owned(), size_bytes })
+    })
+    .await
+}

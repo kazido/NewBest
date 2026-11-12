@@ -104,6 +104,7 @@ pub fn run() {
             commands::library::set_clip_tags,
             commands::library::list_tags,
             commands::library::clip_keyframes,
+            commands::library::share_clip,
             commands::library::clip_filmstrip,
             commands::library::export_trim,
             commands::library::rename_clip,

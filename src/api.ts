@@ -144,6 +144,13 @@ export interface Filmstrip {
   pages: number;
 }
 export const clipFilmstrip = (id: number) => invoke<Filmstrip>("clip_filmstrip", { id });
+export interface Shared {
+  path: string;
+  sizeBytes: number;
+}
+/** `audio` is "mix", "none", or the number of one track as text. */
+export const shareClip = (id: number, start: number, end: number, limitMb: number, audio: string) =>
+  invoke<Shared>("share_clip", { id, start, end, limitMb, audio });
 export const clipKeyframes = (id: number) => invoke<number[]>("clip_keyframes", { id });
 export const exportTrim = (id: number, start: number, end: number, precise: boolean, keepOriginal: boolean) =>
   invoke<Clip>("export_trim", { id, start, end, precise, keepOriginal });

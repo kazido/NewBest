@@ -3,7 +3,8 @@ import { clipDetails, clipFilmstrip, clipKeyframes, errorMessage, type Clip, typ
 import { BigFrame } from "./FramePreview";
 import { ClipEditor } from "./ClipEditor";
 import { Visualizer } from "./Visualizer";
-import { TrimPanel, type TrimState } from "./TrimPanel";
+import { TrimPanel, effectiveStart, type TrimState } from "./TrimPanel";
+import { SharePanel } from "./SharePanel";
 import { ClipFacts } from "./Player";
 import * as mpv from "./mpv";
 
@@ -37,6 +38,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   const [problem, setProblem] = useState<string | null>(null);
   const [showDetails, setShowDetails] = useState(false);
   const [trim, setTrim] = useState<TrimState | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   const [keyframes, setKeyframes] = useState<number[]>([]);
   // Tiny frames along the clip, made the first time they're wanted.
   const [strip, setStrip] = useState<Filmstrip | null>(null);
@@ -58,6 +60,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   // Each clip starts with the trim panel closed.
   useEffect(() => {
     setTrim(null);
+    setShareOpen(false);
     setKeyframes([]);
     setStrip(null);
     stripAsked.current = null;
@@ -309,6 +312,14 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
         </div>
 
         <div className="controls">
+          {shareOpen && (
+            <SharePanel
+              clip={clip}
+              range={trim ? { start: effectiveStart(trim, keyframes), end: trim.end } : null}
+              trackNames={state.audioTracks.map((t, i) => trackNames[i] ?? t.title ?? `Track ${i + 1}`)}
+              onClose={() => setShareOpen(false)}
+            />
+          )}
           {trim && (
             <TrimPanel
               clip={clip}
@@ -366,6 +377,17 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
             </span>
 
             <span className="spacer" />
+            <button
+              className={shareOpen ? "frame-btn on" : "frame-btn"}
+              onClick={() => setShareOpen(!shareOpen)}
+              title="Make a small copy and copy it to the clipboard, ready to paste into Discord"
+              aria-label="Share"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 12v7a1 1 0 001 1h14a1 1 0 001-1v-7M16 6l-4-4-4 4M12 2v13" />
+              </svg>
+              Share
+            </button>
             <button className={trim ? "frame-btn on" : "frame-btn"} onClick={openTrim} title="Trim this clip into a new one" aria-label="Trim">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="6" cy="6" r="3" />

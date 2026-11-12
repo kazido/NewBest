@@ -2,6 +2,7 @@
 
 pub mod levels;
 pub mod probe;
+pub mod share;
 pub mod strip;
 pub mod thumbnail;
 pub mod trim;
