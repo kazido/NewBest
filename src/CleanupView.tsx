@@ -6,6 +6,7 @@ import {
   finishPendingDeletes,
   markPendingDelete,
   resetReviewed,
+  setFavorite,
   setReviewed,
   type Clip,
 } from "./api";
@@ -20,15 +21,16 @@ interface Snapshot {
   game: string | null;
   tags: string;
   size: number;
+  favorite: boolean;
 }
 
-const snapshot = (c: Clip): Snapshot => ({ title: c.title, game: c.game, tags: c.tags.join("\u0001"), size: c.sizeBytes });
+const snapshot = (c: Clip): Snapshot => ({ title: c.title, game: c.game, tags: c.tags.join("\u0001"), size: c.sizeBytes, favorite: c.favorite });
 
 /** Has the clip been renamed, tagged, given a game or trimmed since the round began? */
 function touched(now: Clip, before: Snapshot | undefined): boolean {
   if (!before) return false;
   const s = snapshot(now);
-  return s.title !== before.title || s.game !== before.game || s.tags !== before.tags || s.size !== before.size;
+  return s.title !== before.title || s.game !== before.game || s.tags !== before.tags || s.size !== before.size || s.favorite !== before.favorite;
 }
 
 function readNoNudge(): boolean {
@@ -181,6 +183,15 @@ export function CleanupView({ onUnavailable, onLeave }: { onUnavailable: (reason
     }
   }
 
+  async function toggleFavorite() {
+    if (!clip || busyRef.current) return;
+    try {
+      update(await setFavorite(clip.id, !clip.favorite));
+    } catch (e) {
+      setProblem(errorMessage(e));
+    }
+  }
+
   async function leave() {
     if (waiting.current > 0) await finishPendingDeletes().catch(() => {});
     waiting.current = 0;
@@ -224,6 +235,17 @@ export function CleanupView({ onUnavailable, onLeave }: { onUnavailable: (reason
           </button>
           <button className="big skip" onClick={() => decide("skip")} disabled={busy} title="Leave it for a later round">
             Skip
+          </button>
+          <button
+            className={clip.favorite ? "fav-btn on" : "fav-btn"}
+            onClick={toggleFavorite}
+            disabled={busy}
+            title={clip.favorite ? "Starred: it won't come up in cleanup again. Click to unstar." : "Star it as a favorite. Starred clips are left out of cleanup rounds."}
+            aria-label="Favorite"
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" fill={clip.favorite ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+              <path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.2 1.3-6.6L2.5 9.4l6.6-.8z" />
+            </svg>
           </button>
           <button className="big keep" onClick={askKeep} disabled={busy}>
             Keep
@@ -339,6 +361,7 @@ function CleanupPreview() {
         <span className="mock-btn back">Back</span>
         <span className="mock-btn del">Delete</span>
         <span className="mock-btn skip">Skip</span>
+        <span className="mock-btn star">★</span>
         <span className="mock-btn keep">Keep</span>
         <span className="mock-cursor" />
       </div>

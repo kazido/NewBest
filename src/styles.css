@@ -442,3 +442,7 @@ button.link { background: transparent; border: none; padding: 0; color: #9dbcff;
 @keyframes pressKeep { 0%, 80% { background: var(--panel-2); color: var(--muted); } 84%, 94% { background: #2c9d62; color: #fff; transform: scale(0.95); } 98%, 100% { background: var(--panel-2); color: var(--muted); } }
 .mock-cursor { position: absolute; top: 26px; left: 50%; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.25); animation: moveCursor 12s infinite; }
 @keyframes moveCursor { 0%, 20% { transform: translate(40px, 30px); opacity: 0; } 30% { transform: translate(40px, 14px); opacity: 1; } 46% { transform: translate(-52px, 0); } 58% { transform: translate(-52px, 0); } 66% { transform: translate(40px, 14px); } 82% { transform: translate(110px, 0); } 94% { transform: translate(110px, 0); opacity: 1; } 100% { transform: translate(110px, 14px); opacity: 0; } }
+.cleanup-actions .fav-btn { width: 54px; height: 54px; padding: 0; display: grid; place-items: center; border-radius: 10px; color: var(--muted); }
+.cleanup-actions .fav-btn:hover:not(:disabled) { color: #ffc857; }
+.cleanup-actions .fav-btn.on { color: #ffc857; border-color: rgba(255, 200, 87, 0.5); }
+.mock-btn.star { width: 34px; color: #ffc857; }
