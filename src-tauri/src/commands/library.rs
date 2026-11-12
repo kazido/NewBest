@@ -283,3 +283,38 @@ pub async fn export_trim(
     })
     .await
 }
+
+/// A picture of tiny frames spread along a clip, for previews while dragging.
+/// Made the first time it is asked for and kept for next time.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Filmstrip {
+    path: String,
+    #[serde(flatten)]
+    layout: clipdeck_core::media::strip::Layout,
+}
+
+#[tauri::command]
+pub async fn clip_filmstrip(app: AppHandle, state: State<'_, AppState>, id: i64) -> CommandResult<Filmstrip> {
+    let tools = state.tools(&app).map_err(|e| e.to_string())?;
+    let library = state.library.clone();
+    blocking(move || {
+        let clip = library
+            .get(id)?
+            .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
+        let folder = library
+            .thumbs_dir()
+            .parent()
+            .map(|p| p.join("previews"))
+            .unwrap_or_else(|| PathBuf::from("previews"));
+        let output = folder.join(format!("{}-{}.jpg", clip.id, clip.size_bytes));
+        let layout = clipdeck_core::media::strip::ensure(
+            &tools,
+            Path::new(&clip.path),
+            &output,
+            clip.duration_ms as f64 / 1000.0,
+        )?;
+        Ok(Filmstrip { path: output.to_string_lossy().into_owned(), layout })
+    })
+    .await
+}

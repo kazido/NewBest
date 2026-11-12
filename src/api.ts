@@ -129,6 +129,17 @@ export const clipAudioLevels = (id: number) => invoke<AudioLevels>("clip_audio_l
 export const deleteClips = (ids: number[]) => invoke<number[]>("delete_clips", { ids });
 export const setClipTags = (id: number, tags: string[]) => invoke<Clip>("set_clip_tags", { id, tags });
 export const listTags = () => invoke<string[]>("list_tags");
+export interface Filmstrip {
+  path: string;
+  columns: number;
+  rows: number;
+  frameWidth: number;
+  frameHeight: number;
+  /** Seconds between frames. */
+  interval: number;
+  frames: number;
+}
+export const clipFilmstrip = (id: number) => invoke<Filmstrip>("clip_filmstrip", { id });
 export const clipKeyframes = (id: number) => invoke<number[]>("clip_keyframes", { id });
 export const exportTrim = (id: number, start: number, end: number, precise: boolean, keepOriginal: boolean) =>
   invoke<Clip>("export_trim", { id, start, end, precise, keepOriginal });

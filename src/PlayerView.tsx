@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { clipDetails, clipKeyframes, errorMessage, type Clip } from "./api";
+import { clipDetails, clipFilmstrip, clipKeyframes, errorMessage, type Clip, type Filmstrip } from "./api";
+import { FramePreview } from "./FramePreview";
 import { ClipEditor } from "./ClipEditor";
 import { Visualizer } from "./Visualizer";
 import { TrimPanel, type TrimState } from "./TrimPanel";
@@ -37,6 +38,21 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   const [showDetails, setShowDetails] = useState(false);
   const [trim, setTrim] = useState<TrimState | null>(null);
   const [keyframes, setKeyframes] = useState<number[]>([]);
+  // Tiny frames along the clip, made the first time they're wanted.
+  const [strip, setStrip] = useState<Filmstrip | null>(null);
+  const stripAsked = useRef<string | null>(null);
+  const [seekPeek, setSeekPeek] = useState<{ time: number; x: number } | null>(null);
+  const seekBox = useRef<HTMLDivElement>(null);
+  function askForStrip() {
+    const key = `${clip.id}-${clip.sizeBytes}`;
+    if (stripAsked.current === key) return;
+    stripAsked.current = key;
+    clipFilmstrip(clip.id)
+      .then((s) => stripAsked.current === key && setStrip(s))
+      .catch(() => {
+        if (stripAsked.current === key) stripAsked.current = null;
+      });
+  }
   // Track names as written by the recorder (e.g. OBS). mpv doesn't read the
   // place MP4 files keep them, so they come from our own probe of the file.
   const [trackNames, setTrackNames] = useState<(string | null)[]>([]);
@@ -45,12 +61,15 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   useEffect(() => {
     setTrim(null);
     setKeyframes([]);
-  }, [clip.id]);
+    setStrip(null);
+    stripAsked.current = null;
+  }, [clip.id, clip.sizeBytes]);
 
   function openTrim() {
     if (trim) return setTrim(null);
     setTrim({ start: 0, end: state.duration || clip.durationMs / 1000, precise: false });
     clipKeyframes(clip.id).then(setKeyframes).catch(() => {});
+    askForStrip();
   }
 
   useEffect(() => {
@@ -290,6 +309,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
               duration={state.duration || clip.durationMs / 1000}
               time={time}
               keyframes={keyframes}
+              strip={strip}
               trim={trim}
               onTrim={setTrim}
               onSeek={scrub}
@@ -307,18 +327,33 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
               }}
             />
           )}
-          <input
-            className="seek"
-            type="range"
-            min={0}
-            max={state.duration || 1}
-            step={0.001}
-            value={Math.min(time, state.duration || 1)}
-            onChange={(e) => scrub(Number(e.target.value), false)}
-            onPointerUp={(e) => scrub(Number(e.currentTarget.value), true)}
-            onKeyUp={(e) => scrub(Number(e.currentTarget.value), true)}
-            aria-label="Seek"
-          />
+          <div
+            className="seek-box"
+            ref={seekBox}
+            onPointerEnter={askForStrip}
+            onPointerMove={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const f = Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1);
+              setSeekPeek({ time: f * (state.duration || clip.durationMs / 1000), x: e.clientX - rect.left });
+            }}
+            onPointerLeave={() => setSeekPeek(null)}
+          >
+            {seekPeek && strip && (
+              <FramePreview strip={strip} time={seekPeek.time} x={seekPeek.x} width={seekBox.current?.clientWidth ?? 0} />
+            )}
+            <input
+              className="seek"
+              type="range"
+              min={0}
+              max={state.duration || 1}
+              step={0.001}
+              value={Math.min(time, state.duration || 1)}
+              onChange={(e) => scrub(Number(e.target.value), false)}
+              onPointerUp={(e) => scrub(Number(e.currentTarget.value), true)}
+              onKeyUp={(e) => scrub(Number(e.currentTarget.value), true)}
+              aria-label="Seek"
+            />
+          </div>
 
           <div className="control-row">
             <button className="play" onClick={togglePlay} title="Play / pause (Space)">

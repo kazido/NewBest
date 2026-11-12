@@ -2,6 +2,7 @@
 
 pub mod levels;
 pub mod probe;
+pub mod strip;
 pub mod thumbnail;
 pub mod trim;
 pub mod tools;

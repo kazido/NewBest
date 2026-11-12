@@ -394,3 +394,11 @@ button.danger:hover:not(:disabled) { background: #d6402f; border-color: #d6402f;
 button.link { background: transparent; border: none; padding: 0; color: #9dbcff; text-decoration: underline; }
 .trim-time { display: inline-flex; align-items: center; gap: 8px; }
 .trim-time svg { color: #9dbcff; }
+.seek-box { position: relative; }
+.frame-preview { position: absolute; bottom: calc(100% + 10px); z-index: 30; pointer-events: none; display: grid; justify-items: center; gap: 4px; padding: 4px 4px 3px; background: #0f1218; border: 1px solid #3a4050; border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); box-sizing: content-box; }
+.frame-preview span { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.trim-note { min-height: 18px; }
+.trim-row { min-height: 34px; }
+.trim-row strong, .trim-row .muted { font-variant-numeric: tabular-nums; }
+.trim-time { min-width: 132px; justify-content: flex-start; }
+.trim-length { display: inline-block; min-width: 110px; }

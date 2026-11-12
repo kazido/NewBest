@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { errorMessage, exportTrim, type Clip } from "./api";
+import { errorMessage, exportTrim, type Clip, type Filmstrip } from "./api";
+import { FramePreview } from "./FramePreview";
 
 export interface TrimState {
   start: number;
@@ -31,6 +32,7 @@ export function TrimPanel({
   duration,
   time,
   keyframes,
+  strip,
   trim,
   onTrim,
   onSeek,
@@ -45,6 +47,7 @@ export function TrimPanel({
   duration: number;
   time: number;
   keyframes: number[];
+  strip: Filmstrip | null;
   trim: TrimState;
   onTrim: (trim: TrimState) => void;
   /** `final` is true for the last seek of a drag, which should be exact. */
@@ -63,6 +66,9 @@ export function TrimPanel({
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState<Clip | null>(null);
   const [keepOriginal, setKeepOriginal] = useState(false);
+  // Where a preview picture should show: the handle being dragged, or the mouse.
+  const [peek, setPeek] = useState<{ time: number; x: number } | null>(null);
+  const dragging = useRef(false);
 
   const total = Math.max(duration, 0.1);
   const start = effectiveStart(trim, keyframes);
@@ -76,9 +82,11 @@ export function TrimPanel({
     if (!el) return;
     el.setPointerCapture(e.pointerId);
     let lastT = which === "start" ? trim.start : trim.end;
+    dragging.current = true;
     const move = (ev: PointerEvent) => {
       const rect = el.getBoundingClientRect();
       const t = Math.min(Math.max((ev.clientX - rect.left) / rect.width, 0), 1) * total;
+      setPeek({ time: t, x: ev.clientX - rect.left });
       const next =
         which === "start"
           ? { ...trim, start: Math.min(t, trim.end - 0.1) }
@@ -88,6 +96,8 @@ export function TrimPanel({
       onSeek(t, false);
     };
     const up = () => {
+      dragging.current = false;
+      setPeek(null);
       onSeek(lastT, true);
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
@@ -118,7 +128,19 @@ export function TrimPanel({
 
   return (
     <div className="trim-panel">
-      <div className="trim-track" ref={track}>
+      <div
+        className="trim-track"
+        ref={track}
+        onPointerMove={(e) => {
+          if (dragging.current || !track.current) return;
+          const rect = track.current.getBoundingClientRect();
+          setPeek({ time: Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1) * total, x: e.clientX - rect.left });
+        }}
+        onPointerLeave={() => !dragging.current && setPeek(null)}
+      >
+        {peek && strip && (
+          <FramePreview strip={strip} time={peek.time} x={peek.x} width={track.current?.clientWidth ?? 0} />
+        )}
         <div className="trim-range" style={{ left: pct(start), width: `calc(${pct(trim.end)} - ${pct(start)})` }} />
         {ticks.map((k) => (
           <i key={k} className="trim-tick" style={{ left: pct(k) }} />
@@ -149,7 +171,7 @@ export function TrimPanel({
           </svg>
           End <strong>{clock(trim.end)}</strong>
         </button>
-        <span className="muted">Length {clock(trim.end - start)}</span>
+        <span className="muted trim-length">Length {clock(trim.end - start)}</span>
 
         <label
           className="trim-mode"
@@ -172,9 +194,11 @@ export function TrimPanel({
           Close
         </button>
       </div>
-      {!trim.precise && start < trim.start - 0.01 && (
-        <div className="muted small">Lossless cut: the start moved back to the keyframe at {clock(start)}.</div>
-      )}
+      <div className="muted small trim-note">
+        {!trim.precise && start < trim.start - 0.01
+          ? `Lossless cut: the start moved back to the keyframe at ${clock(start)}.`
+          : "\u00a0"}
+      </div>
       {saved && (
         <div className="good small">
           Saved “{saved.title}” as a new clip next to the original.{" "}
