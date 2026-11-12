@@ -1,0 +1,609 @@
+//! The clip library: what is indexed, and how to query it.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use rusqlite::{params, Connection, OptionalExtension, Row};
+use serde::{Deserialize, Serialize};
+
+use crate::media::ClipInfo;
+use crate::{db, Result};
+
+const SOURCE_DIR_KEY: &str = "source_dir";
+const JUMP_PERCENTS_KEY: &str = "jump_percents";
+const SORT_BY_GAME_KEY: &str = "sort_by_game";
+const HOTKEY_KEY: &str = "toggle_hotkey";
+const POPUPS_KEY: &str = "popups";
+const POPUP_OPTIONS_KEY: &str = "popup_options";
+
+/// How the on-screen popups look and sound.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PopupOptions {
+    /// How long a popup stays on screen.
+    pub duration_ms: u32,
+    pub size: PopupSize,
+    /// File name of the sound in the sounds folder. Empty means silent.
+    pub sound: String,
+    /// Loudness of the sound, 0 to 100 percent.
+    pub volume: u8,
+}
+
+/// Shortest and longest time a popup may stay up.
+pub const POPUP_DURATION_RANGE_MS: (u32, u32) = (500, 15_000);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PopupSize {
+    Small,
+    Medium,
+    Large,
+}
+
+impl PopupSize {
+    /// Width and height of the popup window, in logical pixels.
+    pub fn dimensions(self) -> (f64, f64) {
+        match self {
+            Self::Small => (280.0, 64.0),
+            Self::Medium => (340.0, 76.0),
+            Self::Large => (440.0, 100.0),
+        }
+    }
+}
+
+impl Default for PopupOptions {
+    fn default() -> Self {
+        Self {
+            duration_ms: 3500,
+            size: PopupSize::Medium,
+            sound: crate::sounds::DEFAULT_SOUND.to_string(),
+            volume: 70,
+        }
+    }
+}
+const OBS_PORT_KEY: &str = "obs_port";
+
+/// The show/hide hotkey until the user picks another.
+pub const DEFAULT_HOTKEY: &str = "Alt+Z";
+const OBS_PASSWORD_KEY: &str = "obs_password";
+const OBS_AUTOSTART_KEY: &str = "obs_autostart";
+
+/// How ClipDeck reaches and manages OBS.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ObsSettings {
+    pub port: u16,
+    /// OBS's WebSocket password. Empty when OBS has authentication off.
+    pub password: String,
+    /// Start OBS (if needed) and its replay buffer whenever ClipDeck starts.
+    pub autostart: bool,
+}
+
+/// Jump buttons shown in the player until the user chooses their own.
+pub const DEFAULT_JUMP_PERCENTS: &[u8] = &[10, 25, 50, 70, 90];
+/// One button per number key 1-9.
+pub const MAX_JUMP_PERCENTS: usize = 9;
+
+/// Owns the database connection. Safe to share between threads.
+pub struct Library {
+    conn: Mutex<Connection>,
+    thumbs_dir: PathBuf,
+}
+
+/// One indexed clip, as sent to the UI.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Clip {
+    pub id: i64,
+    pub path: String,
+    pub file_name: String,
+    pub title: String,
+    pub size_bytes: u64,
+    pub created_at_ms: i64,
+    pub duration_ms: u64,
+    pub width: u32,
+    pub height: u32,
+    pub fps_num: u32,
+    pub fps_den: u32,
+    pub video_codec: String,
+    pub container: String,
+    pub bit_rate: Option<u64>,
+    pub audio_tracks: u32,
+    pub thumb_path: Option<String>,
+    pub status: ClipStatus,
+    /// The game this clip is from, when known.
+    pub game: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ClipStatus {
+    /// Indexed, thumbnail not made yet.
+    Pending,
+    Ready,
+    /// The file was not on disk at the last scan.
+    Missing,
+}
+
+impl ClipStatus {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Ready => "ready",
+            Self::Missing => "missing",
+        }
+    }
+
+    fn parse(s: &str) -> Self {
+        match s {
+            "ready" => Self::Ready,
+            "missing" => Self::Missing,
+            _ => Self::Pending,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SortKey {
+    #[default]
+    Date,
+    Name,
+    Duration,
+    Size,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipQuery {
+    #[serde(default)]
+    pub sort: SortKey,
+    #[serde(default)]
+    pub ascending: bool,
+    #[serde(default)]
+    pub search: Option<String>,
+    /// Only clips inside this folder. None means the whole library.
+    #[serde(default)]
+    pub folder: Option<String>,
+    /// With `folder`: also include clips in its subfolders.
+    #[serde(default)]
+    pub recursive: bool,
+}
+
+/// A subfolder that contains clips, as shown in the library.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Folder {
+    pub path: String,
+    pub name: String,
+    /// Clips inside, counting deeper subfolders too.
+    pub clip_count: usize,
+    /// Thumbnail of the newest clip inside, for the folder's cover.
+    pub thumb_path: Option<String>,
+}
+
+/// What the scanner needs to know about a file it has seen before.
+#[derive(Debug, Clone)]
+pub struct KnownFile {
+    pub id: i64,
+    pub size_bytes: u64,
+    pub file_mtime_ms: i64,
+    pub status: ClipStatus,
+}
+
+impl Library {
+    pub fn open(db_path: &Path, thumbs_dir: &Path) -> Result<Self> {
+        std::fs::create_dir_all(thumbs_dir)?;
+        Ok(Self {
+            conn: Mutex::new(db::open(db_path)?),
+            thumbs_dir: thumbs_dir.to_path_buf(),
+        })
+    }
+
+    pub fn thumbs_dir(&self) -> &Path {
+        &self.thumbs_dir
+    }
+
+    /// Where a clip's thumbnail is stored.
+    pub fn thumb_path(&self, clip_id: i64) -> PathBuf {
+        self.thumbs_dir.join(format!("{clip_id}.jpg"))
+    }
+
+    fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
+        // A panic while holding the lock cannot leave SQLite half-written,
+        // so a poisoned lock is safe to keep using.
+        self.conn.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    // --- settings -----------------------------------------------------------
+
+    fn setting(&self, key: &str) -> Result<Option<String>> {
+        Ok(self
+            .conn()
+            .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
+                row.get(0)
+            })
+            .optional()?)
+    }
+
+    fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        self.conn().execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )?;
+        Ok(())
+    }
+
+    pub fn source_dir(&self) -> Result<Option<PathBuf>> {
+        Ok(self.setting(SOURCE_DIR_KEY)?.map(PathBuf::from))
+    }
+
+    pub fn set_source_dir(&self, dir: &Path) -> Result<()> {
+        self.set_setting(SOURCE_DIR_KEY, &dir.to_string_lossy())
+    }
+
+    /// Whether new clips are moved into a folder named after the game. On by default.
+    pub fn sort_by_game(&self) -> Result<bool> {
+        Ok(self.setting(SORT_BY_GAME_KEY)?.as_deref() != Some("false"))
+    }
+
+    pub fn set_sort_by_game(&self, enabled: bool) -> Result<()> {
+        self.set_setting(SORT_BY_GAME_KEY, if enabled { "true" } else { "false" })
+    }
+
+    /// The system-wide hotkey that shows or hides the window. Empty means none.
+    pub fn hotkey(&self) -> Result<String> {
+        Ok(self.setting(HOTKEY_KEY)?.unwrap_or_else(|| DEFAULT_HOTKEY.to_string()))
+    }
+
+    pub fn set_hotkey(&self, hotkey: &str) -> Result<()> {
+        self.set_setting(HOTKEY_KEY, hotkey.trim())
+    }
+
+    /// Whether on-screen popups ("Clip saved" and so on) are shown. On by default.
+    pub fn popups_enabled(&self) -> Result<bool> {
+        Ok(self.setting(POPUPS_KEY)?.as_deref() != Some("false"))
+    }
+
+    pub fn set_popups_enabled(&self, enabled: bool) -> Result<()> {
+        self.set_setting(POPUPS_KEY, if enabled { "true" } else { "false" })
+    }
+
+    pub fn popup_options(&self) -> Result<PopupOptions> {
+        Ok(self
+            .setting(POPUP_OPTIONS_KEY)?
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default())
+    }
+
+    /// Save the popup options, keeping duration and volume within their limits.
+    /// Returns what was stored.
+    pub fn set_popup_options(&self, options: &PopupOptions) -> Result<PopupOptions> {
+        let mut clean = options.clone();
+        let (shortest, longest) = POPUP_DURATION_RANGE_MS;
+        clean.duration_ms = clean.duration_ms.clamp(shortest, longest);
+        clean.volume = clean.volume.min(100);
+        let json = serde_json::to_string(&clean).expect("plain data is valid JSON");
+        self.set_setting(POPUP_OPTIONS_KEY, &json)?;
+        Ok(clean)
+    }
+
+    pub fn obs_settings(&self) -> Result<ObsSettings> {
+        Ok(ObsSettings {
+            port: self
+                .setting(OBS_PORT_KEY)?
+                .and_then(|p| p.parse().ok())
+                .unwrap_or(crate::obs::DEFAULT_PORT),
+            password: self.setting(OBS_PASSWORD_KEY)?.unwrap_or_default(),
+            autostart: self.setting(OBS_AUTOSTART_KEY)?.as_deref() != Some("false"),
+        })
+    }
+
+    pub fn set_obs_settings(&self, settings: &ObsSettings) -> Result<()> {
+        self.set_setting(OBS_PORT_KEY, &settings.port.to_string())?;
+        self.set_setting(OBS_PASSWORD_KEY, &settings.password)?;
+        self.set_setting(OBS_AUTOSTART_KEY, if settings.autostart { "true" } else { "false" })
+    }
+
+    /// Positions (percent of the clip) of the player's jump buttons.
+    pub fn jump_percents(&self) -> Result<Vec<u8>> {
+        let stored = self
+            .setting(JUMP_PERCENTS_KEY)?
+            .and_then(|json| serde_json::from_str::<Vec<u8>>(&json).ok());
+        Ok(stored.unwrap_or_else(|| DEFAULT_JUMP_PERCENTS.to_vec()))
+    }
+
+    /// Save the jump buttons. Values are clamped to 0-99, sorted, de-duplicated
+    /// and limited to nine. Returns what was actually stored.
+    pub fn set_jump_percents(&self, percents: &[u8]) -> Result<Vec<u8>> {
+        let mut clean: Vec<u8> = percents.iter().map(|p| (*p).min(99)).collect();
+        clean.sort_unstable();
+        clean.dedup();
+        clean.truncate(MAX_JUMP_PERCENTS);
+        let json = serde_json::to_string(&clean).expect("a list of numbers is valid JSON");
+        self.set_setting(JUMP_PERCENTS_KEY, &json)?;
+        Ok(clean)
+    }
+
+    // --- queries ------------------------------------------------------------
+
+    /// Clips matching `query`. Missing files are left out.
+    pub fn list(&self, query: &ClipQuery) -> Result<Vec<Clip>> {
+        let column = match query.sort {
+            SortKey::Date => "created_at_ms",
+            SortKey::Name => "title COLLATE NOCASE",
+            SortKey::Duration => "duration_ms",
+            SortKey::Size => "size_bytes",
+        };
+        let direction = if query.ascending { "ASC" } else { "DESC" };
+        let pattern = query
+            .search
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(like_pattern);
+
+        let prefix = query.folder.as_deref().map(dir_prefix);
+
+        // A clip is directly inside a folder when its path starts with the
+        // folder and has no further separator after that.
+        let sql = format!(
+            "SELECT {CLIP_COLUMNS} FROM clips
+             WHERE status != 'missing'
+               AND (?1 IS NULL OR title LIKE ?1 ESCAPE '\\' OR file_name LIKE ?1 ESCAPE '\\')
+               AND (?2 IS NULL OR (
+                    substr(path, 1, length(?2)) = ?2
+                    AND (?3 OR instr(substr(path, length(?2) + 1), ?4) = 0)))
+             ORDER BY {column} {direction}, id DESC"
+        );
+        let conn = self.conn();
+        let mut stmt = conn.prepare(&sql)?;
+        let clips = stmt
+            .query_map(
+                params![pattern, prefix, query.recursive, SEPARATOR.to_string()],
+                clip_from_row,
+            )?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(clips)
+    }
+
+    /// The subfolders directly inside `parent` that contain clips (at any
+    /// depth), sorted by name.
+    pub fn folders(&self, parent: &str) -> Result<Vec<Folder>> {
+        let prefix = dir_prefix(parent);
+        let conn = self.conn();
+        // Newest first, so the first clip seen in each folder supplies its cover.
+        let mut stmt = conn.prepare(
+            "SELECT path, thumb_path FROM clips
+             WHERE status != 'missing' AND substr(path, 1, length(?1)) = ?1
+             ORDER BY created_at_ms DESC",
+        )?;
+        let rows = stmt.query_map([&prefix], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+        })?;
+
+        let mut folders: Vec<Folder> = Vec::new();
+        for row in rows {
+            let (path, thumb_path) = row?;
+            let rest = &path[prefix.len()..];
+            let Some((name, _)) = rest.split_once(SEPARATOR) else {
+                continue; // directly inside `parent`, not in a subfolder
+            };
+            match folders.iter_mut().find(|f| f.name == name) {
+                Some(folder) => {
+                    folder.clip_count += 1;
+                    if folder.thumb_path.is_none() {
+                        folder.thumb_path = thumb_path;
+                    }
+                }
+                None => folders.push(Folder {
+                    path: format!("{prefix}{name}"),
+                    name: name.to_string(),
+                    clip_count: 1,
+                    thumb_path,
+                }),
+            }
+        }
+        folders.sort_by_key(|f| f.name.to_lowercase());
+        Ok(folders)
+    }
+
+    pub fn get(&self, id: i64) -> Result<Option<Clip>> {
+        let sql = format!("SELECT {CLIP_COLUMNS} FROM clips WHERE id = ?1");
+        Ok(self.conn().query_row(&sql, [id], clip_from_row).optional()?)
+    }
+
+    // --- games ---------------------------------------------------------------
+
+    /// The game name for a program, or None if it is not a game. The first
+    /// answer for each program is remembered, so a later rename sticks.
+    pub fn game_for_exe(&self, exe: &str) -> Result<Option<String>> {
+        let key = exe.to_lowercase();
+        let conn = self.conn();
+        let stored: Option<String> = conn
+            .query_row("SELECT name FROM games WHERE exe = ?1", [&key], |row| row.get(0))
+            .optional()?;
+        if stored.is_some() {
+            return Ok(stored);
+        }
+        let Some(name) = crate::games::default_game_name(exe) else {
+            return Ok(None);
+        };
+        conn.execute("INSERT INTO games (exe, name) VALUES (?1, ?2)", params![key, name])?;
+        Ok(Some(name))
+    }
+
+    pub fn set_game(&self, id: i64, game: Option<&str>) -> Result<()> {
+        self.conn()
+            .execute("UPDATE clips SET game = ?2 WHERE id = ?1", params![id, game])?;
+        Ok(())
+    }
+
+    /// True if this exact file (same path, size and modified time) is already
+    /// fully indexed.
+    pub fn is_indexed(&self, path: &str, size_bytes: u64, file_mtime_ms: i64) -> Result<bool> {
+        let found: Option<i64> = self
+            .conn()
+            .query_row(
+                "SELECT id FROM clips
+                 WHERE path = ?1 AND size_bytes = ?2 AND file_mtime_ms = ?3 AND status = 'ready'",
+                params![path, size_bytes, file_mtime_ms],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(found.is_some())
+    }
+
+    // --- used by the scanner ------------------------------------------------
+
+    /// Every indexed file, keyed by path.
+    pub fn known_files(&self) -> Result<HashMap<String, KnownFile>> {
+        let conn = self.conn();
+        let mut stmt =
+            conn.prepare("SELECT path, id, size_bytes, file_mtime_ms, status FROM clips")?;
+        let rows = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                KnownFile {
+                    id: row.get(1)?,
+                    size_bytes: row.get(2)?,
+                    file_mtime_ms: row.get(3)?,
+                    status: ClipStatus::parse(&row.get::<_, String>(4)?),
+                },
+            ))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Insert a newly probed clip, or refresh one whose file changed.
+    /// An existing title is kept. Returns the clip's id.
+    pub fn upsert(&self, info: &ClipInfo, file_mtime_ms: i64, created_at_ms: i64) -> Result<i64> {
+        let title = Path::new(&info.file_name)
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| info.file_name.clone());
+
+        let id = self.conn().query_row(
+            "INSERT INTO clips (
+                path, file_name, title, size_bytes, file_mtime_ms, created_at_ms,
+                imported_at_ms, duration_ms, width, height, fps_num, fps_den,
+                video_codec, container, bit_rate, audio_tracks, thumb_path, status
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
+                       NULL, 'pending')
+             ON CONFLICT(path) DO UPDATE SET
+                file_name = excluded.file_name,
+                size_bytes = excluded.size_bytes,
+                file_mtime_ms = excluded.file_mtime_ms,
+                created_at_ms = excluded.created_at_ms,
+                duration_ms = excluded.duration_ms,
+                width = excluded.width,
+                height = excluded.height,
+                fps_num = excluded.fps_num,
+                fps_den = excluded.fps_den,
+                video_codec = excluded.video_codec,
+                container = excluded.container,
+                bit_rate = excluded.bit_rate,
+                audio_tracks = excluded.audio_tracks,
+                status = 'pending'
+             RETURNING id",
+            params![
+                info.path,
+                info.file_name,
+                title,
+                info.size_bytes,
+                file_mtime_ms,
+                created_at_ms,
+                now_ms(),
+                info.duration_ms,
+                info.video.width,
+                info.video.height,
+                info.video.fps_num,
+                info.video.fps_den,
+                info.video.codec,
+                info.container,
+                info.bit_rate,
+                info.audio.len() as u32,
+            ],
+            |row| row.get(0),
+        )?;
+        Ok(id)
+    }
+
+    /// Mark a clip as fully processed. `thumb` is None if the thumbnail failed.
+    pub fn mark_ready(&self, id: i64, thumb: Option<&Path>) -> Result<()> {
+        self.conn().execute(
+            "UPDATE clips SET status = 'ready', thumb_path = ?2 WHERE id = ?1",
+            params![id, thumb.map(|p| p.to_string_lossy().into_owned())],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_status(&self, id: i64, status: ClipStatus) -> Result<()> {
+        self.conn().execute(
+            "UPDATE clips SET status = ?2 WHERE id = ?1",
+            params![id, status.as_str()],
+        )?;
+        Ok(())
+    }
+}
+
+const CLIP_COLUMNS: &str = "id, path, file_name, title, size_bytes, created_at_ms, duration_ms, \
+     width, height, fps_num, fps_den, video_codec, container, bit_rate, audio_tracks, \
+     thumb_path, status, game";
+
+fn clip_from_row(row: &Row<'_>) -> rusqlite::Result<Clip> {
+    Ok(Clip {
+        id: row.get(0)?,
+        path: row.get(1)?,
+        file_name: row.get(2)?,
+        title: row.get(3)?,
+        size_bytes: row.get(4)?,
+        created_at_ms: row.get(5)?,
+        duration_ms: row.get(6)?,
+        width: row.get(7)?,
+        height: row.get(8)?,
+        fps_num: row.get(9)?,
+        fps_den: row.get(10)?,
+        video_codec: row.get(11)?,
+        container: row.get(12)?,
+        bit_rate: row.get(13)?,
+        audio_tracks: row.get(14)?,
+        thumb_path: row.get(15)?,
+        status: ClipStatus::parse(&row.get::<_, String>(16)?),
+        game: row.get(17)?,
+    })
+}
+
+const SEPARATOR: char = std::path::MAIN_SEPARATOR;
+
+/// A folder path that ends in exactly one separator, for prefix matching.
+fn dir_prefix(dir: &str) -> String {
+    format!("{}{SEPARATOR}", dir.trim_end_matches(SEPARATOR))
+}
+
+/// Turn user text into a "contains" LIKE pattern, treating % and _ literally.
+fn like_pattern(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('%');
+    for c in text.chars() {
+        if matches!(c, '%' | '_' | '\\') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('%');
+    out
+}
+
+pub(crate) fn now_ms() -> i64 {
+    system_time_ms(SystemTime::now())
+}
+
+pub(crate) fn system_time_ms(t: SystemTime) -> i64 {
+    t.duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}

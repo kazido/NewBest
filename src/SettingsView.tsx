@@ -1,0 +1,509 @@
+import { useEffect, useState } from "react";
+import {
+  errorMessage,
+  getAppPrefs,
+  getObsSettings,
+  openSoundsFolder,
+  pauseHotkey,
+  setHotkey,
+  setObsSettings,
+  setPopupOptions,
+  setPopups,
+  setStartWithWindows,
+  testPopup,
+  type AppPrefs,
+  type ObsSettings,
+  type PopupOptions,
+  type PopupSize,
+} from "./api";
+import type { ScanSummary, Settings, ToolStatus } from "./api";
+
+interface Props {
+  settings: Settings | null;
+  tools: ToolStatus | null;
+  toolError: string | null;
+  lastScan: ScanSummary | null;
+  scanning: boolean;
+  onChooseFolder: () => void;
+  onRescan: () => void;
+  onSaveJumpPercents: (percents: number[]) => void;
+  onSortByGameChange: (enabled: boolean) => void;
+}
+
+export function SettingsView(props: Props) {
+  const { settings, tools, toolError, lastScan, scanning } = props;
+  return (
+    <div className="settings">
+      <h1>Settings</h1>
+
+      <section>
+        <Heading hint="The folder OBS saves replays to. Subfolders are included.">Clips folder</Heading>
+        <div className="setting-row">
+          <code>{settings?.sourceDir ?? "Not set"}</code>
+          <button data-hint="Pick a different folder. Nothing is moved or deleted." onClick={props.onChooseFolder}>
+            Change…
+          </button>
+          <button
+            data-hint="Look through the folder again for clips that were added, changed or removed."
+            onClick={props.onRescan}
+            disabled={scanning || !settings?.sourceDir}
+          >
+            {scanning ? "Scanning…" : "Rescan"}
+          </button>
+        </div>
+        {lastScan && (
+          <p className="muted">
+            Last scan: {lastScan.found} video files found, {lastScan.indexed} newly indexed,{" "}
+            {lastScan.missing} missing, {lastScan.failed.length} unreadable.
+          </p>
+        )}
+        {lastScan && lastScan.failed.length > 0 && (
+          <ul className="failed">
+            {lastScan.failed.map((f) => (
+              <li key={f.path}>
+                <code>{f.path}</code>
+                <span className="muted"> {f.reason}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section>
+        <Heading hint="While ClipDeck is running (including in the system tray), clips OBS saves appear in the library automatically.">
+          New clips
+        </Heading>
+        <label
+          className="check"
+          data-hint="Moves each new clip into a folder named after the game you were playing, and puts the game in its name."
+        >
+          <input
+            type="checkbox"
+            checked={settings?.sortByGame ?? true}
+            onChange={(e) => props.onSortByGameChange(e.target.checked)}
+          />
+          <span>Sort new clips by game</span>
+        </label>
+      </section>
+
+      <section>
+        <Heading>App</Heading>
+        <AppPrefsForm />
+      </section>
+
+      <section>
+        <Heading hint={'ClipDeck talks to OBS through its WebSocket server. Turn it on once in OBS under Tools > WebSocket Server Settings, and copy the password from "Show Connect Info".'}>
+          OBS
+        </Heading>
+        <ObsSettingsForm />
+      </section>
+
+      <section>
+        <Heading hint="Positions in the clip, as percentages, that get a button in the player. Up to nine; number keys 1-9 trigger them in order.">
+          Jump buttons
+        </Heading>
+        <JumpPercents saved={settings?.jumpPercents ?? []} onSave={props.onSaveJumpPercents} />
+      </section>
+
+      <section>
+        <Heading hint="The tool ClipDeck uses to read clips and make thumbnails.">FFmpeg</Heading>
+        {tools && (
+          <>
+            <p className="good">{tools.version.split(" Copyright")[0]}</p>
+            <p className="muted">
+              <code>{tools.ffmpegPath}</code>
+            </p>
+          </>
+        )}
+        {toolError && <p className="bad">{toolError}</p>}
+      </section>
+    </div>
+  );
+}
+
+function JumpPercents({ saved, onSave }: { saved: number[]; onSave: (percents: number[]) => void }) {
+  const savedText = saved.join(", ");
+  const [text, setText] = useState(savedText);
+  useEffect(() => setText(savedText), [savedText]);
+
+  const parsed = text
+    .split(/[\s,;%]+/)
+    .filter(Boolean)
+    .map(Number);
+  const valid = parsed.every((n) => Number.isInteger(n) && n >= 0 && n <= 99) && parsed.length <= 9;
+
+  return (
+    <div className="setting-row">
+      <input
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && valid && onSave(parsed)}
+        placeholder="10, 25, 50, 70, 90"
+        aria-label="Jump button percentages"
+      />
+      <button onClick={() => onSave(parsed)} disabled={!valid || text === savedText}>
+        Save
+      </button>
+      {!valid && <span className="bad small">Use up to nine whole numbers from 0 to 99.</span>}
+    </div>
+  );
+}
+
+function ObsSettingsForm() {
+  const [saved, setSaved] = useState<ObsSettings | null>(null);
+  const [draft, setDraft] = useState<ObsSettings | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    getObsSettings()
+      .then((s) => {
+        setSaved(s);
+        setDraft(s);
+      })
+      .catch((e) => setProblem(String(e)));
+  }, []);
+
+  if (!draft || !saved) return problem ? <p className="bad">{problem}</p> : null;
+
+  const validPort = Number.isInteger(draft.port) && draft.port >= 1 && draft.port <= 65535;
+  const changed = JSON.stringify(draft) !== JSON.stringify(saved);
+
+  function save(next: ObsSettings) {
+    setProblem(null);
+    setObsSettings(next)
+      .then(() => setSaved(next))
+      .catch((e) => setProblem(String(e)));
+  }
+
+  return (
+    <>
+      <div className="setting-row">
+        <label data-hint="The port shown in OBS's WebSocket Server Settings. 4455 unless you changed it.">
+          Port{" "}
+          <input
+            className="narrow"
+            inputMode="numeric"
+            value={draft.port || ""}
+            onChange={(e) => setDraft({ ...draft, port: Number(e.target.value.replace(/\D/g, "")) })}
+          />
+        </label>
+        <label data-hint={'The server password from "Show Connect Info" in OBS. Leave empty if authentication is off.'}>
+          Password{" "}
+          <input
+            type="password"
+            value={draft.password}
+            onChange={(e) => setDraft({ ...draft, password: e.target.value })}
+            placeholder="Leave empty if OBS has none"
+          />
+        </label>
+        <button onClick={() => save(draft)} disabled={!changed || !validPort}>
+          Save and connect
+        </button>
+      </div>
+      <label
+        className="check"
+        data-hint="When ClipDeck starts, opens OBS in the background if it isn't running and turns the replay buffer on."
+      >
+        <input
+          type="checkbox"
+          checked={draft.autostart}
+          onChange={(e) => {
+            // Applies immediately; it does not need the Save button.
+            const next = { ...saved, autostart: e.target.checked };
+            setDraft({ ...draft, autostart: e.target.checked });
+            save(next);
+          }}
+        />
+        <span>Keep OBS ready</span>
+      </label>
+      {problem && <p className="bad">{problem}</p>}
+    </>
+  );
+}
+
+function AppPrefsForm() {
+  const [prefs, setPrefs] = useState<AppPrefs | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    getAppPrefs()
+      .then(setPrefs)
+      .catch((e) => setProblem(errorMessage(e)));
+  }, []);
+
+  if (!prefs) return problem ? <p className="bad">{problem}</p> : null;
+
+  // Apply a change, and only show it as applied once the app has accepted it.
+  function change(action: Promise<void>, applied: Partial<AppPrefs>) {
+    setProblem(null);
+    action
+      .then(() => setPrefs((p) => p && { ...p, ...applied }))
+      .catch((e) => setProblem(errorMessage(e)));
+  }
+
+  // Popup options save as soon as they are changed.
+  function changePopup(patch: Partial<PopupOptions>) {
+    if (!prefs) return;
+    setProblem(null);
+    setPopupOptions({ ...prefs.popupOptions, ...patch })
+      .then((saved) => setPrefs((p) => p && { ...p, popupOptions: saved }))
+      .catch((e) => setProblem(errorMessage(e)));
+  }
+
+  return (
+    <>
+      <div className="setting-row">
+        <span
+          className="muted"
+          data-hint="Shows or hides ClipDeck from anywhere. Click the button, then press the keys you want, such as Alt+Z. Escape cancels; Backspace removes the hotkey."
+        >
+          Show / hide hotkey
+        </span>
+        <HotkeyRecorder
+          hotkey={prefs.hotkey}
+          onChange={(hotkey) => change(setHotkey(hotkey), { hotkey })}
+          onProblem={setProblem}
+        />
+      </div>
+
+      <label
+        className="check"
+        data-hint="A small note in the top right of the screen when a clip is saved, or recording starts or stops."
+      >
+        <input
+          type="checkbox"
+          checked={prefs.popups}
+          onChange={(e) => change(setPopups(e.target.checked), { popups: e.target.checked })}
+        />
+        <span>Show popups</span>
+      </label>
+      <div className="option-group">
+        <div className="setting-row">
+          <label data-hint="How long each popup stays on screen, from 0.5 to 15 seconds.">
+            Stay for{" "}
+            <NumberBox
+              value={prefs.popupOptions.durationMs / 1000}
+              min={0.5}
+              max={15}
+              step={0.5}
+              onCommit={(seconds) => changePopup({ durationMs: Math.round(seconds * 1000) })}
+            />
+            <span className="unit">seconds</span>
+          </label>
+          <label data-hint="How big the popup is.">
+            Size{" "}
+            <select
+              value={prefs.popupOptions.size}
+              onChange={(e) => changePopup({ size: e.target.value as PopupSize })}
+            >
+              <option value="small">Small</option>
+              <option value="medium">Medium</option>
+              <option value="large">Large</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="setting-row">
+          <label data-hint="Played with every popup, even when a fullscreen game hides the popup itself. To use your own, put a .wav file in the sounds folder and reopen Settings.">
+            Sound{" "}
+            <select value={prefs.popupOptions.sound} onChange={(e) => changePopup({ sound: e.target.value })}>
+              <option value="">None</option>
+              {prefs.sounds.map((name) => (
+                <option key={name} value={name}>
+                  {name.replace(/\.wav$/i, "")}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label data-hint="How loud the sound is.">
+            Volume{" "}
+            <VolumeSlider
+              value={prefs.popupOptions.volume}
+              disabled={prefs.popupOptions.sound === ""}
+              onCommit={(volume) => changePopup({ volume })}
+            />
+          </label>
+          <button
+            data-hint="Opens the folder of sound files. Any .wav you put there can be chosen as the sound."
+            onClick={() => openSoundsFolder().catch((e) => setProblem(errorMessage(e)))}
+          >
+            Sounds folder
+          </button>
+        </div>
+
+        <div className="setting-row">
+          <button
+            data-hint="Shows a sample popup and plays the chosen sound."
+            onClick={() => testPopup().catch((e) => setProblem(errorMessage(e)))}
+          >
+            Test popup
+          </button>
+        </div>
+      </div>
+
+      <label
+        className="check"
+        data-hint="Opens ClipDeck hidden in the system tray when you sign in. Only works from an installed copy, not the development build."
+      >
+        <input
+          type="checkbox"
+          checked={prefs.startWithWindows}
+          onChange={(e) =>
+            change(setStartWithWindows(e.target.checked), { startWithWindows: e.target.checked })
+          }
+        />
+        <span>Start with Windows</span>
+      </label>
+      {problem && <p className="bad">{problem}</p>}
+    </>
+  );
+}
+
+/** A section title. Hover it (or its "?" mark) to read what the section is for. */
+function Heading({ hint, children }: { hint?: string; children: React.ReactNode }) {
+  return (
+    <h2 data-hint={hint}>
+      {children}
+      {hint && <span className="hint-mark">?</span>}
+    </h2>
+  );
+}
+
+/** A number field that saves when you press Enter or click away, kept within its limits. */
+function NumberBox(props: {
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onCommit: (value: number) => void;
+}) {
+  const [text, setText] = useState(String(props.value));
+  useEffect(() => setText(String(props.value)), [props.value]);
+
+  function commit() {
+    const typed = Number(text);
+    if (text.trim() === "" || Number.isNaN(typed)) return setText(String(props.value));
+    const value = Math.min(Math.max(typed, props.min), props.max);
+    setText(String(value));
+    if (value !== props.value) props.onCommit(value);
+  }
+
+  return (
+    <input
+      className="tiny"
+      type="number"
+      min={props.min}
+      max={props.max}
+      step={props.step}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === "Enter" && commit()}
+    />
+  );
+}
+
+/** A 0-100 slider that saves when you let go, not on every step of the drag. */
+function VolumeSlider(props: { value: number; disabled: boolean; onCommit: (value: number) => void }) {
+  const [value, setValue] = useState(props.value);
+  useEffect(() => setValue(props.value), [props.value]);
+  const commit = () => value !== props.value && props.onCommit(value);
+
+  return (
+    <>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        value={value}
+        disabled={props.disabled}
+        onChange={(e) => setValue(Number(e.target.value))}
+        onPointerUp={commit}
+        onKeyUp={commit}
+        onBlur={commit}
+      />
+      <span className="unit">{value}%</span>
+    </>
+  );
+}
+
+const MODIFIER_KEYS = ["Control", "Alt", "Shift", "Meta"];
+
+/** "Alt+KeyZ" -> "Alt + Z" for display. */
+function prettyHotkey(hotkey: string): string {
+  if (!hotkey) return "None";
+  return hotkey
+    .split("+")
+    .map((part) => part.replace(/^Key|^Digit/, "").replace(/^Arrow/, "").replace("Super", "Win"))
+    .join(" + ");
+}
+
+/**
+ * A button that listens for a key combination, like the keybind boxes in
+ * Discord. Needs at least one of Ctrl, Alt, Shift or Win plus another key
+ * (function keys are fine by themselves).
+ */
+function HotkeyRecorder(props: {
+  hotkey: string;
+  onChange: (hotkey: string) => void;
+  onProblem: (message: string | null) => void;
+}) {
+  const [recording, setRecording] = useState(false);
+  const [held, setHeld] = useState("");
+
+  useEffect(() => {
+    if (!recording) return;
+    // The current hotkey is switched off while recording, so pressing it
+    // again is recorded instead of hiding the window.
+    pauseHotkey(true).catch(() => {});
+    const stop = () => {
+      setRecording(false);
+      setHeld("");
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const mods = [
+        e.ctrlKey && "Ctrl",
+        e.altKey && "Alt",
+        e.shiftKey && "Shift",
+        e.metaKey && "Super",
+      ].filter(Boolean) as string[];
+
+      if (MODIFIER_KEYS.includes(e.key)) return setHeld(mods.join(" + "));
+      if (e.key === "Escape" && mods.length === 0) return stop();
+      if ((e.key === "Backspace" || e.key === "Delete") && mods.length === 0) {
+        props.onChange("");
+        return stop();
+      }
+      const functionKey = /^F\d{1,2}$/.test(e.code);
+      if (mods.length === 0 && !functionKey) {
+        props.onProblem("Hold Ctrl, Alt, Shift or Win together with another key.");
+        return;
+      }
+      props.onProblem(null);
+      // e.code names the physical key ("KeyZ"), which is what the app's hotkey system expects.
+      props.onChange([...mods, e.code].join("+"));
+      stop();
+    };
+
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("blur", stop);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("blur", stop);
+      pauseHotkey(false).catch(() => {});
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recording]);
+
+  return (
+    <button
+      className={recording ? "hotkey recording" : "hotkey"}
+      onClick={() => setRecording((r) => !r)}
+    >
+      {recording ? (held ? `${held} + …` : "Press keys…") : prettyHotkey(props.hotkey)}
+    </button>
+  );
+}

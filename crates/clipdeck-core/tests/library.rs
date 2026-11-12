@@ -1,0 +1,207 @@
+//! Scan a real folder of generated clips and check the index.
+
+use std::path::Path;
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use clipdeck_core::library::{ClipQuery, ClipStatus, Library, PopupSize, SortKey};
+use clipdeck_core::sounds;
+use clipdeck_core::media::Tools;
+use clipdeck_core::scan::scan;
+
+fn make_clip(path: &Path, seconds: u32, audio_tracks: usize) {
+    let mut cmd = Command::new("ffmpeg");
+    cmd.args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg(format!("testsrc2=size=640x360:rate=60:duration={seconds}"));
+    for _ in 0..audio_tracks {
+        cmd.args(["-f", "lavfi", "-i"])
+            .arg(format!("sine=frequency=440:duration={seconds}"));
+    }
+    cmd.args(["-map", "0:v"]);
+    for i in 0..audio_tracks {
+        cmd.args(["-map", &format!("{}:a", i + 1)]);
+    }
+    cmd.args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"]);
+    assert!(cmd.arg(path).status().unwrap().success());
+}
+
+#[test]
+fn scan_and_query() {
+    let Ok(tools) = Tools::locate(&[]) else {
+        eprintln!("ffmpeg not installed, skipping");
+        return;
+    };
+
+    let root = std::env::temp_dir().join(format!("clipdeck-lib-{}", std::process::id()));
+    let clips = root.join("clips");
+    std::fs::create_dir_all(clips.join("sub")).unwrap();
+
+    make_clip(&clips.join("Alpha win.mp4"), 2, 1);
+    make_clip(&clips.join("beta 100%.mkv"), 4, 3);
+    make_clip(&clips.join("sub").join("gamma.mp4"), 1, 0);
+    std::fs::write(clips.join("broken.mp4"), b"not a video").unwrap();
+    std::fs::write(clips.join("notes.txt"), b"ignore me").unwrap();
+
+    let library = Library::open(&root.join("db").join("test.db"), &root.join("thumbs")).unwrap();
+    assert_eq!(library.source_dir().unwrap(), None);
+    library.set_source_dir(&clips).unwrap();
+    assert_eq!(library.source_dir().unwrap().as_deref(), Some(clips.as_path()));
+
+    // Jump buttons: defaults, then cleaned-up custom values.
+    assert_eq!(library.jump_percents().unwrap(), [10, 25, 50, 70, 90]);
+    let saved = library.set_jump_percents(&[70, 5, 70, 250, 33]).unwrap();
+    assert_eq!(saved, [5, 33, 70, 99]);
+    assert_eq!(library.jump_percents().unwrap(), [5, 33, 70, 99]);
+
+    // Hotkey and popups: defaults, then changes.
+    assert_eq!(library.hotkey().unwrap(), "Alt+Z");
+    library.set_hotkey(" Ctrl+Shift+C ").unwrap();
+    assert_eq!(library.hotkey().unwrap(), "Ctrl+Shift+C");
+    assert!(library.popups_enabled().unwrap());
+    library.set_popups_enabled(false).unwrap();
+    assert!(!library.popups_enabled().unwrap());
+
+    // Popup options: defaults, then a clamped change.
+    let mut popup = library.popup_options().unwrap();
+    assert_eq!((popup.duration_ms, popup.size, popup.sound.as_str()), (3500, PopupSize::Medium, "Chime.wav"));
+    popup.duration_ms = 60_000;
+    popup.size = PopupSize::Large;
+    popup.sound = String::new();
+    assert_eq!(popup.volume, 70);
+    popup.volume = 250;
+    assert_eq!(library.set_popup_options(&popup).unwrap().duration_ms, 15_000);
+    assert_eq!(library.popup_options().unwrap().volume, 100);
+    popup.duration_ms = 10;
+    assert_eq!(library.set_popup_options(&popup).unwrap().duration_ms, 500);
+    popup.duration_ms = 60_000;
+    library.set_popup_options(&popup).unwrap();
+    let stored = library.popup_options().unwrap();
+    assert_eq!((stored.duration_ms, stored.size, stored.sound.as_str()), (15_000, PopupSize::Large, ""));
+
+    // Sounds: built-ins are written once, custom files are listed, odd names are refused.
+    let sound_dir = root.join("sounds");
+    sounds::ensure_builtin(&sound_dir).unwrap();
+    assert_eq!(sounds::list(&sound_dir), ["Chime.wav", "Click.wav", "Ding.wav", "Pop.wav"]);
+    for name in sounds::list(&sound_dir) {
+        // ffprobe confirms each generated file is a real, non-empty WAV.
+        let out = std::process::Command::new("ffprobe")
+            .args(["-v", "error", "-show_entries", "stream=codec_name,sample_rate,channels:format=duration", "-of", "csv=p=0"])
+            .arg(sound_dir.join(&name))
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(text.contains("pcm_s16le,44100,1"), "{name}: {text}");
+    }
+    std::fs::write(sound_dir.join("Chime.wav"), b"mine").unwrap();
+    std::fs::write(sound_dir.join("airhorn.WAV"), b"x").unwrap();
+    std::fs::write(sound_dir.join("notes.txt"), b"x").unwrap();
+    sounds::ensure_builtin(&sound_dir).unwrap();
+    assert_eq!(std::fs::read(sound_dir.join("Chime.wav")).unwrap(), b"mine"); // not overwritten
+    assert_eq!(sounds::list(&sound_dir), ["airhorn.WAV", "Chime.wav", "Click.wav", "Ding.wav", "Pop.wav"]);
+    assert_eq!(sounds::resolve(&sound_dir, "Pop.wav"), Some(sound_dir.join("Pop.wav")));
+    assert_eq!(sounds::resolve(&sound_dir, ""), None);
+    assert_eq!(sounds::resolve(&sound_dir, "gone.wav"), None);
+    assert_eq!(sounds::resolve(&sound_dir, "../test.db"), None);
+
+    // OBS settings: defaults, then a round trip.
+    let mut obs = library.obs_settings().unwrap();
+    assert_eq!((obs.port, obs.password.as_str(), obs.autostart), (4455, "", true));
+    obs.port = 4460;
+    obs.password = "hunter2".into();
+    obs.autostart = false;
+    library.set_obs_settings(&obs).unwrap();
+    assert_eq!(library.obs_settings().unwrap(), obs);
+
+    // First scan indexes the three real clips and reports the broken one.
+    let calls = AtomicUsize::new(0);
+    let progress = |_| {
+        calls.fetch_add(1, Ordering::Relaxed);
+    };
+    let summary = scan(&library, &tools, &clips, &progress).unwrap();
+    assert_eq!(summary.found, 4);
+    assert_eq!(summary.indexed, 3);
+    assert_eq!(summary.failed.len(), 1);
+    assert!(summary.failed[0].path.ends_with("broken.mp4"));
+    assert_eq!(calls.load(Ordering::Relaxed), 5); // one start + four files
+
+    let all = library.list(&ClipQuery::default()).unwrap();
+    assert_eq!(all.len(), 3);
+    for clip in &all {
+        assert_eq!(clip.status, ClipStatus::Ready);
+        assert_eq!((clip.width, clip.height), (640, 360));
+        let thumb = clip.thumb_path.as_ref().expect("thumbnail");
+        assert!(Path::new(thumb).is_file());
+    }
+
+    // Sorting.
+    let by = |sort, ascending| {
+        let q = ClipQuery { sort, ascending, ..Default::default() };
+        library.list(&q).unwrap().into_iter().map(|c| c.title).collect::<Vec<_>>()
+    };
+    assert_eq!(by(SortKey::Name, true), ["Alpha win", "beta 100%", "gamma"]);
+    assert_eq!(by(SortKey::Duration, false), ["beta 100%", "Alpha win", "gamma"]);
+    assert_eq!(by(SortKey::Duration, true), ["gamma", "Alpha win", "beta 100%"]);
+
+    // Search is case-insensitive and treats % literally.
+    let search = |text: &str| {
+        let q = ClipQuery { search: Some(text.into()), ..Default::default() };
+        library.list(&q).unwrap().into_iter().map(|c| c.title).collect::<Vec<_>>()
+    };
+    assert_eq!(search("ALPHA"), ["Alpha win"]);
+    assert_eq!(search("100%"), ["beta 100%"]);
+    assert_eq!(search("%").len(), 1);
+    assert_eq!(search("  ").len(), 3);
+
+    // Folders: the root shows its own clips and lists "sub" as a folder.
+    let in_folder = |folder: &Path, recursive| {
+        let q = ClipQuery {
+            sort: SortKey::Name,
+            ascending: true,
+            folder: Some(folder.to_string_lossy().into_owned()),
+            recursive,
+            ..Default::default()
+        };
+        library.list(&q).unwrap().into_iter().map(|c| c.title).collect::<Vec<_>>()
+    };
+    assert_eq!(in_folder(&clips, false), ["Alpha win", "beta 100%"]);
+    assert_eq!(in_folder(&clips, true), ["Alpha win", "beta 100%", "gamma"]);
+    assert_eq!(in_folder(&clips.join("sub"), false), ["gamma"]);
+
+    let folders = library.folders(&clips.to_string_lossy()).unwrap();
+    assert_eq!(folders.len(), 1);
+    assert_eq!(folders[0].name, "sub");
+    assert_eq!(folders[0].clip_count, 1);
+    assert_eq!(Path::new(&folders[0].path), clips.join("sub"));
+    assert!(folders[0].thumb_path.is_some());
+    assert!(library.folders(&clips.join("sub").to_string_lossy()).unwrap().is_empty());
+
+    // Audio track counts survive.
+    let tracks = |title: &str| all.iter().find(|c| c.title == title).unwrap().audio_tracks;
+    assert_eq!((tracks("Alpha win"), tracks("beta 100%"), tracks("gamma")), (1, 3, 0));
+
+    // A second scan does no work.
+    let again = scan(&library, &tools, &clips, &|_| {}).unwrap();
+    assert_eq!((again.indexed, again.failed.len()), (0, 1));
+
+    // Deleting a file hides it; restoring it brings it back with the same id.
+    let gamma = all.iter().find(|c| c.title == "gamma").unwrap();
+    let gamma_path = Path::new(&gamma.path);
+    let backup = root.join("gamma.bak");
+    std::fs::rename(gamma_path, &backup).unwrap();
+    let gone = scan(&library, &tools, &clips, &|_| {}).unwrap();
+    assert_eq!(gone.missing, 1);
+    assert_eq!(library.list(&ClipQuery::default()).unwrap().len(), 2);
+    assert_eq!(library.get(gamma.id).unwrap().unwrap().status, ClipStatus::Missing);
+
+    std::fs::rename(&backup, gamma_path).unwrap();
+    let back = scan(&library, &tools, &clips, &|_| {}).unwrap();
+    assert_eq!((back.indexed, back.missing), (1, 0));
+    assert_eq!(library.get(gamma.id).unwrap().unwrap().status, ClipStatus::Ready);
+
+    // Reopening the database keeps everything (and re-running migrations is a no-op).
+    drop(library);
+    let reopened = Library::open(&root.join("db").join("test.db"), &root.join("thumbs")).unwrap();
+    assert_eq!(reopened.list(&ClipQuery::default()).unwrap().len(), 3);
+
+    std::fs::remove_dir_all(&root).ok();
+}

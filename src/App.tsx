@@ -1,0 +1,291 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  checkTools,
+  errorMessage,
+  getSettings,
+  listClips,
+  listFolders,
+  onLiveEvent,
+  onScanFinished,
+  onScanProgress,
+  onWindowHidden,
+  pickFolder,
+  setJumpPercents,
+  setSortByGame,
+  setSourceDir,
+  startScan,
+  type Clip,
+  type ClipQuery,
+  type Folder,
+  type ScanProgress,
+  type ScanSummary,
+  type Settings,
+  type ToolStatus,
+} from "./api";
+import { Library } from "./Library";
+import { ObsStatusPanel } from "./ObsStatusPanel";
+import { ClipPreview } from "./Player";
+import { PlayerView } from "./PlayerView";
+import { SettingsView } from "./SettingsView";
+import { HOME, useNavigation } from "./navigation";
+
+/** How often the grid refreshes while a scan is adding clips. */
+const REFRESH_DURING_SCAN_MS = 800;
+
+export default function App() {
+  const { place, go, up, reset } = useNavigation();
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [tools, setTools] = useState<ToolStatus | null>(null);
+  const [toolError, setToolError] = useState<string | null>(null);
+  const [clips, setClips] = useState<Clip[]>([]);
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [query, setQuery] = useState<ClipQuery>({ sort: "date", ascending: false, search: "" });
+  const [progress, setProgress] = useState<ScanProgress | null>(null);
+  const [lastScan, setLastScan] = useState<ScanSummary | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // Set when the mpv player failed to start; the basic player is used instead.
+  const [mpvProblem, setMpvProblem] = useState<string | null>(null);
+
+  const view = place.view;
+  const rootDir = settings?.sourceDir ?? null;
+  const currentDir = place.folder ?? rootDir;
+
+  // History steps only carry a clip's id; this remembers the clips themselves.
+  const seenClips = useRef(new Map<number, Clip>());
+  const openClip = place.clipId !== null ? (seenClips.current.get(place.clipId) ?? null) : null;
+
+  const showClip = (clip: Clip) => {
+    seenClips.current.set(clip.id, clip);
+    go({ ...place, clipId: clip.id });
+  };
+
+  // "Up one level": close the clip, leave the page, or go to the parent folder.
+  const rootDirRef = useRef(rootDir);
+  rootDirRef.current = rootDir;
+  const goUp = useCallback(() => up(rootDirRef.current), [up]);
+
+  // Escape goes up a level from anywhere, until the top of the library.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const focused = document.activeElement;
+      // First press in a text box or menu just leaves it.
+      if (focused instanceof HTMLInputElement || focused instanceof HTMLSelectElement) {
+        focused.blur();
+        return;
+      }
+      goUp();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [goUp]);
+
+  // Always fetch with the newest query and folder, and ignore out-of-date responses.
+  const wanted = { query, currentDir };
+  const wantedRef = useRef(wanted);
+  wantedRef.current = wanted;
+  const requestId = useRef(0);
+
+  const refresh = useCallback(() => {
+    const { query, currentDir } = wantedRef.current;
+    if (currentDir === null) return;
+    const id = ++requestId.current;
+    // Searching looks through subfolders as well; browsing shows one folder at a time.
+    const searching = query.search.trim() !== "";
+    Promise.all([listClips(query, currentDir, searching), listFolders(currentDir)])
+      .then(([clips, folders]) => {
+        if (id !== requestId.current) return;
+        setClips(clips);
+        setFolders(folders);
+      })
+      .catch((e) => setError(errorMessage(e)));
+  }, []);
+
+  // Startup: settings, FFmpeg check, first page of clips.
+  useEffect(() => {
+    getSettings()
+      .then((s) => {
+        setSettings(s);
+        if (s.scanning) setProgress({ done: 0, total: 0 });
+      })
+      .catch((e) => setError(errorMessage(e)));
+    checkTools()
+      .then(setTools)
+      .catch((e) => setToolError(errorMessage(e)));
+  }, []);
+
+  // Re-query shortly after the search box, sort, direction or folder changes.
+  useEffect(() => {
+    const timer = setTimeout(refresh, 150);
+    return () => clearTimeout(timer);
+  }, [query, currentDir, refresh]);
+
+  // Follow background scans.
+  useEffect(() => {
+    let lastRefresh = 0;
+    const unlistenProgress = onScanProgress((p) => {
+      setProgress(p);
+      const now = Date.now();
+      if (now - lastRefresh > REFRESH_DURING_SCAN_MS) {
+        lastRefresh = now;
+        refresh();
+      }
+    });
+    const unlistenFinished = onScanFinished((finished) => {
+      setProgress(null);
+      if (finished.summary) setLastScan(finished.summary);
+      if (finished.error) setError(finished.error);
+      refresh();
+    });
+    // New clips picked up while the app is running.
+    const unlistenLive = onLiveEvent((event) => {
+      if (event.kind === "added") refresh();
+      else setError(`${event.path}: ${event.reason}`);
+    });
+    return () => {
+      unlistenProgress.then((off) => off());
+      unlistenFinished.then((off) => off());
+      unlistenLive.then((off) => off());
+    };
+  }, [refresh]);
+
+  // Closing the window only hides it; make sure nothing keeps playing.
+  useEffect(() => {
+    const unlisten = onWindowHidden(() => {
+      if (window.history.state?.place?.clipId != null) goUp();
+    });
+    return () => void unlisten.then((off) => off());
+  }, [goUp]);
+
+  async function chooseFolder() {
+    const dir = await pickFolder();
+    if (!dir) return;
+    try {
+      setError(null);
+      await setSourceDir(dir);
+      setSettings((s) => s && { ...s, sourceDir: dir, scanning: true });
+      setProgress({ done: 0, total: 0 });
+      reset(HOME);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  async function saveJumpPercents(percents: number[]) {
+    try {
+      const saved = await setJumpPercents(percents);
+      setSettings((s) => s && { ...s, jumpPercents: saved });
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  async function saveSortByGame(enabled: boolean) {
+    try {
+      await setSortByGame(enabled);
+      setSettings((s) => s && { ...s, sortByGame: enabled });
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  function rescan() {
+    setProgress({ done: 0, total: 0 });
+    startScan().catch((e) => setError(errorMessage(e)));
+  }
+
+  const scanning = progress !== null;
+  const needsFolder = settings !== null && settings.sourceDir === null;
+  const inPlayer = openClip !== null && mpvProblem === null;
+
+  return (
+    <div className="app">
+      <nav className="sidebar">
+        <div className="brand">
+          <img src="/icon.png" alt="" />
+          ClipDeck
+        </div>
+        <button className={view === "library" ? "nav active" : "nav"} onClick={() => go(HOME)}>
+          Library
+        </button>
+        <button className={view === "settings" ? "nav active" : "nav"} onClick={() => go({ view: "settings", folder: place.folder, clipId: null })}>
+          Settings
+        </button>
+
+        <div className="sidebar-foot">
+          <ObsStatusPanel onError={setError} />
+          {scanning && (
+            <div className="scan">
+              <div>
+                Scanning{progress.total > 0 ? ` ${progress.done} / ${progress.total}` : "…"}
+              </div>
+              <progress value={progress.done} max={Math.max(progress.total, 1)} />
+            </div>
+          )}
+          {toolError && <div className="bad small">FFmpeg not found</div>}
+        </div>
+      </nav>
+
+      <main className={inPlayer ? "content player-open" : "content"}>
+        {error && (
+          <div className="banner">
+            <span>{error}</span>
+            <button onClick={() => setError(null)}>Dismiss</button>
+          </div>
+        )}
+
+        {inPlayer && (
+          <PlayerView
+            clip={openClip}
+            jumpPercents={settings?.jumpPercents ?? []}
+            onClose={goUp}
+            onUnavailable={setMpvProblem}
+          />
+        )}
+
+        {!inPlayer && view === "library" && needsFolder && (
+          <div className="empty">
+            <h1>Choose your clips folder</h1>
+            <p>Pick the folder OBS saves replays to. Nothing is moved, copied or changed.</p>
+            <button className="primary" onClick={chooseFolder}>
+              Choose folder
+            </button>
+          </div>
+        )}
+
+        {!inPlayer && view === "library" && !needsFolder && (
+          <Library
+            clips={clips}
+            folders={folders}
+            rootDir={rootDir ?? ""}
+            currentDir={currentDir ?? ""}
+            query={query}
+            onQueryChange={setQuery}
+            onOpen={showClip}
+            onOpenFolder={(path) =>
+              go({ view: "library", folder: path === rootDir ? null : path, clipId: null })
+            }
+          />
+        )}
+
+        {!inPlayer && view === "settings" && (
+          <SettingsView
+            settings={settings}
+            tools={tools}
+            toolError={toolError}
+            lastScan={lastScan}
+            scanning={scanning}
+            onChooseFolder={chooseFolder}
+            onRescan={rescan}
+            onSaveJumpPercents={saveJumpPercents}
+            onSortByGameChange={saveSortByGame}
+          />
+        )}
+      </main>
+
+      {openClip && mpvProblem !== null && (
+        <ClipPreview clip={openClip} reason={mpvProblem} onClose={goUp} />
+      )}
+    </div>
+  );
+}

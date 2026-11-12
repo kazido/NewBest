@@ -1,0 +1,230 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { fileUrl, type Clip, type ClipQuery, type Folder, type SortKey } from "./api";
+import { formatBytes, formatDate, formatDuration, formatFps } from "./format";
+
+const MIN_CARD_WIDTH = 260;
+const GAP = 16;
+const CARD_TEXT_HEIGHT = 60;
+
+const SORTS: { key: SortKey; label: string }[] = [
+  { key: "date", label: "Date" },
+  { key: "name", label: "Name" },
+  { key: "duration", label: "Duration" },
+  { key: "size", label: "File size" },
+];
+
+interface Props {
+  clips: Clip[];
+  /** Subfolders of the current folder. Hidden while searching. */
+  folders: Folder[];
+  /** The clips folder chosen in Settings. */
+  rootDir: string;
+  /** The folder being shown: `rootDir` or something inside it. */
+  currentDir: string;
+  query: ClipQuery;
+  onQueryChange: (query: ClipQuery) => void;
+  onOpen: (clip: Clip) => void;
+  onOpenFolder: (path: string) => void;
+}
+
+type Item = { kind: "folder"; folder: Folder } | { kind: "clip"; clip: Clip };
+
+export function Library(props: Props) {
+  const { clips, rootDir, currentDir, query, onQueryChange, onOpen, onOpenFolder } = props;
+  const searching = query.search.trim() !== "";
+  const folders = searching ? [] : props.folders;
+  const items: Item[] = [
+    ...folders.map((folder): Item => ({ kind: "folder", folder })),
+    ...clips.map((clip): Item => ({ kind: "clip", clip })),
+  ];
+
+  return (
+    <>
+      <Breadcrumbs rootDir={rootDir} currentDir={currentDir} onOpenFolder={onOpenFolder} />
+      <div className="toolbar">
+        <input
+          type="search"
+          placeholder={currentDir === rootDir ? "Search all clips" : "Search this folder"}
+          value={query.search}
+          onChange={(e) => onQueryChange({ ...query, search: e.target.value })}
+        />
+        <span className="count">
+          {folders.length > 0 && `${plural(folders.length, "folder")}, `}
+          {plural(clips.length, "clip")}
+        </span>
+        <label className="sort">
+          Sort by
+          <select
+            value={query.sort}
+            onChange={(e) => onQueryChange({ ...query, sort: e.target.value as SortKey })}
+          >
+            {SORTS.map((s) => (
+              <option key={s.key} value={s.key}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          onClick={() => onQueryChange({ ...query, ascending: !query.ascending })}
+          title={query.ascending ? "Ascending" : "Descending"}
+          aria-label="Toggle sort direction"
+        >
+          {query.ascending ? "↑" : "↓"}
+        </button>
+      </div>
+
+      {items.length === 0 ? (
+        <div className="empty">
+          <p>{searching ? "No clips match your search." : "No clips in this folder yet."}</p>
+        </div>
+      ) : (
+        <Grid items={items} onOpen={onOpen} onOpenFolder={onOpenFolder} />
+      )}
+    </>
+  );
+}
+
+function plural(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+/** "Videos › Rocket League › Montage", each part clickable. */
+function Breadcrumbs({
+  rootDir,
+  currentDir,
+  onOpenFolder,
+}: Pick<Props, "rootDir" | "currentDir" | "onOpenFolder">) {
+  const separator = rootDir.includes("\\") ? "\\" : "/";
+  const lastPart = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+  const inside = currentDir.startsWith(rootDir) ? currentDir.slice(rootDir.length) : "";
+
+  const crumbs = [{ name: lastPart(rootDir), path: rootDir }];
+  for (const part of inside.split(/[\\/]/).filter(Boolean)) {
+    const parent = crumbs[crumbs.length - 1].path;
+    crumbs.push({ name: part, path: `${parent}${separator}${part}` });
+  }
+
+  return (
+    <nav className="breadcrumbs" aria-label="Folder">
+      {crumbs.map((crumb, i) =>
+        i === crumbs.length - 1 ? (
+          <span key={crumb.path} className="crumb current">
+            {crumb.name}
+          </span>
+        ) : (
+          <span key={crumb.path}>
+            <button className="crumb" onClick={() => onOpenFolder(crumb.path)}>
+              {crumb.name}
+            </button>
+            <span className="muted"> › </span>
+          </span>
+        ),
+      )}
+    </nav>
+  );
+}
+
+/** A grid that only renders the rows currently on screen. */
+function Grid({
+  items,
+  onOpen,
+  onOpenFolder,
+}: {
+  items: Item[];
+  onOpen: (clip: Clip) => void;
+  onOpenFolder: (path: string) => void;
+}) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setWidth(el.clientWidth - GAP * 2));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const columns = Math.max(1, Math.floor((width + GAP) / (MIN_CARD_WIDTH + GAP)));
+  const cardWidth = (width - GAP * (columns - 1)) / columns;
+  const rowHeight = Math.round((cardWidth * 9) / 16) + CARD_TEXT_HEIGHT + GAP;
+  const rowCount = Math.ceil(items.length / columns);
+
+  const virtualizer = useVirtualizer({
+    count: rowCount,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => rowHeight,
+    overscan: 3,
+  });
+
+  useEffect(() => virtualizer.measure(), [rowHeight, virtualizer]);
+
+  return (
+    <div className="grid-scroll" ref={scrollRef}>
+      {width > 0 && (
+        <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+          {virtualizer.getVirtualItems().map((row) => (
+            <div
+              key={row.key}
+              className="grid-row"
+              style={{
+                transform: `translateY(${row.start}px)`,
+                gridTemplateColumns: `repeat(${columns}, 1fr)`,
+              }}
+            >
+              {items.slice(row.index * columns, (row.index + 1) * columns).map((item) =>
+                item.kind === "folder" ? (
+                  <FolderCard key={item.folder.path} folder={item.folder} onOpen={onOpenFolder} />
+                ) : (
+                  <ClipCard key={item.clip.id} clip={item.clip} onOpen={onOpen} />
+                ),
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ClipCard({ clip, onOpen }: { clip: Clip; onOpen: (clip: Clip) => void }) {
+  return (
+    <button className="card" onClick={() => onOpen(clip)} title={clip.fileName}>
+      <div className="card-thumb">
+        {clip.thumbPath ? (
+          <img src={fileUrl(clip.thumbPath)} alt="" loading="lazy" decoding="async" />
+        ) : (
+          <span className="muted">{clip.status === "pending" ? "Processing…" : "No thumbnail"}</span>
+        )}
+        <span className="badge duration">{formatDuration(clip.durationMs)}</span>
+        {clip.audioTracks > 1 && <span className="badge tracks">{clip.audioTracks} audio</span>}
+      </div>
+      <div className="card-title">{clip.title}</div>
+      <div className="card-meta">
+        {clip.height}p{formatFps(clip)} · {formatBytes(clip.sizeBytes)} · {formatDate(clip.createdAtMs)}
+      </div>
+    </button>
+  );
+}
+
+function FolderCard({ folder, onOpen }: { folder: Folder; onOpen: (path: string) => void }) {
+  return (
+    <button className="card folder" onClick={() => onOpen(folder.path)} title={folder.path}>
+      {/* A folder drawn in three layers: back with a tab, the newest clip
+          peeking out, and the front flap over the clip's lower half. */}
+      <div className="folder-art">
+        <div className="folder-back" />
+        {folder.thumbPath && (
+          <img className="folder-clip" src={fileUrl(folder.thumbPath)} alt="" loading="lazy" decoding="async" />
+        )}
+        <div className="folder-front">
+          <span className="folder-count">{folder.clipCount}</span>
+        </div>
+      </div>
+      <div className="card-title">{folder.name}</div>
+      <div className="card-meta">{plural(folder.clipCount, "clip")}</div>
+    </button>
+  );
+}

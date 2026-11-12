@@ -1,0 +1,115 @@
+//! The Tauri shell: wires the UI to `clipdeck-core`. Keep logic out of here.
+
+mod commands;
+mod hotkey;
+mod live;
+mod obs;
+mod state;
+mod toast;
+mod tray;
+
+use clipdeck_core::library::Library;
+use tauri::Manager;
+
+/// Passed on the command line when Windows starts the app at login.
+const STARTED_AT_LOGIN: &str = "--hidden";
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_libmpv::init())
+        .plugin(hotkey::plugin())
+        // "--hidden" is how the app knows Windows started it at login.
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![STARTED_AT_LOGIN]),
+        ))
+        .setup(|app| {
+            let data_dir = app.path().app_data_dir()?;
+            let library = Library::open(&data_dir.join("clipdeck.db"), &data_dir.join("thumbs"))?;
+            let source_dir = library.source_dir()?;
+
+            // The webview may only load local files from folders we allow.
+            let scope = app.asset_protocol_scope();
+            scope.allow_directory(library.thumbs_dir(), true)?;
+            if let Some(dir) = &source_dir {
+                scope.allow_directory(dir, true)?;
+            }
+
+            // Notification sounds live in a folder the user can add .wav files to.
+            let sounds_dir = data_dir.join("sounds");
+            if let Err(problem) = clipdeck_core::sounds::ensure_builtin(&sounds_dir) {
+                eprintln!("could not prepare the sounds folder: {problem}");
+            }
+
+            app.manage(state::AppState::new(
+                library,
+                sounds_dir,
+                data_dir.join("sound-cache"),
+            ));
+
+            // The windows are created here, not automatically, so that no page
+            // can call a command before the state above exists.
+            // (Skips any window that already exists, in case the app was built
+            // with a configuration that still creates them automatically.)
+            for window in &app.config().app.windows {
+                if app.get_webview_window(&window.label).is_none() {
+                    tauri::WebviewWindowBuilder::from_config(app.handle(), window)?.build()?;
+                }
+            }
+
+            tray::create(app)?;
+            toast::prepare(app.handle());
+
+            // The window starts hidden; show it unless Windows launched us at login.
+            if !std::env::args().any(|arg| arg == STARTED_AT_LOGIN) {
+                tray::show_main_window(app.handle());
+            }
+
+            // A hotkey that is taken by another program must not stop the app starting.
+            let wanted_hotkey = app.state::<state::AppState>().library.hotkey()?;
+            if let Err(problem) = hotkey::apply(app.handle(), &wanted_hotkey) {
+                eprintln!("{problem}");
+            }
+
+            obs::autostart(app.handle());
+            obs::connect(app.handle());
+
+            if source_dir.is_some() {
+                // Catch up on anything that changed while the app was closed,
+                // then keep watching for new clips.
+                commands::library::spawn_scan(app.handle().clone());
+                live::start(app.handle());
+            }
+            Ok(())
+        })
+        .on_window_event(tray::on_window_event)
+        .invoke_handler(tauri::generate_handler![
+            commands::media::check_tools,
+            commands::library::get_settings,
+            commands::library::set_source_dir,
+            commands::library::set_jump_percents,
+            commands::library::set_sort_by_game,
+            commands::library::start_scan,
+            commands::library::list_clips,
+            commands::library::list_folders,
+            commands::library::clip_details,
+            obs::get_obs_status,
+            obs::set_replay_buffer,
+            obs::get_obs_settings,
+            obs::set_obs_settings,
+            obs::launch_obs,
+            commands::app::get_app_prefs,
+            commands::app::set_hotkey,
+            commands::app::pause_hotkey,
+            commands::app::set_popups,
+            commands::app::set_popup_options,
+            commands::app::open_sounds_folder,
+            commands::app::test_popup,
+            commands::app::set_start_with_windows,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

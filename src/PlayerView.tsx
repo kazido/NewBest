@@ -1,0 +1,235 @@
+import { useEffect, useReducer, useRef, useState } from "react";
+import { clipDetails, errorMessage, type Clip } from "./api";
+import { ClipFacts } from "./Player";
+import { channelLabel } from "./format";
+import * as mpv from "./mpv";
+
+interface Props {
+  clip: Clip;
+  jumpPercents: number[];
+  onClose: () => void;
+  /** Called when mpv can't start, so the app can use the basic player instead. */
+  onUnavailable: (reason: string) => void;
+}
+
+const MIX = "mix";
+
+/** Full-size player built on mpv, with our own controls. */
+export function PlayerView({ clip, jumpPercents, onClose, onUnavailable }: Props) {
+  const [state, patch] = useReducer(
+    (s: mpv.PlayerState, p: Partial<mpv.PlayerState>) => ({ ...s, ...p }),
+    mpv.INITIAL_STATE,
+  );
+  // Which entry of the Audio menu is active: a position in the track list, or MIX.
+  // Starts on the first track, which is what mpv plays by default.
+  const [audioChoice, setAudioChoice] = useState("0");
+  const [scrubTime, setScrubTime] = useState<number | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  // Track names as written by the recorder (e.g. OBS). mpv doesn't read the
+  // place MP4 files keep them, so they come from our own probe of the file.
+  const [trackNames, setTrackNames] = useState<(string | null)[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    setTrackNames([]);
+    clipDetails(clip.id)
+      .then((details) => active && setTrackNames(details.audio.map((a) => a.title)))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [clip.id]);
+  const videoArea = useRef<HTMLDivElement>(null);
+  const lastSeekSent = useRef(0);
+
+  const run = (action: Promise<unknown>) => action.catch((e) => setProblem(errorMessage(e)));
+
+  // Start mpv, load the clip, and follow its state.
+  useEffect(() => {
+    let active = true;
+    let unwatch = () => {};
+    setAudioChoice("0");
+    mpv
+      .startMpv()
+      .then(() => mpv.watchPlayer((p) => active && patch(p)))
+      .then((off) => {
+        unwatch = off;
+        if (!active) return off();
+        return mpv.loadFile(clip.path).catch((e) => setProblem(errorMessage(e)));
+      })
+      .catch((e) => active && onUnavailable(errorMessage(e)));
+    return () => {
+      active = false;
+      unwatch();
+      mpv.stop().catch(() => {});
+    };
+  }, [clip.path, onUnavailable]);
+
+  // Keep mpv's picture lined up with the transparent area of the page.
+  useEffect(() => {
+    const el = videoArea.current;
+    if (!el) return;
+    const sync = () => mpv.setVideoArea(el.getBoundingClientRect()).catch(() => {});
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    window.addEventListener("resize", sync);
+    // mpv ignores this until it has started, so send it again once it has.
+    mpv.startMpv().then(sync, () => {});
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", sync);
+    };
+  }, []);
+
+  function togglePlay() {
+    if (state.ended) run(mpv.seekTo(0).then(() => mpv.setPaused(false)));
+    else run(mpv.togglePause());
+  }
+
+  function chooseAudio(choice: string) {
+    const previous = audioChoice;
+    setProblem(null);
+    setAudioChoice(choice); // show it straight away; undone below if mpv refuses
+    const change =
+      choice === MIX
+        ? mpv.mixAllAudioTracks(state.audioTracks)
+        : mpv.selectAudioTrack(state.audioTracks[Number(choice)].id);
+    change.catch((e) => {
+      setAudioChoice(previous);
+      setProblem(errorMessage(e));
+    });
+  }
+
+  // While dragging, show the pointer's position at once and seek at most ~20x a second.
+  function scrub(seconds: number, final: boolean) {
+    setScrubTime(final ? null : seconds);
+    const now = performance.now();
+    if (final || now - lastSeekSent.current > 50) {
+      lastSeekSent.current = now;
+      run(mpv.seekTo(seconds));
+    }
+  }
+
+  // Keyboard shortcuts.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  keys.current = (e) => {
+    if (e.target instanceof HTMLSelectElement || e.ctrlKey || e.altKey || e.metaKey) return;
+    const digit = /^[1-9]$/.test(e.key) ? Number(e.key) : null;
+    if (e.key === " ") togglePlay();
+    else if (e.key === "ArrowLeft") run(mpv.seekBy(-5));
+    else if (e.key === "ArrowRight") run(mpv.seekBy(5));
+    else if (e.key === ",") run(mpv.stepFrame(-1));
+    else if (e.key === ".") run(mpv.stepFrame(1));
+    else if (e.key.toLowerCase() === "m") run(mpv.setMuted(!state.muted));
+    else if (digit !== null && digit <= jumpPercents.length) run(mpv.seekToPercent(jumpPercents[digit - 1]));
+    else return;
+    e.preventDefault();
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
+  const time = scrubTime ?? state.time;
+  return (
+    <div className="player-view">
+      <div className="player-main">
+        <header className="player-head">
+          <button onClick={onClose} title="Back to library (Esc)">
+            ← Library
+          </button>
+          <h2>{clip.title}</h2>
+        </header>
+
+        {/* Transparent: mpv's picture shows through here. */}
+        <div className="video-area" ref={videoArea} onClick={togglePlay} />
+
+        <div className="controls">
+          <input
+            className="seek"
+            type="range"
+            min={0}
+            max={state.duration || 1}
+            step={0.001}
+            value={Math.min(time, state.duration || 1)}
+            onChange={(e) => scrub(Number(e.target.value), false)}
+            onPointerUp={(e) => scrub(Number(e.currentTarget.value), true)}
+            onKeyUp={(e) => scrub(Number(e.currentTarget.value), true)}
+            aria-label="Seek"
+          />
+
+          <div className="control-row">
+            <button className="play" onClick={togglePlay} title="Play / pause (Space)">
+              {state.paused || state.ended ? "▶" : "❚❚"}
+            </button>
+            <button onClick={() => run(mpv.stepFrame(-1))} title="Previous frame (,)">
+              ◀ Frame
+            </button>
+            <button onClick={() => run(mpv.stepFrame(1))} title="Next frame (.)">
+              Frame ▶
+            </button>
+            <span className="time">
+              {formatClock(time)} / {formatClock(state.duration)}
+            </span>
+
+            <span className="jumps">
+              {jumpPercents.map((percent, i) => (
+                <button
+                  key={percent}
+                  onClick={() => run(mpv.seekToPercent(percent))}
+                  title={`Jump to ${percent}% (${i + 1})`}
+                >
+                  {percent}%
+                </button>
+              ))}
+            </span>
+
+            <span className="spacer" />
+
+            {state.audioTracks.length > 1 && (
+              <label className="audio-select">
+                Audio
+                <select value={audioChoice} onChange={(e) => chooseAudio(e.target.value)}>
+                  {state.audioTracks.map((track, i) => (
+                    <option key={track.id} value={String(i)}>
+                      {trackNames[i] ?? track.title ?? `Track ${i + 1}`}
+                      {track.channels ? ` (${channelLabel(track.channels)})` : ""}
+                    </option>
+                  ))}
+                  <option value={MIX}>All tracks mixed</option>
+                </select>
+              </label>
+            )}
+
+            <button onClick={() => run(mpv.setMuted(!state.muted))} title="Mute (M)">
+              {state.muted ? "Unmute" : "Mute"}
+            </button>
+            <input
+              className="volume"
+              type="range"
+              min={0}
+              max={100}
+              value={state.muted ? 0 : state.volume}
+              onChange={(e) => run(mpv.setVolume(Number(e.target.value)))}
+              aria-label="Volume"
+            />
+          </div>
+          {problem && <div className="bad small">{problem}</div>}
+        </div>
+      </div>
+
+      <aside className="player-side">
+        <p className="muted file-name">{clip.fileName}</p>
+        <ClipFacts clip={clip} />
+      </aside>
+    </div>
+  );
+}
+
+/** 1:23.45 */
+function formatClock(seconds: number): string {
+  const safe = Math.max(seconds, 0);
+  const m = Math.floor(safe / 60);
+  return `${m}:${(safe - m * 60).toFixed(2).padStart(5, "0")}`;
+}

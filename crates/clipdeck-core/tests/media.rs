@@ -1,0 +1,64 @@
+//! End-to-end checks against a real FFmpeg. Skipped when FFmpeg is absent.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use clipdeck_core::media::{probe, thumbnail, Tools};
+
+fn make_sample(dir: &Path, name: &str, extra: &[&str]) -> PathBuf {
+    let out = dir.join(name);
+    let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg("testsrc2=size=1280x720:rate=60000/1001:duration=3")
+        .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=3"])
+        .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"])
+        .args(extra)
+        .arg(&out)
+        .status()
+        .expect("run ffmpeg");
+    assert!(status.success());
+    out
+}
+
+#[test]
+fn probe_and_thumbnail() {
+    let Ok(tools) = Tools::locate(&[]) else {
+        eprintln!("ffmpeg not installed, skipping");
+        return;
+    };
+    assert!(tools.ffmpeg_version().unwrap().starts_with("ffmpeg version"));
+
+    let dir = std::env::temp_dir().join(format!("clipdeck-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+
+    for name in ["sample.mp4", "sample.mkv", "name with spaces é.mp4"] {
+        let clip = make_sample(&dir, name, &[]);
+        let info = probe(&tools, &clip).unwrap();
+
+        assert_eq!(info.file_name, name);
+        assert_eq!(info.video.codec, "h264");
+        assert_eq!((info.video.width, info.video.height), (1280, 720));
+        // MKV stores timestamps in milliseconds, so its reported rate is only
+        // approximately 59.94. Compare the decimal value, not the fraction.
+        assert!((info.video.fps() - 59.94).abs() < 0.01, "{}", info.video.fps());
+        assert!((2900..=3200).contains(&info.duration_ms), "{}", info.duration_ms);
+        assert_eq!(info.audio.len(), 1);
+        assert_eq!(info.audio[0].codec, "aac");
+        assert!(info.size_bytes > 0);
+
+        let thumb = dir.join("thumbs").join(format!("{name}.jpg"));
+        let at = thumbnail::pick_timestamp_secs(info.duration_ms);
+        thumbnail::generate(&tools, &clip, &thumb, at, thumbnail::DEFAULT_WIDTH).unwrap();
+        let thumb_info = probe(&tools, &thumb).unwrap();
+        assert_eq!(thumb_info.video.width, 480);
+        assert_eq!(thumb_info.video.height, 270);
+    }
+
+    // Failure cases should be clean errors, not panics.
+    assert!(probe(&tools, &dir.join("missing.mp4")).is_err());
+    let junk = dir.join("junk.mp4");
+    std::fs::write(&junk, b"not a video").unwrap();
+    assert!(probe(&tools, &junk).is_err());
+
+    std::fs::remove_dir_all(&dir).ok();
+}
