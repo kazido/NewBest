@@ -47,19 +47,17 @@ interface Props {
   onLayoutChange: (layout: "folders" | "all") => void;
 }
 
-export type SettingsPage = "recording" | "app" | "games" | "ffmpeg";
+export type SettingsPage = "recording" | "app" | "games";
 export const SETTINGS_PAGES: { key: SettingsPage; label: string }[] = [
   { key: "recording", label: "Recording" },
   { key: "app", label: "App" },
   { key: "games", label: "Games" },
-  { key: "ffmpeg", label: "FFmpeg" },
 ];
 
 const PAGE_SUBTITLES: Record<SettingsPage, string> = {
-  recording: "Where your clips live, how new ones are handled, and how ClipDeck talks to OBS.",
-  app: "Hotkey, popups and sounds, plus colours, animations, size and how the library is laid out.",
+  recording: "Your clips folder, how new clips are handled, and how ClipDeck talks to OBS.",
+  app: "How ClipDeck behaves, and how it looks.",
   games: "Give a game to clips that don't have one, and rename games.",
-  ffmpeg: "The tool ClipDeck uses to read and make video.",
 };
 
 export function SettingsView(props: Props) {
@@ -70,7 +68,11 @@ export function SettingsView(props: Props) {
       <p className="page-sub">{PAGE_SUBTITLES[props.page]}</p>
 
       <section hidden={props.page !== "recording"}>
-        <Heading hint="The folder OBS saves replays to. Subfolders are included.">Clips folder</Heading>
+        <Heading>Clips</Heading>
+
+        <div className="group-label" data-hint="The folder OBS saves replays to. Subfolders are included.">
+          Clips folder
+        </div>
         <div className="setting-row">
           <code>{settings?.sourceDir ?? "Not set"}</code>
           <button data-hint="Pick a different folder. Nothing is moved or deleted." onClick={props.onChooseFolder}>
@@ -100,12 +102,10 @@ export function SettingsView(props: Props) {
             ))}
           </ul>
         )}
-      </section>
 
-      <section hidden={props.page !== "recording"}>
-        <Heading hint="While ClipDeck is running (including in the system tray), clips OBS saves appear in the library automatically.">
+        <div className="group-label" data-hint="While ClipDeck is running (including in the system tray), clips OBS saves appear in the library automatically.">
           New clips
-        </Heading>
+        </div>
         <label
           className="check"
           data-hint="Moves each new clip into a folder named after the game you were playing, and puts the game in its name."
@@ -117,11 +117,19 @@ export function SettingsView(props: Props) {
           />
           <span>Sort new clips by game</span>
         </label>
-      </section>
 
-      <section hidden={props.page !== "app"}>
-        <Heading>General</Heading>
-        <AppPrefsForm />
+        <div className="group-label" data-hint="The tool ClipDeck uses to read clips and make thumbnails.">
+          Video tools
+        </div>
+        {tools && (
+          <>
+            <p className="good">{tools.version.split(" Copyright")[0]}</p>
+            <p className="muted">
+              <code>{tools.ffmpegPath}</code>
+            </p>
+          </>
+        )}
+        {toolError && <p className="bad">{toolError}</p>}
       </section>
 
       <section hidden={props.page !== "recording"}>
@@ -132,10 +140,18 @@ export function SettingsView(props: Props) {
       </section>
 
       <section hidden={props.page !== "app"}>
-        <Heading hint="The colours of the whole app. Premium themes also have a special effect, such as lightning or drifting embers.">
-          Theme
-        </Heading>
-        <label>
+        <Heading>General</Heading>
+        <AppPrefsForm />
+      </section>
+
+      <section hidden={props.page !== "app"}>
+        <Heading>Display</Heading>
+
+        <div className="setting-line">
+          <div className="line-text">
+            <strong>Theme</strong>
+            <span className="muted small">Colours for the whole app. Premium themes also have a special effect.</span>
+          </div>
           <select value={props.theme} onChange={(e) => props.onThemeChange(e.target.value as ThemeName)}>
             {THEME_GROUPS.map((group) => (
               <optgroup key={group} label={group}>
@@ -147,24 +163,24 @@ export function SettingsView(props: Props) {
               </optgroup>
             ))}
           </select>
-        </label>
-      </section>
+        </div>
 
-      <section hidden={props.page !== "app"}>
-        <Heading hint="Fades, slides and hover shines throughout the app. Turn them off if you prefer everything to stay still.">
-          Animations
-        </Heading>
-        <label className="check">
-          <input type="checkbox" checked={props.motion} onChange={(e) => props.onMotionChange(e.target.checked)} />
-          <span>Use animations</span>
-        </label>
-      </section>
+        <div className="setting-line">
+          <div className="line-text">
+            <strong>Animations</strong>
+            <span className="muted small">Fades, slides and hover shines. Turn off to keep everything still.</span>
+          </div>
+          <label className="switch">
+            <input type="checkbox" checked={props.motion} onChange={(e) => props.onMotionChange(e.target.checked)} />
+            <span>{props.motion ? "On" : "Off"}</span>
+          </label>
+        </div>
 
-      <section hidden={props.page !== "app"}>
-        <Heading hint="Makes everything bigger or smaller. You can also press Ctrl and + or -, or hold Ctrl and use the mouse wheel. Ctrl and 0 goes back to normal.">
-          Interface size
-        </Heading>
-        <label>
+        <div className="setting-line">
+          <div className="line-text">
+            <strong>Interface size</strong>
+            <span className="muted small">Or press Ctrl and + or -, or hold Ctrl and use the mouse wheel. Ctrl and 0 resets.</span>
+          </div>
           <select value={props.uiScale} onChange={(e) => props.onUiScaleChange(Number(e.target.value))}>
             {UI_SCALES.map((v) => (
               <option key={v} value={v}>
@@ -172,47 +188,30 @@ export function SettingsView(props: Props) {
               </option>
             ))}
           </select>
-        </label>
-      </section>
+        </div>
 
-      <section hidden={props.page !== "app"}>
-        <Heading hint="Folders shows clips the way they are laid out on the drive. All clips shows every clip together, with no folders.">
-          Library view
-        </Heading>
-        <label>
+        <div className="setting-line">
+          <div className="line-text">
+            <strong>Library view</strong>
+            <span className="muted small">Folders matches your drive. All clips shows everything together.</span>
+          </div>
           <select value={props.layout} onChange={(e) => props.onLayoutChange(e.target.value as "folders" | "all")}>
             <option value="folders">Folders, as on the drive</option>
             <option value="all">All clips together</option>
           </select>
-        </label>
+        </div>
       </section>
 
       <section hidden={props.page !== "games"}>
-        <Heading hint="Looks at clips that have no game. A clip inside a game's folder gets that folder's name, and a clip whose file name starts with a game you already use gets that game. You choose what to apply.">
+        <Heading>Games</Heading>
+        <div className="group-label" data-hint="Looks at clips that have no game. A clip inside a game's folder gets that folder's name, and a clip whose file name starts with a game you already use gets that game. You choose what to apply.">
           Find games for clips
-        </Heading>
+        </div>
         <AutoGames onChanged={props.onGamesChanged} />
-      </section>
-
-      <section hidden={props.page !== "games"}>
-        <Heading hint="Rename a game on all its clips. Future clips from the same program use the new name. Files are not renamed or moved.">
-          Games
-        </Heading>
+        <div className="group-label" data-hint="Rename a game on all its clips. Future clips from the same program use the new name. Files are not renamed or moved.">
+          Rename games
+        </div>
         <GamesList onChanged={props.onGamesChanged} />
-      </section>
-
-
-      <section hidden={props.page !== "ffmpeg"}>
-        <Heading hint="The tool ClipDeck uses to read clips and make thumbnails.">FFmpeg</Heading>
-        {tools && (
-          <>
-            <p className="good">{tools.version.split(" Copyright")[0]}</p>
-            <p className="muted">
-              <code>{tools.ffmpegPath}</code>
-            </p>
-          </>
-        )}
-        {toolError && <p className="bad">{toolError}</p>}
       </section>
     </div>
   );

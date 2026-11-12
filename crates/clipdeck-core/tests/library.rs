@@ -220,6 +220,10 @@ fn scan_and_query() {
     assert_eq!(storage.total_clips as usize, library.list(&ClipQuery::default()).unwrap().len());
     assert!(storage.total_bytes > 0 && !storage.by_game.is_empty() && !storage.by_month.is_empty());
     assert_eq!(storage.aged.len(), 4);
+    let (pool, pool_bytes) = library.cleanup_pool(None).unwrap();
+    assert_eq!(pool, library.cleanup_remaining().unwrap());
+    assert!(pool_bytes > 0);
+    assert_eq!(library.cleanup_pool(Some(36500)).unwrap().0, 0);
     assert_eq!(library.cleanup_remaining_older(Some(36500)).unwrap(), 0);
     assert!(library.cleanup_batch_older(2, Some(36500)).unwrap().is_empty());
     library.reset_reviewed().unwrap();

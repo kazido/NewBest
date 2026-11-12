@@ -430,16 +430,18 @@ pub async fn share_clip(
 #[serde(rename_all = "camelCase")]
 pub struct CleanupInfo {
     remaining: usize,
+    /// Bytes taken up by those clips.
+    bytes: i64,
 }
 
 /// How many clips a cleanup round can still pick from.
 #[tauri::command]
 pub fn cleanup_info(state: State<'_, AppState>, older_than_days: Option<u32>) -> CommandResult<CleanupInfo> {
-    let remaining = state
+    let (remaining, bytes) = state
         .library
-        .cleanup_remaining_older(older_than_days)
+        .cleanup_pool(older_than_days)
         .map_err(|e| e.to_string())?;
-    Ok(CleanupInfo { remaining })
+    Ok(CleanupInfo { remaining, bytes })
 }
 
 /// Random clips (not starred, not already reviewed) for a cleanup round.

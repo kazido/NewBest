@@ -185,7 +185,7 @@ export interface GameSuggestion {
 export const suggestGames = () => invoke<GameSuggestion[]>("suggest_games");
 export const assignGames = (ids: number[], game: string) => invoke<number>("assign_games", { ids, game });
 export const cleanupInfo = (olderThanDays: number | null = null) =>
-  invoke<{ remaining: number }>("cleanup_info", { olderThanDays });
+  invoke<{ remaining: number; bytes: number }>("cleanup_info", { olderThanDays });
 export const cleanupBatch = (count: number, olderThanDays: number | null = null) =>
   invoke<Clip[]>("cleanup_batch", { count, olderThanDays });
 export const setReviewed = (id: number, reviewed: boolean) => invoke<Clip>("set_reviewed", { id, reviewed });

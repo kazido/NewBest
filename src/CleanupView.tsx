@@ -12,9 +12,81 @@ import {
   setReviewed,
   type Clip,
 } from "./api";
+import { formatBytes } from "./format";
 import { PlayerView } from "./PlayerView";
 
-const SIZES = [5, 10, 20];
+const ROUNDS = [
+  { n: 5, name: "Quick round", blurb: "A few spare minutes" },
+  { n: 10, name: "Standard round", blurb: "A good session" },
+  { n: 20, name: "Deep clean", blurb: "A proper tidy-up" },
+];
+const SECONDS_PER_CLIP = 15;
+const STATS_KEY = "cleanupStats";
+
+/** What cleanup has done so far, remembered between runs, so estimates can match how you really clean. */
+interface Lifetime {
+  kept: number;
+  deleted: number;
+  freed: number;
+}
+function readLifetime(): Lifetime {
+  try {
+    return { kept: 0, deleted: 0, freed: 0, ...JSON.parse(localStorage.getItem(STATS_KEY) ?? "{}") };
+  } catch {
+    return { kept: 0, deleted: 0, freed: 0 };
+  }
+}
+function addLifetime(kept: number, deleted: number, freed: number) {
+  const now = readLifetime();
+  try {
+    localStorage.setItem(STATS_KEY, JSON.stringify({ kept: now.kept + kept, deleted: now.deleted + deleted, freed: now.freed + freed }));
+  } catch {
+    /* not saved */
+  }
+}
+
+/** A number that counts up to its value when it appears. */
+function CountUp({ value, format = (n: number) => String(Math.round(n)), ms = 900 }: { value: number; format?: (n: number) => string; ms?: number }) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (document.documentElement.dataset.motion === "off") {
+      setShown(value);
+      return;
+    }
+    let raf = 0;
+    const start = performance.now();
+    const from = 0;
+    const tick = (now: number) => {
+      const k = Math.min((now - start) / ms, 1);
+      setShown(from + (value - from) * (1 - Math.pow(1 - k, 3)));
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value, ms]);
+  return <>{format(shown)}</>;
+}
+
+/** A burst of small coloured pieces, for finishing a round that freed space. */
+function Confetti() {
+  const pieces = Array.from({ length: 28 }, (_, i) => i);
+  return (
+    <div className="confetti" aria-hidden>
+      {pieces.map((i) => (
+        <i
+          key={i}
+          style={{
+            left: `${(i * 37) % 100}%`,
+            animationDelay: `${(i % 7) * 0.07}s`,
+            animationDuration: `${1.4 + (i % 5) * 0.25}s`,
+            background: i % 3 === 0 ? "var(--accent)" : i % 3 === 1 ? "var(--good)" : "#ffc857",
+            transform: `rotate(${i * 29}deg)`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
 const AGES: { days: number | null; label: string }[] = [
   { days: null, label: "Any age" },
   { days: 30, label: "Older than 30 days" },
@@ -66,13 +138,6 @@ export function CleanupView({
   /** True while a clip is on screen (the window has to be see-through for the video). */
   onPlayingChange: (playing: boolean) => void;
 }) {
-  const [size, setSize] = useState(() => {
-    try {
-      return Number(localStorage.getItem("cleanupSize")) || 10;
-    } catch {
-      return 10;
-    }
-  });
   // Only clips older than this many days (set from the Storage page too).
   const [age, setAge] = useState<number | null>(() => {
     try {
@@ -83,6 +148,8 @@ export function CleanupView({
     }
   });
   const [remaining, setRemaining] = useState<number | null>(null);
+  const [poolBytes, setPoolBytes] = useState(0);
+  const [lifetime, setLifetime] = useState<Lifetime>(readLifetime);
   const [round, setRound] = useState<Clip[] | null>(null);
   const [index, setIndex] = useState(0);
   const [decisions, setDecisions] = useState<Decision[]>([]);
@@ -98,7 +165,10 @@ export function CleanupView({
 
   const loadInfo = () =>
     cleanupInfo(age)
-      .then((i) => setRemaining(i.remaining))
+      .then((i) => {
+        setRemaining(i.remaining);
+        setPoolBytes(i.bytes);
+      })
       .catch((e) => setProblem(errorMessage(e)));
   useEffect(() => {
     loadInfo();
@@ -119,20 +189,15 @@ export function CleanupView({
     [],
   );
 
-  async function start() {
+  async function start(count: number) {
     setProblem(null);
     try {
-      try {
-        localStorage.setItem("cleanupSize", String(size));
-      } catch {
-        /* not saved */
-      }
       try {
         localStorage.setItem("cleanupAge", age === null ? "" : String(age));
       } catch {
         /* not saved */
       }
-      const batch = await cleanupBatch(size, age);
+      const batch = await cleanupBatch(count, age);
       setRound(batch);
       setIndex(0);
       setDecisions(batch.map(() => null));
@@ -164,6 +229,8 @@ export function CleanupView({
       if (waiting.current > 0) await mpv.stop().catch(() => {});
       const result = await finishPendingDeletes();
       const count = (d: Decision) => decisions.filter((x) => x === d).length;
+      addLifetime(count("keep"), result.count, result.bytes);
+      setLifetime(readLifetime());
       setDone({ kept: count("keep"), deleted: result.count, skipped: count("skip"), freed: result.bytes });
       setNudge(false);
       loadInfo();
@@ -247,6 +314,7 @@ export function CleanupView({
   if (clip && round) {
     const kept = decisions.filter((d) => d === "keep").length;
     const toDelete = decisions.filter((d) => d === "delete").length;
+    const markedBytes = round.reduce((sum, c, i) => sum + (decisions[i] === "delete" ? c.sizeBytes : 0), 0);
     return (
       <div className="cleanup">
         <div className="cleanup-top">
@@ -255,11 +323,15 @@ export function CleanupView({
           </strong>
           <span className="muted">
             {kept} kept, {toDelete} to delete
+            {markedBytes > 0 && <> (frees about {formatBytes(markedBytes)})</>}
           </span>
           <span className="spacer" />
           <button onClick={finish} disabled={busy} title="Stop here: clips you marked for deletion go to the Recycle Bin">
             End session
           </button>
+        </div>
+        <div className="cu-progress" aria-hidden>
+          <i style={{ width: `${(index / round.length) * 100}%` }} />
         </div>
         <PlayerView
           clip={clip}
@@ -336,69 +408,115 @@ export function CleanupView({
     );
   }
 
+  // Estimates: the average clip size here, and how much of a round you usually delete.
+  const average = remaining && remaining > 0 ? poolBytes / remaining : 0;
+  const decided = lifetime.kept + lifetime.deleted;
+  const deleteRate = decided >= 10 ? lifetime.deleted / decided : 0.3;
+  const estimate = (n: number) => Math.min(n, remaining ?? 0) * average * deleteRate;
+  const minutes = (n: number) => Math.max(1, Math.round((Math.min(n, remaining ?? n) * SECONDS_PER_CLIP) / 60));
+
+  if (done) {
+    return (
+      <div className="cleanup-start cu-done">
+        {done.deleted > 0 && <Confetti />}
+        <div className="cu-done-card">
+          <h1>{done.deleted > 0 ? "Nicely done!" : "Round finished"}</h1>
+          {done.deleted > 0 ? (
+            <>
+              <div className="cu-big">
+                <CountUp value={done.freed} format={formatBytes} ms={1200} />
+              </div>
+              <p className="muted">freed. Your deleted clips are in the Recycle Bin if you change your mind.</p>
+            </>
+          ) : (
+            <p className="muted">Nothing deleted this time. Your clips are safe and sound.</p>
+          )}
+          <div className="cu-chips">
+            <span className="cu-chip keep">{done.kept} kept</span>
+            <span className="cu-chip del">{done.deleted} deleted</span>
+            {done.skipped > 0 && <span className="cu-chip">{done.skipped} skipped</span>}
+          </div>
+          <div className="setting-row">
+            <button className="primary" onClick={() => start(ROUNDS[1].n)} disabled={remaining === 0}>
+              Another round
+            </button>
+            <button onClick={onLeave}>Back to the library</button>
+          </div>
+          {problem && <p className="bad small">{problem}</p>}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="cleanup-start">
       <div className="cleanup-intro">
-        {done ? (
-          <>
-            <h1>Round done</h1>
-            <p>
-              {done.kept} kept, {done.deleted} deleted
-              {done.skipped > 0 && <>, {done.skipped} skipped</>}
-              {done.deleted > 0 && <> ({(done.freed / 1_000_000_000).toFixed(2)} GB freed, in the Recycle Bin)</>}.
-            </p>
-          </>
-        ) : (
-          <>
-            <h1>Cleanup</h1>
-            <p className="muted">
-              A quick round through random clips. Keep the good ones, delete the junk, and tidy names and tags as you go.
-              Starred clips and clips you already kept are left out.
-            </p>
-          </>
-        )}
-        <div className="setting-row">
-          <label>
-            Clips per round
-            <select value={size} onChange={(e) => setSize(Number(e.target.value))}>
-              {SIZES.map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Which clips
-            <select value={age ?? ""} onChange={(e) => setAge(e.target.value === "" ? null : Number(e.target.value))}>
-              {AGES.map((a) => (
-                <option key={a.label} value={a.days ?? ""}>
-                  {a.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button className="primary" onClick={start} disabled={remaining === 0}>
-            {done ? "Another round" : "Start"}
-          </button>
+        <h1>Clean up your clips</h1>
+        <p className="muted">
+          Watch a few random clips and decide: keep it, or delete it. Nothing is deleted until you finish, and deleted
+          clips go to the Recycle Bin.
+        </p>
+
+        <div className="cu-stats">
+          <div className="cu-stat">
+            <span className="cu-num">{remaining === null ? "–" : <CountUp value={remaining} />}</span>
+            <span className="muted">clips to review</span>
+          </div>
+          <div className="cu-stat">
+            <span className="cu-num">{remaining === null ? "–" : <CountUp value={poolBytes} format={formatBytes} />}</span>
+            <span className="muted">in those clips</span>
+          </div>
+          {lifetime.freed > 0 && (
+            <div className="cu-stat good">
+              <span className="cu-num">
+                <CountUp value={lifetime.freed} format={formatBytes} />
+              </span>
+              <span className="muted">freed so far</span>
+            </div>
+          )}
         </div>
-        {remaining !== null && (
+
+        <h3 className="cu-heading">Pick a round</h3>
+        <div className="cu-rounds">
+          {ROUNDS.map((r, i) => (
+            <button key={r.n} className="cu-round" style={{ animationDelay: `${0.08 * i}s` }} onClick={() => start(r.n)} disabled={!remaining}>
+              <span className="cu-round-name">{r.name}</span>
+              <span className="cu-round-meta">
+                {Math.min(r.n, remaining ?? r.n)} clips, about {minutes(r.n)} min
+              </span>
+              <span className="cu-round-save">
+                {average > 0 ? <>might free ~{formatBytes(estimate(r.n))}</> : r.blurb}
+              </span>
+            </button>
+          ))}
+        </div>
+        <label className="cu-focus">
+          Focus on
+          <select value={age ?? ""} onChange={(e) => setAge(e.target.value === "" ? null : Number(e.target.value))}>
+            {AGES.map((a) => (
+              <option key={a.label} value={a.days ?? ""}>
+                {a.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="muted small">
+          Estimates use your average clip size and how much of a round you usually delete
+          {decided >= 10 ? ` (about ${Math.round(deleteRate * 100)}%)` : " (we'll learn as you go; starting at about a third)"}.
+        </p>
+        {remaining === 0 && (
           <p className="muted small">
-            {remaining} clip{remaining === 1 ? "" : "s"} left to review.{" "}
-            {remaining === 0 && (
-              <button className="link" onClick={() => resetReviewed().then(loadInfo).catch((e) => setProblem(errorMessage(e)))}>
-                Let kept clips come up again
-              </button>
-            )}
+            You've been through every clip.{" "}
+            <button className="link" onClick={() => resetReviewed().then(loadInfo).catch((e) => setProblem(errorMessage(e)))}>
+              Let kept clips come up again
+            </button>
           </p>
         )}
         {problem && <p className="bad small">{problem}</p>}
       </div>
-      {!done && (
-        <div className="mock-wrap">
-          <CleanupPreview sample={sample} />
-        </div>
-      )}
+      <div className="mock-wrap">
+        <CleanupPreview sample={sample} />
+      </div>
     </div>
   );
 }

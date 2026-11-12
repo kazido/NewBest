@@ -538,6 +538,18 @@ impl Library {
         Ok(n as usize)
     }
 
+    /// How many clips a cleanup round can pick from, and how many bytes they take up.
+    pub fn cleanup_pool(&self, days: Option<u32>) -> Result<(usize, i64)> {
+        let (n, bytes): (i64, i64) = self.conn().query_row(
+            "SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) FROM clips
+             WHERE status != 'missing' AND pending_delete = 0 AND favorite = 0 AND reviewed = 0
+               AND (?1 IS NULL OR created_at_ms < ?1)",
+            [days.map(cutoff_ms)],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        Ok((n as usize, bytes))
+    }
+
     /// Up to `count` random clips for a cleanup round: not starred, not reviewed.
     pub fn cleanup_batch(&self, count: usize) -> Result<Vec<Clip>> {
         self.cleanup_batch_older(count, None)
