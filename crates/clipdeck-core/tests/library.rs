@@ -210,6 +210,7 @@ fn scan_and_query() {
         .list(&ClipQuery { search: Some("remember".into()), ..Default::default() })
         .unwrap();
     assert_eq!(found_note.len(), 1);
+    library.set_game(first, None).unwrap();
     let suggestions = library.suggest_games(&clips).unwrap();
     let sub = suggestions.iter().find(|g| g.game == "sub").expect("the clip in the sub folder");
     assert_eq!((sub.reason.as_str(), sub.clip_ids.len()), ("folder", 1));
