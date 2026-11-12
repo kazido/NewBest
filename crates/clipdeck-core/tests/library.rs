@@ -57,7 +57,7 @@ fn scan_and_query() {
 
     // Popup options: defaults, then a clamped change.
     let mut popup = library.popup_options().unwrap();
-    assert_eq!((popup.duration_ms, popup.size, popup.sound.as_str()), (3500, PopupSize::Medium, "Chime.wav"));
+    assert_eq!((popup.duration_ms, popup.size, popup.sound.as_str()), (3500, PopupSize::Medium, sounds::DEFAULT_SOUND));
     popup.duration_ms = 60_000;
     popup.size = PopupSize::Large;
     popup.sound = String::new();
@@ -75,7 +75,7 @@ fn scan_and_query() {
     // Sounds: built-ins are written once, custom files are listed, odd names are refused.
     let sound_dir = root.join("sounds");
     sounds::ensure_builtin(&sound_dir).unwrap();
-    let mut expected: Vec<String> = ["Chime.wav", "Click.wav", "Ding.wav", "Pop.wav"].iter().map(|s| s.to_string()).collect();
+    let mut expected: Vec<String> = ["Chime.wav", "Pop.wav"].iter().map(|s| s.to_string()).collect();
     expected.extend(sounds::shipped_names().iter().map(|s| s.to_string()));
     expected.sort_by_key(|n| n.to_lowercase());
     assert_eq!(sounds::list(&sound_dir), expected);

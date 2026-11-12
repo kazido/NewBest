@@ -555,6 +555,7 @@ function AppPrefsForm() {
                 {prefs.sounds.map((name) => (
                   <option key={name} value={name}>
                     {name.replace(/\.wav$/i, "").replace(/_+$/, "")}
+                    {prefs.defaultSounds[key] === name ? "  (default)" : ""}
                   </option>
                 ))}
               </select>

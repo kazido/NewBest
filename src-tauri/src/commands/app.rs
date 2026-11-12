@@ -19,6 +19,8 @@ pub struct AppPrefs {
     popup_options: PopupOptions,
     /// File names of the sounds that can be chosen.
     sounds: Vec<String>,
+    /// The sounds ClipDeck uses until a person picks others.
+    default_sounds: PopupOptions,
     start_with_windows: bool,
     /// A sound plays when ClipDeck opens.
     startup_sound: bool,
@@ -31,6 +33,7 @@ pub fn get_app_prefs(app: AppHandle, state: State<'_, AppState>) -> CommandResul
         popups: state.library.popups_enabled().map_err(|e| e.to_string())?,
         popup_options: state.library.popup_options().map_err(|e| e.to_string())?,
         sounds: sounds::list(&state.sounds_dir),
+        default_sounds: PopupOptions::default(),
         start_with_windows: app.autolaunch().is_enabled().unwrap_or(false),
         startup_sound: state.library.startup_sound().map_err(|e| e.to_string())?,
     })

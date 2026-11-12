@@ -12,7 +12,11 @@ use crate::Result;
 const SAMPLE_RATE: u32 = 44_100;
 
 /// The sound used until the user picks another.
-pub const DEFAULT_SOUND: &str = "Chime.wav";
+pub const DEFAULT_SOUND: &str = "Bright Chirp.wav";
+/// The sound for "ready to clip" until the user picks another.
+pub const DEFAULT_READY_SOUND: &str = "Ascend.wav";
+/// The sound for "not recording" until the user picks another.
+pub const DEFAULT_STOPPED_SOUND: &str = "Pop.wav";
 
 // The sounds that ship with ClipDeck: every .wav in `assets/sounds` (see build.rs).
 include!(concat!(env!("OUT_DIR"), "/shipped_sounds.rs"));
@@ -68,11 +72,9 @@ pub fn ensure_builtin(folder: &Path) -> Result<()> {
     }
 
     // (name, generator, size in bytes of the first version of this sound)
-    let builtin: [(&str, fn() -> Vec<f32>, u64); 4] = [
+    let builtin: [(&str, fn() -> Vec<f32>, u64); 2] = [
         ("Chime.wav", chime, 53_846),
-        ("Ding.wav", ding, 61_784),
         ("Pop.wav", pop, 9_746),
-        ("Click.wav", click, 3_572),
     ];
     for (name, make, first_version_size) in builtin {
         let path = folder.join(name);
@@ -251,15 +253,6 @@ fn chime() -> Vec<f32> {
     out
 }
 
-/// One bell-like note with a couple of quiet overtones.
-fn ding() -> Vec<f32> {
-    let mut out = Vec::new();
-    mix(&mut out, &tone(1318.5, 0.9, 5.5, 0.32), 0.0);
-    mix(&mut out, &tone(2637.0, 0.5, 11.0, 0.08), 0.0);
-    mix(&mut out, &tone(3955.5, 0.3, 16.0, 0.03), 0.0);
-    out
-}
-
 /// A short, soft, falling blip.
 fn pop() -> Vec<f32> {
     let seconds = 0.16;
@@ -273,11 +266,6 @@ fn pop() -> Vec<f32> {
             phase.sin() * (-22.0 * t).exp() * edges(t, seconds) * 0.55
         })
         .collect()
-}
-
-/// A very short, soft tick.
-fn click() -> Vec<f32> {
-    tone(1500.0, 0.07, 60.0, 0.45)
 }
 
 // --- Volume --------------------------------------------------------------------
@@ -407,7 +395,7 @@ mod tests {
 
     #[test]
     fn built_in_sounds_are_clean() {
-        for (name, make) in [("chime", chime as fn() -> Vec<f32>), ("ding", ding), ("pop", pop), ("click", click)] {
+        for (name, make) in [("chime", chime as fn() -> Vec<f32>), ("pop", pop)] {
             let sound = make();
             let peak = sound.iter().fold(0.0f32, |m, s| m.max(s.abs()));
             assert!(peak <= 0.9, "{name} would clip: peak {peak}");
@@ -477,10 +465,10 @@ mod tests {
 
         // A first-version built-in is upgraded; a user's own file is not.
         std::fs::write(folder.join("Pop.wav"), vec![0u8; 9_746]).unwrap();
-        std::fs::write(folder.join("Click.wav"), b"mine").unwrap();
+        std::fs::write(folder.join("Chime.wav"), b"mine").unwrap();
         ensure_builtin(&folder).unwrap();
         assert_ne!(std::fs::metadata(folder.join("Pop.wav")).unwrap().len(), 9_746);
-        assert_eq!(std::fs::read(folder.join("Click.wav")).unwrap(), b"mine");
+        assert_eq!(std::fs::read(folder.join("Chime.wav")).unwrap(), b"mine");
 
         std::fs::remove_dir_all(&root).ok();
     }

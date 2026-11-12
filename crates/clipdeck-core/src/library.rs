@@ -66,8 +66,8 @@ impl Default for PopupOptions {
             duration_ms: 3500,
             size: PopupSize::Medium,
             sound: crate::sounds::DEFAULT_SOUND.to_string(),
-            sound_ready: "Ding.wav".to_string(),
-            sound_stopped: "Pop.wav".to_string(),
+            sound_ready: crate::sounds::DEFAULT_READY_SOUND.to_string(),
+            sound_stopped: crate::sounds::DEFAULT_STOPPED_SOUND.to_string(),
             volume: 70,
         }
     }

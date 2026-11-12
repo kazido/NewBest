@@ -245,6 +245,8 @@ export interface AppPrefs {
   popupOptions: PopupOptions;
   /** File names of the sounds that can be chosen. */
   sounds: string[];
+  /** The sounds used until a person picks others. */
+  defaultSounds: PopupOptions;
   startWithWindows: boolean;
   startupSound: boolean;
 }
