@@ -825,3 +825,14 @@ body.dragging-clips, body.dragging-clips * { cursor: grabbing !important; user-s
 .toast.warning .toast-mark::after { color: #e0b341; }
 @keyframes toast-ring { from { opacity: 0.8; transform: scale(1); } to { opacity: 0; transform: scale(3.2); } }
 :root[data-motion="off"] .toast-mark::after { animation: none; }
+
+/* "Ready to clip" and "Not recording" are calm in every theme: a plain slide, no flashes or effects.
+   Not recording also has no ring or edge light. */
+@keyframes toast-calm-in { from { opacity: 0; transform: translateX(26px); } }
+:root[data-theme] .toast.event-ready, :root[data-theme] .toast.event-stopped {
+  animation: toast-calm-in 0.55s ease-out, toast-out 0.35s ease-in var(--toast-life, 3.1s) forwards;
+  clip-path: none;
+}
+:root[data-theme] .toast.event-ready::after, :root[data-theme] .toast.event-stopped::after { content: none; }
+:root[data-theme] .toast.event-stopped::before { content: none; }
+.toast.event-stopped .toast-mark::after { animation: none; }

@@ -23,7 +23,8 @@ const HIDE_GRACE: Duration = Duration::from_millis(150);
 static LATEST: AtomicU64 = AtomicU64::new(0);
 
 /// Which sound goes with a popup.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum SoundEvent {
     /// A clip was saved.
     Saved,
@@ -46,6 +47,8 @@ pub enum Kind {
 #[serde(rename_all = "camelCase")]
 struct Toast<'a> {
     kind: Kind,
+    /// What happened, so the page can match its mood (a save is lively, the rest are calm).
+    event: SoundEvent,
     title: &'a str,
     body: &'a str,
     size: PopupSize,
@@ -108,6 +111,7 @@ pub fn show_always(app: &AppHandle, kind: Kind, sound: SoundEvent, title: &str, 
 
     let toast = Toast {
         kind,
+        event: sound,
         title,
         body,
         size: options.size,

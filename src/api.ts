@@ -275,6 +275,8 @@ export const setStartWithWindows = (enabled: boolean) =>
 
 export interface Toast {
   kind: "good" | "warning";
+  /** What happened. Only a saved clip gets the lively animation. */
+  event: "saved" | "ready" | "stopped";
   title: string;
   body: string;
   size: PopupSize;

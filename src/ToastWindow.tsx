@@ -12,7 +12,7 @@ export function ToastWindow() {
   useEffect(() => {
     const el = canvas.current;
     const theme = document.documentElement.dataset.theme ?? "";
-    if (!toast || !el || !storedMotion() || !hasParticles(theme)) return;
+    if (!toast || !el || !storedMotion() || toast.event !== "saved" || !hasParticles(theme)) return;
     el.width = window.innerWidth;
     el.height = window.innerHeight;
     const fx = runParticles(el, theme);
@@ -53,7 +53,7 @@ export function ToastWindow() {
     // A new key restarts the animation when a popup replaces another.
     <div
       key={toast.id}
-      className={`toast ${toast.kind} ${toast.size}`}
+      className={`toast ${toast.kind} ${toast.size} event-${toast.event}`}
       // The fade-out starts just before the window is hidden.
       style={{ "--toast-life": `${toast.durationMs - 350}ms` } as React.CSSProperties}
     >
