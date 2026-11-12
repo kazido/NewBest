@@ -102,7 +102,7 @@ export function Tour({ onClose, onGoTo }: { onClose: () => void; onGoTo: (view: 
   // Take the app to the page the step is about, then find what to point at.
   useEffect(() => {
     if (step.view) onGoTo(step.view);
-    setBox(null);
+    // The old highlight stays until the new one is found, so the dimming never blinks.
     let tries = 0;
     const look = () => {
       const el = step.target ? document.querySelector<HTMLElement>(step.target) : null;
@@ -167,14 +167,11 @@ export function Tour({ onClose, onGoTo }: { onClose: () => void; onGoTo: (view: 
 
   return (
     <div className="tour-layer" role="dialog" aria-label="Guided tour">
-      {box ? (
-        <div
-          className="tour-spot"
-          style={{ left: box.left - PAD, top: box.top - PAD, width: box.width + PAD * 2, height: box.height + PAD * 2 }}
-        />
-      ) : (
-        <div className="tour-dim" />
-      )}
+      {/* One highlight that always exists: it slides between steps, or shrinks to nothing so the whole screen stays dim */}
+      <div
+        className={box ? "tour-spot" : "tour-spot none"}
+        style={box ? { left: box.left - PAD, top: box.top - PAD, width: box.width + PAD * 2, height: box.height + PAD * 2 } : { left: "50%", top: "50%", width: 0, height: 0 }}
+      />
       <div
         ref={cardRef}
         className="tour-pop"

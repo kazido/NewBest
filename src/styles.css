@@ -884,3 +884,4 @@ body.dragging-clips, body.dragging-clips * { cursor: grabbing !important; user-s
 /* Light effect quality: no particles { overflow: hidden; }
 @keyframes fx-drift-a { from { transform: translate3d(-4%, -3%, 0) scale(1); } to { transform: translate3d(4%, 3%, 0) scale(1.08); } }
 @keyframes fx-drift-b { from { transform: translate3d(4%, 2%, 0) scale(1.06); opacity: 0.55; } to { transform: translate3d(-4%, -2%, 0) scale(1); opacity: 1; } }
+.tour-spot.none { border-radius: 0; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.62); }
