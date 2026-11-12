@@ -125,6 +125,7 @@ export interface AudioLevels {
   data: number[];
 }
 export const clipAudioLevels = (id: number) => invoke<AudioLevels>("clip_audio_levels", { id });
+export const deleteClips = (ids: number[]) => invoke<number[]>("delete_clips", { ids });
 export const listGames = () => invoke<string[]>("list_games");
 export const renameGame = (oldName: string, newName: string) =>
   invoke<number>("rename_game", { old: oldName, new: newName });

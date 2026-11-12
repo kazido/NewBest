@@ -420,6 +420,12 @@ impl Library {
         Ok(())
     }
 
+    /// Forget a clip. The file itself is not touched.
+    pub fn delete(&self, id: i64) -> Result<()> {
+        self.conn().execute("DELETE FROM clips WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
     /// Change a clip's display name. The file on disk is never touched.
     pub fn set_title(&self, id: i64, title: &str) -> Result<()> {
         self.conn()

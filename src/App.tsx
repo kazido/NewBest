@@ -323,6 +323,7 @@ export default function App() {
             filters={filters}
             onFiltersChange={setFilters}
             onOrder={(list) => (shownOrder.current = list)}
+            onRefresh={refresh}
             onEditClip={setEditingClip}
             onOpenFolder={(path) =>
               go({ view: "library", folder: path === rootDir ? null : path, clipId: null })

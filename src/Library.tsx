@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMenu } from "./ContextMenu";
+import { ConfirmDelete, GameDialog, SelectionBar } from "./BulkActions";
 import { FilterMenu, StatusChip } from "./FilterMenu";
-import { errorMessage, fileUrl, renameClip, revealInFolder, setFavorite, type Clip, type ClipQuery, type Folder } from "./api";
+import { errorMessage, fileUrl, deleteClips, renameClip, revealInFolder, setClipGame, setFavorite, type Clip, type ClipQuery, type Folder } from "./api";
 import { gameColor, formatBytes, formatDate, formatDuration, formatFps } from "./format";
 
 const MIN_CARD_WIDTH = 260;
@@ -28,6 +29,8 @@ interface Props {
   onFiltersChange: (filters: Filters) => void;
   /** Tells the app the clips in the order they are shown, for the player's arrows. */
   onOrder: (clips: Clip[]) => void;
+  /** Reload the lists after clips were removed. */
+  onRefresh: () => void;
 }
 
 export type GroupBy = "none" | "game" | "month";
@@ -42,6 +45,14 @@ export interface Filters {
 export const DEFAULT_FILTERS: Filters = { games: [], favoritesOnly: false, groupBy: "none" };
 
 type Item = { kind: "folder"; folder: Folder } | { kind: "clip"; clip: Clip };
+/** What the cards need to take part in selecting clips. */
+interface Selection {
+  ids: Set<number>;
+  click: (clip: Clip, e: React.MouseEvent) => void;
+  toggle: (clip: Clip) => void;
+  askDelete: (clip: Clip) => void;
+}
+
 interface Section {
   title?: string;
   count?: number;
@@ -108,6 +119,73 @@ export function Library(props: Props) {
   });
   const empty = sections.length === 0;
 
+  // ---- selecting clips ----
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const anchor = useRef<number | null>(null);
+  const [toDelete, setToDelete] = useState<Clip[] | null>(null);
+  const [pickingGame, setPickingGame] = useState(false);
+  const chosen = shownClips.filter((c) => selected.has(c.id));
+
+  // Selections only ever hold clips that are still on screen.
+  useEffect(() => {
+    setSelected((old) => {
+      const here = new Set(shownClips.map((c) => c.id));
+      const next = new Set([...old].filter((id) => here.has(id)));
+      return next.size === old.size ? old : next;
+    });
+  });
+
+  const toggle = (clip: Clip) => {
+    anchor.current = clip.id;
+    setSelected((old) => {
+      const next = new Set(old);
+      if (!next.delete(clip.id)) next.add(clip.id);
+      return next;
+    });
+  };
+  const click = (clip: Clip, e: React.MouseEvent) => {
+    if (e.shiftKey && anchor.current !== null) {
+      const ids = shownClips.map((c) => c.id);
+      const a = ids.indexOf(anchor.current);
+      const b = ids.indexOf(clip.id);
+      if (a >= 0 && b >= 0) {
+        setSelected((old) => new Set([...old, ...ids.slice(Math.min(a, b), Math.max(a, b) + 1)]));
+        return;
+      }
+    }
+    if (e.ctrlKey || e.metaKey || selected.size > 0) toggle(clip);
+    else onOpen(clip);
+  };
+  const selection: Selection = {
+    ids: selected,
+    click,
+    toggle,
+    askDelete: (clip) => setToDelete(selected.has(clip.id) ? chosen : [clip]),
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLSelectElement;
+      if (typing || selected.size === 0) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setSelected(new Set());
+      } else if (e.key === "Delete") {
+        e.preventDefault();
+        setToDelete(chosen);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  async function favoriteSelected() {
+    const make = !chosen.every((c) => c.favorite);
+    for (const clip of chosen) {
+      if (clip.favorite !== make) onClipChange(await setFavorite(clip.id, make));
+    }
+  }
+
   return (
     <>
       {props.layout === "folders" && (
@@ -145,6 +223,40 @@ export function Library(props: Props) {
           onOpenFolder={onOpenFolder}
           onClipChange={onClipChange}
           onEditClip={onEditClip}
+          selection={selection}
+        />
+      )}
+
+      {selected.size > 0 && (
+        <SelectionBar
+          count={selected.size}
+          allFavorite={chosen.every((c) => c.favorite)}
+          onFavorite={() => favoriteSelected().catch((e) => alert(errorMessage(e)))}
+          onGame={() => setPickingGame(true)}
+          onDelete={() => setToDelete(chosen)}
+          onClear={() => setSelected(new Set())}
+        />
+      )}
+      {toDelete && (
+        <ConfirmDelete
+          clips={toDelete}
+          onCancel={() => setToDelete(null)}
+          onConfirm={async () => {
+            await deleteClips(toDelete.map((c) => c.id));
+            setToDelete(null);
+            setSelected(new Set());
+            props.onRefresh();
+          }}
+        />
+      )}
+      {pickingGame && (
+        <GameDialog
+          count={chosen.length}
+          onCancel={() => setPickingGame(false)}
+          onSave={async (game) => {
+            for (const clip of chosen) onClipChange(await setClipGame(clip.id, game));
+            setPickingGame(false);
+          }}
         />
       )}
     </>
@@ -201,12 +313,14 @@ function Grid({
   onOpenFolder,
   onClipChange,
   onEditClip,
+  selection,
 }: {
   sections: Section[];
   onOpen: (clip: Clip) => void;
   onOpenFolder: (path: string) => void;
   onClipChange: (clip: Clip) => void;
   onEditClip: (clip: Clip) => void;
+  selection: Selection;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -268,7 +382,7 @@ function Grid({
                   item.kind === "folder" ? (
                     <FolderCard key={item.folder.path} folder={item.folder} onOpen={onOpenFolder} />
                   ) : (
-                    <ClipCard key={item.clip.id} clip={item.clip} onOpen={onOpen} onChange={onClipChange} onEdit={onEditClip} />
+                    <ClipCard key={item.clip.id} clip={item.clip} onOpen={onOpen} onChange={onClipChange} onEdit={onEditClip} selection={selection} />
                   ),
                 )}
               </div>
@@ -285,12 +399,15 @@ function ClipCard({
   onOpen,
   onChange,
   onEdit,
+  selection,
 }: {
   clip: Clip;
   onOpen: (clip: Clip) => void;
   onChange: (clip: Clip) => void;
   onEdit: (clip: Clip) => void;
+  selection: Selection;
 }) {
+  const isSelected = selection.ids.has(clip.id);
   const showMenu = useMenu();
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(clip.title);
@@ -307,17 +424,19 @@ function ClipCard({
 
   return (
     <div
-      className="card"
+      className={isSelected ? "card selected" : selection.ids.size > 0 ? "card selecting" : "card"}
       role="button"
       tabIndex={0}
-      onClick={() => onOpen(clip)}
+      onClick={(e) => selection.click(clip, e)}
       onKeyDown={(e) => e.target === e.currentTarget && e.key === "Enter" && onOpen(clip)}
       onContextMenu={(e) =>
         showMenu(e, [
           { label: "Open", onClick: () => onOpen(clip) },
+          { label: isSelected ? "Deselect" : "Select", onClick: () => selection.toggle(clip) },
           { label: clip.favorite ? "Remove from favorites" : "Add to favorites", onClick: () => setFavorite(clip.id, !clip.favorite).then(onChange).catch((err) => alert(errorMessage(err))) },
           { label: "Rename", onClick: () => { setName(clip.title); setRenaming(true); } },
           { label: "Name and game…", onClick: () => onEdit(clip) },
+          { label: isSelected && selection.ids.size > 1 ? `Delete ${selection.ids.size} selected…` : "Delete…", onClick: () => selection.askDelete(clip) },
           { label: "Show in folder", onClick: () => revealInFolder(clip.path).catch((e) => alert(errorMessage(e))) },
         ])
       }
@@ -329,6 +448,21 @@ function ClipCard({
         ) : (
           <span className="muted">{clip.status === "pending" ? "Processing…" : "No thumbnail"}</span>
         )}
+        <button
+          className={isSelected ? "select-box on" : "select-box"}
+          title={isSelected ? "Deselect" : "Select"}
+          aria-label="Select"
+          onClick={(e) => {
+            e.stopPropagation();
+            selection.toggle(clip);
+          }}
+        >
+          {isSelected && (
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 12.5l4.5 4.5L19 7" />
+            </svg>
+          )}
+        </button>
         <button
           className={clip.favorite ? "star on" : "star"}
           title={clip.favorite ? "Remove from favorites" : "Add to favorites"}

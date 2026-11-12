@@ -204,3 +204,26 @@ pub fn set_favorite(state: State<'_, AppState>, id: i64, favorite: bool) -> Comm
     state.library.set_favorite(id, favorite).map_err(e)?;
     state.library.get(id).map_err(e)?.ok_or_else(|| "Clip not found.".to_string())
 }
+
+/// Move clips to the Recycle Bin and forget them. Returns the ids that were removed.
+#[tauri::command]
+pub async fn delete_clips(state: State<'_, AppState>, ids: Vec<i64>) -> CommandResult<Vec<i64>> {
+    let library = state.library.clone();
+    blocking(move || {
+        let mut done = Vec::new();
+        for id in ids {
+            let Some(clip) = library.get(id)? else { continue };
+            if Path::new(&clip.path).exists() {
+                trash::delete(&clip.path)
+                    .map_err(|e| Error::Io(std::io::Error::other(e.to_string())))?;
+            }
+            if let Some(thumb) = &clip.thumb_path {
+                let _ = std::fs::remove_file(thumb);
+            }
+            library.delete(id)?;
+            done.push(id);
+        }
+        Ok(done)
+    })
+    .await
+}

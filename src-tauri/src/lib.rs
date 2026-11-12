@@ -97,6 +97,7 @@ pub fn run() {
             commands::app::reveal_in_folder,
             commands::library::set_favorite,
             commands::library::clip_audio_levels,
+            commands::library::delete_clips,
             commands::library::rename_clip,
             commands::library::set_clip_game,
             commands::library::list_games,
