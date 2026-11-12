@@ -3,7 +3,6 @@ import { clipDetails, errorMessage, type Clip } from "./api";
 import { ClipEditor } from "./ClipEditor";
 import { Visualizer } from "./Visualizer";
 import { ClipFacts } from "./Player";
-import { channelLabel } from "./format";
 import * as mpv from "./mpv";
 
 interface Props {
@@ -224,7 +223,6 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onClose, onUnavaila
                   {state.audioTracks.map((track, i) => (
                     <option key={track.id} value={String(i)}>
                       {trackNames[i] ?? track.title ?? `Track ${i + 1}`}
-                      {track.channels ? ` (${channelLabel(track.channels)})` : ""}
                     </option>
                   ))}
                   <option value={MIX}>All tracks mixed</option>

@@ -483,7 +483,6 @@ function ClipCard({
           </span>
         )}
         <span className="badge duration">{formatDuration(clip.durationMs)}</span>
-        {clip.audioTracks > 1 && <span className="badge tracks">{clip.audioTracks} audio</span>}
       </div>
       {renaming ? (
         <input

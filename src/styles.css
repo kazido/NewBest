@@ -349,3 +349,7 @@ button.danger { background: #c42b1c; border-color: #c42b1c; color: #fff; }
 button.danger:hover:not(:disabled) { background: #d6402f; border-color: #d6402f; }
 .modal-actions { display: flex; gap: 10px; margin-top: 14px; }
 .modal ul { margin: 6px 0; padding-left: 18px; }
+.card, .card:focus, .card:focus-visible { outline: none; }
+.editable-title { cursor: text; }
+.editable-title:hover { color: #9dbcff; }
+.title-input { width: 320px; font-size: 15px; font-weight: 600; }

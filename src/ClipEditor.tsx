@@ -105,7 +105,22 @@ export function ClipDialog({
 /** The clip's name and game in the player's header, with a small editor. */
 export function ClipEditor({ clip, onChange }: { clip: Clip; onChange: (clip: Clip) => void }) {
   const [editing, setEditing] = useState(false);
-  useEffect(() => setEditing(false), [clip.id]);
+  const [renaming, setRenaming] = useState(false);
+  const [name, setName] = useState(clip.title);
+  useEffect(() => {
+    setEditing(false);
+    setRenaming(false);
+  }, [clip.id]);
+
+  async function saveName() {
+    setRenaming(false);
+    if (!name.trim() || name.trim() === clip.title) return;
+    try {
+      onChange(await renameClip(clip.id, name));
+    } catch (e) {
+      alert(errorMessage(e));
+    }
+  }
 
   if (editing) {
     return (
@@ -121,7 +136,34 @@ export function ClipEditor({ clip, onChange }: { clip: Clip; onChange: (clip: Cl
   }
   return (
     <>
-      <h2>{clip.title}</h2>
+      {renaming ? (
+        <input
+          className="title-input"
+          value={name}
+          autoFocus
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={saveName}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") saveName();
+            if (e.key === "Escape") {
+              e.preventDefault();
+              setRenaming(false);
+            }
+          }}
+        />
+      ) : (
+        <h2
+          className="editable-title"
+          title="Click to rename"
+          onClick={() => {
+            setName(clip.title);
+            setRenaming(true);
+          }}
+        >
+          {clip.title}
+        </h2>
+      )}
       {clip.game && <span className="game-tag">{clip.game}</span>}
       <button onClick={() => setEditing(true)} title="Rename this clip or change its game. The file itself is not changed.">
         Edit
