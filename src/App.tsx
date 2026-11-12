@@ -35,6 +35,7 @@ import { PlayerView } from "./PlayerView";
 import { TitleBar } from "./TitleBar";
 import { useUiScale } from "./useUiScale";
 import { useFont, useMotion, useTheme } from "./useTheme";
+import { GuideView } from "./GuideView";
 import { ThemeFX } from "./ThemeFX";
 import { SettingsView, SETTINGS_PAGES, type SettingsPage } from "./SettingsView";
 import { HOME, useNavigation } from "./navigation";
@@ -188,6 +189,19 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [query, currentDir, layout, filtering, refresh]);
 
+  // The first time ClipDeck opens with a clips folder chosen, show the guide.
+  useEffect(() => {
+    if (!settings || settings.sourceDir === null) return;
+    try {
+      if (localStorage.getItem("guideSeen")) return;
+      localStorage.setItem("guideSeen", "1");
+    } catch {
+      return;
+    }
+    go({ view: "guide", folder: null, clipId: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings?.sourceDir]);
+
   // Coming back to the library (from cleanup, say) shows what is really there now.
   useEffect(() => {
     if (view === "library") refresh();
@@ -296,6 +310,12 @@ export default function App() {
           </svg>
           Storage
         </button>
+        <button className={view === "guide" ? "nav active" : "nav"} onClick={() => go({ view: "guide", folder: place.folder, clipId: null })}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 114 2c-.9.6-1.5 1.1-1.5 2.2M12 17h0" />
+          </svg>
+          Guide
+        </button>
         <button className={view === "settings" ? "nav active" : "nav"} onClick={() => go({ view: "settings", folder: place.folder, clipId: null })}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
             <path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="8" cy="12" r="2" /><circle cx="18" cy="18" r="2" />
@@ -395,6 +415,8 @@ export default function App() {
             }
           />
         )}
+
+        {!inPlayer && view === "guide" && <GuideView onDone={() => go(HOME)} />}
 
         {!inPlayer && view === "storage" && (
           <StorageView
