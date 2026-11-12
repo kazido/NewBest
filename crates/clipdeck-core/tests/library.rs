@@ -204,6 +204,23 @@ fn scan_and_query() {
     library.set_pending_delete(first, false).unwrap();
     assert_eq!(library.list(&ClipQuery::default()).unwrap().len(), visible);
     assert!(library.pending_deletes().unwrap().is_empty());
+    library.set_notes(first, "  remember this  ").unwrap();
+    assert_eq!(library.get(first).unwrap().unwrap().notes, "remember this");
+    let found_note = library
+        .list(&ClipQuery { search: Some("remember".into()), ..Default::default() })
+        .unwrap();
+    assert_eq!(found_note.len(), 1);
+    let suggestions = library.suggest_games(&clips).unwrap();
+    let sub = suggestions.iter().find(|g| g.game == "sub").expect("the clip in the sub folder");
+    assert_eq!((sub.reason.as_str(), sub.clip_ids.len()), ("folder", 1));
+    assert_eq!(library.set_games(&sub.clip_ids, Some("Sub Game")).unwrap(), 1);
+    assert!(library.suggest_games(&clips).unwrap().iter().all(|g| g.game != "sub"));
+    let storage = library.storage_overview().unwrap();
+    assert_eq!(storage.total_clips as usize, library.list(&ClipQuery::default()).unwrap().len());
+    assert!(storage.total_bytes > 0 && !storage.by_game.is_empty() && !storage.by_month.is_empty());
+    assert_eq!(storage.aged.len(), 4);
+    assert_eq!(library.cleanup_remaining_older(Some(36500)).unwrap(), 0);
+    assert!(library.cleanup_batch_older(2, Some(36500)).unwrap().is_empty());
     library.reset_reviewed().unwrap();
     assert_eq!(library.cleanup_remaining().unwrap(), remaining);
     library.set_favorite(first, true).unwrap();

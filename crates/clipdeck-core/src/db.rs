@@ -60,6 +60,8 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE clips ADD COLUMN reviewed INTEGER NOT NULL DEFAULT 0;",
     // 6: clips marked for deletion in a cleanup round, removed when the round ends
     "ALTER TABLE clips ADD COLUMN pending_delete INTEGER NOT NULL DEFAULT 0;",
+    // 7: a free-text note on each clip
+    "ALTER TABLE clips ADD COLUMN notes TEXT NOT NULL DEFAULT '';",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

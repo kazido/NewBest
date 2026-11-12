@@ -412,15 +412,25 @@ pub struct CleanupInfo {
 
 /// How many clips a cleanup round can still pick from.
 #[tauri::command]
-pub fn cleanup_info(state: State<'_, AppState>) -> CommandResult<CleanupInfo> {
-    let remaining = state.library.cleanup_remaining().map_err(|e| e.to_string())?;
+pub fn cleanup_info(state: State<'_, AppState>, older_than_days: Option<u32>) -> CommandResult<CleanupInfo> {
+    let remaining = state
+        .library
+        .cleanup_remaining_older(older_than_days)
+        .map_err(|e| e.to_string())?;
     Ok(CleanupInfo { remaining })
 }
 
 /// Random clips (not starred, not already reviewed) for a cleanup round.
 #[tauri::command]
-pub fn cleanup_batch(state: State<'_, AppState>, count: usize) -> CommandResult<Vec<Clip>> {
-    state.library.cleanup_batch(count.clamp(1, 100)).map_err(|e| e.to_string())
+pub fn cleanup_batch(
+    state: State<'_, AppState>,
+    count: usize,
+    older_than_days: Option<u32>,
+) -> CommandResult<Vec<Clip>> {
+    state
+        .library
+        .cleanup_batch_older(count.clamp(1, 100), older_than_days)
+        .map_err(|e| e.to_string())
 }
 
 /// Mark a clip as reviewed (kept), so cleanup rounds leave it alone.
@@ -474,4 +484,53 @@ pub struct Deleted {
 pub async fn finish_pending_deletes(state: State<'_, AppState>) -> CommandResult<Deleted> {
     let library = state.library.clone();
     blocking(move || apply_pending_deletes(&library).map(|(count, bytes)| Deleted { count, bytes })).await
+}
+
+/// Save a clip's note.
+#[tauri::command]
+pub fn set_clip_notes(state: State<'_, AppState>, id: i64, notes: String) -> CommandResult<Clip> {
+    let e = |e: Error| e.to_string();
+    state.library.set_notes(id, &notes).map_err(e)?;
+    state.library.get(id).map_err(e)?.ok_or_else(|| "Clip not found.".to_string())
+}
+
+/// How the library's space is used.
+#[tauri::command]
+pub async fn storage_overview(state: State<'_, AppState>) -> CommandResult<clipdeck_core::library::Storage> {
+    let library = state.library.clone();
+    blocking(move || library.storage_overview()).await
+}
+
+/// Games that could be assigned to clips that have none.
+#[tauri::command]
+pub async fn suggest_games(state: State<'_, AppState>) -> CommandResult<Vec<clipdeck_core::library::GameSuggestion>> {
+    let library = state.library.clone();
+    blocking(move || match library.source_dir()? {
+        Some(root) => library.suggest_games(&root),
+        None => Ok(Vec::new()),
+    })
+    .await
+}
+
+/// Give all of the listed clips the same game. Returns how many changed.
+#[tauri::command]
+pub fn assign_games(state: State<'_, AppState>, ids: Vec<i64>, game: String) -> CommandResult<usize> {
+    let game = game.trim();
+    if game.is_empty() {
+        return Err("The game name can't be empty.".into());
+    }
+    state.library.set_games(&ids, Some(game)).map_err(|e| e.to_string())
+}
+
+/// Copy a clip's file to the clipboard, so it can be pasted into Discord, Explorer and so on.
+#[tauri::command]
+pub async fn copy_clip_file(state: State<'_, AppState>, id: i64) -> CommandResult<()> {
+    let library = state.library.clone();
+    blocking(move || {
+        let clip = library
+            .get(id)?
+            .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
+        clipdeck_core::media::share::copy_file_to_clipboard(Path::new(&clip.path))
+    })
+    .await
 }

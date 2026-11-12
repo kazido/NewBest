@@ -56,6 +56,7 @@ export interface Clip {
   favorite: boolean;
   tags: string[];
   reviewed: boolean;
+  notes: string;
 }
 
 export type SortKey = "date" | "name" | "duration" | "size";
@@ -155,8 +156,36 @@ export const shareClip = (id: number, start: number, end: number, limitMb: numbe
 export const markPendingDelete = (id: number, pending: boolean) =>
   invoke<void>("mark_pending_delete", { id, pending });
 export const finishPendingDeletes = () => invoke<{ count: number; bytes: number }>("finish_pending_deletes");
-export const cleanupInfo = () => invoke<{ remaining: number }>("cleanup_info");
-export const cleanupBatch = (count: number) => invoke<Clip[]>("cleanup_batch", { count });
+export const setClipNotes = (id: number, notes: string) => invoke<Clip>("set_clip_notes", { id, notes });
+export const copyClipFile = (id: number) => invoke<void>("copy_clip_file", { id });
+
+export interface Usage {
+  name: string | null;
+  clips: number;
+  bytes: number;
+}
+export interface Storage {
+  totalClips: number;
+  totalBytes: number;
+  byGame: Usage[];
+  byMonth: Usage[];
+  largest: Clip[];
+  aged: { days: number; clips: number; bytes: number }[];
+}
+export const storageOverview = () => invoke<Storage>("storage_overview");
+
+export interface GameSuggestion {
+  game: string;
+  /** "folder" or "name". */
+  reason: string;
+  clipIds: number[];
+}
+export const suggestGames = () => invoke<GameSuggestion[]>("suggest_games");
+export const assignGames = (ids: number[], game: string) => invoke<number>("assign_games", { ids, game });
+export const cleanupInfo = (olderThanDays: number | null = null) =>
+  invoke<{ remaining: number }>("cleanup_info", { olderThanDays });
+export const cleanupBatch = (count: number, olderThanDays: number | null = null) =>
+  invoke<Clip[]>("cleanup_batch", { count, olderThanDays });
 export const setReviewed = (id: number, reviewed: boolean) => invoke<Clip>("set_reviewed", { id, reviewed });
 export const resetReviewed = () => invoke<void>("reset_reviewed");
 export const clipKeyframes = (id: number) => invoke<number[]>("clip_keyframes", { id });

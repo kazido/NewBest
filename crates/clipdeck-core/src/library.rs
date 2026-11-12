@@ -121,6 +121,8 @@ pub struct Clip {
     pub tags: Vec<String>,
     /// Already looked at in a cleanup round (and kept).
     pub reviewed: bool,
+    /// A free-text note.
+    pub notes: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -190,6 +192,52 @@ pub struct Folder {
     pub clip_count: usize,
     /// Thumbnails of up to four newest clips inside, newest first.
     pub thumbs: Vec<String>,
+}
+
+/// A named share of the library's space.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Usage {
+    /// A game name or a month like "2026-11". Empty for clips without a game.
+    pub name: Option<String>,
+    pub clips: i64,
+    pub bytes: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgeBucket {
+    pub days: u32,
+    pub clips: i64,
+    pub bytes: i64,
+}
+
+/// Where the space goes.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Storage {
+    pub total_clips: i64,
+    pub total_bytes: i64,
+    pub by_game: Vec<Usage>,
+    pub by_month: Vec<Usage>,
+    pub largest: Vec<Clip>,
+    /// Clips (not starred) older than each number of days.
+    pub aged: Vec<AgeBucket>,
+}
+
+/// Clips that could be given the same game, and why.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameSuggestion {
+    pub game: String,
+    /// "folder" or "name".
+    pub reason: String,
+    pub clip_ids: Vec<i64>,
+}
+
+/// The time `days` days ago, in the same units as `created_at_ms`.
+fn cutoff_ms(days: u32) -> i64 {
+    now_ms() - i64::from(days) * 24 * 3600 * 1000
 }
 
 /// What the scanner needs to know about a file it has seen before.
@@ -342,6 +390,7 @@ impl Library {
             "SELECT {CLIP_COLUMNS} FROM clips
              WHERE status != 'missing' AND pending_delete = 0
                AND (?1 IS NULL OR title LIKE ?1 ESCAPE '\\' OR file_name LIKE ?1 ESCAPE '\\'
+                    OR notes LIKE ?1 ESCAPE '\\'
                     OR EXISTS (SELECT 1 FROM clip_tags ct JOIN tags t ON t.id = ct.tag_id
                                WHERE ct.clip_id = clips.id AND t.name LIKE ?1 ESCAPE '\\'))
                AND (?2 IS NULL OR (
@@ -474,9 +523,16 @@ impl Library {
 
     /// How many clips a cleanup round can still pick from: not starred, not reviewed.
     pub fn cleanup_remaining(&self) -> Result<usize> {
+        self.cleanup_remaining_older(None)
+    }
+
+    /// Like `cleanup_remaining`, but only clips recorded more than `days` days ago.
+    pub fn cleanup_remaining_older(&self, days: Option<u32>) -> Result<usize> {
         let n: i64 = self.conn().query_row(
-            "SELECT COUNT(*) FROM clips WHERE status != 'missing' AND pending_delete = 0 AND favorite = 0 AND reviewed = 0",
-            [],
+            "SELECT COUNT(*) FROM clips
+             WHERE status != 'missing' AND pending_delete = 0 AND favorite = 0 AND reviewed = 0
+               AND (?1 IS NULL OR created_at_ms < ?1)",
+            [days.map(cutoff_ms)],
             |row| row.get(0),
         )?;
         Ok(n as usize)
@@ -484,17 +540,133 @@ impl Library {
 
     /// Up to `count` random clips for a cleanup round: not starred, not reviewed.
     pub fn cleanup_batch(&self, count: usize) -> Result<Vec<Clip>> {
+        self.cleanup_batch_older(count, None)
+    }
+
+    /// Like `cleanup_batch`, but only clips recorded more than `days` days ago.
+    pub fn cleanup_batch_older(&self, count: usize, days: Option<u32>) -> Result<Vec<Clip>> {
         let sql = format!(
             "SELECT {CLIP_COLUMNS} FROM clips
              WHERE status != 'missing' AND pending_delete = 0 AND favorite = 0 AND reviewed = 0
+               AND (?2 IS NULL OR created_at_ms < ?2)
              ORDER BY RANDOM() LIMIT ?1"
         );
         let conn = self.conn();
         let mut stmt = conn.prepare(&sql)?;
         let clips = stmt
-            .query_map([count as i64], clip_from_row)?
+            .query_map(params![count as i64, days.map(cutoff_ms)], clip_from_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(clips)
+    }
+
+    pub fn set_notes(&self, id: i64, notes: &str) -> Result<()> {
+        self.conn()
+            .execute("UPDATE clips SET notes = ?2 WHERE id = ?1", params![id, notes.trim()])?;
+        Ok(())
+    }
+
+    /// How much space the library takes, broken down several ways.
+    pub fn storage_overview(&self) -> Result<Storage> {
+        let conn = self.conn();
+        let live = "status != 'missing' AND pending_delete = 0";
+        let (total_clips, total_bytes): (i64, i64) = conn.query_row(
+            &format!("SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) FROM clips WHERE {live}"),
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        let by_game = conn
+            .prepare(&format!(
+                "SELECT game, COUNT(*), COALESCE(SUM(size_bytes), 0) FROM clips WHERE {live}
+                 GROUP BY game ORDER BY SUM(size_bytes) DESC"
+            ))?
+            .query_map([], |row| Ok(Usage { name: row.get(0)?, clips: row.get(1)?, bytes: row.get(2)? }))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let by_month = conn
+            .prepare(&format!(
+                "SELECT strftime('%Y-%m', created_at_ms / 1000, 'unixepoch', 'localtime') AS m,
+                        COUNT(*), COALESCE(SUM(size_bytes), 0)
+                 FROM clips WHERE {live} GROUP BY m ORDER BY m DESC"
+            ))?
+            .query_map([], |row| Ok(Usage { name: row.get(0)?, clips: row.get(1)?, bytes: row.get(2)? }))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let largest = conn
+            .prepare(&format!("SELECT {CLIP_COLUMNS} FROM clips WHERE {live} ORDER BY size_bytes DESC LIMIT 10"))?
+            .query_map([], clip_from_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut aged = Vec::new();
+        for days in [30u32, 90, 180, 365] {
+            let (clips, bytes): (i64, i64) = conn.query_row(
+                &format!(
+                    "SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) FROM clips
+                     WHERE {live} AND favorite = 0 AND created_at_ms < ?1"
+                ),
+                [cutoff_ms(days)],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?;
+            aged.push(AgeBucket { days, clips, bytes });
+        }
+        Ok(Storage { total_clips, total_bytes, by_game, by_month, largest, aged })
+    }
+
+    /// Clips without a game that can be given one: the folder they sit in under
+    /// `root` is a game folder, or their file name starts with a known game.
+    pub fn suggest_games(&self, root: &Path) -> Result<Vec<GameSuggestion>> {
+        let known = self.games()?;
+        let rows: Vec<(i64, String, String)> = {
+            let conn = self.conn();
+            let mut stmt = conn.prepare(
+                "SELECT id, path, file_name FROM clips
+                 WHERE status != 'missing' AND pending_delete = 0 AND (game IS NULL OR game = '')",
+            )?;
+            let found = stmt
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            found
+        };
+        let mut groups: Vec<GameSuggestion> = Vec::new();
+        for (id, path, file_name) in rows {
+            let folder = Path::new(&path)
+                .strip_prefix(root)
+                .ok()
+                .and_then(|rest| rest.components().next())
+                .filter(|_| Path::new(&path).parent() != Some(root))
+                .map(|c| c.as_os_str().to_string_lossy().into_owned());
+            let by_name = || {
+                let lower = file_name.to_lowercase();
+                known
+                    .iter()
+                    .filter(|g| {
+                        let g = g.to_lowercase();
+                        lower.starts_with(&g)
+                            && lower[g.len()..].chars().next().is_none_or(|c| !c.is_alphanumeric())
+                    })
+                    .max_by_key(|g| g.len())
+                    .cloned()
+            };
+            let (game, reason) = match (folder, by_name()) {
+                (Some(folder), _) => (folder, "folder"),
+                (None, Some(name)) => (name, "name"),
+                (None, None) => continue,
+            };
+            match groups.iter_mut().find(|g| g.game.eq_ignore_ascii_case(&game)) {
+                Some(group) => group.clip_ids.push(id),
+                None => groups.push(GameSuggestion { game, reason: reason.to_string(), clip_ids: vec![id] }),
+            }
+        }
+        groups.sort_by_key(|g| std::cmp::Reverse(g.clip_ids.len()));
+        Ok(groups)
+    }
+
+    /// Give every clip in `ids` the same game (or none).
+    pub fn set_games(&self, ids: &[i64], game: Option<&str>) -> Result<usize> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let mut changed = 0;
+        for id in ids {
+            changed += tx.execute("UPDATE clips SET game = ?2 WHERE id = ?1", params![id, game])?;
+        }
+        tx.commit()?;
+        Ok(changed)
     }
 
     /// Hide a clip because it is waiting to be deleted (or bring it back).
@@ -664,7 +836,7 @@ const CLIP_COLUMNS: &str = "id, path, file_name, title, size_bytes, created_at_m
      (SELECT group_concat(name, char(31)) FROM (
           SELECT t.name AS name FROM clip_tags ct JOIN tags t ON t.id = ct.tag_id
           WHERE ct.clip_id = clips.id ORDER BY t.name COLLATE NOCASE)), \
-     reviewed";
+     reviewed, notes";
 
 fn clip_from_row(row: &Row<'_>) -> rusqlite::Result<Clip> {
     Ok(Clip {
@@ -692,6 +864,7 @@ fn clip_from_row(row: &Row<'_>) -> rusqlite::Result<Clip> {
             .map(|joined| joined.split('\u{1f}').map(str::to_string).collect())
             .unwrap_or_default(),
         reviewed: row.get::<_, i64>(20)? != 0,
+        notes: row.get(21)?,
     })
 }
 
