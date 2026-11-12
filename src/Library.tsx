@@ -210,18 +210,42 @@ function ClipCard({ clip, onOpen }: { clip: Clip; onOpen: (clip: Clip) => void }
 }
 
 function FolderCard({ folder, onOpen }: { folder: Folder; onOpen: (path: string) => void }) {
+  // Clips sit in a fixed stack. The one under the mouse lifts, and its
+  // neighbours lift a little less, so a ripple follows the cursor.
+  const [hover, setHover] = useState<number | null>(null);
+  const n = folder.thumbs.length;
+  const pick = (e: React.MouseEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setHover(Math.min(n - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * n))));
+  };
   return (
-    <button className="card folder" onClick={() => onOpen(folder.path)} title={folder.path}>
-      {/* A folder drawn in three layers: back with a tab, the newest clip
-          peeking out, and the front flap over the clip's lower half. */}
+    <button
+      className="card folder"
+      onClick={() => onOpen(folder.path)}
+      onMouseMove={pick}
+      onMouseLeave={() => setHover(null)}
+      title={folder.path}
+    >
       <div className="folder-art">
-        <div className="folder-back" />
-        {folder.thumbPath && (
-          <img className="folder-clip" src={fileUrl(folder.thumbPath)} alt="" loading="lazy" decoding="async" />
-        )}
-        <div className="folder-front">
-          <span className="folder-count">{folder.clipCount}</span>
-        </div>
+        {folder.thumbs.map((thumb, i) => {
+          const depth = i;
+          const lift = hover === null ? 0 : [1, 0.45, 0.15][Math.abs(i - hover)] ?? 0;
+          return (
+            <img
+              key={thumb}
+              className="folder-clip"
+              style={{
+                zIndex: 10 - depth,
+                transform: `translate(${depth * 6}%, ${-depth * 7 - lift * 16}%) scale(${1 - depth * 0.05})`,
+                filter: `brightness(${1 - depth * 0.18 + lift * 0.25})`,
+              }}
+              src={fileUrl(thumb)}
+              alt=""
+              loading="lazy"
+              decoding="async"
+            />
+          );
+        })}
       </div>
       <div className="card-title">{folder.name}</div>
       <div className="card-meta">{plural(folder.clipCount, "clip")}</div>

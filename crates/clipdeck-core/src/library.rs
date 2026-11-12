@@ -12,7 +12,6 @@ use crate::media::ClipInfo;
 use crate::{db, Result};
 
 const SOURCE_DIR_KEY: &str = "source_dir";
-const JUMP_PERCENTS_KEY: &str = "jump_percents";
 const SORT_BY_GAME_KEY: &str = "sort_by_game";
 const HOTKEY_KEY: &str = "toggle_hotkey";
 const POPUPS_KEY: &str = "popups";
@@ -80,11 +79,6 @@ pub struct ObsSettings {
     /// Start OBS (if needed) and its replay buffer whenever ClipDeck starts.
     pub autostart: bool,
 }
-
-/// Jump buttons shown in the player until the user chooses their own.
-pub const DEFAULT_JUMP_PERCENTS: &[u8] = &[10, 25, 50, 70, 90];
-/// One button per number key 1-9.
-pub const MAX_JUMP_PERCENTS: usize = 9;
 
 /// Owns the database connection. Safe to share between threads.
 pub struct Library {
@@ -172,6 +166,8 @@ pub struct ClipQuery {
     pub recursive: bool,
 }
 
+const MAX_FOLDER_THUMBS: usize = 4;
+
 /// A subfolder that contains clips, as shown in the library.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -180,8 +176,8 @@ pub struct Folder {
     pub name: String,
     /// Clips inside, counting deeper subfolders too.
     pub clip_count: usize,
-    /// Thumbnail of the newest clip inside, for the folder's cover.
-    pub thumb_path: Option<String>,
+    /// Thumbnails of up to four newest clips inside, newest first.
+    pub thumbs: Vec<String>,
 }
 
 /// What the scanner needs to know about a file it has seen before.
@@ -308,26 +304,6 @@ impl Library {
         self.set_setting(OBS_AUTOSTART_KEY, if settings.autostart { "true" } else { "false" })
     }
 
-    /// Positions (percent of the clip) of the player's jump buttons.
-    pub fn jump_percents(&self) -> Result<Vec<u8>> {
-        let stored = self
-            .setting(JUMP_PERCENTS_KEY)?
-            .and_then(|json| serde_json::from_str::<Vec<u8>>(&json).ok());
-        Ok(stored.unwrap_or_else(|| DEFAULT_JUMP_PERCENTS.to_vec()))
-    }
-
-    /// Save the jump buttons. Values are clamped to 0-99, sorted, de-duplicated
-    /// and limited to nine. Returns what was actually stored.
-    pub fn set_jump_percents(&self, percents: &[u8]) -> Result<Vec<u8>> {
-        let mut clean: Vec<u8> = percents.iter().map(|p| (*p).min(99)).collect();
-        clean.sort_unstable();
-        clean.dedup();
-        clean.truncate(MAX_JUMP_PERCENTS);
-        let json = serde_json::to_string(&clean).expect("a list of numbers is valid JSON");
-        self.set_setting(JUMP_PERCENTS_KEY, &json)?;
-        Ok(clean)
-    }
-
     // --- queries ------------------------------------------------------------
 
     /// Clips matching `query`. Missing files are left out.
@@ -395,15 +371,15 @@ impl Library {
             match folders.iter_mut().find(|f| f.name == name) {
                 Some(folder) => {
                     folder.clip_count += 1;
-                    if folder.thumb_path.is_none() {
-                        folder.thumb_path = thumb_path;
+                    if folder.thumbs.len() < MAX_FOLDER_THUMBS {
+                        folder.thumbs.extend(thumb_path);
                     }
                 }
                 None => folders.push(Folder {
                     path: format!("{prefix}{name}"),
                     name: name.to_string(),
                     clip_count: 1,
-                    thumb_path,
+                    thumbs: thumb_path.into_iter().collect(),
                 }),
             }
         }

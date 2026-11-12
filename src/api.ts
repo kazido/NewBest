@@ -29,7 +29,6 @@ export interface ToolStatus {
 export interface Settings {
   sourceDir: string | null;
   scanning: boolean;
-  jumpPercents: number[];
   sortByGame: boolean;
 }
 
@@ -69,7 +68,8 @@ export interface Folder {
   path: string;
   name: string;
   clipCount: number;
-  thumbPath: string | null;
+  /** Up to four newest clip thumbnails, newest first. */
+  thumbs: string[];
 }
 
 export interface AudioInfo {
@@ -107,8 +107,6 @@ export interface ScanFinished {
 export const checkTools = () => invoke<ToolStatus>("check_tools");
 export const getSettings = () => invoke<Settings>("get_settings");
 export const setSourceDir = (path: string) => invoke<void>("set_source_dir", { path });
-export const setJumpPercents = (percents: number[]) =>
-  invoke<number[]>("set_jump_percents", { percents });
 export const setSortByGame = (enabled: boolean) => invoke<void>("set_sort_by_game", { enabled });
 export const startScan = () => invoke<void>("start_scan");
 /** Clips directly inside `folder`, or everything beneath it when `recursive`. */

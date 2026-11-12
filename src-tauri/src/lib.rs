@@ -90,7 +90,6 @@ pub fn run() {
             commands::media::check_tools,
             commands::library::get_settings,
             commands::library::set_source_dir,
-            commands::library::set_jump_percents,
             commands::library::set_sort_by_game,
             commands::library::start_scan,
             commands::library::list_clips,

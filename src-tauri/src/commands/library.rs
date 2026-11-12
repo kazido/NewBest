@@ -16,7 +16,6 @@ use crate::state::AppState;
 pub struct Settings {
     source_dir: Option<String>,
     scanning: bool,
-    jump_percents: Vec<u8>,
     sort_by_game: bool,
 }
 
@@ -26,7 +25,6 @@ pub fn get_settings(state: State<'_, AppState>) -> CommandResult<Settings> {
     Ok(Settings {
         source_dir: source_dir.map(|p| p.to_string_lossy().into_owned()),
         scanning: state.scanning.load(Ordering::SeqCst),
-        jump_percents: state.library.jump_percents().map_err(|e| e.to_string())?,
         sort_by_game: state.library.sort_by_game().map_err(|e| e.to_string())?,
     })
 }
@@ -37,15 +35,6 @@ pub fn set_sort_by_game(state: State<'_, AppState>, enabled: bool) -> CommandRes
     state
         .library
         .set_sort_by_game(enabled)
-        .map_err(|e| e.to_string())
-}
-
-/// Save the player's jump buttons. Returns the cleaned-up list that was stored.
-#[tauri::command]
-pub fn set_jump_percents(state: State<'_, AppState>, percents: Vec<u8>) -> CommandResult<Vec<u8>> {
-    state
-        .library
-        .set_jump_percents(&percents)
         .map_err(|e| e.to_string())
 }
 

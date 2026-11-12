@@ -47,12 +47,6 @@ fn scan_and_query() {
     library.set_source_dir(&clips).unwrap();
     assert_eq!(library.source_dir().unwrap().as_deref(), Some(clips.as_path()));
 
-    // Jump buttons: defaults, then cleaned-up custom values.
-    assert_eq!(library.jump_percents().unwrap(), [10, 25, 50, 70, 90]);
-    let saved = library.set_jump_percents(&[70, 5, 70, 250, 33]).unwrap();
-    assert_eq!(saved, [5, 33, 70, 99]);
-    assert_eq!(library.jump_percents().unwrap(), [5, 33, 70, 99]);
-
     // Hotkey and popups: defaults, then changes.
     assert_eq!(library.hotkey().unwrap(), "Alt+Z");
     library.set_hotkey(" Ctrl+Shift+C ").unwrap();
@@ -172,7 +166,7 @@ fn scan_and_query() {
     assert_eq!(folders[0].name, "sub");
     assert_eq!(folders[0].clip_count, 1);
     assert_eq!(Path::new(&folders[0].path), clips.join("sub"));
-    assert!(folders[0].thumb_path.is_some());
+    assert_eq!(folders[0].thumbs.len(), 1);
     assert!(library.folders(&clips.join("sub").to_string_lossy()).unwrap().is_empty());
 
     // Audio track counts survive.

@@ -10,7 +10,6 @@ import {
   onScanProgress,
   onWindowHidden,
   pickFolder,
-  setJumpPercents,
   setSortByGame,
   setSourceDir,
   startScan,
@@ -171,15 +170,6 @@ export default function App() {
     }
   }
 
-  async function saveJumpPercents(percents: number[]) {
-    try {
-      const saved = await setJumpPercents(percents);
-      setSettings((s) => s && { ...s, jumpPercents: saved });
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  }
-
   async function saveSortByGame(enabled: boolean) {
     try {
       await setSortByGame(enabled);
@@ -237,7 +227,6 @@ export default function App() {
         {inPlayer && (
           <PlayerView
             clip={openClip}
-            jumpPercents={settings?.jumpPercents ?? []}
             onClose={goUp}
             onUnavailable={setMpvProblem}
           />
@@ -277,7 +266,6 @@ export default function App() {
             scanning={scanning}
             onChooseFolder={chooseFolder}
             onRescan={rescan}
-            onSaveJumpPercents={saveJumpPercents}
             onSortByGameChange={saveSortByGame}
           />
         )}

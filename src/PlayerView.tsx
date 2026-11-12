@@ -6,7 +6,6 @@ import * as mpv from "./mpv";
 
 interface Props {
   clip: Clip;
-  jumpPercents: number[];
   onClose: () => void;
   /** Called when mpv can't start, so the app can use the basic player instead. */
   onUnavailable: (reason: string) => void;
@@ -15,7 +14,7 @@ interface Props {
 const MIX = "mix";
 
 /** Full-size player built on mpv, with our own controls. */
-export function PlayerView({ clip, jumpPercents, onClose, onUnavailable }: Props) {
+export function PlayerView({ clip, onClose, onUnavailable }: Props) {
   const [state, patch] = useReducer(
     (s: mpv.PlayerState, p: Partial<mpv.PlayerState>) => ({ ...s, ...p }),
     mpv.INITIAL_STATE,
@@ -121,7 +120,7 @@ export function PlayerView({ clip, jumpPercents, onClose, onUnavailable }: Props
     else if (e.key === ",") run(mpv.stepFrame(-1));
     else if (e.key === ".") run(mpv.stepFrame(1));
     else if (e.key.toLowerCase() === "m") run(mpv.setMuted(!state.muted));
-    else if (digit !== null && digit <= jumpPercents.length) run(mpv.seekToPercent(jumpPercents[digit - 1]));
+    else if (digit !== null) run(mpv.seekToPercent(digit * 10));
     else return;
     e.preventDefault();
   };
@@ -171,18 +170,6 @@ export function PlayerView({ clip, jumpPercents, onClose, onUnavailable }: Props
             </button>
             <span className="time">
               {formatClock(time)} / {formatClock(state.duration)}
-            </span>
-
-            <span className="jumps">
-              {jumpPercents.map((percent, i) => (
-                <button
-                  key={percent}
-                  onClick={() => run(mpv.seekToPercent(percent))}
-                  title={`Jump to ${percent}% (${i + 1})`}
-                >
-                  {percent}%
-                </button>
-              ))}
             </span>
 
             <span className="spacer" />

@@ -69,6 +69,41 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .crumb:hover:not(:disabled) { color: var(--text); }
 .crumb.current { color: var(--text); }
 /* Folder cards */
+.folder-art {
+  position: relative; aspect-ratio: 16 / 9; padding: 6px; border-radius: 12px;
+  background: linear-gradient(160deg, #1b2a4a, #121a2e); border: 1px solid rgba(80, 130, 255, 0.35);
+  overflow: hidden; transition: border-color 0.12s;
+}
+.card.folder:hover .folder-art { border-color: #4f8bff; }
+.folder-clip {
+  position: absolute; left: 6%; bottom: 8%; width: 76%; aspect-ratio: 16 / 9; object-fit: cover;
+  border-radius: 7px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5); transform-origin: bottom left;
+  transition: transform 0.2s ease, filter 0.2s ease;
+}
+.brand { font-weight: 700; font-size: 16px; padding: 4px 10px 16px; }
+.nav { text-align: left; background: transparent; border-color: transparent; padding: 8px 10px; color: var(--muted); }
+.nav:hover:not(:disabled) { background: var(--panel-2); border-color: transparent; color: var(--text); }
+.nav.active { background: var(--panel-2); color: var(--text); }
+.sidebar-foot { margin-top: auto; padding: 0 10px; display: grid; gap: 8px; }
+.scan { font-size: 12px; color: var(--muted); display: grid; gap: 6px; }
+.scan progress { width: 100%; height: 4px; accent-color: var(--accent); }
+
+.content { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
+.content.player-open { background: transparent; }
+.banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 16px; background: #2a1719; border-bottom: 1px solid #4a2326; color: #ffb4b4;
+}
+.empty { flex: 1; display: grid; place-content: center; justify-items: center; text-align: center; color: var(--muted); gap: 4px; }
+.empty h1 { color: var(--text); }
+.empty p { max-width: 400px; margin: 0 0 16px; line-height: 1.5; }
+
+/* Library */
+.breadcrumbs { padding: 12px 16px 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crumb { background: transparent; border: none; padding: 2px 4px; font-weight: 600; color: var(--muted); }
+.crumb:hover:not(:disabled) { color: var(--text); }
+.crumb.current { color: var(--text); }
+/* Folder cards */
 .folder-art { position: relative; aspect-ratio: 16 / 9; transition: transform 0.12s; }
 .card.folder:hover .folder-art { transform: translateY(-2px); }
 .folder-back {
@@ -164,8 +199,6 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .control-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .control-row .play { width: 44px; }
 .time { font-variant-numeric: tabular-nums; color: var(--muted); margin: 0 8px; }
-.jumps { display: flex; gap: 4px; }
-.jumps button { padding: 6px 8px; }
 .spacer { flex: 1; }
 .audio-select { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .volume { width: 90px; }
@@ -222,7 +255,7 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 /* Help text that appears on hover, for anything with a data-hint attribute */
 [data-hint] { position: relative; }
 h2[data-hint] { display: inline-flex; align-items: center; gap: 8px; }
-[data-hint]:hover::after, [data-hint]:focus-within::after {
+[data-hint]:hover::after {
   content: attr(data-hint);
   position: absolute; left: 0; top: calc(100% + 6px); z-index: 20;
   width: max-content; max-width: 340px; padding: 8px 10px;
@@ -231,6 +264,8 @@ h2[data-hint] { display: inline-flex; align-items: center; gap: 8px; }
   pointer-events: none; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
   animation: hint-in 0.12s ease-out 0.35s both;
 }
+/* Hints on form fields open upward so they never cover the controls below */
+label[data-hint]:hover::after { top: auto; bottom: calc(100% + 6px); }
 @keyframes hint-in { from { opacity: 0; } }
 .hint-mark {
   display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%;

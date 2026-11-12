@@ -26,7 +26,6 @@ interface Props {
   scanning: boolean;
   onChooseFolder: () => void;
   onRescan: () => void;
-  onSaveJumpPercents: (percents: number[]) => void;
   onSortByGameChange: (enabled: boolean) => void;
 }
 
@@ -99,13 +98,6 @@ export function SettingsView(props: Props) {
       </section>
 
       <section>
-        <Heading hint="Positions in the clip, as percentages, that get a button in the player. Up to nine; number keys 1-9 trigger them in order.">
-          Jump buttons
-        </Heading>
-        <JumpPercents saved={settings?.jumpPercents ?? []} onSave={props.onSaveJumpPercents} />
-      </section>
-
-      <section>
         <Heading hint="The tool ClipDeck uses to read clips and make thumbnails.">FFmpeg</Heading>
         {tools && (
           <>
@@ -117,34 +109,6 @@ export function SettingsView(props: Props) {
         )}
         {toolError && <p className="bad">{toolError}</p>}
       </section>
-    </div>
-  );
-}
-
-function JumpPercents({ saved, onSave }: { saved: number[]; onSave: (percents: number[]) => void }) {
-  const savedText = saved.join(", ");
-  const [text, setText] = useState(savedText);
-  useEffect(() => setText(savedText), [savedText]);
-
-  const parsed = text
-    .split(/[\s,;%]+/)
-    .filter(Boolean)
-    .map(Number);
-  const valid = parsed.every((n) => Number.isInteger(n) && n >= 0 && n <= 99) && parsed.length <= 9;
-
-  return (
-    <div className="setting-row">
-      <input
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && valid && onSave(parsed)}
-        placeholder="10, 25, 50, 70, 90"
-        aria-label="Jump button percentages"
-      />
-      <button onClick={() => onSave(parsed)} disabled={!valid || text === savedText}>
-        Save
-      </button>
-      {!valid && <span className="bad small">Use up to nine whole numbers from 0 to 99.</span>}
     </div>
   );
 }
