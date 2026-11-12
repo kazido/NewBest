@@ -7,7 +7,7 @@ import * as mpv from "./mpv";
 import { ConfirmDelete, GameDialog, SelectionBar, TagDialog } from "./BulkActions";
 import { AddClipsDialog } from "./MoveDialogs";
 import { FilterMenu, StatusChip } from "./FilterMenu";
-import { errorMessage, fileUrl, copyClipFile, copyClipFiles, deleteClips, moveClips, pickFolder, renameClip, revealInFolder, setClipGame, setClipTags, setFavorite, type Clip, type ClipQuery, type Folder } from "./api";
+import { errorMessage, fileUrl, copyClipFile, copyClipFiles, deleteClips, listGames, listTags, moveClips, pickFolder, renameClip, revealInFolder, setClipGame, setClipTags, setFavorite, type Clip, type ClipQuery, type Folder } from "./api";
 import { gameColor, formatBytes, formatDate, formatDuration, formatFps } from "./format";
 
 const MIN_CARD_WIDTH = 260;
@@ -116,14 +116,13 @@ export function Library(props: Props) {
   const { filters, onFiltersChange, onOrder } = props;
   const searching = query.search.trim() !== "";
   const folders = searching ? [] : props.folders;
-  const games = useMemo(
-    () => [...new Set(clips.map((c) => c.game).filter((g): g is string => !!g))].sort((a, b) => a.localeCompare(b)),
-    [clips],
-  );
-  const tags = useMemo(
-    () => [...new Set(clips.flatMap((c) => c.tags))].sort((a, b) => a.localeCompare(b)),
-    [clips],
-  );
+  // The filter lists cover the whole library, not just the clips on this page.
+  const [games, setGames] = useState<string[]>([]);
+  const [tags, setTags] = useState<string[]>([]);
+  useEffect(() => {
+    listGames().then(setGames).catch(() => {});
+    listTags().then(setTags).catch(() => {});
+  }, [clips]);
   const sections = useMemo(
     () => buildSections(folders, clips, filters),
     [folders, clips, filters],
