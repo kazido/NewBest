@@ -56,7 +56,13 @@ export const INITIAL_STATE: PlayerState = {
 
 let starting: Promise<void> | null = null;
 
-/** Start mpv once. Rejects if the mpv libraries are missing or fail to load. */
+/**
+ * Make sure mpv is running. Safe to call as often as needed: the plugin does
+ * nothing if mpv is already there. This matters because the plugin destroys
+ * mpv whenever the window's close button is pressed (ClipDeck only hides the
+ * window then), so mpv has to be started again the next time it is needed.
+ * Rejects if the mpv libraries are missing or fail to load.
+ */
 export function startMpv(): Promise<void> {
   starting ??= init({
     initialOptions: {
@@ -70,10 +76,15 @@ export function startMpv(): Promise<void> {
       "input-default-bindings": "no",
     },
     observedProperties: OBSERVED,
-  }).then(() => undefined);
-  // Allow another attempt after a failure (e.g. once the DLLs are in place).
-  starting.catch(() => (starting = null));
+  })
+    .then(() => undefined)
+    .finally(() => (starting = null));
   return starting;
+}
+
+/** True when mpv is running but has no file open (for example, it was just restarted). */
+export async function isIdle(): Promise<boolean> {
+  return (await getProperty("idle-active", "flag")) === true;
 }
 
 /**
@@ -149,7 +160,12 @@ export const stop = () => command("stop");
 export const setPaused = (paused: boolean) => setProperty("pause", paused);
 /** Flip play/pause inside mpv itself, so it can never disagree with our copy of the state. */
 export const togglePause = () => command("cycle", ["pause"]);
-export const seekTo = (seconds: number) => command("seek", [seconds, "absolute"]);
+/**
+ * Jump to a time. `fast` lands on the nearest keyframe instead of the exact
+ * frame, which is much quicker and good enough while the pointer is moving.
+ */
+export const seekTo = (seconds: number, fast = false) =>
+  command("seek", [seconds, fast ? "absolute+keyframes" : "absolute+exact"]);
 export const seekBy = (seconds: number) => command("seek", [seconds, "relative"]);
 export const seekToPercent = (percent: number) => command("seek", [percent, "absolute-percent"]);
 export const stepFrame = (direction: 1 | -1) =>

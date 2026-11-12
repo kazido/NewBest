@@ -235,6 +235,10 @@ export default function App() {
 
   const scanning = progress !== null;
   const needsFolder = settings !== null && settings.sourceDir === null;
+  // The basic player is only a stop-gap for one failure; try mpv again for the next clip.
+  const openClipId = openClip?.id ?? null;
+  useEffect(() => setMpvProblem(null), [openClipId]);
+
   const inPlayer = openClip !== null && mpvProblem === null;
 
   return (

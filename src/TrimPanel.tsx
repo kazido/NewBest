@@ -47,7 +47,8 @@ export function TrimPanel({
   keyframes: number[];
   trim: TrimState;
   onTrim: (trim: TrimState) => void;
-  onSeek: (seconds: number) => void;
+  /** `final` is true for the last seek of a drag, which should be exact. */
+  onSeek: (seconds: number, final: boolean) => void;
   onClose: () => void;
   onExported: (clip: Clip) => void;
   onOpenClip: (clip: Clip) => void;
@@ -58,7 +59,6 @@ export function TrimPanel({
   onReplaceFailed: () => void;
 }) {
   const track = useRef<HTMLDivElement>(null);
-  const lastSeek = useRef(0);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState<Clip | null>(null);
@@ -75,6 +75,7 @@ export function TrimPanel({
     const el = track.current;
     if (!el) return;
     el.setPointerCapture(e.pointerId);
+    let lastT = which === "start" ? trim.start : trim.end;
     const move = (ev: PointerEvent) => {
       const rect = el.getBoundingClientRect();
       const t = Math.min(Math.max((ev.clientX - rect.left) / rect.width, 0), 1) * total;
@@ -82,23 +83,18 @@ export function TrimPanel({
         which === "start"
           ? { ...trim, start: Math.min(t, trim.end - 0.1) }
           : { ...trim, end: Math.max(t, trim.start + 0.1) };
-      trimRef.current = next;
+      lastT = t;
       onTrim(next);
-      if (performance.now() - lastSeek.current > 60) {
-        lastSeek.current = performance.now();
-        onSeek(t);
-      }
+      onSeek(t, false);
     };
     const up = () => {
+      onSeek(lastT, true);
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
     };
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
   }
-  const trimRef = useRef(trim);
-  trimRef.current = trim;
-
   async function save() {
     setSaving(true);
     setProblem(null);

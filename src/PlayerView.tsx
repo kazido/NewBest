@@ -64,7 +64,8 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
     };
   }, [clip.id]);
   const videoArea = useRef<HTMLDivElement>(null);
-  const lastSeekSent = useRef(0);
+  const clipPath = useRef(clip.path);
+  clipPath.current = clip.path;
 
   const run = (action: Promise<unknown>) => action.catch((e) => setProblem(errorMessage(e)));
 
@@ -88,6 +89,30 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
       mpv.stop().catch(() => {});
     };
   }, [clip.path, onUnavailable]);
+
+  // The window's close button destroys mpv (and only hides the window). When
+  // the window is back, start mpv again and reopen the clip if it was lost.
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState === "hidden") return;
+      mpv
+        .startMpv()
+        .then(async () => {
+          if (await mpv.isIdle()) {
+            await mpv.loadFile(clipPath.current);
+            const el = videoArea.current;
+            if (el) await mpv.setVideoArea(el.getBoundingClientRect());
+          }
+        })
+        .catch(() => {});
+    };
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, []);
 
   // Keep mpv's picture lined up with the transparent area of the page.
   useEffect(() => {
@@ -124,14 +149,32 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
     });
   }
 
-  // While dragging, show the pointer's position at once and seek at most ~20x a second.
+  // Seeks go out one at a time, and only the newest waiting one is kept, so
+  // dragging never builds up a queue. While moving they land on keyframes
+  // (fast); the last one, when the pointer is released, is exact.
+  const seekBusy = useRef(false);
+  const seekNext = useRef<{ t: number; fast: boolean } | null>(null);
+  function seekSmooth(t: number, fast: boolean) {
+    if (seekBusy.current) {
+      seekNext.current = { t, fast };
+      return;
+    }
+    seekBusy.current = true;
+    mpv
+      .seekTo(t, fast)
+      .catch(() => {})
+      .finally(() => {
+        seekBusy.current = false;
+        const next = seekNext.current;
+        seekNext.current = null;
+        if (next) seekSmooth(next.t, next.fast);
+      });
+  }
+
+  // While dragging, show the pointer's position at once.
   function scrub(seconds: number, final: boolean) {
     setScrubTime(final ? null : seconds);
-    const now = performance.now();
-    if (final || now - lastSeekSent.current > 50) {
-      lastSeekSent.current = now;
-      run(mpv.seekTo(seconds));
-    }
+    seekSmooth(seconds, !final);
   }
 
   // Keyboard shortcuts.
@@ -208,7 +251,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
               keyframes={keyframes}
               trim={trim}
               onTrim={setTrim}
-              onSeek={(t) => run(mpv.seekTo(t))}
+              onSeek={(t, final) => seekSmooth(t, !final)}
               onClose={() => setTrim(null)}
               onExported={onExported}
               onOpenClip={onOpenClip}
