@@ -596,7 +596,8 @@ impl Library {
         Ok(())
     }
 
-    /// How many clips a cleanup round can still pick from: not starred, not reviewed.
+    /// How many clips a cleanup round can still pick from: not starred, not reviewed, no tags
+    /// (a tagged clip has already been looked at).
     pub fn cleanup_remaining(&self) -> Result<usize> {
         self.cleanup_remaining_older(None)
     }
@@ -606,6 +607,7 @@ impl Library {
         let n: i64 = self.conn().query_row(
             "SELECT COUNT(*) FROM clips
              WHERE status != 'missing' AND pending_delete = 0 AND favorite = 0 AND reviewed = 0
+               AND NOT EXISTS (SELECT 1 FROM clip_tags WHERE clip_tags.clip_id = clips.id)
                AND (?1 IS NULL OR created_at_ms < ?1)",
             [days.map(cutoff_ms)],
             |row| row.get(0),
@@ -618,6 +620,7 @@ impl Library {
         let (n, bytes): (i64, i64) = self.conn().query_row(
             "SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) FROM clips
              WHERE status != 'missing' AND pending_delete = 0 AND favorite = 0 AND reviewed = 0
+               AND NOT EXISTS (SELECT 1 FROM clip_tags WHERE clip_tags.clip_id = clips.id)
                AND (?1 IS NULL OR created_at_ms < ?1)",
             [days.map(cutoff_ms)],
             |row| Ok((row.get(0)?, row.get(1)?)),
@@ -635,6 +638,7 @@ impl Library {
         let sql = format!(
             "SELECT {CLIP_COLUMNS} FROM clips
              WHERE status != 'missing' AND pending_delete = 0 AND favorite = 0 AND reviewed = 0
+               AND NOT EXISTS (SELECT 1 FROM clip_tags WHERE clip_tags.clip_id = clips.id)
                AND (?2 IS NULL OR created_at_ms < ?2)
              ORDER BY RANDOM() LIMIT ?1"
         );

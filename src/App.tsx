@@ -188,6 +188,11 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [query, currentDir, layout, filtering, refresh]);
 
+  // Coming back to the library (from cleanup, say) shows what is really there now.
+  useEffect(() => {
+    if (view === "library") refresh();
+  }, [view, refresh]);
+
   // Follow background scans.
   useEffect(() => {
     let lastRefresh = 0;
