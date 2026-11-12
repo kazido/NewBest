@@ -214,8 +214,8 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onClose, onUnavaila
               {formatClock(time)} / {formatClock(state.duration)}
             </span>
 
-            <Visualizer clipId={clip.id} time={time} paused={state.paused || state.ended} />
             <span className="spacer" />
+            <Visualizer clipId={clip.id} time={time} paused={state.paused || state.ended} />
 
             {state.audioTracks.length > 1 && (
               <label className="audio-select">

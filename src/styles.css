@@ -336,3 +336,4 @@ input[type="checkbox"] { width: 16px; height: 16px; padding: 0; accent-color: va
 .fav-toggle.on svg { color: #ffc857; }
 .frame-btn { padding: 6px 9px; display: inline-flex; align-items: center; }
 .fav-toggle svg { width: 18px; height: 18px; }
+.clear-btn { font-size: 12px; padding: 6px 10px; color: #9dbcff; border-color: rgba(79, 139, 255, 0.4); white-space: nowrap; }

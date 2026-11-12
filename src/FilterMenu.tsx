@@ -88,6 +88,15 @@ export function FilterMenu({
           {query.ascending ? <path d="M18 20V5M13.5 9.5L18 5l4.5 4.5" /> : <path d="M18 4v15M13.5 14.5L18 19l4.5-4.5" />}
         </svg>
       </button>
+      {active > 0 && (
+        <button
+          className="clear-btn"
+          onClick={() => onFiltersChange({ games: [], favoritesOnly: false, groupBy: "none" })}
+          title="Clear all filters"
+        >
+          Clear filters ×
+        </button>
+      )}
       <div className="filter-wrap">
       <button onClick={() => setOpen(!open)} aria-expanded={open}>
         Filters
