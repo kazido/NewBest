@@ -284,12 +284,12 @@ pub async fn export_trim(
     .await
 }
 
-/// A picture of tiny frames spread along a clip, for previews while dragging.
-/// Made the first time it is asked for and kept for next time.
+/// Pictures of tiny frames spread along a clip, for previews while dragging.
+/// Made the first time they are asked for and kept for next time.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Filmstrip {
-    path: String,
+    page_paths: Vec<String>,
     #[serde(flatten)]
     layout: clipdeck_core::media::strip::Layout,
 }
@@ -307,14 +307,17 @@ pub async fn clip_filmstrip(app: AppHandle, state: State<'_, AppState>, id: i64)
             .parent()
             .map(|p| p.join("previews"))
             .unwrap_or_else(|| PathBuf::from("previews"));
-        let output = folder.join(format!("{}-{}-v2.jpg", clip.id, clip.size_bytes));
+        let base = folder.join(format!("{}-{}.jpg", clip.id, clip.size_bytes));
         let layout = clipdeck_core::media::strip::ensure(
             &tools,
             Path::new(&clip.path),
-            &output,
+            &base,
             clip.duration_ms as f64 / 1000.0,
         )?;
-        Ok(Filmstrip { path: output.to_string_lossy().into_owned(), layout })
+        let page_paths = (0..layout.pages)
+            .map(|page| clipdeck_core::media::strip::page_path(&base, page).to_string_lossy().into_owned())
+            .collect();
+        Ok(Filmstrip { page_paths, layout })
     })
     .await
 }

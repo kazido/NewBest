@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { clipDetails, clipFilmstrip, clipKeyframes, errorMessage, type Clip, type Filmstrip } from "./api";
-import { BigFrame, FramePreview } from "./FramePreview";
+import { BigFrame } from "./FramePreview";
 import { ClipEditor } from "./ClipEditor";
 import { Visualizer } from "./Visualizer";
 import { TrimPanel, type TrimState } from "./TrimPanel";
@@ -41,8 +41,6 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   // Tiny frames along the clip, made the first time they're wanted.
   const [strip, setStrip] = useState<Filmstrip | null>(null);
   const stripAsked = useRef<string | null>(null);
-  const [seekPeek, setSeekPeek] = useState<{ time: number; x: number } | null>(null);
-  const seekBox = useRef<HTMLDivElement>(null);
   function askForStrip() {
     const key = `${clip.id}-${clip.sizeBytes}`;
     if (stripAsked.current === key) return;
@@ -317,7 +315,6 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
               duration={state.duration || clip.durationMs / 1000}
               time={time}
               keyframes={keyframes}
-              strip={strip}
               trim={trim}
               onTrim={setTrim}
               onSeek={scrub}
@@ -335,33 +332,18 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
               }}
             />
           )}
-          <div
-            className="seek-box"
-            ref={seekBox}
-            onPointerEnter={askForStrip}
-            onPointerMove={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              const f = Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1);
-              setSeekPeek({ time: f * (state.duration || clip.durationMs / 1000), x: e.clientX - rect.left });
-            }}
-            onPointerLeave={() => setSeekPeek(null)}
-          >
-            {seekPeek && strip && (
-              <FramePreview strip={strip} time={seekPeek.time} x={seekPeek.x} width={seekBox.current?.clientWidth ?? 0} />
-            )}
-            <input
-              className="seek"
-              type="range"
-              min={0}
-              max={state.duration || 1}
-              step={0.001}
-              value={Math.min(time, state.duration || 1)}
-              onChange={(e) => scrub(Number(e.target.value), false)}
-              onPointerUp={(e) => scrub(Number(e.currentTarget.value), true)}
-              onKeyUp={(e) => scrub(Number(e.currentTarget.value), true)}
-              aria-label="Seek"
-            />
-          </div>
+          <input
+            className="seek"
+            type="range"
+            min={0}
+            max={state.duration || 1}
+            step={0.001}
+            value={Math.min(time, state.duration || 1)}
+            onChange={(e) => scrub(Number(e.target.value), false)}
+            onPointerUp={(e) => scrub(Number(e.currentTarget.value), true)}
+            onKeyUp={(e) => scrub(Number(e.currentTarget.value), true)}
+            aria-label="Seek"
+          />
 
           <div className="control-row">
             <button className="play" onClick={togglePlay} title="Play / pause (Space)">

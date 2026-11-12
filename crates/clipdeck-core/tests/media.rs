@@ -57,10 +57,11 @@ fn probe_and_thumbnail() {
         clipdeck_core::media::trim::cut(&tools, &clip, &cut_path, 0.0, 1.0, false).unwrap();
         let cut_info = probe(&tools, &cut_path).unwrap();
         assert!((800..=1300).contains(&cut_info.duration_ms), "lossless {}", cut_info.duration_ms);
-        let strip_path = dir.join(format!("strip-{name}-v2.jpg"));
-        let strip = clipdeck_core::media::strip::ensure(&tools, &clip, &strip_path, 3.0).unwrap();
-        assert_eq!((strip.frames, strip.rows), (15, 2));
-        assert!(std::fs::metadata(&strip_path).unwrap().len() > 1000);
+        let strip_base = dir.join(format!("strip-{name}.jpg"));
+        let strip = clipdeck_core::media::strip::ensure(&tools, &clip, &strip_base, 3.0).unwrap();
+        assert_eq!((strip.frames, strip.pages), (36, 1));
+        let first = clipdeck_core::media::strip::page_path(&strip_base, 0);
+        assert!(std::fs::metadata(&first).unwrap().len() > 1000);
         let part = dir.join(format!("{name}.trimming"));
         clipdeck_core::media::trim::cut(&tools, &clip, &part, 0.0, 1.0, false).unwrap();
         assert_eq!(probe(&tools, &part).unwrap().audio.len(), 1);

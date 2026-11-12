@@ -1,54 +1,15 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fileUrl, type Filmstrip } from "./api";
 
-/** 1:23.45 */
-function clock(seconds: number): string {
-  const safe = Math.max(seconds, 0);
-  const m = Math.floor(safe / 60);
-  return `${m}:${(safe - m * 60).toFixed(2).padStart(5, "0")}`;
-}
-
-/** CSS that shows the strip's frame nearest `time`, scaled to fill its box. */
-function frameStyle(strip: Filmstrip, time: number): React.CSSProperties {
+/** Which page a frame is on, and where in it. */
+function locate(strip: Filmstrip, time: number) {
   const frame = Math.min(Math.max(Math.round(time / strip.interval), 0), strip.frames - 1);
-  const col = frame % strip.columns;
-  const row = Math.floor(frame / strip.columns);
-  return {
-    backgroundImage: `url("${fileUrl(strip.path)}")`,
-    backgroundRepeat: "no-repeat",
-    backgroundSize: `${strip.columns * 100}% ${strip.rows * 100}%`,
-    backgroundPosition: `${strip.columns > 1 ? (col / (strip.columns - 1)) * 100 : 0}% ${strip.rows > 1 ? (row / (strip.rows - 1)) * 100 : 0}%`,
-  };
+  const page = Math.min(Math.floor(frame / strip.framesPerPage), strip.pages - 1);
+  const local = frame - page * strip.framesPerPage;
+  return { page, col: local % strip.columns, row: Math.floor(local / strip.columns) };
 }
 
-const PREVIEW_WIDTH = 192;
-
-/**
- * A small picture of the clip at `time`, floating above `x` (pixels from the
- * left edge of the surrounding box, which should be position: relative).
- */
-export function FramePreview({
-  strip,
-  time,
-  x,
-  width,
-}: {
-  strip: Filmstrip;
-  time: number;
-  x: number;
-  /** Width of the surrounding box, to keep the picture inside it. */
-  width: number;
-}) {
-  const left = Math.min(Math.max(x - PREVIEW_WIDTH / 2, 0), Math.max(width - PREVIEW_WIDTH, 0));
-  return (
-    <div className="frame-preview" style={{ left, width: PREVIEW_WIDTH }}>
-      <div style={{ width: PREVIEW_WIDTH, height: (PREVIEW_WIDTH * strip.frameHeight) / strip.frameWidth, ...frameStyle(strip, time) }} />
-      <span>{clock(time)}</span>
-    </div>
-  );
-}
-
-/** The same frame, large, standing in for the video while the playhead is being dragged. */
+/** The clip's frame nearest `time`, large, standing in for the video while the playhead is being dragged. */
 export function BigFrame({ strip, time }: { strip: Filmstrip; time: number }) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -65,9 +26,36 @@ export function BigFrame({ strip, time }: { strip: Filmstrip; time: number }) {
     observer.observe(el);
     return () => observer.disconnect();
   }, [strip]);
+
+  const { page, col, row } = locate(strip, time);
+
+  // Keep the pages on either side loaded, so crossing into the next one doesn't flash.
+  const ready = useRef(new Map<number, HTMLImageElement>());
+  useEffect(() => {
+    for (const p of [page - 1, page, page + 1]) {
+      if (p < 0 || p >= strip.pages || ready.current.has(p)) continue;
+      const img = new Image();
+      img.src = fileUrl(strip.pagePaths[p]);
+      ready.current.set(p, img);
+    }
+    for (const p of [...ready.current.keys()]) {
+      if (Math.abs(p - page) > 1) ready.current.delete(p);
+    }
+  }, [page, strip]);
+
   return (
     <div className="big-frame" ref={box}>
-      <div style={{ width: size.w, height: size.h, ...frameStyle(strip, time) }} />
+      <div
+        style={{
+          width: size.w,
+          height: size.h,
+          backgroundColor: "#000",
+          backgroundImage: `url("${fileUrl(strip.pagePaths[page])}")`,
+          backgroundRepeat: "no-repeat",
+          backgroundSize: `${strip.columns * 100}% ${strip.rows * 100}%`,
+          backgroundPosition: `${strip.columns > 1 ? (col / (strip.columns - 1)) * 100 : 0}% ${strip.rows > 1 ? (row / (strip.rows - 1)) * 100 : 0}%`,
+        }}
+      />
     </div>
   );
 }
