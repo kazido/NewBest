@@ -770,3 +770,6 @@ h1, h2, h3, .cu-big, .cu-num, .age-size, .toast-title, .cu-round-name { font-fam
 .game-name { display: grid; gap: 1px; font-weight: 600; }
 .game-pill img { width: 14px; height: 14px; border-radius: 3px; flex: none; }
 .game-dot-icon { width: 16px; height: 16px; border-radius: 3px; flex: none; }
+/* A hover hint near the right edge opens towards the left, and can never make the page scroll sideways */
+.settings, .storage { overflow-x: hidden; }
+.game-row [data-hint]:hover::after, .setting-row > button[data-hint]:hover::after { left: auto; right: 0; }

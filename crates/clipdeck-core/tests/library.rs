@@ -77,7 +77,7 @@ fn scan_and_query() {
     sounds::ensure_builtin(&sound_dir).unwrap();
     assert_eq!(
         sounds::list(&sound_dir),
-        ["Chime.wav", "Click.wav", "Ding.wav", "HappyBeep.wav", "Kaplink.wav", "Pop.wav", "Update_.wav", "Zoom Pop!.wav"]
+        ["Chime.wav", "Click.wav", "Ding.wav", "Happy Beep.wav", "Kaplink.wav", "Pop.wav", "Update.wav", "Zoom-pop.wav"]
     );
     for name in sounds::list(&sound_dir) {
         // ffprobe confirms each generated file is a real, non-empty WAV.
@@ -94,7 +94,7 @@ fn scan_and_query() {
     std::fs::write(sound_dir.join("notes.txt"), b"x").unwrap();
     sounds::ensure_builtin(&sound_dir).unwrap();
     assert_eq!(std::fs::read(sound_dir.join("Chime.wav")).unwrap(), b"mine"); // not overwritten
-    assert_eq!(sounds::list(&sound_dir), ["airhorn.WAV", "Chime.wav", "Click.wav", "Ding.wav", "HappyBeep.wav", "Kaplink.wav", "Pop.wav", "Update_.wav", "Zoom Pop!.wav"]);
+    assert_eq!(sounds::list(&sound_dir), ["airhorn.WAV", "Chime.wav", "Click.wav", "Ding.wav", "Happy Beep.wav", "Kaplink.wav", "Pop.wav", "Update.wav", "Zoom-pop.wav"]);
     assert_eq!(sounds::resolve(&sound_dir, "Pop.wav"), Some(sound_dir.join("Pop.wav")));
     assert_eq!(sounds::resolve(&sound_dir, ""), None);
     assert_eq!(sounds::resolve(&sound_dir, "gone.wav"), None);

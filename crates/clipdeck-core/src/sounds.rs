@@ -14,13 +14,12 @@ const SAMPLE_RATE: u32 = 44_100;
 /// The sound used until the user picks another.
 pub const DEFAULT_SOUND: &str = "Chime.wav";
 
-/// Sounds that ship with ClipDeck as ready-made .wav files (the generated ones are below).
-const SHIPPED: [(&str, &[u8]); 4] = [
-    ("HappyBeep.wav", include_bytes!("../assets/sounds/HappyBeep.wav")),
-    ("Kaplink.wav", include_bytes!("../assets/sounds/Kaplink.wav")),
-    ("Update_.wav", include_bytes!("../assets/sounds/Update_.wav")),
-    ("Zoom Pop!.wav", include_bytes!("../assets/sounds/Zoom Pop!.wav")),
-];
+// The sounds that ship with ClipDeck: every .wav in `assets/sounds` (see build.rs).
+include!(concat!(env!("OUT_DIR"), "/shipped_sounds.rs"));
+
+/// Names of the sounds already put in a person's sounds folder, kept so that one they
+/// deleted or renamed is never put back.
+const INSTALLED_MARKER: &str = ".installed";
 
 /// The sound played when ClipDeck opens.
 const STARTUP_WAV: &[u8] = include_bytes!("../assets/startup.wav");
@@ -42,6 +41,27 @@ pub fn startup_sound_path(cache: &Path) -> Option<PathBuf> {
 /// upgraded to the current, smoother version.
 pub fn ensure_builtin(folder: &Path) -> Result<()> {
     std::fs::create_dir_all(folder)?;
+    let marker_path = folder.join(INSTALLED_MARKER);
+    let mut installed: Vec<String> = std::fs::read_to_string(&marker_path)
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    let mut changed = false;
+
+    // Each shipped sound is put in the folder once. If it is later renamed or deleted,
+    // it stays gone.
+    for (name, bytes) in SHIPPED {
+        if !installed.iter().any(|n| n == name) {
+            let path = folder.join(name);
+            if !path.exists() {
+                std::fs::write(path, bytes)?;
+            }
+            installed.push(name.to_string());
+            changed = true;
+        }
+    }
+
     // (name, generator, size in bytes of the first version of this sound)
     let builtin: [(&str, fn() -> Vec<f32>, u64); 4] = [
         ("Chime.wav", chime, 53_846),
@@ -49,18 +69,20 @@ pub fn ensure_builtin(folder: &Path) -> Result<()> {
         ("Pop.wav", pop, 9_746),
         ("Click.wav", click, 3_572),
     ];
-    for (name, bytes) in SHIPPED {
-        let path = folder.join(name);
-        if !path.exists() {
-            std::fs::write(path, bytes)?;
-        }
-    }
     for (name, make, first_version_size) in builtin {
         let path = folder.join(name);
         let outdated = std::fs::metadata(&path).is_ok_and(|m| m.len() == first_version_size);
-        if !path.exists() || outdated {
-            std::fs::write(path, wav_bytes(&make()))?;
+        let first_time = !installed.iter().any(|n| n == name);
+        if (first_time && !path.exists()) || outdated {
+            std::fs::write(&path, wav_bytes(&make()))?;
         }
+        if first_time {
+            installed.push(name.to_string());
+            changed = true;
+        }
+    }
+    if changed {
+        std::fs::write(marker_path, installed.join("\n"))?;
     }
     Ok(())
 }
@@ -468,13 +490,22 @@ mod shipped_tests {
         let dir = std::env::temp_dir().join(format!("clipdeck-shipped-{}", std::process::id()));
         ensure_builtin(&dir).unwrap();
         let names = list(&dir);
-        for expected in ["HappyBeep.wav", "Kaplink.wav", "Update_.wav", "Zoom Pop!.wav", "Chime.wav"] {
-            assert!(names.iter().any(|n| n == expected), "{expected} in {names:?}");
+        assert!(!SHIPPED.is_empty());
+        for (name, _) in SHIPPED {
+            assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
         }
+        assert!(names.iter().any(|n| n == "Chime.wav"));
         // A sound the user replaced is left alone
-        std::fs::write(dir.join("Kaplink.wav"), b"mine").unwrap();
+        let first = SHIPPED[0].0;
+        std::fs::write(dir.join(first), b"mine").unwrap();
         ensure_builtin(&dir).unwrap();
-        assert_eq!(std::fs::read(dir.join("Kaplink.wav")).unwrap(), b"mine");
+        assert_eq!(std::fs::read(dir.join(first)).unwrap(), b"mine");
+        // A sound the user deleted or renamed does not come back
+        std::fs::rename(dir.join(first), dir.join("My Own.wav")).unwrap();
+        std::fs::remove_file(dir.join("Chime.wav")).unwrap();
+        ensure_builtin(&dir).unwrap();
+        assert!(!dir.join(first).exists() && !dir.join("Chime.wav").exists());
+        assert!(dir.join("My Own.wav").exists());
         let startup = startup_sound_path(&dir.join("cache")).unwrap();
         assert!(std::fs::metadata(startup).unwrap().len() > 100_000);
         let _ = std::fs::remove_dir_all(&dir);
