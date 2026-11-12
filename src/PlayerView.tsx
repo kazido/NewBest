@@ -303,12 +303,16 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
           )}
           {onPrev && (
             <button className="nav-arrow prev" onClick={onPrev} title="Previous clip" aria-label="Previous clip">
-              ‹
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M15 4l-8 8 8 8" />
+              </svg>
             </button>
           )}
           {onNext && (
             <button className="nav-arrow next" onClick={onNext} title="Next clip" aria-label="Next clip">
-              ›
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 4l8 8-8 8" />
+              </svg>
             </button>
           )}
         </div>

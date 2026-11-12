@@ -278,11 +278,26 @@ label[data-hint]:hover::after { top: auto; bottom: calc(100% + 6px); }
 .card-title-input { width: 100%; padding: 2px 6px; font: inherit; }
 .video-wrap { position: relative; flex: 1; min-height: 0; display: flex; }
 .video-wrap .video-area { flex: 1; }
-.nav-arrow { position: absolute; top: 50%; transform: translateY(-50%); width: 56px; height: 110px; padding: 0; font-size: 44px; line-height: 1; border-radius: 12px; background: rgba(10, 12, 18, 0.45); border-color: transparent; color: rgba(255, 255, 255, 0.7); z-index: 5; opacity: 0.5; transition: opacity 0.15s; }
-.video-wrap:hover .nav-arrow { opacity: 1; }
-.nav-arrow:hover:not(:disabled) { background: rgba(79, 139, 255, 0.55); color: #fff; }
-.nav-arrow.prev { left: 12px; }
-.nav-arrow.next { right: 12px; }
+.nav-arrow {
+  position: absolute; top: 0; bottom: 0; width: 90px; padding: 0; z-index: 5;
+  display: flex; align-items: center; border: none; border-radius: 0; background: transparent;
+  color: #fff; cursor: pointer;
+}
+/* A soft glow along the edge that grows when the mouse is near it. */
+.nav-arrow::before {
+  content: ""; position: absolute; inset: 0; opacity: 0.35; transition: opacity 0.2s;
+  pointer-events: none;
+}
+.nav-arrow.prev { left: 0; justify-content: flex-start; padding-left: 18px; }
+.nav-arrow.next { right: 0; justify-content: flex-end; padding-right: 18px; }
+.nav-arrow.prev::before { background: linear-gradient(to right, rgba(79, 139, 255, 0.45), rgba(79, 139, 255, 0.12) 35%, transparent); box-shadow: inset 2px 0 0 rgba(120, 165, 255, 0.55); }
+.nav-arrow.next::before { background: linear-gradient(to left, rgba(79, 139, 255, 0.45), rgba(79, 139, 255, 0.12) 35%, transparent); box-shadow: inset -2px 0 0 rgba(120, 165, 255, 0.55); }
+.nav-arrow:hover::before { opacity: 1; }
+.nav-arrow svg { position: relative; opacity: 0; transform: translateX(0); transition: opacity 0.2s, transform 0.2s; filter: drop-shadow(0 0 6px rgba(79, 139, 255, 0.9)); }
+.nav-arrow:hover svg { opacity: 1; }
+.nav-arrow.prev:hover svg { transform: translateX(-4px); }
+.nav-arrow.next:hover svg { transform: translateX(4px); }
+.nav-arrow:hover:not(:disabled) { background: transparent; }
 .star { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: rgba(10, 12, 18, 0.55); border-color: transparent; color: #fff; opacity: 0; transition: opacity 0.12s; z-index: 3; }
 .card:hover .star, .star.on { opacity: 1; }
 .star.on { color: #ffc857; }
