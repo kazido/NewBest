@@ -199,9 +199,13 @@ fn scan_and_query() {
     assert!(remaining >= 1);
     let batch = library.cleanup_batch(2).unwrap();
     assert!(!batch.is_empty() && batch.len() <= 2 && batch.iter().all(|c| !c.favorite && !c.reviewed));
+    // A tagged clip has already been looked at, so cleanup leaves it out.
+    assert!(batch.iter().all(|c| c.id != first));
+    library.set_tags(first, &[]).unwrap();
+    assert_eq!(library.cleanup_remaining().unwrap(), remaining + 1);
     library.set_reviewed(first, true).unwrap();
     assert!(library.get(first).unwrap().unwrap().reviewed);
-    assert_eq!(library.cleanup_remaining().unwrap(), remaining - 1);
+    assert_eq!(library.cleanup_remaining().unwrap(), remaining);
     let visible = library.list(&ClipQuery::default()).unwrap().len();
     library.set_pending_delete(first, true).unwrap();
     assert_eq!(library.list(&ClipQuery::default()).unwrap().len(), visible - 1);
