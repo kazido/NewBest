@@ -47,7 +47,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
   background: var(--panel); border-right: 1px solid var(--border);
 }
 .brand { font-weight: 700; font-size: 16px; padding: 4px 10px 16px; }
-.nav { text-align: left; background: transparent; border-color: transparent; padding: 8px 10px; color: var(--muted); }
+.nav { display: flex; align-items: center; gap: 10px; text-align: left; background: transparent; border-color: transparent; padding: 8px 10px; color: var(--muted); }
 .nav:hover:not(:disabled) { background: var(--panel-2); border-color: transparent; color: var(--text); }
 .nav.active { background: var(--panel-2); color: var(--text); }
 .sidebar-foot { margin-top: auto; padding: 0 10px; display: grid; gap: 8px; }
@@ -71,14 +71,14 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .crumb.current { color: var(--text); }
 /* Folder cards */
 .folder-art {
-  position: relative; aspect-ratio: 16 / 9; padding: 6px; border-radius: 12px;
+  position: relative; aspect-ratio: 16 / 9; padding: 6px; border-radius: 0;
   background: linear-gradient(160deg, #1b2a4a, #121a2e); border: 1px solid rgba(80, 130, 255, 0.35);
   overflow: hidden; transition: border-color 0.12s;
 }
 .card.folder:hover .folder-art { border-color: #4f8bff; }
 .folder-clip {
-  position: absolute; left: 18%; bottom: 12%; width: 64%; aspect-ratio: 16 / 9; object-fit: cover;
-  border-radius: 7px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5); transform-origin: center;
+  position: absolute; left: 7%; bottom: 8%; width: 86%; aspect-ratio: 16 / 9; object-fit: cover;
+  border-radius: 0; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5); transform-origin: center;
   transition: transform 0.2s ease, filter 0.2s ease;
 }
 .brand { font-weight: 700; font-size: 16px; padding: 4px 10px 16px; }
@@ -309,3 +309,11 @@ input[type="checkbox"] { width: 16px; height: 16px; padding: 0; accent-color: va
 ::-webkit-scrollbar-thumb { background: #2b3040; border-radius: 5px; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-thumb:hover { background: #4a5170; background-clip: padding-box; border: 2px solid transparent; }
 ::-webkit-scrollbar-corner { background: transparent; }
+.game-pill { position: absolute; top: 6px; left: 6px; max-width: 62%; display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px 2px 6px; border-radius: 10px; background: rgba(10, 12, 18, 0.72); font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 2; }
+.game-pill i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.filter-games { display: grid; gap: 6px; }
+.filter-games .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.filter-games .chip { display: inline-flex; align-items: center; gap: 6px; }
+.filter-games input[type="search"] { width: 100%; }
+.filter-games .list { max-height: 170px; overflow-y: auto; display: grid; margin: 0 -4px; padding: 0 4px; }
+.game-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }

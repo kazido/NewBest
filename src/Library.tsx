@@ -3,7 +3,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMenu } from "./ContextMenu";
 import { FilterMenu, StatusChip } from "./FilterMenu";
 import { errorMessage, fileUrl, renameClip, revealInFolder, setFavorite, type Clip, type ClipQuery, type Folder } from "./api";
-import { formatBytes, formatDate, formatDuration, formatFps } from "./format";
+import { gameColor, formatBytes, formatDate, formatDuration, formatFps } from "./format";
 
 const MIN_CARD_WIDTH = 260;
 const GAP = 16;
@@ -342,6 +342,12 @@ function ClipCard({
             <path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.2 1.3-6.6L2.5 9.4l6.6-.8z" />
           </svg>
         </button>
+        {clip.game && (
+          <span className="game-pill" title={clip.game}>
+            <i style={{ background: gameColor(clip.game) }} />
+            {clip.game}
+          </span>
+        )}
         <span className="badge duration">{formatDuration(clip.durationMs)}</span>
         {clip.audioTracks > 1 && <span className="badge tracks">{clip.audioTracks} audio</span>}
       </div>
@@ -407,7 +413,7 @@ function FolderCard({ folder, onOpen }: { folder: Folder; onOpen: (path: string)
               className="folder-clip"
               style={{
                 zIndex: 10 - away,
-                transform: `translateX(${d * 30}%) scale(${1 - away * 0.12})`,
+                transform: `translateX(${d * 24}%) scale(${1 - away * 0.1})`,
                 filter: `brightness(${1 - away * 0.28})`,
               }}
               src={fileUrl(thumb)}

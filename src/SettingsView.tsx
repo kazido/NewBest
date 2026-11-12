@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { UI_SCALES } from "./useUiScale";
 import {
   errorMessage,
   getAppPrefs,
@@ -30,6 +31,8 @@ interface Props {
   onRescan: () => void;
   onSortByGameChange: (enabled: boolean) => void;
   onGamesChanged: () => void;
+  uiScale: number;
+  onUiScaleChange: (scale: number) => void;
   layout: "folders" | "all";
   onLayoutChange: (layout: "folders" | "all") => void;
 }
@@ -100,6 +103,21 @@ export function SettingsView(props: Props) {
           OBS
         </Heading>
         <ObsSettingsForm />
+      </section>
+
+      <section>
+        <Heading hint="Makes everything bigger or smaller. You can also press Ctrl and + or -, or hold Ctrl and use the mouse wheel. Ctrl and 0 goes back to normal.">
+          Interface size
+        </Heading>
+        <label>
+          <select value={props.uiScale} onChange={(e) => props.onUiScaleChange(Number(e.target.value))}>
+            {UI_SCALES.map((v) => (
+              <option key={v} value={v}>
+                {Math.round(v * 100)}%{v === 1 ? " (normal)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
       </section>
 
       <section>

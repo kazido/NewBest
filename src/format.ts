@@ -60,3 +60,10 @@ export function channelLabel(channels: number | null): string {
   if (channels === 2) return "stereo";
   return channels ? `${channels} ch` : "";
 }
+
+/** A steady colour for a game name, so each game is easy to recognise. */
+export function gameColor(name: string): string {
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return `hsl(${hash % 360} 70% 62%)`;
+}

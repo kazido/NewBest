@@ -29,6 +29,7 @@ import { DEFAULT_FILTERS, type Filters } from "./Library";
 import { MenuProvider } from "./ContextMenu";
 import { PlayerView } from "./PlayerView";
 import { TitleBar } from "./TitleBar";
+import { useUiScale } from "./useUiScale";
 import { SettingsView } from "./SettingsView";
 import { HOME, useNavigation } from "./navigation";
 
@@ -75,6 +76,7 @@ export default function App() {
   const layout = layoutPref.v;
   const setLayout = (v: "folders" | "all") => setLayoutPref({ v });
   const [filters, setFilters] = usePref<Filters>("filters2", DEFAULT_FILTERS);
+  const [uiScale, setUiScale] = useUiScale();
   const shownOrder = useRef<Clip[]>([]);
   const [editingClip, setEditingClip] = useState<Clip | null>(null);
   const updateClip = (updated: Clip) => {
@@ -241,9 +243,16 @@ export default function App() {
     <div className="app">
       <nav className="sidebar">
         <button className={view === "library" ? "nav active" : "nav"} onClick={() => go(HOME)}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" />
+            <rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" />
+          </svg>
           Library
         </button>
         <button className={view === "settings" ? "nav active" : "nav"} onClick={() => go({ view: "settings", folder: place.folder, clipId: null })}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="8" cy="12" r="2" /><circle cx="18" cy="18" r="2" />
+          </svg>
           Settings
         </button>
 
@@ -322,6 +331,8 @@ export default function App() {
             onRescan={rescan}
             onSortByGameChange={saveSortByGame}
             onGamesChanged={refresh}
+            uiScale={uiScale}
+            onUiScaleChange={setUiScale}
             layout={layout}
             onLayoutChange={setLayout}
           />

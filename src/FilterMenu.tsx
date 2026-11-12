@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { gameColor } from "./format";
 import { getObsStatus, onObsStatus, type ClipQuery, type ObsStatus, type SortKey } from "./api";
 import type { Filters, GroupBy } from "./Library";
 
@@ -96,12 +97,7 @@ export function FilterMenu({
             </label>
 
             <h4>Games</h4>
-            {[...games, NO_GAME].map((game) => (
-              <label key={game}>
-                <input type="checkbox" checked={filters.games.includes(game)} onChange={() => toggleGame(game)} />
-                {game === NO_GAME ? "No game" : game}
-              </label>
-            ))}
+            <GamePicker games={games} selected={filters.games} onToggle={toggleGame} />
 
             <h4>Group by</h4>
             {GROUPS.map((g) => (
@@ -143,6 +139,47 @@ export function FilterMenu({
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/** Pick any number of games. A search box and a scrolling list keep it tidy with many games. */
+function GamePicker({
+  games,
+  selected,
+  onToggle,
+}: {
+  games: string[];
+  selected: string[];
+  onToggle: (game: string) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const label = (g: string) => (g === NO_GAME ? "No game" : g);
+  const options = [...games, NO_GAME].filter((g) => label(g).toLowerCase().includes(search.trim().toLowerCase()));
+  return (
+    <div className="filter-games">
+      {selected.length > 0 && (
+        <div className="chips">
+          {selected.map((g) => (
+            <button key={g} className="chip on" onClick={() => onToggle(g)} title="Remove from filter">
+              {label(g)} <span aria-hidden>\×</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {games.length > 5 && (
+        <input type="search" placeholder="Search games" value={search} onChange={(e) => setSearch(e.target.value)} />
+      )}
+      <div className="list">
+        {options.map((g) => (
+          <label key={g}>
+            <input type="checkbox" checked={selected.includes(g)} onChange={() => onToggle(g)} />
+            {g !== NO_GAME && <i className="game-dot" style={{ background: gameColor(g) }} />}
+            {label(g)}
+          </label>
+        ))}
+        {options.length === 0 && <span className="muted small">No games match.</span>}
+      </div>
     </div>
   );
 }
