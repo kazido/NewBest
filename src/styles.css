@@ -40,7 +40,8 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* Layout */
-.app { display: grid; grid-template-columns: 200px 1fr; height: 100%; }
+.shell { display: flex; flex-direction: column; height: 100%; background: var(--bg); }
+.app { display: grid; grid-template-columns: 200px 1fr; flex: 1; min-height: 0; }
 .sidebar {
   display: flex; flex-direction: column; gap: 4px; padding: 16px 10px;
   background: var(--panel); border-right: 1px solid var(--border);
@@ -103,28 +104,6 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .crumb { background: transparent; border: none; padding: 2px 4px; font-weight: 600; color: var(--muted); }
 .crumb:hover:not(:disabled) { color: var(--text); }
 .crumb.current { color: var(--text); }
-/* Folder cards */
-.folder-art { position: relative; aspect-ratio: 16 / 9; transition: transform 0.12s; }
-.card.folder:hover .folder-art { transform: translateY(-2px); }
-.folder-back {
-  position: absolute; inset: 14% 4% 0 4%; border-radius: 0 10px 10px 10px;
-  background: #1f4fbf;
-}
-.folder-back::before { /* the tab */
-  content: ""; position: absolute; left: 0; bottom: 100%; width: 36%; height: 16%;
-  background: #1f4fbf; border-radius: 8px 8px 0 0;
-}
-.folder-clip {
-  position: absolute; left: 14%; right: 14%; top: 20%; width: 72%; aspect-ratio: 16 / 9;
-  object-fit: cover; border-radius: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-}
-.folder-front {
-  position: absolute; inset: 52% 4% 0 4%; border-radius: 4px 4px 10px 10px;
-  background: var(--accent-folder, #2f6bf0); box-shadow: 0 -3px 10px rgba(0, 0, 0, 0.3);
-  display: flex; align-items: flex-end; justify-content: flex-end; padding: 0 12px 8px;
-}
-.folder-count { font-size: 12px; font-weight: 700; color: rgba(255, 255, 255, 0.9); font-variant-numeric: tabular-nums; }
-.card.folder:hover .folder-front { filter: brightness(1.12); }
 .brand { display: flex; align-items: center; gap: 10px; }
 .brand img { width: 22px; height: 22px; border-radius: 5px; }
 
@@ -276,3 +255,23 @@ label[data-hint]:hover::after { top: auto; bottom: calc(100% + 6px); }
 .clip-editor { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .clip-editor input { width: 220px; }
 .games-list .setting-row { margin-bottom: 6px; }
+.titlebar { display: flex; align-items: center; gap: 8px; height: 34px; padding-left: 12px; background: var(--panel); border-bottom: 1px solid var(--border); flex: none; }
+.titlebar img { width: 16px; height: 16px; border-radius: 4px; }
+.titlebar span { font-size: 12px; font-weight: 600; color: var(--muted); }
+.win-buttons { margin-left: auto; display: flex; height: 100%; }
+.win-buttons button { width: 46px; height: 100%; border: none; border-radius: 0; background: transparent; color: var(--muted); display: grid; place-items: center; padding: 0; }
+.win-buttons button:hover:not(:disabled) { background: var(--panel-2); color: var(--text); }
+.win-buttons button.close:hover:not(:disabled) { background: #c42b1c; color: #fff; }
+.menu-back { position: fixed; inset: 0; z-index: 90; }
+.menu { position: fixed; z-index: 100; min-width: 180px; padding: 4px; background: #0f1218; border: 1px solid #3a4050; border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55); display: grid; }
+.menu button { text-align: left; background: transparent; border-color: transparent; padding: 7px 10px; }
+.menu button:hover:not(:disabled) { background: var(--panel-2); border-color: transparent; }
+.modal-back { position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; }
+.modal { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; width: min(640px, 90vw); }
+.clip-form { display: grid; gap: 8px; }
+.game-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 3px 10px; border-radius: 12px; font-size: 12px; }
+.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.card-title.editable { cursor: text; }
+.card-title.editable:hover { color: #9dbcff; }
+.card-title-input { width: 100%; padding: 2px 6px; font: inherit; }

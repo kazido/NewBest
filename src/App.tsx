@@ -24,7 +24,10 @@ import {
 import { Library } from "./Library";
 import { ObsStatusPanel } from "./ObsStatusPanel";
 import { ClipPreview } from "./Player";
+import { ClipDialog } from "./ClipEditor";
+import { MenuProvider } from "./ContextMenu";
 import { PlayerView } from "./PlayerView";
+import { TitleBar } from "./TitleBar";
 import { SettingsView } from "./SettingsView";
 import { HOME, useNavigation } from "./navigation";
 
@@ -44,6 +47,12 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   // Set when the mpv player failed to start; the basic player is used instead.
   const [mpvProblem, setMpvProblem] = useState<string | null>(null);
+
+  const [editingClip, setEditingClip] = useState<Clip | null>(null);
+  const updateClip = (updated: Clip) => {
+    seenClips.current.set(updated.id, updated);
+    setClips((all) => all.map((c) => (c.id === updated.id ? updated : c)));
+  };
 
   const view = place.view;
   const rootDir = settings?.sourceDir ?? null;
@@ -189,12 +198,11 @@ export default function App() {
   const inPlayer = openClip !== null && mpvProblem === null;
 
   return (
+    <MenuProvider>
+    <div className="shell">
+    <TitleBar />
     <div className="app">
       <nav className="sidebar">
-        <div className="brand">
-          <img src="/icon.png" alt="" />
-          ClipDeck
-        </div>
         <button className={view === "library" ? "nav active" : "nav"} onClick={() => go(HOME)}>
           Library
         </button>
@@ -227,10 +235,7 @@ export default function App() {
         {inPlayer && (
           <PlayerView
             clip={openClip}
-            onChange={(updated) => {
-              seenClips.current.set(updated.id, updated);
-              setClips((all) => all.map((c) => (c.id === updated.id ? updated : c)));
-            }}
+            onChange={updateClip}
             onClose={goUp}
             onUnavailable={setMpvProblem}
           />
@@ -255,6 +260,8 @@ export default function App() {
             query={query}
             onQueryChange={setQuery}
             onOpen={showClip}
+            onClipChange={updateClip}
+            onEditClip={setEditingClip}
             onOpenFolder={(path) =>
               go({ view: "library", folder: path === rootDir ? null : path, clipId: null })
             }
@@ -279,6 +286,12 @@ export default function App() {
       {openClip && mpvProblem !== null && (
         <ClipPreview clip={openClip} reason={mpvProblem} onClose={goUp} />
       )}
+
+      {editingClip && (
+        <ClipDialog clip={editingClip} onSaved={updateClip} onClose={() => setEditingClip(null)} />
+      )}
     </div>
+    </div>
+    </MenuProvider>
   );
 }

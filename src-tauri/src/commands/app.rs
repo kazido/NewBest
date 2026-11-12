@@ -86,6 +86,12 @@ pub fn open_sounds_folder(app: AppHandle, state: State<'_, AppState>) -> Command
         .map_err(|e| e.to_string())
 }
 
+/// Show a file selected in Explorer.
+#[tauri::command]
+pub fn reveal_in_folder(app: AppHandle, path: String) -> CommandResult<()> {
+    app.opener().reveal_item_in_dir(path).map_err(|e| e.to_string())
+}
+
 /// Show a sample popup so its position and look can be checked.
 #[tauri::command]
 pub fn test_popup(app: AppHandle) {

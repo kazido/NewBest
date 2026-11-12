@@ -94,6 +94,7 @@ pub fn run() {
             commands::library::start_scan,
             commands::library::list_clips,
             commands::library::list_folders,
+            commands::app::reveal_in_folder,
             commands::library::rename_clip,
             commands::library::set_clip_game,
             commands::library::list_games,

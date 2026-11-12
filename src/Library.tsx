@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { fileUrl, type Clip, type ClipQuery, type Folder, type SortKey } from "./api";
+import { useMenu } from "./ContextMenu";
+import { errorMessage, fileUrl, renameClip, revealInFolder, type Clip, type ClipQuery, type Folder, type SortKey } from "./api";
 import { formatBytes, formatDate, formatDuration, formatFps } from "./format";
 
 const MIN_CARD_WIDTH = 260;
@@ -25,13 +26,15 @@ interface Props {
   query: ClipQuery;
   onQueryChange: (query: ClipQuery) => void;
   onOpen: (clip: Clip) => void;
+  onClipChange: (clip: Clip) => void;
+  onEditClip: (clip: Clip) => void;
   onOpenFolder: (path: string) => void;
 }
 
 type Item = { kind: "folder"; folder: Folder } | { kind: "clip"; clip: Clip };
 
 export function Library(props: Props) {
-  const { clips, rootDir, currentDir, query, onQueryChange, onOpen, onOpenFolder } = props;
+  const { clips, rootDir, currentDir, query, onQueryChange, onOpen, onOpenFolder, onClipChange, onEditClip } = props;
   const searching = query.search.trim() !== "";
   const folders = searching ? [] : props.folders;
   const items: Item[] = [
@@ -80,7 +83,7 @@ export function Library(props: Props) {
           <p>{searching ? "No clips match your search." : "No clips in this folder yet."}</p>
         </div>
       ) : (
-        <Grid items={items} onOpen={onOpen} onOpenFolder={onOpenFolder} />
+        <Grid items={items} onOpen={onOpen} onOpenFolder={onOpenFolder} onClipChange={onClipChange} onEditClip={onEditClip} />
       )}
     </>
   );
@@ -131,10 +134,14 @@ function Grid({
   items,
   onOpen,
   onOpenFolder,
+  onClipChange,
+  onEditClip,
 }: {
   items: Item[];
   onOpen: (clip: Clip) => void;
   onOpenFolder: (path: string) => void;
+  onClipChange: (clip: Clip) => void;
+  onEditClip: (clip: Clip) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -178,7 +185,7 @@ function Grid({
                 item.kind === "folder" ? (
                   <FolderCard key={item.folder.path} folder={item.folder} onOpen={onOpenFolder} />
                 ) : (
-                  <ClipCard key={item.clip.id} clip={item.clip} onOpen={onOpen} />
+                  <ClipCard key={item.clip.id} clip={item.clip} onOpen={onOpen} onChange={onClipChange} onEdit={onEditClip} />
                 ),
               )}
             </div>
@@ -189,9 +196,48 @@ function Grid({
   );
 }
 
-function ClipCard({ clip, onOpen }: { clip: Clip; onOpen: (clip: Clip) => void }) {
+function ClipCard({
+  clip,
+  onOpen,
+  onChange,
+  onEdit,
+}: {
+  clip: Clip;
+  onOpen: (clip: Clip) => void;
+  onChange: (clip: Clip) => void;
+  onEdit: (clip: Clip) => void;
+}) {
+  const showMenu = useMenu();
+  const [renaming, setRenaming] = useState(false);
+  const [name, setName] = useState(clip.title);
+
+  async function saveName() {
+    setRenaming(false);
+    if (!name.trim() || name.trim() === clip.title) return;
+    try {
+      onChange(await renameClip(clip.id, name));
+    } catch (e) {
+      alert(errorMessage(e));
+    }
+  }
+
   return (
-    <button className="card" onClick={() => onOpen(clip)} title={clip.fileName}>
+    <div
+      className="card"
+      role="button"
+      tabIndex={0}
+      onClick={() => onOpen(clip)}
+      onKeyDown={(e) => e.target === e.currentTarget && e.key === "Enter" && onOpen(clip)}
+      onContextMenu={(e) =>
+        showMenu(e, [
+          { label: "Open", onClick: () => onOpen(clip) },
+          { label: "Rename", onClick: () => { setName(clip.title); setRenaming(true); } },
+          { label: "Name and game…", onClick: () => onEdit(clip) },
+          { label: "Show in folder", onClick: () => revealInFolder(clip.path).catch((e) => alert(errorMessage(e))) },
+        ])
+      }
+      title={clip.fileName}
+    >
       <div className="card-thumb">
         {clip.thumbPath ? (
           <img src={fileUrl(clip.thumbPath)} alt="" loading="lazy" decoding="async" />
@@ -201,11 +247,38 @@ function ClipCard({ clip, onOpen }: { clip: Clip; onOpen: (clip: Clip) => void }
         <span className="badge duration">{formatDuration(clip.durationMs)}</span>
         {clip.audioTracks > 1 && <span className="badge tracks">{clip.audioTracks} audio</span>}
       </div>
-      <div className="card-title">{clip.title}</div>
+      {renaming ? (
+        <input
+          className="card-title-input"
+          value={name}
+          autoFocus
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => setName(e.target.value)}
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") saveName();
+            if (e.key === "Escape") setRenaming(false);
+          }}
+          onBlur={saveName}
+        />
+      ) : (
+        <div
+          className="card-title editable"
+          title="Click to rename"
+          onClick={(e) => {
+            e.stopPropagation();
+            setName(clip.title);
+            setRenaming(true);
+          }}
+        >
+          {clip.title}
+        </div>
+      )}
       <div className="card-meta">
         {clip.height}p{formatFps(clip)} · {formatBytes(clip.sizeBytes)} · {formatDate(clip.createdAtMs)}
       </div>
-    </button>
+    </div>
   );
 }
 
