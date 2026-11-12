@@ -94,6 +94,24 @@ pub async fn clip_details(
     .await
 }
 
+/// Band levels over time for a clip's audio, for the visualizer.
+#[tauri::command]
+pub async fn clip_audio_levels(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: i64,
+) -> CommandResult<clipdeck_core::media::levels::AudioLevels> {
+    let tools = state.tools(&app).map_err(|e| e.to_string())?;
+    let library = state.library.clone();
+    blocking(move || {
+        let clip = library
+            .get(id)?
+            .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
+        clipdeck_core::media::levels::analyze(&tools, Path::new(&clip.path), clip.audio_tracks as usize)
+    })
+    .await
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ScanFinished {

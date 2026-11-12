@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { clipDetails, errorMessage, type Clip } from "./api";
 import { ClipEditor } from "./ClipEditor";
+import { Visualizer } from "./Visualizer";
 import { ClipFacts } from "./Player";
 import { channelLabel } from "./format";
 import * as mpv from "./mpv";
@@ -30,6 +31,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onClose, onUnavaila
   const [audioChoice, setAudioChoice] = useState("0");
   const [scrubTime, setScrubTime] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
   // Track names as written by the recorder (e.g. OBS). mpv doesn't read the
   // place MP4 files keep them, so they come from our own probe of the file.
   const [trackNames, setTrackNames] = useState<(string | null)[]>([]);
@@ -147,6 +149,20 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onClose, onUnavaila
             ← Library
           </button>
           <ClipEditor clip={clip} onChange={onChange} />
+          <div className="details-wrap">
+            <button onClick={() => setShowDetails(!showDetails)} aria-expanded={showDetails} title="File details">
+              Details
+            </button>
+            {showDetails && (
+              <>
+                <div className="filter-back" onMouseDown={() => setShowDetails(false)} />
+                <aside className="player-side details-pop">
+                  <p className="muted file-name">{clip.fileName}</p>
+                  <ClipFacts clip={clip} />
+                </aside>
+              </>
+            )}
+          </div>
         </header>
 
         {/* Transparent: mpv's picture shows through here. */}
@@ -192,7 +208,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onClose, onUnavaila
               {formatClock(time)} / {formatClock(state.duration)}
             </span>
 
-            <span className="spacer" />
+            <Visualizer clipId={clip.id} time={time} paused={state.paused || state.ended} />
 
             {state.audioTracks.length > 1 && (
               <label className="audio-select">
@@ -226,10 +242,6 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onClose, onUnavaila
         </div>
       </div>
 
-      <aside className="player-side">
-        <p className="muted file-name">{clip.fileName}</p>
-        <ClipFacts clip={clip} />
-      </aside>
     </div>
   );
 }

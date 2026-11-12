@@ -3,8 +3,6 @@ import { gameColor } from "./format";
 import { getObsStatus, onObsStatus, type ClipQuery, type ObsStatus, type SortKey } from "./api";
 import type { Filters, GroupBy } from "./Library";
 
-const NO_GAME = "\u0000none";
-
 const SORTS: { key: SortKey; label: string }[] = [
   { key: "date", label: "Date" },
   { key: "name", label: "Name" },
@@ -77,7 +75,18 @@ export function FilterMenu({
     });
 
   return (
-    <div className="filter-wrap">
+    <div className="filter-bar">
+      <button
+        className={query.ascending ? "rev-btn on" : "rev-btn"}
+        onClick={() => onQueryChange({ ...query, ascending: !query.ascending })}
+        title={query.ascending ? "Oldest / smallest first. Click to reverse." : "Newest / largest first. Click to reverse."}
+        aria-label="Reverse order"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M8 4v16M8 20l-4-4M8 20l4-4M16 20V4M16 4l-4 4M16 4l4 4" />
+        </svg>
+      </button>
+      <div className="filter-wrap">
       <button onClick={() => setOpen(!open)} aria-expanded={open}>
         Filters
         {active > 0 && <span className="filter-count">{active}</span>}
@@ -87,14 +96,16 @@ export function FilterMenu({
           <div className="filter-back" onMouseDown={() => setOpen(false)} />
           <div className="filter-pop">
             <h4>Show</h4>
-            <label>
-              <input
-                type="checkbox"
-                checked={filters.favoritesOnly}
-                onChange={(e) => onFiltersChange({ ...filters, favoritesOnly: e.target.checked })}
-              />
+            <button
+              className={filters.favoritesOnly ? "fav-toggle on" : "fav-toggle"}
+              onClick={() => onFiltersChange({ ...filters, favoritesOnly: !filters.favoritesOnly })}
+              aria-pressed={filters.favoritesOnly}
+            >
+              <svg width="34" height="34" viewBox="0 0 24 24" fill={filters.favoritesOnly ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
+                <path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.2 1.3-6.6L2.5 9.4l6.6-.8z" />
+              </svg>
               Favorites only
-            </label>
+            </button>
 
             <h4>Games</h4>
             <GamePicker games={games} selected={filters.games} onToggle={toggleGame} />
@@ -122,14 +133,6 @@ export function FilterMenu({
                 {s.label}
               </label>
             ))}
-            <label>
-              <input
-                type="checkbox"
-                checked={query.ascending}
-                onChange={(e) => onQueryChange({ ...query, ascending: e.target.checked })}
-              />
-              Reverse order
-            </label>
 
             {active > 0 && (
               <button style={{ marginTop: 8 }} onClick={() => onFiltersChange({ games: [], favoritesOnly: false, groupBy: "none" })}>
@@ -139,6 +142,7 @@ export function FilterMenu({
           </div>
         </>
       )}
+      </div>
     </div>
   );
 }
@@ -154,8 +158,8 @@ function GamePicker({
   onToggle: (game: string) => void;
 }) {
   const [search, setSearch] = useState("");
-  const label = (g: string) => (g === NO_GAME ? "No game" : g);
-  const options = [...games, NO_GAME].filter((g) => label(g).toLowerCase().includes(search.trim().toLowerCase()));
+  const label = (g: string) => g;
+  const options = games.filter((g) => label(g).toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <div className="filter-games">
       {selected.length > 0 && (
@@ -174,7 +178,7 @@ function GamePicker({
         {options.map((g) => (
           <label key={g}>
             <input type="checkbox" checked={selected.includes(g)} onChange={() => onToggle(g)} />
-            {g !== NO_GAME && <i className="game-dot" style={{ background: gameColor(g) }} />}
+            <i className="game-dot" style={{ background: gameColor(g) }} />
             {label(g)}
           </label>
         ))}

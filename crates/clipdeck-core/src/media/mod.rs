@@ -1,5 +1,6 @@
 //! Everything that talks to FFmpeg and FFprobe lives here.
 
+pub mod levels;
 pub mod probe;
 pub mod thumbnail;
 pub mod tools;

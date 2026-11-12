@@ -43,6 +43,8 @@ fn probe_and_thumbnail() {
         assert!((info.video.fps() - 59.94).abs() < 0.01, "{}", info.video.fps());
         assert!((2900..=3200).contains(&info.duration_ms), "{}", info.duration_ms);
         assert_eq!(info.audio.len(), 1);
+        let levels = clipdeck_core::media::levels::analyze(&tools, &clip, 1).unwrap();
+        assert!(levels.data.len() >= 80 * levels.bands, "{}", levels.data.len());
         assert_eq!(info.audio[0].codec, "aac");
         assert!(info.size_bytes > 0);
 

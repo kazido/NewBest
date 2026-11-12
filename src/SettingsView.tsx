@@ -31,19 +31,30 @@ interface Props {
   onRescan: () => void;
   onSortByGameChange: (enabled: boolean) => void;
   onGamesChanged: () => void;
+  page: SettingsPage;
   uiScale: number;
   onUiScaleChange: (scale: number) => void;
   layout: "folders" | "all";
   onLayoutChange: (layout: "folders" | "all") => void;
 }
 
+export type SettingsPage = "clips" | "app" | "obs" | "display" | "games" | "ffmpeg";
+export const SETTINGS_PAGES: { key: SettingsPage; label: string }[] = [
+  { key: "clips", label: "Clips" },
+  { key: "app", label: "App" },
+  { key: "obs", label: "OBS" },
+  { key: "display", label: "Display" },
+  { key: "games", label: "Games" },
+  { key: "ffmpeg", label: "FFmpeg" },
+];
+
 export function SettingsView(props: Props) {
   const { settings, tools, toolError, lastScan, scanning } = props;
   return (
     <div className="settings">
-      <h1>Settings</h1>
+      <h1>{SETTINGS_PAGES.find((p) => p.key === props.page)?.label}</h1>
 
-      <section>
+      <section hidden={props.page !== "clips"}>
         <Heading hint="The folder OBS saves replays to. Subfolders are included.">Clips folder</Heading>
         <div className="setting-row">
           <code>{settings?.sourceDir ?? "Not set"}</code>
@@ -76,7 +87,7 @@ export function SettingsView(props: Props) {
         )}
       </section>
 
-      <section>
+      <section hidden={props.page !== "clips"}>
         <Heading hint="While ClipDeck is running (including in the system tray), clips OBS saves appear in the library automatically.">
           New clips
         </Heading>
@@ -93,19 +104,19 @@ export function SettingsView(props: Props) {
         </label>
       </section>
 
-      <section>
+      <section hidden={props.page !== "app"}>
         <Heading>App</Heading>
         <AppPrefsForm />
       </section>
 
-      <section>
+      <section hidden={props.page !== "obs"}>
         <Heading hint={'ClipDeck talks to OBS through its WebSocket server. Turn it on once in OBS under Tools > WebSocket Server Settings, and copy the password from "Show Connect Info".'}>
           OBS
         </Heading>
         <ObsSettingsForm />
       </section>
 
-      <section>
+      <section hidden={props.page !== "display"}>
         <Heading hint="Makes everything bigger or smaller. You can also press Ctrl and + or -, or hold Ctrl and use the mouse wheel. Ctrl and 0 goes back to normal.">
           Interface size
         </Heading>
@@ -120,7 +131,7 @@ export function SettingsView(props: Props) {
         </label>
       </section>
 
-      <section>
+      <section hidden={props.page !== "display"}>
         <Heading hint="Folders shows clips the way they are laid out on the drive. All clips shows every clip together, with no folders.">
           Library view
         </Heading>
@@ -132,14 +143,14 @@ export function SettingsView(props: Props) {
         </label>
       </section>
 
-      <section>
+      <section hidden={props.page !== "games"}>
         <Heading hint="Rename a game on all its clips. Future clips from the same program use the new name. Files are not renamed or moved.">
           Games
         </Heading>
         <GamesList onChanged={props.onGamesChanged} />
       </section>
 
-      <section>
+      <section hidden={props.page !== "ffmpeg"}>
         <Heading hint="The tool ClipDeck uses to read clips and make thumbnails.">FFmpeg</Heading>
         {tools && (
           <>

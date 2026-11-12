@@ -31,7 +31,7 @@ interface Props {
 }
 
 export type GroupBy = "none" | "game" | "month";
-const NO_GAME = "\u0000none";
+const NO_GAME = "\u0000none"; // clips without a game only match when no game is selected
 
 /** What the Filters popup controls. An empty `games` list means every game. */
 export interface Filters {

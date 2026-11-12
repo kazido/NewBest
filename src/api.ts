@@ -118,6 +118,13 @@ export const renameClip = (id: number, title: string) => invoke<Clip>("rename_cl
 export const setClipGame = (id: number, game: string | null) => invoke<Clip>("set_clip_game", { id, game });
 export const revealInFolder = (path: string) => invoke<void>("reveal_in_folder", { path });
 export const setFavorite = (id: number, favorite: boolean) => invoke<Clip>("set_favorite", { id, favorite });
+export interface AudioLevels {
+  fps: number;
+  bands: number;
+  /** `bands` values from 0 to 255 for each row, row after row. */
+  data: number[];
+}
+export const clipAudioLevels = (id: number) => invoke<AudioLevels>("clip_audio_levels", { id });
 export const listGames = () => invoke<string[]>("list_games");
 export const renameGame = (oldName: string, newName: string) =>
   invoke<number>("rename_game", { old: oldName, new: newName });

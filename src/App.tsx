@@ -30,7 +30,7 @@ import { MenuProvider } from "./ContextMenu";
 import { PlayerView } from "./PlayerView";
 import { TitleBar } from "./TitleBar";
 import { useUiScale } from "./useUiScale";
-import { SettingsView } from "./SettingsView";
+import { SettingsView, SETTINGS_PAGES, type SettingsPage } from "./SettingsView";
 import { HOME, useNavigation } from "./navigation";
 
 /** How often the grid refreshes while a scan is adding clips. */
@@ -76,6 +76,7 @@ export default function App() {
   const layout = layoutPref.v;
   const setLayout = (v: "folders" | "all") => setLayoutPref({ v });
   const [filters, setFilters] = usePref<Filters>("filters2", DEFAULT_FILTERS);
+  const [settingsPage, setSettingsPage] = useState<SettingsPage>("clips");
   const [uiScale, setUiScale] = useUiScale();
   const shownOrder = useRef<Clip[]>([]);
   const [editingClip, setEditingClip] = useState<Clip | null>(null);
@@ -255,6 +256,15 @@ export default function App() {
           </svg>
           Settings
         </button>
+        {view === "settings" && (
+          <div className="settings-sub">
+            {SETTINGS_PAGES.map((p) => (
+              <button key={p.key} className={p.key === settingsPage ? "active" : ""} onClick={() => setSettingsPage(p.key)}>
+                {p.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="sidebar-foot">
           <ObsStatusPanel onError={setError} />
@@ -331,6 +341,7 @@ export default function App() {
             onRescan={rescan}
             onSortByGameChange={saveSortByGame}
             onGamesChanged={refresh}
+            page={settingsPage}
             uiScale={uiScale}
             onUiScaleChange={setUiScale}
             layout={layout}
