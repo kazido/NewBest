@@ -111,6 +111,8 @@ pub struct Clip {
     pub game: Option<String>,
     /// Starred by the user; favourites are shown first.
     pub favorite: bool,
+    /// Labels the user added, sorted by name.
+    pub tags: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -331,7 +333,9 @@ impl Library {
         let sql = format!(
             "SELECT {CLIP_COLUMNS} FROM clips
              WHERE status != 'missing'
-               AND (?1 IS NULL OR title LIKE ?1 ESCAPE '\\' OR file_name LIKE ?1 ESCAPE '\\')
+               AND (?1 IS NULL OR title LIKE ?1 ESCAPE '\\' OR file_name LIKE ?1 ESCAPE '\\'
+                    OR EXISTS (SELECT 1 FROM clip_tags ct JOIN tags t ON t.id = ct.tag_id
+                               WHERE ct.clip_id = clips.id AND t.name LIKE ?1 ESCAPE '\\'))
                AND (?2 IS NULL OR (
                     substr(path, 1, length(?2)) = ?2
                     AND (?3 OR instr(substr(path, length(?2) + 1), ?4) = 0)))
@@ -418,6 +422,34 @@ impl Library {
         self.conn()
             .execute("UPDATE clips SET game = ?2 WHERE id = ?1", params![id, game])?;
         Ok(())
+    }
+
+    /// Replace a clip's tags. Blank names are ignored and names are matched
+    /// without regard to case.
+    pub fn set_tags(&self, id: i64, tags: &[String]) -> Result<()> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        tx.execute("DELETE FROM clip_tags WHERE clip_id = ?1", [id])?;
+        for tag in tags.iter().map(|t| t.trim()).filter(|t| !t.is_empty()) {
+            tx.execute("INSERT OR IGNORE INTO tags (name) VALUES (?1)", [tag])?;
+            tx.execute(
+                "INSERT OR IGNORE INTO clip_tags (clip_id, tag_id)
+                 SELECT ?1, id FROM tags WHERE name = ?2",
+                params![id, tag],
+            )?;
+        }
+        // Tags nobody uses any more disappear from the lists.
+        tx.execute("DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM clip_tags)", [])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Every tag in use, sorted.
+    pub fn tags(&self) -> Result<Vec<String>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare("SELECT name FROM tags ORDER BY name COLLATE NOCASE")?;
+        let tags = stmt.query_map([], |row| row.get(0))?.collect::<std::result::Result<Vec<String>, _>>()?;
+        Ok(tags)
     }
 
     /// Forget a clip. The file itself is not touched.
@@ -567,7 +599,10 @@ impl Library {
 
 const CLIP_COLUMNS: &str = "id, path, file_name, title, size_bytes, created_at_ms, duration_ms, \
      width, height, fps_num, fps_den, video_codec, container, bit_rate, audio_tracks, \
-     thumb_path, status, game, favorite";
+     thumb_path, status, game, favorite, \
+     (SELECT group_concat(name, char(31)) FROM (
+          SELECT t.name AS name FROM clip_tags ct JOIN tags t ON t.id = ct.tag_id
+          WHERE ct.clip_id = clips.id ORDER BY t.name COLLATE NOCASE))";
 
 fn clip_from_row(row: &Row<'_>) -> rusqlite::Result<Clip> {
     Ok(Clip {
@@ -590,6 +625,10 @@ fn clip_from_row(row: &Row<'_>) -> rusqlite::Result<Clip> {
         status: ClipStatus::parse(&row.get::<_, String>(16)?),
         game: row.get(17)?,
         favorite: row.get::<_, i64>(18)? != 0,
+        tags: row
+            .get::<_, Option<String>>(19)?
+            .map(|joined| joined.split('\u{1f}').map(str::to_string).collect())
+            .unwrap_or_default(),
     })
 }
 

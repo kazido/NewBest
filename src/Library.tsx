@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMenu } from "./ContextMenu";
-import { ConfirmDelete, GameDialog, SelectionBar } from "./BulkActions";
+import { ConfirmDelete, GameDialog, SelectionBar, TagDialog } from "./BulkActions";
 import { FilterMenu, StatusChip } from "./FilterMenu";
-import { errorMessage, fileUrl, deleteClips, renameClip, revealInFolder, setClipGame, setFavorite, type Clip, type ClipQuery, type Folder } from "./api";
+import { errorMessage, fileUrl, deleteClips, renameClip, revealInFolder, setClipGame, setClipTags, setFavorite, type Clip, type ClipQuery, type Folder } from "./api";
 import { gameColor, formatBytes, formatDate, formatDuration, formatFps } from "./format";
 
 const MIN_CARD_WIDTH = 260;
@@ -39,10 +39,11 @@ const NO_GAME = "\u0000none"; // clips without a game only match when no game is
 /** What the Filters popup controls. An empty `games` list means every game. */
 export interface Filters {
   games: string[];
+  tags: string[];
   favoritesOnly: boolean;
   groupBy: GroupBy;
 }
-export const DEFAULT_FILTERS: Filters = { games: [], favoritesOnly: false, groupBy: "none" };
+export const DEFAULT_FILTERS: Filters = { games: [], tags: [], favoritesOnly: false, groupBy: "none" };
 
 type Item = { kind: "folder"; folder: Folder } | { kind: "clip"; clip: Clip };
 /** What the cards need to take part in selecting clips. */
@@ -66,10 +67,13 @@ function monthLabel(ms: number): string {
 /** Folders first, then favourites, then the rest (grouped if asked). */
 function buildSections(folders: Folder[], clips: Clip[], filters: Filters): Section[] {
   const { groupBy, games, favoritesOnly } = filters;
-  const filtering = games.length > 0 || favoritesOnly;
+  const wantedTags = filters.tags ?? [];
+  const filtering = games.length > 0 || wantedTags.length > 0 || favoritesOnly;
   const shown = clips.filter(
     (c) =>
-      (games.length === 0 || games.includes(c.game ?? NO_GAME)) && (!favoritesOnly || c.favorite),
+      (games.length === 0 || games.includes(c.game ?? NO_GAME)) &&
+      (wantedTags.length === 0 || c.tags.some((t) => wantedTags.includes(t))) &&
+      (!favoritesOnly || c.favorite),
   );
   const sections: Section[] = [];
   if (folders.length > 0 && !filtering) {
@@ -109,6 +113,10 @@ export function Library(props: Props) {
     () => [...new Set(clips.map((c) => c.game).filter((g): g is string => !!g))].sort((a, b) => a.localeCompare(b)),
     [clips],
   );
+  const tags = useMemo(
+    () => [...new Set(clips.flatMap((c) => c.tags))].sort((a, b) => a.localeCompare(b)),
+    [clips],
+  );
   const sections = useMemo(
     () => buildSections(folders, clips, filters),
     [folders, clips, filters],
@@ -124,6 +132,7 @@ export function Library(props: Props) {
   const anchor = useRef<number | null>(null);
   const [toDelete, setToDelete] = useState<Clip[] | null>(null);
   const [pickingGame, setPickingGame] = useState(false);
+  const [pickingTags, setPickingTags] = useState(false);
   const chosen = shownClips.filter((c) => selected.has(c.id));
 
   // Selections only ever hold clips that are still on screen.
@@ -207,6 +216,7 @@ export function Library(props: Props) {
           filters={filters}
           onFiltersChange={onFiltersChange}
           games={games}
+          tags={tags}
           query={query}
           onQueryChange={onQueryChange}
         />
@@ -214,7 +224,7 @@ export function Library(props: Props) {
 
       {empty ? (
         <div className="empty">
-          <p>{searching || filters.games.length > 0 || filters.favoritesOnly ? "No clips match." : "No clips in this folder yet."}</p>
+          <p>{searching || filters.games.length > 0 || filters.tags.length > 0 || filters.favoritesOnly ? "No clips match." : "No clips in this folder yet."}</p>
         </div>
       ) : (
         <Grid
@@ -233,6 +243,7 @@ export function Library(props: Props) {
           allFavorite={chosen.every((c) => c.favorite)}
           onFavorite={() => favoriteSelected().catch((e) => alert(errorMessage(e)))}
           onGame={() => setPickingGame(true)}
+          onTags={() => setPickingTags(true)}
           onDelete={() => setToDelete(chosen)}
           onClear={() => setSelected(new Set())}
         />
@@ -246,6 +257,20 @@ export function Library(props: Props) {
             setToDelete(null);
             setSelected(new Set());
             props.onRefresh();
+          }}
+        />
+      )}
+      {pickingTags && (
+        <TagDialog
+          count={chosen.length}
+          onCancel={() => setPickingTags(false)}
+          onSave={async (added) => {
+            for (const clip of chosen) {
+              const merged = [...clip.tags];
+              for (const t of added) if (!merged.some((x) => x.toLowerCase() === t.toLowerCase())) merged.push(t);
+              if (merged.length !== clip.tags.length) onClipChange(await setClipTags(clip.id, merged));
+            }
+            setPickingTags(false);
           }}
         />
       )}

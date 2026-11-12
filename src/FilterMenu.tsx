@@ -45,12 +45,14 @@ export function FilterMenu({
   filters,
   onFiltersChange,
   games,
+  tags,
   query,
   onQueryChange,
 }: {
   filters: Filters;
   onFiltersChange: (filters: Filters) => void;
   games: string[];
+  tags: string[];
   query: ClipQuery;
   onQueryChange: (query: ClipQuery) => void;
 }) {
@@ -67,7 +69,12 @@ export function FilterMenu({
     return () => window.removeEventListener("keydown", onKey, true);
   }, [open]);
 
-  const active = filters.games.length + (filters.favoritesOnly ? 1 : 0) + (filters.groupBy !== "none" ? 1 : 0);
+  const active = filters.games.length + filters.tags.length + (filters.favoritesOnly ? 1 : 0) + (filters.groupBy !== "none" ? 1 : 0);
+  const toggleTag = (tag: string) =>
+    onFiltersChange({
+      ...filters,
+      tags: filters.tags.includes(tag) ? filters.tags.filter((t) => t !== tag) : [...filters.tags, tag],
+    });
   const toggleGame = (game: string) =>
     onFiltersChange({
       ...filters,
@@ -91,7 +98,7 @@ export function FilterMenu({
       {active > 0 && (
         <button
           className="clear-btn"
-          onClick={() => onFiltersChange({ games: [], favoritesOnly: false, groupBy: "none" })}
+          onClick={() => onFiltersChange({ games: [], tags: [], favoritesOnly: false, groupBy: "none" })}
           title="Clear all filters"
         >
           Clear filters ×
@@ -121,6 +128,13 @@ export function FilterMenu({
             <h4>Games</h4>
             <GamePicker games={games} selected={filters.games} onToggle={toggleGame} />
 
+            {tags.length > 0 && (
+              <>
+                <h4>Tags</h4>
+                <GamePicker games={tags} selected={filters.tags} onToggle={toggleTag} />
+              </>
+            )}
+
             <h4>Group by</h4>
             {GROUPS.map((g) => (
               <label key={g.key}>
@@ -146,7 +160,7 @@ export function FilterMenu({
             ))}
 
             {active > 0 && (
-              <button style={{ marginTop: 8 }} onClick={() => onFiltersChange({ games: [], favoritesOnly: false, groupBy: "none" })}>
+              <button style={{ marginTop: 8 }} onClick={() => onFiltersChange({ games: [], tags: [], favoritesOnly: false, groupBy: "none" })}>
                 Clear filters
               </button>
             )}

@@ -54,6 +54,7 @@ export interface Clip {
   status: ClipStatus;
   game: string | null;
   favorite: boolean;
+  tags: string[];
 }
 
 export type SortKey = "date" | "name" | "duration" | "size";
@@ -126,6 +127,8 @@ export interface AudioLevels {
 }
 export const clipAudioLevels = (id: number) => invoke<AudioLevels>("clip_audio_levels", { id });
 export const deleteClips = (ids: number[]) => invoke<number[]>("delete_clips", { ids });
+export const setClipTags = (id: number, tags: string[]) => invoke<Clip>("set_clip_tags", { id, tags });
+export const listTags = () => invoke<string[]>("list_tags");
 export const listGames = () => invoke<string[]>("list_games");
 export const renameGame = (oldName: string, newName: string) =>
   invoke<number>("rename_game", { old: oldName, new: newName });

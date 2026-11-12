@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { errorMessage, listGames, type Clip } from "./api";
+import { errorMessage, listGames, listTags, type Clip } from "./api";
 
 /** The bar that appears at the bottom of the library while clips are selected. */
 export function SelectionBar({
@@ -7,6 +7,7 @@ export function SelectionBar({
   allFavorite,
   onFavorite,
   onGame,
+  onTags,
   onDelete,
   onClear,
 }: {
@@ -14,6 +15,7 @@ export function SelectionBar({
   allFavorite: boolean;
   onFavorite: () => void;
   onGame: () => void;
+  onTags: () => void;
   onDelete: () => void;
   onClear: () => void;
 }) {
@@ -22,6 +24,7 @@ export function SelectionBar({
       <strong>{count} selected</strong>
       <button onClick={onFavorite}>{allFavorite ? "Remove favorites" : "Favorite"}</button>
       <button onClick={onGame}>Set game…</button>
+      <button onClick={onTags}>Add tags…</button>
       <button className="danger" onClick={onDelete}>
         Delete…
       </button>
@@ -148,6 +151,86 @@ export function GameDialog({
               {games.map((g) => (
                 <button key={g} className={g === game ? "chip on" : "chip"} onClick={() => setGame(g === game ? "" : g)}>
                   {g}
+                </button>
+              ))}
+            </div>
+          )}
+          {problem && <span className="bad small">{problem}</span>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Pick tags to add to every selected clip. */
+export function TagDialog({
+  count,
+  onSave,
+  onCancel,
+}: {
+  count: number;
+  onSave: (tags: string[]) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [all, setAll] = useState<string[]>([]);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    listTags().then(setAll).catch(() => {});
+  }, []);
+
+  const toggle = (t: string) =>
+    setChosen((c) => (c.includes(t) ? c.filter((x) => x !== t) : [...c, t]));
+  const options = [...new Set([...all, ...chosen])];
+
+  async function save() {
+    setBusy(true);
+    try {
+      await onSave(chosen);
+    } catch (e) {
+      setProblem(errorMessage(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="modal-back" onMouseDown={onCancel}>
+      <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
+        <h2>Add tags to {count === 1 ? "1 clip" : `${count} clips`}</h2>
+        <div className="clip-form">
+          <div className="clip-editor">
+            <input
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && text.trim()) {
+                  if (!chosen.includes(text.trim())) toggle(text.trim());
+                  setText("");
+                }
+                if (e.key === "Escape") {
+                  e.stopPropagation();
+                  onCancel();
+                }
+              }}
+              placeholder="Type a new tag and press Enter"
+              aria-label="New tag"
+              autoFocus
+            />
+            <button className="primary" onClick={save} disabled={busy || chosen.length === 0}>
+              Add
+            </button>
+            <button onClick={onCancel} disabled={busy}>
+              Cancel
+            </button>
+          </div>
+          {options.length > 0 && (
+            <div className="game-chips">
+              {options.map((t) => (
+                <button key={t} className={chosen.includes(t) ? "chip on" : "chip"} onClick={() => toggle(t)}>
+                  {t}
                 </button>
               ))}
             </div>

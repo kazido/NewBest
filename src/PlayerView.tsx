@@ -231,7 +231,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onClose, onUnavaila
             )}
 
             <button
-              className="frame-btn"
+              className="frame-btn icon-only"
               onClick={() => run(mpv.setMuted(!state.muted))}
               title={state.muted ? "Unmute (M)" : "Mute (M)"}
               aria-label={state.muted ? "Unmute" : "Mute"}

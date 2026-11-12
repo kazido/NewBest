@@ -98,6 +98,8 @@ pub fn run() {
             commands::library::set_favorite,
             commands::library::clip_audio_levels,
             commands::library::delete_clips,
+            commands::library::set_clip_tags,
+            commands::library::list_tags,
             commands::library::rename_clip,
             commands::library::set_clip_game,
             commands::library::list_games,

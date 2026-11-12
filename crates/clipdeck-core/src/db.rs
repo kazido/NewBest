@@ -45,6 +45,17 @@ const MIGRATIONS: &[&str] = &[
     );",
     // 3: favourite clips
     "ALTER TABLE clips ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0;",
+    // 4: tags
+    "CREATE TABLE tags (
+        id   INTEGER PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE COLLATE NOCASE
+    );
+    CREATE TABLE clip_tags (
+        clip_id INTEGER NOT NULL REFERENCES clips(id) ON DELETE CASCADE,
+        tag_id  INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+        PRIMARY KEY (clip_id, tag_id)
+    );
+    CREATE INDEX clip_tags_tag ON clip_tags(tag_id);",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

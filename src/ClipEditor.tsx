@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { errorMessage, listGames, renameClip, setClipGame, type Clip } from "./api";
+import { errorMessage, listGames, listTags, renameClip, setClipGame, setClipTags, type Clip } from "./api";
 
 /** Name and game fields for one clip. Every game already used is offered as a button. */
 export function ClipForm({
@@ -151,6 +151,7 @@ export function ClipEditor({ clip, onChange }: { clip: Clip; onChange: (clip: Cl
         </h2>
       )}
       <GamePicker clip={clip} onChange={onChange} />
+      <TagsEditor clip={clip} onChange={onChange} />
     </>
   );
 }
@@ -208,6 +209,76 @@ function GamePicker({ clip, onChange }: { clip: Clip; onChange: (clip: Clip) => 
                 Remove game
               </button>
             )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The clip's tags as small labels. Picking or removing one saves straight away. */
+function TagsEditor({ clip, onChange }: { clip: Clip; onChange: (clip: Clip) => void }) {
+  const [open, setOpen] = useState(false);
+  const [all, setAll] = useState<string[]>([]);
+  const [text, setText] = useState("");
+
+  async function save(tags: string[]) {
+    try {
+      onChange(await setClipTags(clip.id, tags));
+    } catch (e) {
+      alert(errorMessage(e));
+    }
+  }
+  const has = (t: string) => clip.tags.some((x) => x.toLowerCase() === t.toLowerCase());
+  const toggle = (t: string) => save(has(t) ? clip.tags.filter((x) => x.toLowerCase() !== t.toLowerCase()) : [...clip.tags, t]);
+
+  return (
+    <div className="game-picker">
+      <div className="tag-row">
+        {clip.tags.map((t) => (
+          <span key={t} className="tag-chip">
+            {t}
+            <button onClick={() => toggle(t)} aria-label={`Remove tag ${t}`} title="Remove tag">
+              ×
+            </button>
+          </span>
+        ))}
+        <button
+          className="game-tag empty"
+          onClick={() => {
+            if (open) return setOpen(false);
+            setText("");
+            listTags().then(setAll).catch(() => {});
+            setOpen(true);
+          }}
+          title="Add a tag"
+        >
+          + Tag
+        </button>
+      </div>
+      {open && (
+        <>
+          <div className="filter-back" onMouseDown={() => setOpen(false)} />
+          <div className="game-pop" onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), setOpen(false))}>
+            <input
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && text.trim()) {
+                  if (!has(text.trim())) toggle(text.trim());
+                  setText("");
+                }
+              }}
+              placeholder="Type a new tag and press Enter"
+              autoFocus
+            />
+            <div className="game-chips">
+              {all.map((t) => (
+                <button key={t} className={has(t) ? "chip on" : "chip"} onClick={() => toggle(t)}>
+                  {t}
+                </button>
+              ))}
+            </div>
           </div>
         </>
       )}

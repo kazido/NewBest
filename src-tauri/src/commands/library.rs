@@ -227,3 +227,16 @@ pub async fn delete_clips(state: State<'_, AppState>, ids: Vec<i64>) -> CommandR
     })
     .await
 }
+
+/// Replace a clip's tags.
+#[tauri::command]
+pub fn set_clip_tags(state: State<'_, AppState>, id: i64, tags: Vec<String>) -> CommandResult<Clip> {
+    let e = |e: Error| e.to_string();
+    state.library.set_tags(id, &tags).map_err(e)?;
+    state.library.get(id).map_err(e)?.ok_or_else(|| "Clip not found.".to_string())
+}
+
+#[tauri::command]
+pub fn list_tags(state: State<'_, AppState>) -> CommandResult<Vec<String>> {
+    state.library.tags().map_err(|e| e.to_string())
+}
