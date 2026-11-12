@@ -34,7 +34,7 @@ import { CleanupView } from "./CleanupView";
 import { PlayerView } from "./PlayerView";
 import { TitleBar } from "./TitleBar";
 import { useUiScale } from "./useUiScale";
-import { useFont, useMotion, useTheme } from "./useTheme";
+import { useFont, useFxQuality, useMotion, useTheme } from "./useTheme";
 import { GuideView } from "./GuideView";
 import { Tour } from "./Tour";
 import { ThemeFX } from "./ThemeFX";
@@ -88,6 +88,7 @@ export default function App() {
   const [uiScale, setUiScale] = useUiScale();
   const [theme, setTheme] = useTheme();
   const [motion, setMotion] = useMotion();
+  const [fxQuality, setFxQuality] = useFxQuality();
   const [font, setFont] = useFont();
   const [cleanupPlaying, setCleanupPlaying] = useState(false);
   const shownOrder = useRef<Clip[]>([]);
@@ -287,7 +288,7 @@ export default function App() {
     <GameIconProvider>
     <TagColorProvider>
     <NoticeProvider>
-    <ThemeFX theme={theme} motion={motion} paused={inPlayer || cleanupPlaying} />
+    <ThemeFX theme={theme} motion={motion} paused={inPlayer || cleanupPlaying} quality={fxQuality} />
     <MenuProvider>
     {tourOn && <Tour onClose={() => setTourOn(false)} onGoTo={(v) => { if (view !== v) go(v === "library" ? HOME : { view: v, folder: place.folder, clipId: null }); }} />}
     <div className="shell">
@@ -454,6 +455,8 @@ export default function App() {
             onFontChange={setFont}
             motion={motion}
             onMotionChange={setMotion}
+            fxQuality={fxQuality}
+            onFxQualityChange={setFxQuality}
             theme={theme}
             onThemeChange={setTheme}
             uiScale={uiScale}

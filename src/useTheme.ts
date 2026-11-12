@@ -76,6 +76,31 @@ export function useMotion(): [boolean, (on: boolean) => void] {
   return [on, set];
 }
 
+/** How much work the premium theme effects do: High is sharpest, Balanced is lighter on the graphics card, Light is lightest. */
+export type FxQuality = "high" | "balanced" | "light";
+
+export function storedFxQuality(): FxQuality {
+  try {
+    const v = localStorage.getItem("fxQuality");
+    return v === "high" || v === "light" ? v : "balanced";
+  } catch {
+    return "balanced";
+  }
+}
+
+export function useFxQuality(): [FxQuality, (q: FxQuality) => void] {
+  const [quality, setState] = useState<FxQuality>(storedFxQuality);
+  const set = useCallback((next: FxQuality) => {
+    setState(next);
+    try {
+      localStorage.setItem("fxQuality", next);
+    } catch {
+      /* not saved */
+    }
+  }, []);
+  return [quality, set];
+}
+
 /** Fonts the person can choose to use everywhere, in place of each theme's own. All come with Windows. */
 export const FONTS: { key: string; label: string; stack: string }[] = [
   { key: "theme", label: "Each theme's own", stack: "" },

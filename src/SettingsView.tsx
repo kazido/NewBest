@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { UI_SCALES } from "./useUiScale";
-import { FONTS, THEMES, THEME_GROUPS, type ThemeName } from "./useTheme";
+import { FONTS, THEMES, THEME_GROUPS, type FxQuality, type ThemeName } from "./useTheme";
 import { assignGames, pickProgramFile, suggestGames, type GameSuggestion } from "./api";
 import { useGameIcons } from "./GameIcons";
 import {
@@ -43,6 +43,8 @@ interface Props {
   onFontChange: (key: string) => void;
   motion: boolean;
   onMotionChange: (on: boolean) => void;
+  fxQuality: FxQuality;
+  onFxQualityChange: (q: FxQuality) => void;
   theme: ThemeName;
   onThemeChange: (theme: ThemeName) => void;
   uiScale: number;
@@ -192,6 +194,18 @@ export function SettingsView(props: Props) {
             <input type="checkbox" checked={props.motion} onChange={(e) => props.onMotionChange(e.target.checked)} />
             <span>{props.motion ? "On" : "Off"}</span>
           </label>
+        </div>
+
+        <div className="setting-line">
+          <div className="line-text">
+            <strong data-hint="Premium themes draw a live effect behind the app. Balanced is lighter on your graphics card and looks almost the same. Choose Light if it ever stutters, or High if you want it as sharp as possible.">Effect quality</strong>
+            <span className="muted small">For the premium themes' moving backgrounds.</span>
+          </div>
+          <select value={props.fxQuality} onChange={(e) => props.onFxQualityChange(e.target.value as FxQuality)}>
+            <option value="high">High (sharpest, 60 fps)</option>
+            <option value="balanced">Balanced (60 fps)</option>
+            <option value="light">Light (30 fps)</option>
+          </select>
         </div>
 
         <div className="setting-line">
