@@ -51,6 +51,20 @@ fn locate_one(name: &'static str, extra_dirs: &[PathBuf]) -> Result<PathBuf> {
     }
 }
 
+/// Make text safe to place inside a single-quoted PowerShell string. PowerShell treats the
+/// curly quotes (as in "Don’t") like the plain one, so each of them must be doubled too, or a
+/// file name could end the string early and run as a command.
+pub fn ps_escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        out.push(c);
+        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}') {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// Build a `Command` that never pops up a console window on Windows.
 pub(crate) fn command(program: &Path) -> Command {
     let mut cmd = Command::new(program);
@@ -97,11 +111,24 @@ pub fn stop_helpers_using(path: &Path) {
     if !cfg!(windows) {
         return;
     }
-    let quoted = path.to_string_lossy().replace(char::from(39), "''");
+    let quoted = ps_escape(&path.to_string_lossy());
     let script = format!(
         "Get-CimInstance Win32_Process | Where-Object {{ ($_.Name -eq 'ffmpeg.exe' -or $_.Name -eq 'ffprobe.exe') -and $_.CommandLine -and $_.CommandLine.Contains('{quoted}') }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}"
     );
     let _ = command(Path::new("powershell"))
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .output();
+}
+
+#[cfg(test)]
+mod ps_tests {
+    use super::ps_escape;
+
+    #[test]
+    fn every_kind_of_single_quote_is_doubled() {
+        assert_eq!(ps_escape("it's"), "it''s");
+        assert_eq!(ps_escape("Don\u{2019}t"), "Don\u{2019}\u{2019}t");
+        assert_eq!(ps_escape("a\u{2018}b\u{201A}c\u{201B}d"), "a\u{2018}\u{2018}b\u{201A}\u{201A}c\u{201B}\u{201B}d");
+        assert_eq!(ps_escape("plain"), "plain");
+    }
 }

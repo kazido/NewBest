@@ -162,7 +162,7 @@ pub fn extract_icon(exe: &Path, out: &Path) -> crate::Result<()> {
     if let Some(parent) = out.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let quote = |p: &Path| p.to_string_lossy().replace(char::from(39), "''");
+    let quote = |p: &Path| crate::media::tools::ps_escape(&p.to_string_lossy());
     let script = format!(
         "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.Drawing; \
          $i = [System.Drawing.Icon]::ExtractAssociatedIcon('{}'); \

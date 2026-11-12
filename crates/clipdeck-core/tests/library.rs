@@ -300,6 +300,10 @@ fn scan_and_query() {
     assert_eq!(again.len(), 1);
     assert_eq!(library.get(gamma.id).unwrap().unwrap().file_name, "My clip (2).mp4");
     assert!(clipdeck_core::organize::move_clips(&library, &clips, &[gamma.id], &root).is_err());
+    // Climbing out of the clips folder with ".." is refused.
+    let sneaky = clips.join("..").join("elsewhere");
+    assert!(clipdeck_core::organize::move_clips(&library, &clips, &[gamma.id], &sneaky).is_err());
+    assert!(clipdeck_core::organize::create_folder(&clips, &clips.join(".."), "x").is_err());
     assert!(clipdeck_core::organize::list_dirs(&clips).iter().any(|d| d.ends_with("Level 1")));
     std::fs::remove_file(clips.join("My clip.mp4")).unwrap();
     std::fs::rename(clips.join("My clip (2).mp4"), gamma_path).unwrap();

@@ -1,10 +1,15 @@
 //! Moving clips between folders, so the folders on the drive match what the app shows.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::games::safe_file_name;
 use crate::library::Library;
 use crate::{Error, Result};
+
+/// True if `path` is `root` or inside it, with no ".." tricks to climb back out.
+fn inside(root: &Path, path: &Path) -> bool {
+    path.starts_with(root) && !path.components().any(|c| c == Component::ParentDir)
+}
 
 /// Every folder inside `root` (at any depth), sorted, with full paths.
 pub fn list_dirs(root: &Path) -> Vec<String> {
@@ -28,7 +33,7 @@ pub fn list_dirs(root: &Path) -> Vec<String> {
 /// Make a folder called `name` inside `parent` (which must be `root` or inside it).
 /// An existing folder of that name is fine. Returns its path.
 pub fn create_folder(root: &Path, parent: &Path, name: &str) -> Result<PathBuf> {
-    if !parent.starts_with(root) {
+    if !inside(root, parent) {
         return Err(Error::NotADirectory(parent.to_path_buf()));
     }
     let folder = parent.join(safe_file_name(name));
@@ -40,7 +45,7 @@ pub fn create_folder(root: &Path, parent: &Path, name: &str) -> Result<PathBuf> 
 /// library. Each file is named after the clip's title. A clip never overwrites a file already there: it gets "(2)" and so on.
 /// Returns the ids that were moved.
 pub fn move_clips(library: &Library, root: &Path, ids: &[i64], dest: &Path) -> Result<Vec<i64>> {
-    if !dest.starts_with(root) {
+    if !inside(root, dest) {
         return Err(Error::NotADirectory(dest.to_path_buf()));
     }
     std::fs::create_dir_all(dest)?;

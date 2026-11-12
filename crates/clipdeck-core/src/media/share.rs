@@ -193,7 +193,7 @@ pub fn clean_old(folder: &Path) {
 
 /// Put a file on the clipboard the way Explorer does, so pasting into Discord attaches it.
 pub fn copy_file_to_clipboard(path: &Path) -> Result<()> {
-    let quoted = path.to_string_lossy().replace('\'', "''");
+    let quoted = super::tools::ps_escape(&path.to_string_lossy());
     run(
         "powershell",
         command(Path::new("powershell")).args([
@@ -213,7 +213,7 @@ pub fn copy_files_to_clipboard(paths: &[PathBuf]) -> Result<()> {
     }
     let list = paths
         .iter()
-        .map(|p| format!("'{}'", p.to_string_lossy().replace(char::from(39), "''")))
+        .map(|p| format!("'{}'", super::tools::ps_escape(&p.to_string_lossy())))
         .collect::<Vec<_>>()
         .join(",");
     run(
