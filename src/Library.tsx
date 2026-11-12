@@ -5,7 +5,7 @@ import { useNotice } from "./Notice";
 import * as mpv from "./mpv";
 import { ConfirmDelete, GameDialog, SelectionBar, TagDialog } from "./BulkActions";
 import { FilterMenu, StatusChip } from "./FilterMenu";
-import { errorMessage, fileUrl, copyClipFile, deleteClips, renameClip, revealInFolder, setClipGame, setClipTags, setFavorite, type Clip, type ClipQuery, type Folder } from "./api";
+import { errorMessage, fileUrl, copyClipFile, copyClipFiles, deleteClips, renameClip, revealInFolder, setClipGame, setClipTags, setFavorite, type Clip, type ClipQuery, type Folder } from "./api";
 import { gameColor, formatBytes, formatDate, formatDuration, formatFps } from "./format";
 
 const MIN_CARD_WIDTH = 260;
@@ -135,6 +135,7 @@ export function Library(props: Props) {
   const [pickingGame, setPickingGame] = useState(false);
   const [pickingTags, setPickingTags] = useState(false);
   const chosen = shownClips.filter((c) => selected.has(c.id));
+  const notify = useNotice();
 
   // Selections only ever hold clips that are still on screen.
   useEffect(() => {
@@ -177,6 +178,13 @@ export function Library(props: Props) {
     const onKey = (e: KeyboardEvent) => {
       const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLSelectElement;
       if (typing || selected.size === 0) return;
+      if (e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "c" && !window.getSelection()?.toString()) {
+        e.preventDefault();
+        copyClipFiles(chosen.map((c) => c.id))
+          .then(() => notify(chosen.length === 1 ? "Copied. Paste it into Discord or a folder with Ctrl+V." : `Copied ${chosen.length} clips. Paste them into a folder with Ctrl+V.`))
+          .catch((err) => notify(errorMessage(err), "bad"));
+        return;
+      }
       if (e.key === "Escape") {
         e.preventDefault();
         setSelected(new Set());

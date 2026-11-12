@@ -158,6 +158,7 @@ export const markPendingDelete = (id: number, pending: boolean) =>
 export const finishPendingDeletes = () => invoke<{ count: number; bytes: number }>("finish_pending_deletes");
 export const setClipNotes = (id: number, notes: string) => invoke<Clip>("set_clip_notes", { id, notes });
 export const copyClipFile = (id: number) => invoke<void>("copy_clip_file", { id });
+export const copyClipFiles = (ids: number[]) => invoke<void>("copy_clip_files", { ids });
 
 export interface Usage {
   name: string | null;

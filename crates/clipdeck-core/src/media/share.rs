@@ -206,6 +206,23 @@ pub fn copy_file_to_clipboard(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Put several files on the clipboard at once.
+pub fn copy_files_to_clipboard(paths: &[PathBuf]) -> Result<()> {
+    if paths.is_empty() {
+        return Ok(());
+    }
+    let list = paths
+        .iter()
+        .map(|p| format!("'{}'", p.to_string_lossy().replace(''', "''")))
+        .collect::<Vec<_>>()
+        .join(",");
+    run(
+        "powershell",
+        command(Path::new("powershell")).args(["-NoProfile", "-NonInteractive", "-Command", &format!("Set-Clipboard -LiteralPath {list}")]),
+    )?;
+    Ok(())
+}
+
 /// A free name in `folder` for `<stem> (discord).mp4`.
 pub fn output_path(folder: &Path, title: &str) -> PathBuf {
     let stem = safe_name(title);

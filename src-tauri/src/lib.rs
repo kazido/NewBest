@@ -113,6 +113,7 @@ pub fn run() {
             commands::library::suggest_games,
             commands::library::assign_games,
             commands::library::copy_clip_file,
+            commands::library::copy_clip_files,
             commands::library::cleanup_info,
             commands::library::cleanup_batch,
             commands::library::set_reviewed,

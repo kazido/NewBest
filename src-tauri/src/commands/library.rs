@@ -522,6 +522,22 @@ pub fn assign_games(state: State<'_, AppState>, ids: Vec<i64>, game: String) -> 
     state.library.set_games(&ids, Some(game)).map_err(|e| e.to_string())
 }
 
+/// Copy several clips' files to the clipboard at once.
+#[tauri::command]
+pub async fn copy_clip_files(state: State<'_, AppState>, ids: Vec<i64>) -> CommandResult<()> {
+    let library = state.library.clone();
+    blocking(move || {
+        let mut paths = Vec::new();
+        for id in ids {
+            if let Some(clip) = library.get(id)? {
+                paths.push(PathBuf::from(clip.path));
+            }
+        }
+        clipdeck_core::media::share::copy_files_to_clipboard(&paths)
+    })
+    .await
+}
+
 /// Copy a clip's file to the clipboard, so it can be pasted into Discord, Explorer and so on.
 #[tauri::command]
 pub async fn copy_clip_file(state: State<'_, AppState>, id: i64) -> CommandResult<()> {

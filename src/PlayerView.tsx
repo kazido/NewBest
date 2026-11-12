@@ -298,6 +298,14 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
     const typing =
       e.target instanceof HTMLSelectElement ||
       (e.target instanceof HTMLInputElement && e.target.type === "text");
+    // Ctrl+C copies the clip itself, unless some text is selected to copy.
+    if (!typing && e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "c" && !window.getSelection()?.toString()) {
+      copyClipFile(clip.id)
+        .then(() => notify("Copied. Paste it into Discord or a folder with Ctrl+V."))
+        .catch((err) => notify(errorMessage(err), "bad"));
+      e.preventDefault();
+      return;
+    }
     // Ctrl + arrow keys move to the previous or next clip.
     if (!typing && e.ctrlKey && !e.altKey && !e.metaKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       const go = e.key === "ArrowLeft" ? onPrev : onNext;
@@ -336,7 +344,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
           <ClipEditor clip={clip} onChange={onChange} />
           <div className="head-actions">
           <button
-            className="delete-btn"
+            className="head-btn"
             onClick={() =>
               copyClipFile(clip.id)
                 .then(() => notify("Copied. Paste it into Discord or a folder with Ctrl+V."))
