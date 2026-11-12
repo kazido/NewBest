@@ -321,8 +321,8 @@ export const onWindowHidden = (handler: () => void): Promise<UnlistenFn> =>
   listen("window-hidden", handler);
 
 /** Show the system folder picker. Resolves to null if the user cancels. */
-export async function pickFolder(): Promise<string | null> {
-  const picked = await open({ directory: true, multiple: false });
+export async function pickFolder(startIn?: string): Promise<string | null> {
+  const picked = await open({ directory: true, multiple: false, defaultPath: startIn });
   return typeof picked === "string" ? picked : null;
 }
 

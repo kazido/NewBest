@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { clipDetails, clipFilmstrip, clipKeyframes, copyClipFile, deleteClips, errorMessage, setClipNotes, type Clip, type Filmstrip } from "./api";
+import { clipDetails, clipFilmstrip, clipKeyframes, copyClipFile, deleteClips, errorMessage, revealInFolder, setClipNotes, type Clip, type Filmstrip } from "./api";
 import { useNotice } from "./Notice";
 import { ConfirmDelete } from "./BulkActions";
 import { BigFrame } from "./FramePreview";
@@ -381,6 +381,9 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
                 <div className="filter-back" onMouseDown={() => setShowDetails(false)} />
                 <aside className="player-side details-pop">
                   <p className="muted file-name">{clip.fileName}</p>
+                  <button className="file-path" title="Show this file in its folder" onClick={() => revealInFolder(clip.path).catch((e) => notify(errorMessage(e), "bad"))}>
+                    {clip.path}
+                  </button>
                   <ClipFacts clip={clip} />
                   <h3>Notes</h3>
                   <textarea

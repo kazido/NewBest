@@ -5,9 +5,9 @@ import { useNotice } from "./Notice";
 import { useGameIcons } from "./GameIcons";
 import * as mpv from "./mpv";
 import { ConfirmDelete, GameDialog, SelectionBar, TagDialog } from "./BulkActions";
-import { AddClipsDialog, MoveDialog } from "./MoveDialogs";
+import { AddClipsDialog } from "./MoveDialogs";
 import { FilterMenu, StatusChip } from "./FilterMenu";
-import { errorMessage, fileUrl, copyClipFile, copyClipFiles, deleteClips, moveClips, renameClip, revealInFolder, setClipGame, setClipTags, setFavorite, type Clip, type ClipQuery, type Folder } from "./api";
+import { errorMessage, fileUrl, copyClipFile, copyClipFiles, deleteClips, moveClips, pickFolder, renameClip, revealInFolder, setClipGame, setClipTags, setFavorite, type Clip, type ClipQuery, type Folder } from "./api";
 import { gameColor, formatBytes, formatDate, formatDuration, formatFps } from "./format";
 
 const MIN_CARD_WIDTH = 260;
@@ -140,7 +140,6 @@ export function Library(props: Props) {
   const [toDelete, setToDelete] = useState<Clip[] | null>(null);
   const [pickingGame, setPickingGame] = useState(false);
   const [pickingTags, setPickingTags] = useState(false);
-  const [toMove, setToMove] = useState<Clip[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [drag, setDrag] = useState<{ count: number; x: number; y: number } | null>(null);
   const chosen = shownClips.filter((c) => selected.has(c.id));
@@ -181,7 +180,7 @@ export function Library(props: Props) {
     click,
     toggle,
     askDelete: (clip) => setToDelete(selected.has(clip.id) ? chosen : [clip]),
-    askMove: (clip) => setToMove(selected.has(clip.id) ? chosen : [clip]),
+    askMove: (clip) => chooseAndMove(selected.has(clip.id) ? chosen : [clip]),
     startDrag: (clip, e) => {
       if (e.button !== 0 || (e.target as HTMLElement).closest("input, button, a")) return;
       const startX = e.clientX;
@@ -222,6 +221,22 @@ export function Library(props: Props) {
       window.addEventListener("mouseup", onUp);
     },
   };
+
+  /** Ask for a folder with Windows' own folder window, then move the clips there. */
+  async function chooseAndMove(list: Clip[]) {
+    try {
+      const dest = await pickFolder(currentDir || rootDir);
+      if (!dest) return;
+      if (!dest.toLowerCase().startsWith(rootDir.toLowerCase())) {
+        notify("Pick a folder inside your clips folder.", "bad");
+        return;
+      }
+      await mpv.stop().catch(() => {});
+      await moveInto(list.map((c) => c.id), dest);
+    } catch (e) {
+      notify(errorMessage(e), "bad");
+    }
+  }
 
   async function moveInto(ids: number[], dest: string) {
     try {
@@ -319,7 +334,7 @@ export function Library(props: Props) {
           allFavorite={chosen.every((c) => c.favorite)}
           onFavorite={() => favoriteSelected().catch((e) => alert(errorMessage(e)))}
           onGame={() => setPickingGame(true)}
-          onMove={() => setToMove(chosen)}
+          onMove={() => chooseAndMove(chosen)}
           onTags={() => setPickingTags(true)}
           onDelete={() => setToDelete(chosen)}
           onClear={() => setSelected(new Set())}
@@ -343,19 +358,6 @@ export function Library(props: Props) {
             setToDelete(null);
             setSelected(new Set());
             props.onRefresh();
-          }}
-        />
-      )}
-      {toMove && (
-        <MoveDialog
-          count={toMove.length}
-          rootDir={rootDir}
-          startDir={currentDir}
-          onCancel={() => setToMove(null)}
-          onMove={async (dest) => {
-            await mpv.stop().catch(() => {});
-            await moveInto(toMove.map((c) => c.id), dest);
-            setToMove(null);
           }}
         />
       )}

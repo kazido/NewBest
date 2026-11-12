@@ -35,6 +35,7 @@ import { PlayerView } from "./PlayerView";
 import { TitleBar } from "./TitleBar";
 import { useUiScale } from "./useUiScale";
 import { useFont, useMotion, useTheme } from "./useTheme";
+import { CursorFX } from "./CursorFX";
 import { ThemeFX } from "./ThemeFX";
 import { SettingsView, SETTINGS_PAGES, type SettingsPage } from "./SettingsView";
 import { HOME, useNavigation } from "./navigation";
@@ -262,6 +263,7 @@ export default function App() {
     <TagColorProvider>
     <NoticeProvider>
     <ThemeFX theme={theme} motion={motion} paused={inPlayer || cleanupPlaying} />
+    <CursorFX theme={theme} motion={motion} paused={inPlayer || cleanupPlaying} />
     <MenuProvider>
     <div className="shell">
     <TitleBar />

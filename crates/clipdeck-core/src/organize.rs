@@ -37,7 +37,7 @@ pub fn create_folder(root: &Path, parent: &Path, name: &str) -> Result<PathBuf> 
 }
 
 /// Move clips into `dest` (which must be `root` or inside it), on the drive and in the
-/// library. A clip never overwrites a file already there: it gets "(2)" and so on.
+/// library. Each file is named after the clip's title. A clip never overwrites a file already there: it gets "(2)" and so on.
 /// Returns the ids that were moved.
 pub fn move_clips(library: &Library, root: &Path, ids: &[i64], dest: &Path) -> Result<Vec<i64>> {
     if !dest.starts_with(root) {
@@ -51,10 +51,10 @@ pub fn move_clips(library: &Library, root: &Path, ids: &[i64], dest: &Path) -> R
         if from.parent() == Some(dest) || !from.exists() {
             continue;
         }
-        let name = from.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let stem = from.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        // The file takes the name the user gave the clip in the editor.
+        let stem = safe_file_name(&clip.title);
         let extension = from.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
-        let mut target = dest.join(&name);
+        let mut target = dest.join(format!("{stem}{extension}"));
         let mut copy = 2;
         while target.exists() {
             target = dest.join(format!("{stem} ({copy}){extension}"));
