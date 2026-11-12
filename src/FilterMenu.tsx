@@ -162,7 +162,7 @@ function GamePicker({
         <div className="chips">
           {selected.map((g) => (
             <button key={g} className="chip on" onClick={() => onToggle(g)} title="Remove from filter">
-              {label(g)} <span aria-hidden>\×</span>
+              {label(g)} <span aria-hidden>×</span>
             </button>
           ))}
         </div>
