@@ -205,6 +205,30 @@ pub fn set_favorite(state: State<'_, AppState>, id: i64, favorite: bool) -> Comm
     state.library.get(id).map_err(e)?.ok_or_else(|| "Clip not found.".to_string())
 }
 
+/// Move a file to the Recycle Bin. If another program (or one of our own
+/// FFmpeg runs) still has it open, try again for a few seconds before giving up.
+pub fn move_to_bin(path: &Path) -> clipdeck_core::Result<()> {
+    let mut last = String::new();
+    for _ in 0..6 {
+        match trash::delete(path) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                last = e.to_string();
+                if !last.contains("in use") {
+                    break;
+                }
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    let message = if last.contains("in use") {
+        "Windows says another program has this clip open (OBS, a media player, or Explorer's preview pane, for example). Close it and try again.".to_string()
+    } else {
+        last
+    };
+    Err(Error::Io(std::io::Error::other(message)))
+}
+
 /// Move clips to the Recycle Bin and forget them. Returns the ids that were removed.
 #[tauri::command]
 pub async fn delete_clips(state: State<'_, AppState>, ids: Vec<i64>) -> CommandResult<Vec<i64>> {
@@ -214,8 +238,7 @@ pub async fn delete_clips(state: State<'_, AppState>, ids: Vec<i64>) -> CommandR
         for id in ids {
             let Some(clip) = library.get(id)? else { continue };
             if Path::new(&clip.path).exists() {
-                trash::delete(&clip.path)
-                    .map_err(|e| Error::Io(std::io::Error::other(e.to_string())))?;
+                move_to_bin(Path::new(&clip.path))?;
             }
             if let Some(thumb) = &clip.thumb_path {
                 let _ = std::fs::remove_file(thumb);
@@ -272,7 +295,7 @@ pub async fn export_trim(
     blocking(move || {
         // Replacing: the original goes to the Recycle Bin, so it can still be restored.
         let to_bin = |path: &Path| -> clipdeck_core::Result<()> {
-            trash::delete(path).map_err(|e| Error::Io(std::io::Error::other(e.to_string())))
+            move_to_bin(path)
         };
         let replace: Option<&dyn Fn(&Path) -> clipdeck_core::Result<()>> =
             if keep_original { None } else { Some(&to_bin) };
@@ -421,7 +444,7 @@ pub fn apply_pending_deletes(library: &clipdeck_core::library::Library) -> clipd
     let mut bytes = 0;
     for clip in library.pending_deletes()? {
         if Path::new(&clip.path).exists() {
-            trash::delete(&clip.path).map_err(|e| Error::Io(std::io::Error::other(e.to_string())))?;
+            move_to_bin(Path::new(&clip.path))?;
         }
         if let Some(thumb) = &clip.thumb_path {
             let _ = std::fs::remove_file(thumb);

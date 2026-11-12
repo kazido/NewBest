@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import * as mpv from "./mpv";
 import {
   cleanupBatch,
   cleanupInfo,
   errorMessage,
+  fileUrl,
   finishPendingDeletes,
   markPendingDelete,
   resetReviewed,
@@ -65,6 +67,8 @@ export function CleanupView({ onUnavailable, onLeave }: { onUnavailable: (reason
   const [nudge, setNudge] = useState(false);
   const [dontAsk, setDontAsk] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // A random clip shown in the example picture (nothing is changed by looking).
+  const [sample, setSample] = useState<Clip | null>(null);
   const busyRef = useRef(false);
 
   const loadInfo = () =>
@@ -73,6 +77,9 @@ export function CleanupView({ onUnavailable, onLeave }: { onUnavailable: (reason
       .catch((e) => setProblem(errorMessage(e)));
   useEffect(() => {
     loadInfo();
+    cleanupBatch(1)
+      .then((b) => setSample(b[0] ?? null))
+      .catch(() => {});
   }, []);
 
   // Anything still waiting to be deleted when this screen goes away is deleted then.
@@ -116,6 +123,8 @@ export function CleanupView({ onUnavailable, onLeave }: { onUnavailable: (reason
     busyRef.current = true;
     setBusy(true);
     try {
+      // The player may still have a file open, which would block deleting it.
+      if (waiting.current > 0) await mpv.stop().catch(() => {});
       const result = await finishPendingDeletes();
       const count = (d: Decision) => decisions.filter((x) => x === d).length;
       setDone({ kept: count("keep"), deleted: result.count, skipped: count("skip"), freed: result.bytes });
@@ -292,57 +301,59 @@ export function CleanupView({ onUnavailable, onLeave }: { onUnavailable: (reason
 
   return (
     <div className="cleanup-start">
-      {done ? (
-        <>
-          <h1>Round done</h1>
-          <p>
-            {done.kept} kept, {done.deleted} deleted
-            {done.skipped > 0 && <>, {done.skipped} skipped</>}
-            {done.deleted > 0 && <> ({(done.freed / 1_000_000_000).toFixed(2)} GB freed, in the Recycle Bin)</>}.
+      <div className="cleanup-intro">
+        {done ? (
+          <>
+            <h1>Round done</h1>
+            <p>
+              {done.kept} kept, {done.deleted} deleted
+              {done.skipped > 0 && <>, {done.skipped} skipped</>}
+              {done.deleted > 0 && <> ({(done.freed / 1_000_000_000).toFixed(2)} GB freed, in the Recycle Bin)</>}.
+            </p>
+          </>
+        ) : (
+          <>
+            <h1>Cleanup</h1>
+            <p className="muted">
+              A quick round through random clips. Keep the good ones, delete the junk, and tidy names and tags as you go.
+              Starred clips and clips you already kept are left out.
+            </p>
+          </>
+        )}
+        <div className="setting-row">
+          <label>
+            Clips per round
+            <select value={size} onChange={(e) => setSize(Number(e.target.value))}>
+              {SIZES.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="primary" onClick={start} disabled={remaining === 0}>
+            {done ? "Another round" : "Start"}
+          </button>
+        </div>
+        {remaining !== null && (
+          <p className="muted small">
+            {remaining} clip{remaining === 1 ? "" : "s"} left to review.{" "}
+            {remaining === 0 && (
+              <button className="link" onClick={() => resetReviewed().then(loadInfo).catch((e) => setProblem(errorMessage(e)))}>
+                Let kept clips come up again
+              </button>
+            )}
           </p>
-        </>
-      ) : (
-        <>
-          <h1>Cleanup</h1>
-          <p className="muted">
-            A quick round through random clips. Keep the good ones, delete the junk, and tidy names and tags as you go.
-            Starred clips and clips you already kept are left out.
-          </p>
-          <CleanupPreview />
-        </>
-      )}
-      <div className="setting-row">
-        <label>
-          Clips per round
-          <select value={size} onChange={(e) => setSize(Number(e.target.value))}>
-            {SIZES.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button className="primary" onClick={start} disabled={remaining === 0}>
-          {done ? "Another round" : "Start"}
-        </button>
+        )}
+        {problem && <p className="bad small">{problem}</p>}
       </div>
-      {remaining !== null && (
-        <p className="muted small">
-          {remaining} clip{remaining === 1 ? "" : "s"} left to review.{" "}
-          {remaining === 0 && (
-            <button className="link" onClick={() => resetReviewed().then(loadInfo).catch((e) => setProblem(errorMessage(e)))}>
-              Let kept clips come up again
-            </button>
-          )}
-        </p>
-      )}
-      {problem && <p className="bad small">{problem}</p>}
+      {!done && <CleanupPreview sample={sample} />}
     </div>
   );
 }
 
 /** A little looping picture of how a round works. */
-function CleanupPreview() {
+function CleanupPreview({ sample }: { sample: Clip | null }) {
   return (
     <div className="mock" aria-hidden>
       <div className="mock-bar">
@@ -350,9 +361,12 @@ function CleanupPreview() {
         <span>2 kept, 1 to delete</span>
         <span className="mock-end">End session</span>
       </div>
-      <div className="mock-video">
+      <div
+        className="mock-video"
+        style={sample?.thumbPath ? { backgroundImage: `linear-gradient(rgba(0,0,0,0.25), rgba(0,0,0,0.55)), url("${fileUrl(sample.thumbPath)}")` } : undefined}
+      >
         <div className="mock-play" />
-        <div className="mock-title">Funny moment (a random clip)</div>
+        <div className="mock-title">{sample?.title ?? "Funny moment"}</div>
         <div className="mock-caption c1">Watch it. Rename, tag or trim it if you like.</div>
         <div className="mock-caption c2">Not a keeper? Delete. It only goes to the Recycle Bin when you finish, so Back can undo it.</div>
         <div className="mock-caption c3">A good one? Keep it and it won't come up again.</div>

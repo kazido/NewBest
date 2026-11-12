@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMenu } from "./ContextMenu";
+import * as mpv from "./mpv";
 import { ConfirmDelete, GameDialog, SelectionBar, TagDialog } from "./BulkActions";
 import { FilterMenu, StatusChip } from "./FilterMenu";
 import { errorMessage, fileUrl, deleteClips, renameClip, revealInFolder, setClipGame, setClipTags, setFavorite, type Clip, type ClipQuery, type Folder } from "./api";
@@ -253,6 +254,8 @@ export function Library(props: Props) {
           clips={toDelete}
           onCancel={() => setToDelete(null)}
           onConfirm={async () => {
+            // The player may still have the file open, which would block the delete.
+            await mpv.stop().catch(() => {});
             await deleteClips(toDelete.map((c) => c.id));
             setToDelete(null);
             setSelected(new Set());
