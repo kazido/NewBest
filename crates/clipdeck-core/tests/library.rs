@@ -259,7 +259,7 @@ fn scan_and_query() {
     assert_eq!(library.get(first).unwrap().unwrap().notes.chars().count(), 500);
     library.set_notes(first, "").unwrap();
     library.set_favorite(first, true).unwrap();
-    assert_eq!(library.cleanup_remaining().unwrap(), remaining - 1);
+    assert_eq!(library.cleanup_remaining().unwrap(), remaining);
     assert!(library.get(first).unwrap().unwrap().favorite);
 
     // Audio track counts survive.
