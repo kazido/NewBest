@@ -35,7 +35,6 @@ import { PlayerView } from "./PlayerView";
 import { TitleBar } from "./TitleBar";
 import { useUiScale } from "./useUiScale";
 import { useFont, useMotion, useTheme } from "./useTheme";
-import { CursorFX } from "./CursorFX";
 import { ThemeFX } from "./ThemeFX";
 import { SettingsView, SETTINGS_PAGES, type SettingsPage } from "./SettingsView";
 import { HOME, useNavigation } from "./navigation";
@@ -138,19 +137,20 @@ export default function App() {
   }, [goUp]);
 
   // Always fetch with the newest query and folder, and ignore out-of-date responses.
-  const wanted = { query, currentDir, layout };
+  const filtering = filters.games.length > 0 || filters.tags.length > 0 || filters.favoritesOnly;
+  const wanted = { query, currentDir, layout, filtering };
   const wantedRef = useRef(wanted);
   wantedRef.current = wanted;
   const requestId = useRef(0);
 
   const refresh = useCallback(() => {
-    const { query, currentDir, layout } = wantedRef.current;
+    const { query, currentDir, layout, filtering } = wantedRef.current;
     if (currentDir === null) return;
     const id = ++requestId.current;
-    // Searching looks through subfolders as well; browsing shows one folder at a time.
+    // Searching and filtering look through subfolders as well; browsing shows one folder at a time.
     const searching = query.search.trim() !== "";
     const all = layout === "all";
-    Promise.all([listClips(query, currentDir, searching || all), all ? Promise.resolve([]) : listFolders(currentDir)])
+    Promise.all([listClips(query, currentDir, searching || filtering || all), all ? Promise.resolve([]) : listFolders(currentDir)])
       .then(([clips, folders]) => {
         if (id !== requestId.current) return;
         setClips(clips);
@@ -183,7 +183,7 @@ export default function App() {
   useEffect(() => {
     const timer = setTimeout(refresh, 150);
     return () => clearTimeout(timer);
-  }, [query, currentDir, layout, refresh]);
+  }, [query, currentDir, layout, filtering, refresh]);
 
   // Follow background scans.
   useEffect(() => {
@@ -263,7 +263,6 @@ export default function App() {
     <TagColorProvider>
     <NoticeProvider>
     <ThemeFX theme={theme} motion={motion} paused={inPlayer || cleanupPlaying} />
-    <CursorFX theme={theme} motion={motion} paused={inPlayer || cleanupPlaying} />
     <MenuProvider>
     <div className="shell">
     <TitleBar />

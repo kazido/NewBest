@@ -818,7 +818,6 @@ body.dragging-clips, body.dragging-clips * { cursor: grabbing !important; user-s
 .file-path { display: block; width: 100%; text-align: left; border: none; background: transparent; padding: 0; margin: 2px 0 8px; color: var(--muted); font-size: 11px; word-break: break-all; user-select: text; }
 .file-path:hover { color: var(--accent-text); text-decoration: underline; }
 
-/* Effects that follow the mouse sit over the interface { z-index: 60; animation: none; }
 /* Popup particles { position: fixed; inset: -6px; width: 100vw; height: 100vh; pointer-events: none; }
 /* Every popup: a ring spreads out from its dot, and the card gives a small bounce */
 .toast-mark { position: relative; }
