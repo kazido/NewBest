@@ -650,3 +650,38 @@ pub fn rename_tag(state: State<'_, AppState>, old: String, new: String) -> Comma
 pub fn delete_tag(state: State<'_, AppState>, name: String) -> CommandResult<()> {
     state.library.delete_tag(&name).map_err(|e| e.to_string())
 }
+
+/// The clips folder, or an explanation of why there is none yet.
+fn clips_root(state: &AppState) -> Result<PathBuf, String> {
+    state
+        .library
+        .source_dir()
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "Choose a clips folder first.".to_string())
+}
+
+/// Every folder inside the clips folder, for the "move to" picker.
+#[tauri::command]
+pub async fn list_dirs(state: State<'_, AppState>) -> CommandResult<Vec<String>> {
+    let root = clips_root(&state)?;
+    blocking(move || Ok(clipdeck_core::organize::list_dirs(&root))).await
+}
+
+/// Make a folder inside `parent`. Returns its path.
+#[tauri::command]
+pub async fn create_folder(state: State<'_, AppState>, parent: String, name: String) -> CommandResult<String> {
+    let root = clips_root(&state)?;
+    blocking(move || {
+        let path = clipdeck_core::organize::create_folder(&root, Path::new(&parent), &name)?;
+        Ok(path.to_string_lossy().into_owned())
+    })
+    .await
+}
+
+/// Move clips into a folder (on the drive too). Returns the ids that were moved.
+#[tauri::command]
+pub async fn move_clips(state: State<'_, AppState>, ids: Vec<i64>, dest: String) -> CommandResult<Vec<i64>> {
+    let root = clips_root(&state)?;
+    let library = state.library.clone();
+    blocking(move || clipdeck_core::organize::move_clips(&library, &root, &ids, Path::new(&dest))).await
+}

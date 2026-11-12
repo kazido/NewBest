@@ -796,3 +796,27 @@ h1, h2, h3, .cu-big, .cu-num, .age-size, .toast-title, .cu-round-name { font-fam
 .swatch { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid transparent; }
 .swatch.on { border-color: var(--text); }
 .confirm-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 0 2px 32px; font-size: 13px; }
+
+/* Moving clips: the folder list, the "add clips" picker and dragging a clip onto a folder */
+.move-dialog, .add-dialog { display: flex; flex-direction: column; gap: 10px; }
+.move-dialog h2, .add-dialog h2 { margin: 0; }
+.move-list { max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.move-row { text-align: left; border: none; background: transparent; padding-top: 6px; padding-bottom: 6px; border-radius: 6px; }
+.move-row:hover { background: var(--panel-2); }
+.move-row.on { background: var(--accent); color: var(--on-accent); }
+.move-new { display: flex; gap: 8px; }
+.move-new input { flex: 1; }
+.add-dialog { width: min(820px, 92vw); }
+.add-grid { max-height: 56vh; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.add-item { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 5px; text-align: left; background: var(--panel-2); border: 2px solid transparent; border-radius: 8px; }
+.add-item.on { border-color: var(--accent); }
+.add-thumb { aspect-ratio: 16 / 9; background: #000; border-radius: 5px; overflow: hidden; }
+.add-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.add-name { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.add-check { position: absolute; top: 9px; right: 9px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; background: rgba(0, 0, 0, 0.5); border: 1px solid rgba(255, 255, 255, 0.5); color: var(--on-accent); }
+.add-item.on .add-check { background: var(--accent); border-color: var(--accent); }
+.card img { -webkit-user-drag: none; user-select: none; }
+body.dragging-clips, body.dragging-clips * { cursor: grabbing !important; user-select: none; }
+.drop-target { outline: 2px solid var(--accent); outline-offset: 2px; box-shadow: 0 0 22px rgb(var(--accent-rgb) / 0.55); }
+.crumb.drop-target { border-radius: 6px; }
+.drag-ghost { position: fixed; z-index: 200; pointer-events: none; padding: 5px 11px; border-radius: 12px; font-size: 12px; background: var(--accent); color: var(--on-accent); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }

@@ -843,6 +843,13 @@ impl Library {
         Ok(())
     }
 
+    /// Record that a clip's file now lives at `path` (the file itself was moved elsewhere).
+    pub fn set_path(&self, id: i64, path: &str, file_name: &str) -> Result<()> {
+        self.conn()
+            .execute("UPDATE clips SET path = ?2, file_name = ?3 WHERE id = ?1", params![id, path, file_name])?;
+        Ok(())
+    }
+
     pub fn set_favorite(&self, id: i64, favorite: bool) -> Result<()> {
         self.conn()
             .execute("UPDATE clips SET favorite = ?2 WHERE id = ?1", params![id, favorite as i64])?;

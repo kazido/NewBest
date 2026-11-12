@@ -5,8 +5,9 @@ import { useNotice } from "./Notice";
 import { useGameIcons } from "./GameIcons";
 import * as mpv from "./mpv";
 import { ConfirmDelete, GameDialog, SelectionBar, TagDialog } from "./BulkActions";
+import { AddClipsDialog, MoveDialog } from "./MoveDialogs";
 import { FilterMenu, StatusChip } from "./FilterMenu";
-import { errorMessage, fileUrl, copyClipFile, copyClipFiles, deleteClips, renameClip, revealInFolder, setClipGame, setClipTags, setFavorite, type Clip, type ClipQuery, type Folder } from "./api";
+import { errorMessage, fileUrl, copyClipFile, copyClipFiles, deleteClips, moveClips, renameClip, revealInFolder, setClipGame, setClipTags, setFavorite, type Clip, type ClipQuery, type Folder } from "./api";
 import { gameColor, formatBytes, formatDate, formatDuration, formatFps } from "./format";
 
 const MIN_CARD_WIDTH = 260;
@@ -54,6 +55,10 @@ interface Selection {
   click: (clip: Clip, e: React.MouseEvent) => void;
   toggle: (clip: Clip) => void;
   askDelete: (clip: Clip) => void;
+  /** Ask where to move this clip (or the whole selection, if it is part of it). */
+  askMove: (clip: Clip) => void;
+  /** Begin dragging this clip (or the whole selection) towards a folder. */
+  startDrag: (clip: Clip, e: React.MouseEvent) => void;
 }
 
 interface Section {
@@ -135,6 +140,9 @@ export function Library(props: Props) {
   const [toDelete, setToDelete] = useState<Clip[] | null>(null);
   const [pickingGame, setPickingGame] = useState(false);
   const [pickingTags, setPickingTags] = useState(false);
+  const [toMove, setToMove] = useState<Clip[] | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [drag, setDrag] = useState<{ count: number; x: number; y: number } | null>(null);
   const chosen = shownClips.filter((c) => selected.has(c.id));
   const notify = useNotice();
 
@@ -173,7 +181,61 @@ export function Library(props: Props) {
     click,
     toggle,
     askDelete: (clip) => setToDelete(selected.has(clip.id) ? chosen : [clip]),
+    askMove: (clip) => setToMove(selected.has(clip.id) ? chosen : [clip]),
+    startDrag: (clip, e) => {
+      if (e.button !== 0 || (e.target as HTMLElement).closest("input, button, a")) return;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const ids = selected.has(clip.id) ? [...selected] : [clip.id];
+      let started = false;
+      let over: Element | null = null;
+      const targetAt = (ev: MouseEvent) => document.elementFromPoint(ev.clientX, ev.clientY)?.closest("[data-drop-dir]") ?? null;
+      const onMove = (ev: MouseEvent) => {
+        if (!started) {
+          if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+          started = true;
+          document.body.classList.add("dragging-clips");
+        }
+        setDrag({ count: ids.length, x: ev.clientX, y: ev.clientY });
+        const t = targetAt(ev);
+        if (t !== over) {
+          over?.classList.remove("drop-target");
+          t?.classList.add("drop-target");
+          over = t;
+        }
+      };
+      const onUp = (ev: MouseEvent) => {
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+        if (!started) return;
+        document.body.classList.remove("dragging-clips");
+        over?.classList.remove("drop-target");
+        setDrag(null);
+        // The click that follows letting go must not open the clip.
+        const swallow = (c: MouseEvent) => (c.stopPropagation(), c.preventDefault());
+        window.addEventListener("click", swallow, true);
+        setTimeout(() => window.removeEventListener("click", swallow, true), 80);
+        const dest = (targetAt(ev) as HTMLElement | null)?.dataset.dropDir;
+        if (dest) void moveInto(ids, dest);
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    },
   };
+
+  async function moveInto(ids: number[], dest: string) {
+    try {
+      const moved = await moveClips(ids, dest);
+      setSelected(new Set());
+      props.onRefresh();
+      if (moved.length > 0) {
+        const name = dest.split(/[\\/]/).filter(Boolean).pop() ?? dest;
+        notify(moved.length === 1 ? `Moved 1 clip to ${name}.` : `Moved ${moved.length} clips to ${name}.`);
+      }
+    } catch (e) {
+      notify(errorMessage(e), "bad");
+    }
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -218,6 +280,11 @@ export function Library(props: Props) {
           onChange={(e) => onQueryChange({ ...query, search: e.target.value })}
         />
         <StatusChip />
+        {props.layout === "folders" && currentDir !== rootDir && (
+          <button onClick={() => setAdding(true)} title="Pick clips from your library to move into this folder">
+            Add clips…
+          </button>
+        )}
         <span className="count">
           {folders.length > 0 && `${plural(folders.length, "folder")}, `}
           {plural(shownClips.length, "clip")}
@@ -252,6 +319,7 @@ export function Library(props: Props) {
           allFavorite={chosen.every((c) => c.favorite)}
           onFavorite={() => favoriteSelected().catch((e) => alert(errorMessage(e)))}
           onGame={() => setPickingGame(true)}
+          onMove={() => setToMove(chosen)}
           onTags={() => setPickingTags(true)}
           onDelete={() => setToDelete(chosen)}
           onClear={() => setSelected(new Set())}
@@ -277,6 +345,34 @@ export function Library(props: Props) {
             props.onRefresh();
           }}
         />
+      )}
+      {toMove && (
+        <MoveDialog
+          count={toMove.length}
+          rootDir={rootDir}
+          startDir={currentDir}
+          onCancel={() => setToMove(null)}
+          onMove={async (dest) => {
+            await mpv.stop().catch(() => {});
+            await moveInto(toMove.map((c) => c.id), dest);
+            setToMove(null);
+          }}
+        />
+      )}
+      {adding && (
+        <AddClipsDialog
+          folder={currentDir}
+          onCancel={() => setAdding(false)}
+          onAdd={async (ids) => {
+            await moveInto(ids, currentDir);
+            setAdding(false);
+          }}
+        />
+      )}
+      {drag && (
+        <div className="drag-ghost" style={{ left: drag.x + 14, top: drag.y + 14 }}>
+          {drag.count === 1 ? "Move 1 clip" : `Move ${drag.count} clips`}
+        </div>
       )}
       {pickingTags && (
         <TagDialog
@@ -335,7 +431,7 @@ function Breadcrumbs({
           </span>
         ) : (
           <span key={crumb.path}>
-            <button className="crumb" onClick={() => onOpenFolder(crumb.path)}>
+            <button className="crumb" data-drop-dir={crumb.path} onClick={() => onOpenFolder(crumb.path)}>
               {crumb.name}
             </button>
             <span className="muted"> › </span>
@@ -469,6 +565,8 @@ function ClipCard({
       role="button"
       tabIndex={0}
       onClick={(e) => selection.click(clip, e)}
+      onMouseDown={(e) => selection.startDrag(clip, e)}
+      onDragStart={(e) => e.preventDefault()}
       onKeyDown={(e) => e.target === e.currentTarget && e.key === "Enter" && onOpen(clip)}
       onContextMenu={(e) =>
         showMenu(e, [
@@ -486,6 +584,7 @@ function ClipCard({
           },
           { label: "Rename", onClick: () => { setName(clip.title); setRenaming(true); } },
           { label: isSelected ? "Deselect" : "Select", onClick: () => selection.toggle(clip) },
+          { label: "Move to…", onClick: () => selection.askMove(clip) },
           { label: "Show in folder", onClick: () => revealInFolder(clip.path).catch((err) => notify(errorMessage(err), "bad")) },
           {
             label: isSelected && selection.ids.size > 1 ? `Delete ${selection.ids.size} selected…` : "Delete…",
@@ -592,6 +691,7 @@ function FolderCard({ folder, onOpen }: { folder: Folder; onOpen: (path: string)
   return (
     <button
       className="card folder"
+      data-drop-dir={folder.path}
       onClick={() => onOpen(folder.path)}
       onMouseMove={pick}
       onMouseLeave={() => setActive(0)}

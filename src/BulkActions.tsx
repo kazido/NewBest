@@ -7,6 +7,7 @@ export function SelectionBar({
   allFavorite,
   onFavorite,
   onGame,
+  onMove,
   onTags,
   onDelete,
   onClear,
@@ -15,6 +16,7 @@ export function SelectionBar({
   allFavorite: boolean;
   onFavorite: () => void;
   onGame: () => void;
+  onMove: () => void;
   onTags: () => void;
   onDelete: () => void;
   onClear: () => void;
@@ -24,6 +26,7 @@ export function SelectionBar({
       <strong>{count} selected</strong>
       <button onClick={onFavorite}>{allFavorite ? "Remove favorites" : "Favorite"}</button>
       <button onClick={onGame}>Set game…</button>
+      <button onClick={onMove}>Move to…</button>
       <button onClick={onTags}>Add tags…</button>
       <button className="danger" onClick={onDelete}>
         Delete…

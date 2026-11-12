@@ -10,6 +10,7 @@ pub mod library;
 pub mod live;
 pub mod media;
 pub mod obs;
+pub mod organize;
 pub mod scan;
 pub mod sounds;
 

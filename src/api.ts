@@ -335,3 +335,10 @@ export function fileUrl(path: string): string {
 export function errorMessage(e: unknown): string {
   return typeof e === "string" ? e : e instanceof Error ? e.message : String(e);
 }
+
+/** Every folder inside the clips folder. */
+export const listDirs = () => invoke<string[]>("list_dirs");
+/** Make a folder inside `parent`; resolves to its path. */
+export const createFolder = (parent: string, name: string) => invoke<string>("create_folder", { parent, name });
+/** Move clips into a folder, on the drive as well. Resolves to the ids that moved. */
+export const moveClips = (ids: number[], dest: string) => invoke<number[]>("move_clips", { ids, dest });
