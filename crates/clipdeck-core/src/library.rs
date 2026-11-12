@@ -24,8 +24,12 @@ pub struct PopupOptions {
     /// How long a popup stays on screen.
     pub duration_ms: u32,
     pub size: PopupSize,
-    /// File name of the sound in the sounds folder. Empty means silent.
+    /// File name of the sound for a saved clip. Empty means silent.
     pub sound: String,
+    /// Sound for "ready to clip" (the replay buffer started).
+    pub sound_ready: String,
+    /// Sound for "not recording" (the replay buffer stopped or OBS closed).
+    pub sound_stopped: String,
     /// Loudness of the sound, 0 to 100 percent.
     pub volume: u8,
 }
@@ -58,6 +62,8 @@ impl Default for PopupOptions {
             duration_ms: 3500,
             size: PopupSize::Medium,
             sound: crate::sounds::DEFAULT_SOUND.to_string(),
+            sound_ready: "Ding.wav".to_string(),
+            sound_stopped: "Pop.wav".to_string(),
             volume: 70,
         }
     }

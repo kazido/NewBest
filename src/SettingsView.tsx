@@ -6,7 +6,10 @@ import {
   getObsSettings,
   listGames,
   renameGame,
+  importSound,
   openSoundsFolder,
+  pickAudioFile,
+  type SoundEvent,
   pauseHotkey,
   setHotkey,
   setObsSettings,
@@ -297,6 +300,12 @@ function ObsSettingsForm() {
   );
 }
 
+const SOUND_SLOTS: { key: "sound" | "soundReady" | "soundStopped"; label: string; event: SoundEvent; hint: string }[] = [
+  { key: "sound", label: "Clip saved", event: "saved", hint: "Played when a clip is saved. It plays even when a fullscreen game hides the popup." },
+  { key: "soundReady", label: "Ready to clip", event: "ready", hint: "Played when the replay buffer starts, so you know OBS is ready." },
+  { key: "soundStopped", label: "Not recording", event: "stopped", hint: "Played when the replay buffer stops or OBS closes, so you know clips won't be saved." },
+];
+
 function AppPrefsForm() {
   const [prefs, setPrefs] = useState<AppPrefs | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -379,40 +388,61 @@ function AppPrefsForm() {
           </label>
         </div>
 
+        {SOUND_SLOTS.map(({ key, label, event, hint }) => (
+          <div className="setting-row" key={key}>
+            <label data-hint={hint}>
+              {label}{" "}
+              <select value={prefs.popupOptions[key]} onChange={(e) => changePopup({ [key]: e.target.value })}>
+                <option value="">None</option>
+                {prefs.sounds.map((name) => (
+                  <option key={name} value={name}>
+                    {name.replace(/\.wav$/i, "")}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              className="frame-btn"
+              data-hint="Plays this sound with a sample popup."
+              aria-label={`Test the ${label} sound`}
+              onClick={() => testPopup(event).catch((e) => setProblem(errorMessage(e)))}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M7 4v16l13-8z" />
+              </svg>
+            </button>
+          </div>
+        ))}
+
         <div className="setting-row">
-          <label data-hint="Played with every popup, even when a fullscreen game hides the popup itself. To use your own, put a .wav file in the sounds folder and reopen Settings.">
-            Sound{" "}
-            <select value={prefs.popupOptions.sound} onChange={(e) => changePopup({ sound: e.target.value })}>
-              <option value="">None</option>
-              {prefs.sounds.map((name) => (
-                <option key={name} value={name}>
-                  {name.replace(/\.wav$/i, "")}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label data-hint="How loud the sound is.">
+          <label data-hint="How loud the popup sounds are.">
             Volume{" "}
             <VolumeSlider
               value={prefs.popupOptions.volume}
-              disabled={prefs.popupOptions.sound === ""}
+              disabled={SOUND_SLOTS.every(({ key }) => prefs.popupOptions[key] === "")}
               onCommit={(volume) => changePopup({ volume })}
             />
           </label>
           <button
-            data-hint="Opens the folder of sound files. Any .wav you put there can be chosen as the sound."
+            data-hint="Pick an audio file (MP3, WAV, OGG and more). It is converted and added to the list, keeping the first 8 seconds."
+            onClick={async () => {
+              try {
+                const file = await pickAudioFile();
+                if (!file) return;
+                await importSound(file);
+                setPrefs(await getAppPrefs());
+              } catch (e) {
+                setProblem(errorMessage(e));
+              }
+            }}
+          >
+            Add sound…
+          </button>
+          <button
+            data-hint="Opens the folder of sound files. Any .wav you put there can be chosen too."
             onClick={() => openSoundsFolder().catch((e) => setProblem(errorMessage(e)))}
           >
             Sounds folder
-          </button>
-        </div>
-
-        <div className="setting-row">
-          <button
-            data-hint="Shows a sample popup and plays the chosen sound."
-            onClick={() => testPopup().catch((e) => setProblem(errorMessage(e)))}
-          >
-            Test popup
           </button>
         </div>
       </div>

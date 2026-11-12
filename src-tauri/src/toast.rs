@@ -22,6 +22,17 @@ const HIDE_GRACE: Duration = Duration::from_millis(150);
 /// Counts popups, so an older one's timer does not hide a newer popup.
 static LATEST: AtomicU64 = AtomicU64::new(0);
 
+/// Which sound goes with a popup.
+#[derive(Clone, Copy)]
+pub enum SoundEvent {
+    /// A clip was saved.
+    Saved,
+    /// The replay buffer started: ready to clip.
+    Ready,
+    /// The replay buffer stopped or OBS closed.
+    Stopped,
+}
+
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
@@ -49,26 +60,31 @@ pub fn prepare(app: &AppHandle) {
 }
 
 /// Show a popup, unless the user has turned popups off.
-pub fn show(app: &AppHandle, kind: Kind, title: &str, body: &str) {
+pub fn show(app: &AppHandle, kind: Kind, sound: SoundEvent, title: &str, body: &str) {
     let enabled = app
         .state::<AppState>()
         .library
         .popups_enabled()
         .unwrap_or(true);
     if enabled {
-        show_always(app, kind, title, body);
+        show_always(app, kind, sound, title, body);
     }
 }
 
 /// Show a popup regardless of the setting (used by the "Test popup" button).
-pub fn show_always(app: &AppHandle, kind: Kind, title: &str, body: &str) {
+pub fn show_always(app: &AppHandle, kind: Kind, sound: SoundEvent, title: &str, body: &str) {
     let state = app.state::<AppState>();
     let options: PopupOptions = state.library.popup_options().unwrap_or_default();
 
     // The sound plays even where the popup can't be seen (exclusive fullscreen).
     if options.volume > 0 {
-        if let Some(sound) = sounds::resolve(&state.sounds_dir, &options.sound) {
-            sounds::play(&sounds::at_volume(&sound, options.volume, &state.sound_cache_dir));
+        let chosen = match sound {
+            SoundEvent::Saved => &options.sound,
+            SoundEvent::Ready => &options.sound_ready,
+            SoundEvent::Stopped => &options.sound_stopped,
+        };
+        if let Some(path) = sounds::resolve(&state.sounds_dir, chosen) {
+            sounds::play(&sounds::at_volume(&path, options.volume, &state.sound_cache_dir));
         }
     }
 

@@ -177,8 +177,10 @@ export type PopupSize = "small" | "medium" | "large";
 export interface PopupOptions {
   durationMs: number;
   size: PopupSize;
-  /** File name in the sounds folder, or "" for silent. */
+  /** File names in the sounds folder, or "" for silent. */
   sound: string;
+  soundReady: string;
+  soundStopped: string;
   /** 0 to 100. */
   volume: number;
 }
@@ -199,7 +201,17 @@ export const setPopups = (enabled: boolean) => invoke<void>("set_popups", { enab
 export const setPopupOptions = (options: PopupOptions) =>
   invoke<PopupOptions>("set_popup_options", { options });
 export const openSoundsFolder = () => invoke<void>("open_sounds_folder");
-export const testPopup = () => invoke<void>("test_popup");
+export type SoundEvent = "saved" | "ready" | "stopped";
+export const testPopup = (event: SoundEvent = "saved") => invoke<void>("test_popup", { event });
+/** Convert an audio file (MP3 and others) into a sound ClipDeck can use. Resolves to its name. */
+export const importSound = (path: string) => invoke<string>("import_sound", { path });
+export async function pickAudioFile(): Promise<string | null> {
+  const picked = await open({
+    multiple: false,
+    filters: [{ name: "Audio", extensions: ["mp3", "wav", "ogg", "m4a", "aac", "flac", "opus"] }],
+  });
+  return typeof picked === "string" ? picked : null;
+}
 export const setStartWithWindows = (enabled: boolean) =>
   invoke<void>("set_start_with_windows", { enabled });
 

@@ -43,7 +43,7 @@ pub fn start(app: &AppHandle) {
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                crate::toast::show(&emitter, crate::toast::Kind::Good, "Clip saved", &name);
+                crate::toast::show(&emitter, crate::toast::Kind::Good, crate::toast::SoundEvent::Saved, "Clip saved", &name);
             }
         }
         let _ = emitter.emit("live-event", event);

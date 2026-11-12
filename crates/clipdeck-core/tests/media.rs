@@ -57,6 +57,23 @@ fn probe_and_thumbnail() {
         clipdeck_core::media::trim::cut(&tools, &clip, &cut_path, 0.0, 1.0, false).unwrap();
         let cut_info = probe(&tools, &cut_path).unwrap();
         assert!((800..=1300).contains(&cut_info.duration_ms), "lossless {}", cut_info.duration_ms);
+        // A notification sound from an MP3.
+        let mp3 = dir.join("My Sound!.mp3");
+        let made = Command::new("ffmpeg")
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=880:duration=12", "-c:a", "libmp3lame"])
+            .arg(&mp3)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let sounds_dir = dir.join(format!("sounds-{name}"));
+        let wav = clipdeck_core::sounds::import(&tools, &mp3, &sounds_dir).unwrap();
+        assert_eq!(wav, "My Sound_.wav");
+        let again = clipdeck_core::sounds::import(&tools, &mp3, &sounds_dir).unwrap();
+        assert_eq!(again, "My Sound_ (2).wav");
+        // Capped at 8 seconds of 44.1 kHz stereo 16-bit audio, plus the header.
+        let size = std::fs::metadata(sounds_dir.join(&wav)).unwrap().len();
+        assert!((1_400_000..=1_450_000).contains(&size), "{size}");
+
         // Sharing: a copy that fits under a small limit.
         use clipdeck_core::media::share::{encode, Audio, Source};
         let shared = dir.join(format!("shared-{name}.mp4"));

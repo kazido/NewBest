@@ -51,6 +51,42 @@ pub fn list(folder: &Path) -> Vec<String> {
     names
 }
 
+/// Longest sound kept when importing, so a whole song can't end up as a popup sound.
+const MAX_IMPORT_SECONDS: &str = "8";
+
+/// Convert any audio file (MP3, OGG, M4A, FLAC, ...) into a .wav in the sounds
+/// folder and return its file name. Only the first few seconds are kept.
+pub fn import(tools: &crate::media::Tools, source: &Path, folder: &Path) -> Result<String> {
+    std::fs::create_dir_all(folder)?;
+    let stem = source.file_stem().unwrap_or_default().to_string_lossy();
+    let stem: String = stem
+        .chars()
+        .map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '(' | ')') { c } else { '_' })
+        .collect();
+    let stem = stem.trim();
+    let stem = if stem.is_empty() { "Sound" } else { stem };
+    let mut name = format!("{stem}.wav");
+    let mut n = 2;
+    while folder.join(&name).exists() {
+        name = format!("{stem} ({n}).wav");
+        n += 1;
+    }
+    let output = folder.join(&name);
+    let made = crate::media::tools::run(
+        "ffmpeg",
+        crate::media::tools::command(&tools.ffmpeg)
+            .args(["-v", "error", "-y", "-i"])
+            .arg(source)
+            .args(["-vn", "-t", MAX_IMPORT_SECONDS, "-ac", "2", "-ar", "44100", "-c:a", "pcm_s16le"])
+            .arg(&output),
+    );
+    if let Err(e) = made {
+        let _ = std::fs::remove_file(&output);
+        return Err(e);
+    }
+    Ok(name)
+}
+
 /// The full path of a sound chosen by name. None for "no sound", for a file
 /// that no longer exists, and for anything that is not a plain file name.
 pub fn resolve(folder: &Path, name: &str) -> Option<PathBuf> {

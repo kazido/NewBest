@@ -7,7 +7,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::commands::CommandResult;
 use crate::state::AppState;
-use crate::toast::{self, Kind};
+use crate::toast::{self, Kind, SoundEvent};
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -41,13 +41,13 @@ pub fn connect(app: &AppHandle) {
                 let before = was_ready.lock().unwrap().replace(ready);
                 match (before, ready) {
                     (Some(true), true) | (None | Some(false), false) => {}
-                    (_, true) => toast::show(&emitter, Kind::Good, "Ready to clip", "Replay buffer is running"),
+                    (_, true) => toast::show(&emitter, Kind::Good, SoundEvent::Ready, "Ready to clip", "Replay buffer is running"),
                     (Some(true), false) => {
                         let why = match &status {
                             ObsStatus::Connected { .. } => "Replay buffer was turned off",
                             ObsStatus::Disconnected { .. } => "OBS was closed",
                         };
-                        toast::show(&emitter, Kind::Warning, "Not recording", why);
+                        toast::show(&emitter, Kind::Warning, SoundEvent::Stopped, "Not recording", why);
                     }
                 }
                 emitter.emit("obs-status", status)
@@ -57,7 +57,7 @@ pub fn connect(app: &AppHandle) {
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                toast::show(&emitter, Kind::Good, "Clip saved", &name);
+                toast::show(&emitter, Kind::Good, SoundEvent::Saved, "Clip saved", &name);
                 emitter.emit("replay-saved", ReplaySaved { path })
             }
             ObsEvent::Problem { message } => emitter.emit("obs-problem", message),

@@ -92,10 +92,24 @@ pub fn reveal_in_folder(app: AppHandle, path: String) -> CommandResult<()> {
     app.opener().reveal_item_in_dir(path).map_err(|e| e.to_string())
 }
 
-/// Show a sample popup so its position and look can be checked.
+/// Show a sample popup, with the sound for `event` ("saved", "ready" or "stopped").
 #[tauri::command]
-pub fn test_popup(app: AppHandle) {
-    toast::show_always(&app, toast::Kind::Good, "Clip saved", "This is a test popup");
+pub fn test_popup(app: AppHandle, event: String) {
+    use toast::{Kind, SoundEvent};
+    match event.as_str() {
+        "ready" => toast::show_always(&app, Kind::Good, SoundEvent::Ready, "Ready to clip", "This is a test popup"),
+        "stopped" => toast::show_always(&app, Kind::Warning, SoundEvent::Stopped, "Not recording", "This is a test popup"),
+        _ => toast::show_always(&app, Kind::Good, SoundEvent::Saved, "Clip saved", "This is a test popup"),
+    }
+}
+
+/// Add a sound from any audio file (MP3 and others): it is converted to .wav
+/// in the sounds folder. Returns the new sound's file name.
+#[tauri::command]
+pub async fn import_sound(app: AppHandle, state: State<'_, AppState>, path: String) -> CommandResult<String> {
+    let tools = state.tools(&app).map_err(|e| e.to_string())?;
+    let folder = state.sounds_dir.clone();
+    super::blocking(move || sounds::import(&tools, std::path::Path::new(&path), &folder)).await
 }
 
 #[tauri::command]
