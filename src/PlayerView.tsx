@@ -241,9 +241,17 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   // Keyboard shortcuts.
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
-    if (
+    const typing =
       e.target instanceof HTMLSelectElement ||
-      (e.target instanceof HTMLInputElement && e.target.type === "text") || e.ctrlKey || e.altKey || e.metaKey) return;
+      (e.target instanceof HTMLInputElement && e.target.type === "text");
+    // Ctrl + arrow keys move to the previous or next clip.
+    if (!typing && e.ctrlKey && !e.altKey && !e.metaKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      const go = e.key === "ArrowLeft" ? onPrev : onNext;
+      if (go) go();
+      e.preventDefault();
+      return;
+    }
+    if (typing || e.ctrlKey || e.altKey || e.metaKey) return;
     const digit = /^[1-9]$/.test(e.key) ? Number(e.key) : null;
     if (e.key === " ") togglePlay();
     else if (e.key === "ArrowLeft") run(mpv.seekBy(-5));
@@ -302,14 +310,14 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
             />
           )}
           {onPrev && (
-            <button className="nav-arrow prev" onClick={onPrev} title="Previous clip" aria-label="Previous clip">
+            <button className="nav-arrow prev" onClick={onPrev} title="Previous clip (Ctrl+Left)" aria-label="Previous clip">
               <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M15 4l-8 8 8 8" />
               </svg>
             </button>
           )}
           {onNext && (
-            <button className="nav-arrow next" onClick={onNext} title="Next clip" aria-label="Next clip">
+            <button className="nav-arrow next" onClick={onNext} title="Next clip (Ctrl+Right)" aria-label="Next clip">
               <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M9 4l8 8-8 8" />
               </svg>

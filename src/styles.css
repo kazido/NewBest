@@ -279,7 +279,7 @@ label[data-hint]:hover::after { top: auto; bottom: calc(100% + 6px); }
 .video-wrap { position: relative; flex: 1; min-height: 0; display: flex; }
 .video-wrap .video-area { flex: 1; }
 .nav-arrow {
-  position: absolute; top: 0; bottom: 0; width: 90px; padding: 0; z-index: 5;
+  position: absolute; top: 0; bottom: 0; width: 150px; padding: 0; z-index: 5;
   display: flex; align-items: center; border: none; border-radius: 0; background: transparent;
   color: #fff; cursor: pointer;
 }
