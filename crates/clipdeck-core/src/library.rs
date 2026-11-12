@@ -201,7 +201,7 @@ pub struct Folder {
 /// The longest a clip's note may be, in characters.
 pub const MAX_NOTE_CHARS: usize = 500;
 
-/// A tag, its colour and how many clips use it.
+/// A tag, its color and how many clips use it.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TagInfo {
@@ -654,7 +654,7 @@ impl Library {
         Ok(())
     }
 
-    /// Every tag with its colour and how many clips use it.
+    /// Every tag with its color and how many clips use it.
     pub fn tag_infos(&self) -> Result<Vec<TagInfo>> {
         let conn = self.conn();
         let mut stmt = conn.prepare(
@@ -668,7 +668,7 @@ impl Library {
         Ok(rows)
     }
 
-    /// Give a tag a colour (a "#rrggbb" value), or none.
+    /// Give a tag a color (a "#rrggbb" value), or none.
     pub fn set_tag_color(&self, name: &str, color: Option<&str>) -> Result<()> {
         self.conn()
             .execute("UPDATE tags SET color = ?2 WHERE name = ?1", params![name, color])?;
@@ -753,8 +753,8 @@ impl Library {
         Ok(Storage { total_clips, total_bytes, by_game, by_month, largest, aged })
     }
 
-    /// Clips without a game that can be given one: the folder they sit in under
-    /// `root` is a game folder, or their file name starts with a known game.
+    /// Clips without a game that can be given one: their file name starts with a known
+    /// game, or (failing that) the folder they sit in under `root` is a game folder.
     pub fn suggest_games(&self, root: &Path) -> Result<Vec<GameSuggestion>> {
         let known = self.games()?;
         let rows: Vec<(i64, String, String)> = {
@@ -789,8 +789,8 @@ impl Library {
                     .cloned()
             };
             let (game, reason) = match (folder, by_name()) {
-                (Some(folder), _) => (folder, "folder"),
-                (None, Some(name)) => (name, "name"),
+                (_, Some(name)) => (name, "name"),
+                (Some(folder), None) => (folder, "folder"),
                 (None, None) => continue,
             };
             match groups.iter_mut().find(|g| g.game.eq_ignore_ascii_case(&game)) {

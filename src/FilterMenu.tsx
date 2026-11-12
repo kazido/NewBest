@@ -184,7 +184,7 @@ function GamePicker({
   games: string[];
   selected: string[];
   onToggle: (game: string) => void;
-  /** The list holds tags rather than games, so dots use the tag colours. */
+  /** The list holds tags rather than games, so dots use the tag colors. */
   isTags?: boolean;
 }) {
   const tagColors = useTagColors();

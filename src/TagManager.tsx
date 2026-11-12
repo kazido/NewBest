@@ -2,7 +2,7 @@ import { useState } from "react";
 import { deleteTag, errorMessage, renameTag, setTagColor } from "./api";
 import { TAG_COLORS, tagStyle, useTagColors } from "./TagColors";
 
-/** A window listing every tag, to colour, rename or delete them. */
+/** A window listing every tag, to color, rename or delete them. */
 export function TagManager({
   onClose,
   onRenamed,
@@ -38,7 +38,7 @@ export function TagManager({
     <div className="modal-back" onMouseDown={onClose}>
       <div className="modal tag-manager" onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === "Escape" && onClose()}>
         <h2>Manage tags</h2>
-        <p className="muted small">Give tags a colour, rename them, or delete the ones you no longer use.</p>
+        <p className="muted small">Give tags a color, rename them, or delete the ones you no longer use.</p>
         {tags.infos.length === 0 && <p className="muted">No tags yet. Add one to a clip and it will show up here.</p>}
         <ul className="tag-list">
           {tags.infos.map((t) => (
@@ -47,8 +47,8 @@ export function TagManager({
                 <button
                   className="tag-swatch"
                   style={{ background: t.color ?? "transparent" }}
-                  title="Pick a colour"
-                  aria-label={`Colour of ${t.name}`}
+                  title="Pick a color"
+                  aria-label={`Color of ${t.name}`}
                   onClick={() => setPalette(palette === t.name ? null : t.name)}
                 />
                 {editing === t.name ? (
@@ -101,7 +101,7 @@ export function TagManager({
                     />
                   ))}
                   <button className="chip" onClick={() => run(() => setTagColor(t.name, null))}>
-                    No colour
+                    No color
                   </button>
                 </div>
               )}

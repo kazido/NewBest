@@ -29,3 +29,6 @@ crates/*/Cargo.lock
 
 # mpv DLLs (downloaded by setup-lib)
 src-tauri/lib
+
+# FFmpeg for the installer (downloaded by setup-ffmpeg)
+src-tauri/bin/*.exe

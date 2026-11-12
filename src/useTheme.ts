@@ -34,7 +34,7 @@ export function applyTheme(theme: ThemeName) {
   document.documentElement.dataset.theme = theme;
 }
 
-/** The colour theme, remembered between runs. */
+/** The color theme, remembered between runs. */
 export function useTheme(): [ThemeName, (theme: ThemeName) => void] {
   const [theme, setState] = useState<ThemeName>(storedTheme);
   const set = useCallback((next: ThemeName) => {

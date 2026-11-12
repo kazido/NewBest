@@ -239,7 +239,7 @@ fn scan_and_query() {
     assert_eq!(library.game_for_exe("MyGame.exe").unwrap().as_deref(), Some("My Game"));
     library.reset_reviewed().unwrap();
     assert_eq!(library.cleanup_remaining().unwrap(), remaining);
-    // Tag colours, renaming (with merging) and deleting
+    // Tag colors, renaming (with merging) and deleting
     library.set_tags(first, &["Alpha".into(), "Beta".into()]).unwrap();
     library.set_tag_color("Alpha", Some("#ff6b6b")).unwrap();
     let infos = library.tag_infos().unwrap();

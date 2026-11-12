@@ -1,19 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { listTagInfos, type TagInfo } from "./api";
 
-/** The colours people can give a tag. */
+/** The colors people can give a tag. */
 export const TAG_COLORS = ["#ff6b6b", "#ff9f43", "#ffd166", "#7bd88f", "#4dd0c8", "#4f8bff", "#a78bfa", "#f472b6", "#9aa0b4"];
 
 interface TagColorApi {
   infos: TagInfo[];
-  /** The colour of a tag, if it has one. */
+  /** The color of a tag, if it has one. */
   color: (name: string) => string | undefined;
   reload: () => void;
 }
 const TagColorContext = createContext<TagColorApi>({ infos: [], color: () => undefined, reload: () => {} });
 export const useTagColors = () => useContext(TagColorContext);
 
-/** Loads every tag and its colour once, and shares them with the whole app. */
+/** Loads every tag and its color once, and shares them with the whole app. */
 export function TagColorProvider({ children }: { children: React.ReactNode }) {
   const [infos, setInfos] = useState<TagInfo[]>([]);
   const reload = useCallback(() => {
@@ -33,7 +33,7 @@ export function TagColorProvider({ children }: { children: React.ReactNode }) {
   return <TagColorContext.Provider value={api}>{children}</TagColorContext.Provider>;
 }
 
-/** CSS for a tag label in its colour (or plain when it has none). */
+/** CSS for a tag label in its color (or plain when it has none). */
 export function tagStyle(color: string | undefined): React.CSSProperties | undefined {
   return color ? { borderColor: color, background: `${color}26`, color } : undefined;
 }

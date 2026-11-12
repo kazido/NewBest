@@ -67,7 +67,7 @@ function CountUp({ value, format = (n: number) => String(Math.round(n)), ms = 90
   return <>{format(shown)}</>;
 }
 
-/** A burst of small coloured pieces, for finishing a round that freed space. */
+/** A burst of small colored pieces, for finishing a round that freed space. */
 function Confetti() {
   const pieces = Array.from({ length: 28 }, (_, i) => i);
   return (

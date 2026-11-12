@@ -345,7 +345,7 @@ label[data-hint]:hover::after { top: auto; bottom: calc(100% + 6px); }
 input[type="checkbox"] { width: 16px; height: 16px; padding: 0; accent-color: var(--accent); flex: none; }
 .filter-wrap > button { white-space: nowrap; min-width: 84px; display: inline-flex; align-items: center; justify-content: center; }
 
-/* Slim scrollbars in the app's colours */
+/* Slim scrollbars in the app's colors */
 * { scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -584,7 +584,7 @@ button:active:not(:disabled) { transform: scale(0.97); }
 .nav.active { box-shadow: inset 3px 0 0 var(--accent-bright); }
 .nav:hover:not(:disabled):not(.active) { box-shadow: inset 3px 0 0 var(--border); }
 
-/* Clip and folder cards: a coloured edge with a light that travels around it. */
+/* Clip and folder cards: a colored edge with a light that travels around it. */
 .card-thumb, .folder-art { transition: box-shadow 0.25s, transform 0.2s, border-color 0.2s, outline-color 0.2s; }
 .card:hover .card-thumb,
 .card.folder:hover .folder-art {

@@ -154,7 +154,7 @@ export function SettingsView(props: Props) {
         <div className="setting-line">
           <div className="line-text">
             <strong>Theme</strong>
-            <span className="muted small">Colours for the whole app. Premium themes also have a special effect.</span>
+            <span className="muted small">Colors for the whole app. Premium themes also have a special effect.</span>
           </div>
           <select value={props.theme} onChange={(e) => props.onThemeChange(e.target.value as ThemeName)}>
             {THEME_GROUPS.map((group) => (
@@ -222,7 +222,7 @@ export function SettingsView(props: Props) {
 
       <section hidden={props.page !== "games"}>
         <Heading>Games</Heading>
-        <div className="group-label" data-hint="Looks at clips that have no game. A clip inside a game's folder gets that folder's name, and a clip whose file name starts with a game you already use gets that game. You choose what to apply.">
+        <div className="group-label" data-hint="Looks at clips that have no game. A clip whose file name starts with a game you already use gets that game; otherwise a clip inside a game's folder gets that folder's name. You choose what to apply.">
           Find games for clips
         </div>
         <AutoGames onChanged={props.onGamesChanged} />

@@ -61,7 +61,7 @@ export function channelLabel(channels: number | null): string {
   return channels ? `${channels} ch` : "";
 }
 
-/** A steady colour for a game name, so each game is easy to recognise. */
+/** A steady color for a game name, so each game is easy to recognise. */
 export function gameColor(name: string): string {
   let hash = 0;
   for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;

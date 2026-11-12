@@ -9,7 +9,7 @@ import { applyFont, applyMotion, applyTheme, storedFont, storedMotion, storedThe
 // popup window (opened with "#toast" on the address).
 const isToastWindow = window.location.hash === "#toast";
 
-// Set the colours before anything is drawn, so the theme never flashes.
+// Set the colors before anything is drawn, so the theme never flashes.
 applyTheme(storedTheme());
 applyMotion(storedMotion());
 applyFont(storedFont());

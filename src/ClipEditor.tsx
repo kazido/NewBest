@@ -176,17 +176,27 @@ function TagsEditor({ clip, onChange, onManage }: { clip: Clip; onChange: (clip:
               placeholder="Type a new tag and press Enter"
               autoFocus
             />
-            {onManage && (
-              <button className="link" onClick={() => { setOpen(false); onManage(); }}>
-                Manage tags (colours, rename, delete)…
-              </button>
-            )}
             <div className="game-chips">
               {all.map((t) => (
-                <button key={t} className={has(t) ? "chip on" : "chip"} onClick={() => toggle(t)}>
+                <button
+                  key={t}
+                  className={has(t) ? "chip on" : "chip"}
+                  style={tagStyle(tagColors.color(t))}
+                  onClick={() => toggle(t)}
+                >
                   {t}
                 </button>
               ))}
+              {onManage && (
+                <button
+                  className="chip"
+                  title="Edit tags (colors, rename, delete)"
+                  aria-label="Edit tags"
+                  onClick={() => { setOpen(false); onManage(); }}
+                >
+                  ⋯
+                </button>
+              )}
             </div>
           </div>
         </>

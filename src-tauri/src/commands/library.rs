@@ -630,7 +630,7 @@ pub async fn link_game_program(state: State<'_, AppState>, game: String, path: S
     .await
 }
 
-/// Every tag with its colour and how many clips use it.
+/// Every tag with its color and how many clips use it.
 #[tauri::command]
 pub fn list_tag_infos(state: State<'_, AppState>) -> CommandResult<Vec<clipdeck_core::library::TagInfo>> {
     state.library.tag_infos().map_err(|e| e.to_string())
