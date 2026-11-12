@@ -408,11 +408,37 @@ button.link { background: transparent; border: none; padding: 0; color: #9dbcff;
 .cleanup { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .cleanup > .player-view { flex: 1; min-height: 0; }
 .cleanup-top { display: flex; align-items: center; gap: 14px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--border); }
-.cleanup-actions { display: flex; gap: 14px; padding: 12px 16px; background: var(--panel); border-top: 1px solid var(--border); }
-.cleanup-actions .big { flex: 1; padding: 18px 0; font-size: 18px; font-weight: 700; letter-spacing: 0.02em; border-radius: 10px; }
-.cleanup-actions .skip { flex: 0 0 140px; font-weight: 600; font-size: 15px; color: var(--muted); }
+.cleanup-actions { display: flex; justify-content: center; align-items: center; gap: 26px; padding: 12px 16px 16px; background: var(--panel); border-top: 1px solid var(--border); }
+.cleanup-actions .big { width: 170px; padding: 16px 0; font-size: 17px; font-weight: 700; letter-spacing: 0.02em; border-radius: 10px; }
+.cleanup-actions .skip { width: 110px; font-weight: 600; font-size: 14px; color: var(--muted); }
+.cleanup-actions .back-btn { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
 .cleanup-actions .keep { background: #2c9d62; border-color: #2c9d62; color: #fff; }
 .cleanup-actions .keep:hover:not(:disabled) { background: #36b574; border-color: #36b574; }
 .cleanup-problem { padding: 6px 16px; }
 .cleanup-start { flex: 1; padding: 32px 40px; background: var(--bg); user-select: text; }
 .cleanup-start > * { max-width: 620px; }
+/* The looping picture on the Cleanup start page */
+.mock { margin: 18px 0 22px; width: 460px; max-width: 100%; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--panel); position: relative; pointer-events: none; }
+.mock-bar { display: flex; gap: 12px; align-items: center; padding: 7px 12px; font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--border); }
+.mock-bar strong { color: var(--text); }
+.mock-end { margin-left: auto; padding: 2px 8px; border: 1px solid var(--border); border-radius: 5px; }
+.mock-video { position: relative; height: 150px; background: linear-gradient(135deg, #1b2a4a, #0e1222 60%, #2a1b4a); display: grid; place-items: center; }
+.mock-play { width: 0; height: 0; border-left: 26px solid rgba(255, 255, 255, 0.7); border-top: 16px solid transparent; border-bottom: 16px solid transparent; margin-top: -14px; }
+.mock-title { position: absolute; top: 8px; left: 12px; font-size: 12px; font-weight: 600; }
+.mock-caption { position: absolute; left: 12px; right: 12px; bottom: 8px; font-size: 12px; opacity: 0; text-align: center; }
+.mock-caption.c1 { animation: cap1 12s infinite; }
+.mock-caption.c2 { animation: cap2 12s infinite; }
+.mock-caption.c3 { animation: cap3 12s infinite; }
+@keyframes cap1 { 0%, 28% { opacity: 1; } 32%, 100% { opacity: 0; } }
+@keyframes cap2 { 0%, 30% { opacity: 0; } 36%, 62% { opacity: 1; } 66%, 100% { opacity: 0; } }
+@keyframes cap3 { 0%, 64% { opacity: 0; } 70%, 94% { opacity: 1; } 98%, 100% { opacity: 0; } }
+.mock-actions { position: relative; display: flex; justify-content: center; gap: 12px; padding: 12px; border-top: 1px solid var(--border); }
+.mock-btn { padding: 8px 0; width: 86px; text-align: center; font-size: 12px; font-weight: 700; border-radius: 7px; background: var(--panel-2); color: var(--muted); }
+.mock-btn.back { width: 56px; font-weight: 500; }
+.mock-btn.skip { width: 60px; font-weight: 500; }
+.mock-btn.del { animation: pressDel 12s infinite; }
+.mock-btn.keep { animation: pressKeep 12s infinite; }
+@keyframes pressDel { 0%, 44% { background: var(--panel-2); color: var(--muted); } 48%, 58% { background: #c42b1c; color: #fff; transform: scale(0.95); } 62%, 100% { background: var(--panel-2); color: var(--muted); } }
+@keyframes pressKeep { 0%, 80% { background: var(--panel-2); color: var(--muted); } 84%, 94% { background: #2c9d62; color: #fff; transform: scale(0.95); } 98%, 100% { background: var(--panel-2); color: var(--muted); } }
+.mock-cursor { position: absolute; top: 26px; left: 50%; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.25); animation: moveCursor 12s infinite; }
+@keyframes moveCursor { 0%, 20% { transform: translate(40px, 30px); opacity: 0; } 30% { transform: translate(40px, 14px); opacity: 1; } 46% { transform: translate(-52px, 0); } 58% { transform: translate(-52px, 0); } 66% { transform: translate(40px, 14px); } 82% { transform: translate(110px, 0); } 94% { transform: translate(110px, 0); opacity: 1; } 100% { transform: translate(110px, 14px); opacity: 0; } }

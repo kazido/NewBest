@@ -413,3 +413,42 @@ pub fn set_reviewed(state: State<'_, AppState>, id: i64, reviewed: bool) -> Comm
 pub fn reset_reviewed(state: State<'_, AppState>) -> CommandResult<()> {
     state.library.reset_reviewed().map_err(|e| e.to_string())
 }
+
+/// Move every clip marked for deletion to the Recycle Bin and forget it.
+/// Returns how many were removed and how many bytes that freed.
+pub fn apply_pending_deletes(library: &clipdeck_core::library::Library) -> clipdeck_core::Result<(usize, u64)> {
+    let mut count = 0;
+    let mut bytes = 0;
+    for clip in library.pending_deletes()? {
+        if Path::new(&clip.path).exists() {
+            trash::delete(&clip.path).map_err(|e| Error::Io(std::io::Error::other(e.to_string())))?;
+        }
+        if let Some(thumb) = &clip.thumb_path {
+            let _ = std::fs::remove_file(thumb);
+        }
+        library.delete(clip.id)?;
+        count += 1;
+        bytes += clip.size_bytes;
+    }
+    Ok((count, bytes))
+}
+
+/// Mark a clip as waiting to be deleted (hidden everywhere), or bring it back.
+#[tauri::command]
+pub fn mark_pending_delete(state: State<'_, AppState>, id: i64, pending: bool) -> CommandResult<()> {
+    state.library.set_pending_delete(id, pending).map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Deleted {
+    count: usize,
+    bytes: u64,
+}
+
+/// Carry out the deletions marked during a cleanup round.
+#[tauri::command]
+pub async fn finish_pending_deletes(state: State<'_, AppState>) -> CommandResult<Deleted> {
+    let library = state.library.clone();
+    blocking(move || apply_pending_deletes(&library).map(|(count, bytes)| Deleted { count, bytes })).await
+}

@@ -2,21 +2,48 @@ import { useEffect, useRef, useState } from "react";
 import {
   cleanupBatch,
   cleanupInfo,
-  deleteClips,
   errorMessage,
+  finishPendingDeletes,
+  markPendingDelete,
   resetReviewed,
   setReviewed,
   type Clip,
 } from "./api";
-import * as mpv from "./mpv";
 import { PlayerView } from "./PlayerView";
 
 const SIZES = [5, 10, 20];
+const NUDGE_KEY = "cleanupNoNudge";
+
+type Decision = "keep" | "delete" | "skip" | null;
+interface Snapshot {
+  title: string;
+  game: string | null;
+  tags: string;
+  size: number;
+}
+
+const snapshot = (c: Clip): Snapshot => ({ title: c.title, game: c.game, tags: c.tags.join("\u0001"), size: c.sizeBytes });
+
+/** Has the clip been renamed, tagged, given a game or trimmed since the round began? */
+function touched(now: Clip, before: Snapshot | undefined): boolean {
+  if (!before) return false;
+  const s = snapshot(now);
+  return s.title !== before.title || s.game !== before.game || s.tags !== before.tags || s.size !== before.size;
+}
+
+function readNoNudge(): boolean {
+  try {
+    return localStorage.getItem(NUDGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 /**
  * A quick round of clip cleanup: random clips that aren't starred and haven't
- * been looked at yet, one at a time, with big Keep and Delete buttons. Rename
- * and tag from the clip's header as usual. Deleted clips go to the Recycle Bin.
+ * been looked at yet, one at a time. Deleting only hides a clip; the files go
+ * to the Recycle Bin when the round ends (or the app closes), so Back can
+ * always undo a choice before then.
  */
 export function CleanupView({ onUnavailable, onLeave }: { onUnavailable: (reason: string) => void; onLeave: () => void }) {
   const [size, setSize] = useState(() => {
@@ -29,10 +56,12 @@ export function CleanupView({ onUnavailable, onLeave }: { onUnavailable: (reason
   const [remaining, setRemaining] = useState<number | null>(null);
   const [round, setRound] = useState<Clip[] | null>(null);
   const [index, setIndex] = useState(0);
-  const [kept, setKept] = useState(0);
-  const [deleted, setDeleted] = useState(0);
-  const [freed, setFreed] = useState(0);
+  const [decisions, setDecisions] = useState<Decision[]>([]);
+  const [before, setBefore] = useState<Record<number, Snapshot>>({});
+  const [done, setDone] = useState<{ kept: number; deleted: number; skipped: number; freed: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [nudge, setNudge] = useState(false);
+  const [dontAsk, setDontAsk] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const busyRef = useRef(false);
 
@@ -43,6 +72,16 @@ export function CleanupView({ onUnavailable, onLeave }: { onUnavailable: (reason
   useEffect(() => {
     loadInfo();
   }, []);
+
+  // Anything still waiting to be deleted when this screen goes away is deleted then.
+  const waiting = useRef(0);
+  waiting.current = decisions.filter((d) => d === "delete").length;
+  useEffect(
+    () => () => {
+      if (waiting.current > 0) finishPendingDeletes().catch(() => {});
+    },
+    [],
+  );
 
   async function start() {
     setProblem(null);
@@ -55,121 +94,199 @@ export function CleanupView({ onUnavailable, onLeave }: { onUnavailable: (reason
       const batch = await cleanupBatch(size);
       setRound(batch);
       setIndex(0);
-      setKept(0);
-      setDeleted(0);
-      setFreed(0);
+      setDecisions(batch.map(() => null));
+      setBefore(Object.fromEntries(batch.map((c) => [c.id, snapshot(c)])));
+      setDone(null);
     } catch (e) {
       setProblem(errorMessage(e));
     }
   }
 
-  const clip = round && index < round.length ? round[index] : null;
-  const finished = round !== null && index >= round.length;
-  useEffect(() => {
-    if (finished) loadInfo();
-  }, [finished]);
+  const clip = round && !done && index < round.length ? round[index] : null;
 
   function update(updated: Clip) {
     setRound((r) => r && r.map((c) => (c.id === updated.id ? updated : c)));
   }
 
-  async function decide(action: "keep" | "delete" | "skip") {
-    if (!clip || busyRef.current) return;
+  /** End the round: carry out the deletions and show the summary. */
+  async function finish() {
+    if (busyRef.current || !round) return;
     busyRef.current = true;
     setBusy(true);
-    setProblem(null);
     try {
-      if (action === "keep") {
-        await setReviewed(clip.id, true);
-        setKept((n) => n + 1);
-      } else if (action === "delete") {
-        // Windows won't remove a file that is still open in the player.
-        await mpv.stop().catch(() => {});
-        await deleteClips([clip.id]);
-        setDeleted((n) => n + 1);
-        setFreed((n) => n + clip.sizeBytes);
-      }
-      setIndex((i) => i + 1);
+      const result = await finishPendingDeletes();
+      const count = (d: Decision) => decisions.filter((x) => x === d).length;
+      setDone({ kept: count("keep"), deleted: result.count, skipped: count("skip"), freed: result.bytes });
+      setNudge(false);
+      loadInfo();
     } catch (e) {
       setProblem(errorMessage(e));
-      if (action === "delete") mpv.loadFile(clip.path).catch(() => {});
     } finally {
       busyRef.current = false;
       setBusy(false);
     }
   }
 
-  const decideRef = useRef(decide);
-  decideRef.current = decide;
+  // A round that runs out of clips ends by itself.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const typing =
-        e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement;
-      if (typing || e.ctrlKey || e.altKey || e.metaKey) return;
-      const key = e.key.toLowerCase();
-      if (key === "k" || key === "enter") decideRef.current("keep");
-      else if (key === "d" || key === "delete") decideRef.current("delete");
-      else if (key === "s") decideRef.current("skip");
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+    if (round && !done && index >= round.length) finish();
+  }, [index, round, done]);
 
-  if (clip) {
+  async function decide(action: Exclude<Decision, null>) {
+    if (!clip || busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setProblem(null);
+    try {
+      if (action === "keep") await setReviewed(clip.id, true);
+      if (action === "delete") await markPendingDelete(clip.id, true);
+      setDecisions((d) => d.map((x, i) => (i === index ? action : x)));
+      setIndex((i) => i + 1);
+      setNudge(false);
+    } catch (e) {
+      setProblem(errorMessage(e));
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  function askKeep() {
+    if (clip && !readNoNudge() && !touched(clip, before[clip.id])) {
+      setDontAsk(false);
+      setNudge(true);
+    } else {
+      decide("keep");
+    }
+  }
+
+  /** Go back one clip and undo what was chosen for it. */
+  async function back() {
+    if (index === 0 || busyRef.current || !round) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const previous = round[index - 1];
+      const choice = decisions[index - 1];
+      if (choice === "keep") await setReviewed(previous.id, false);
+      if (choice === "delete") await markPendingDelete(previous.id, false);
+      setDecisions((d) => d.map((x, i) => (i === index - 1 ? null : x)));
+      setIndex(index - 1);
+      setNudge(false);
+    } catch (e) {
+      setProblem(errorMessage(e));
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function leave() {
+    if (waiting.current > 0) await finishPendingDeletes().catch(() => {});
+    waiting.current = 0;
+    onLeave();
+  }
+
+  if (clip && round) {
+    const kept = decisions.filter((d) => d === "keep").length;
+    const toDelete = decisions.filter((d) => d === "delete").length;
     return (
       <div className="cleanup">
         <div className="cleanup-top">
           <strong>
-            Clip {index + 1} of {round!.length}
+            Clip {index + 1} of {round.length}
           </strong>
-          <span className="muted">{kept} kept, {deleted} deleted</span>
+          <span className="muted">
+            {kept} kept, {toDelete} to delete
+          </span>
           <span className="spacer" />
-          <span className="muted small">K keep, D delete, S skip</span>
+          <button onClick={finish} disabled={busy} title="Stop here: clips you marked for deletion go to the Recycle Bin">
+            End session
+          </button>
         </div>
         <PlayerView
           clip={clip}
           onChange={update}
           onExported={() => {}}
           onOpenClip={() => {}}
-          onClose={onLeave}
+          onClose={leave}
           onUnavailable={onUnavailable}
         />
         <div className="cleanup-actions">
-          <button className="big danger" onClick={() => decide("delete")} disabled={busy}>
+          <button className="back-btn" onClick={back} disabled={busy || index === 0} title="Go back and undo your choice for the previous clip">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3" />
+            </svg>
+            Back
+          </button>
+          <button className="big danger" onClick={() => decide("delete")} disabled={busy} title="Hide it now; it goes to the Recycle Bin when the session ends">
             Delete
           </button>
-          <button className="big skip" onClick={() => decide("skip")} disabled={busy} title="Leave it for now (S)">
+          <button className="big skip" onClick={() => decide("skip")} disabled={busy} title="Leave it for a later round">
             Skip
           </button>
-          <button className="big keep" onClick={() => decide("keep")} disabled={busy}>
+          <button className="big keep" onClick={askKeep} disabled={busy}>
             Keep
           </button>
         </div>
         {problem && <div className="bad small cleanup-problem">{problem}</div>}
+
+        {nudge && (
+          <div className="modal-back" onMouseDown={() => setNudge(false)}>
+            <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
+              <h2>Keep it as it is?</h2>
+              <p className="muted small">
+                You haven't trimmed, renamed or tagged this clip. You can still do that, or keep it anyway.
+              </p>
+              <label className="trim-mode">
+                <input type="checkbox" checked={dontAsk} onChange={(e) => setDontAsk(e.target.checked)} />
+                Don't ask me again
+              </label>
+              <div className="modal-actions">
+                <button
+                  className="primary"
+                  onClick={() => {
+                    if (dontAsk) {
+                      try {
+                        localStorage.setItem(NUDGE_KEY, "1");
+                      } catch {
+                        /* not saved */
+                      }
+                    }
+                    decide("keep");
+                  }}
+                  autoFocus
+                >
+                  Keep it
+                </button>
+                <button onClick={() => setNudge(false)}>Go back to the clip</button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
 
   return (
     <div className="cleanup-start">
-      {finished ? (
+      {done ? (
         <>
           <h1>Round done</h1>
           <p>
-            {kept} kept, {deleted} deleted
-            {deleted > 0 && <> ({(freed / 1_000_000_000).toFixed(2)} GB freed)</>}.
+            {done.kept} kept, {done.deleted} deleted
+            {done.skipped > 0 && <>, {done.skipped} skipped</>}
+            {done.deleted > 0 && <> ({(done.freed / 1_000_000_000).toFixed(2)} GB freed, in the Recycle Bin)</>}.
           </p>
-          {deleted === 0 && round && round.length === 0 && <p className="muted">There are no clips left to review.</p>}
         </>
       ) : (
         <>
           <h1>Cleanup</h1>
           <p className="muted">
-            A quick round through random clips. Keep the good ones, delete the junk, and rename or tag as you go.
+            A quick round through random clips. Keep the good ones, delete the junk, and tidy names and tags as you go.
             Starred clips and clips you already kept are left out.
           </p>
+          <CleanupPreview />
         </>
       )}
       <div className="setting-row">
@@ -184,7 +301,7 @@ export function CleanupView({ onUnavailable, onLeave }: { onUnavailable: (reason
           </select>
         </label>
         <button className="primary" onClick={start} disabled={remaining === 0}>
-          {finished ? "Another round" : "Start"}
+          {done ? "Another round" : "Start"}
         </button>
       </div>
       {remaining !== null && (
@@ -198,6 +315,33 @@ export function CleanupView({ onUnavailable, onLeave }: { onUnavailable: (reason
         </p>
       )}
       {problem && <p className="bad small">{problem}</p>}
+    </div>
+  );
+}
+
+/** A little looping picture of how a round works. */
+function CleanupPreview() {
+  return (
+    <div className="mock" aria-hidden>
+      <div className="mock-bar">
+        <strong>Clip 3 of 10</strong>
+        <span>2 kept, 1 to delete</span>
+        <span className="mock-end">End session</span>
+      </div>
+      <div className="mock-video">
+        <div className="mock-play" />
+        <div className="mock-title">Funny moment (a random clip)</div>
+        <div className="mock-caption c1">Watch it. Rename, tag or trim it if you like.</div>
+        <div className="mock-caption c2">Not a keeper? Delete. It only goes to the Recycle Bin when you finish, so Back can undo it.</div>
+        <div className="mock-caption c3">A good one? Keep it and it won't come up again.</div>
+      </div>
+      <div className="mock-actions">
+        <span className="mock-btn back">Back</span>
+        <span className="mock-btn del">Delete</span>
+        <span className="mock-btn skip">Skip</span>
+        <span className="mock-btn keep">Keep</span>
+        <span className="mock-cursor" />
+      </div>
     </div>
   );
 }

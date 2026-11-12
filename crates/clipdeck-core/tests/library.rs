@@ -196,6 +196,14 @@ fn scan_and_query() {
     library.set_reviewed(first, true).unwrap();
     assert!(library.get(first).unwrap().unwrap().reviewed);
     assert_eq!(library.cleanup_remaining().unwrap(), remaining - 1);
+    let visible = library.list(&ClipQuery::default()).unwrap().len();
+    library.set_pending_delete(first, true).unwrap();
+    assert_eq!(library.list(&ClipQuery::default()).unwrap().len(), visible - 1);
+    assert_eq!(library.pending_deletes().unwrap().len(), 1);
+    assert_eq!(library.cleanup_remaining().unwrap(), remaining - 1);
+    library.set_pending_delete(first, false).unwrap();
+    assert_eq!(library.list(&ClipQuery::default()).unwrap().len(), visible);
+    assert!(library.pending_deletes().unwrap().is_empty());
     library.reset_reviewed().unwrap();
     assert_eq!(library.cleanup_remaining().unwrap(), remaining);
     library.set_favorite(first, true).unwrap();

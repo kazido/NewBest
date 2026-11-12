@@ -30,6 +30,7 @@ pub fn run() {
             let data_dir = app.path().app_data_dir()?;
             let library = Library::open(&data_dir.join("clipdeck.db"), &data_dir.join("thumbs"))?;
             let source_dir = library.source_dir()?;
+            let _ = commands::library::apply_pending_deletes(&library);
 
             // The webview may only load local files from folders we allow.
             let scope = app.asset_protocol_scope();
@@ -102,6 +103,8 @@ pub fn run() {
             commands::library::set_favorite,
             commands::library::clip_audio_levels,
             commands::library::delete_clips,
+            commands::library::mark_pending_delete,
+            commands::library::finish_pending_deletes,
             commands::library::set_clip_tags,
             commands::library::list_tags,
             commands::library::clip_keyframes,
@@ -131,6 +134,14 @@ pub fn run() {
             commands::app::test_popup,
             commands::app::set_start_with_windows,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            // Deletions chosen in a cleanup round are carried out when the app closes.
+            if let tauri::RunEvent::Exit = event {
+                if let Some(state) = app.try_state::<state::AppState>() {
+                    let _ = commands::library::apply_pending_deletes(&state.library);
+                }
+            }
+        });
 }

@@ -58,6 +58,8 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX clip_tags_tag ON clip_tags(tag_id);",
     // 5: clips already looked at in a cleanup round
     "ALTER TABLE clips ADD COLUMN reviewed INTEGER NOT NULL DEFAULT 0;",
+    // 6: clips marked for deletion in a cleanup round, removed when the round ends
+    "ALTER TABLE clips ADD COLUMN pending_delete INTEGER NOT NULL DEFAULT 0;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

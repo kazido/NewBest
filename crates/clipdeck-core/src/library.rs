@@ -340,7 +340,7 @@ impl Library {
         // folder and has no further separator after that.
         let sql = format!(
             "SELECT {CLIP_COLUMNS} FROM clips
-             WHERE status != 'missing'
+             WHERE status != 'missing' AND pending_delete = 0
                AND (?1 IS NULL OR title LIKE ?1 ESCAPE '\\' OR file_name LIKE ?1 ESCAPE '\\'
                     OR EXISTS (SELECT 1 FROM clip_tags ct JOIN tags t ON t.id = ct.tag_id
                                WHERE ct.clip_id = clips.id AND t.name LIKE ?1 ESCAPE '\\'))
@@ -368,7 +368,7 @@ impl Library {
         // Newest first, so the first clip seen in each folder supplies its cover.
         let mut stmt = conn.prepare(
             "SELECT path, thumb_path FROM clips
-             WHERE status != 'missing' AND substr(path, 1, length(?1)) = ?1
+             WHERE status != 'missing' AND pending_delete = 0 AND substr(path, 1, length(?1)) = ?1
              ORDER BY created_at_ms DESC",
         )?;
         let rows = stmt.query_map([&prefix], |row| {
@@ -475,7 +475,7 @@ impl Library {
     /// How many clips a cleanup round can still pick from: not starred, not reviewed.
     pub fn cleanup_remaining(&self) -> Result<usize> {
         let n: i64 = self.conn().query_row(
-            "SELECT COUNT(*) FROM clips WHERE status != 'missing' AND favorite = 0 AND reviewed = 0",
+            "SELECT COUNT(*) FROM clips WHERE status != 'missing' AND pending_delete = 0 AND favorite = 0 AND reviewed = 0",
             [],
             |row| row.get(0),
         )?;
@@ -486,7 +486,7 @@ impl Library {
     pub fn cleanup_batch(&self, count: usize) -> Result<Vec<Clip>> {
         let sql = format!(
             "SELECT {CLIP_COLUMNS} FROM clips
-             WHERE status != 'missing' AND favorite = 0 AND reviewed = 0
+             WHERE status != 'missing' AND pending_delete = 0 AND favorite = 0 AND reviewed = 0
              ORDER BY RANDOM() LIMIT ?1"
         );
         let conn = self.conn();
@@ -494,6 +494,22 @@ impl Library {
         let clips = stmt
             .query_map([count as i64], clip_from_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(clips)
+    }
+
+    /// Hide a clip because it is waiting to be deleted (or bring it back).
+    pub fn set_pending_delete(&self, id: i64, pending: bool) -> Result<()> {
+        self.conn()
+            .execute("UPDATE clips SET pending_delete = ?2 WHERE id = ?1", params![id, pending as i64])?;
+        Ok(())
+    }
+
+    /// Clips waiting to be deleted.
+    pub fn pending_deletes(&self) -> Result<Vec<Clip>> {
+        let sql = format!("SELECT {CLIP_COLUMNS} FROM clips WHERE pending_delete = 1");
+        let conn = self.conn();
+        let mut stmt = conn.prepare(&sql)?;
+        let clips = stmt.query_map([], clip_from_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(clips)
     }
 

@@ -152,6 +152,9 @@ export interface Shared {
 /** `audio` is "mix", "none", or the number of one track as text. */
 export const shareClip = (id: number, start: number, end: number, limitMb: number, audio: string) =>
   invoke<Shared>("share_clip", { id, start, end, limitMb, audio });
+export const markPendingDelete = (id: number, pending: boolean) =>
+  invoke<void>("mark_pending_delete", { id, pending });
+export const finishPendingDeletes = () => invoke<{ count: number; bytes: number }>("finish_pending_deletes");
 export const cleanupInfo = () => invoke<{ remaining: number }>("cleanup_info");
 export const cleanupBatch = (count: number) => invoke<Clip[]>("cleanup_batch", { count });
 export const setReviewed = (id: number, reviewed: boolean) => invoke<Clip>("set_reviewed", { id, reviewed });
