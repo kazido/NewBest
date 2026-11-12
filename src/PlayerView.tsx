@@ -415,6 +415,9 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
               </>
             )}
           </div>
+          <button className="viewer-close" onClick={onClose} title="Back to the library (Esc)" aria-label="Close clip">
+            ✕
+          </button>
           </div>
         </header>
 

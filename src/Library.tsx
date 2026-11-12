@@ -32,6 +32,10 @@ interface Props {
   onFiltersChange: (filters: Filters) => void;
   /** Tells the app the clips in the order they are shown, for the player's arrows. */
   onOrder: (clips: Clip[]) => void;
+  /** The clip that was just closed in the player: scrolled to and highlighted on return. */
+  focusClipId?: number | null;
+  /** Called once the clip has been focused, so it is not focused again. */
+  onFocused?: () => void;
   /** Reload the lists after clips were removed. */
   onRefresh: () => void;
 }
@@ -324,6 +328,8 @@ export function Library(props: Props) {
           onOpenFolder={onOpenFolder}
           onClipChange={onClipChange}
           selection={selection}
+          focusClipId={props.focusClipId ?? null}
+          onFocused={props.onFocused}
         />
       )}
 
@@ -453,7 +459,11 @@ function Grid({
   onOpenFolder,
   onClipChange,
   selection,
+  focusClipId,
+  onFocused,
 }: {
+  focusClipId: number | null;
+  onFocused?: () => void;
   sections: Section[];
   onOpen: (clip: Clip) => void;
   onOpenFolder: (path: string) => void;
@@ -494,6 +504,22 @@ function Grid({
   });
 
   useEffect(() => virtualizer.measure(), [rowHeight, rows, virtualizer]);
+
+  // Coming back from the player: bring the clip you were just watching into view and focus it.
+  useEffect(() => {
+    if (focusClipId === null || width === 0) return;
+    const at = rows.findIndex((r) => r.kind === "items" && r.items.some((i) => i.kind === "clip" && i.clip.id === focusClipId));
+    if (at < 0) return;
+    virtualizer.scrollToIndex(at, { align: "center" });
+    const timer = setTimeout(() => {
+      const card = document.querySelector<HTMLElement>(`[data-clip-id="${focusClipId}"]`);
+      card?.focus({ preventScroll: true });
+      card?.classList.add("just-viewed");
+      onFocused?.();
+    }, 80);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusClipId, width, rows.length]);
 
   return (
     <div className="grid-scroll" ref={scrollRef}>
@@ -562,6 +588,7 @@ function ClipCard({
 
   return (
     <div
+      data-clip-id={clip.id}
       className={isSelected ? "card selected" : selection.ids.size > 0 ? "card selecting" : "card"}
       role="button"
       tabIndex={0}

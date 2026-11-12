@@ -108,6 +108,9 @@ export default function App() {
 
   // History steps only carry a clip's id; this remembers the clips themselves.
   const seenClips = useRef(new Map<number, Clip>());
+  // The last clip watched, so the library can find it again when you come back.
+  const lastViewed = useRef<number | null>(null);
+  if (place.clipId !== null) lastViewed.current = place.clipId;
   const openClip = place.clipId !== null ? (seenClips.current.get(place.clipId) ?? null) : null;
 
   const showClip = (clip: Clip) => {
@@ -380,6 +383,8 @@ export default function App() {
             onFiltersChange={setFilters}
             onOrder={(list) => (shownOrder.current = list)}
             onRefresh={refresh}
+            focusClipId={lastViewed.current}
+            onFocused={() => (lastViewed.current = null)}
             onOpenFolder={(path) =>
               go({ view: "library", folder: path === rootDir ? null : path, clipId: null })
             }

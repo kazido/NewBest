@@ -836,3 +836,9 @@ body.dragging-clips, body.dragging-clips * { cursor: grabbing !important; user-s
 :root[data-theme] .toast.event-ready::after, :root[data-theme] .toast.event-stopped::after { content: none; }
 :root[data-theme] .toast.event-stopped::before { content: none; }
 .toast.event-stopped .toast-mark::after { animation: none; }
+
+/* A small close button at the top right of the viewer, away from the window's own close button */
+.viewer-close { margin-left: 8px; padding: 4px 10px; font-size: 14px; line-height: 1; }
+/* The clip you just came back from lights up briefly */
+@keyframes just-viewed { 0%, 60% { box-shadow: 0 0 0 3px var(--accent), 0 0 24px rgb(var(--accent-rgb) / 0.6); } 100% { box-shadow: 0 0 0 3px transparent; } }
+.card.just-viewed { animation: just-viewed 2.4s ease-out; }
