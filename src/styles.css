@@ -377,3 +377,5 @@ button.danger:hover:not(:disabled) { background: #d6402f; border-color: #d6402f;
 .trim-mode { display: flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; }
 .frame-btn.on { border-color: var(--accent); color: #9dbcff; }
 button.link { background: transparent; border: none; padding: 0; color: #9dbcff; text-decoration: underline; }
+.trim-time { display: inline-flex; align-items: center; gap: 8px; }
+.trim-time svg { color: #9dbcff; }

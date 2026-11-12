@@ -133,17 +133,25 @@ export function TrimPanel({
       </div>
 
       <div className="trim-row">
-        <span>
+        <button
+          className="trim-time"
+          onClick={() => onTrim({ ...trim, start: Math.min(time, trim.end - 0.1) })}
+          title="Click to set the start to where the video is now (I)"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M9 4H5v16h4M5 12h14M15 8l4 4-4 4" />
+          </svg>
           Start <strong>{clock(start)}</strong>
-        </span>
-        <button onClick={() => onTrim({ ...trim, start: Math.min(time, trim.end - 0.1) })} title="Start here (I)">
-          Start here
         </button>
-        <span>
+        <button
+          className="trim-time"
+          onClick={() => onTrim({ ...trim, end: Math.max(time, trim.start + 0.1) })}
+          title="Click to set the end to where the video is now (O)"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M15 4h4v16h-4M19 12H5M9 8l-4 4 4 4" />
+          </svg>
           End <strong>{clock(trim.end)}</strong>
-        </span>
-        <button onClick={() => onTrim({ ...trim, end: Math.max(time, trim.start + 0.1) })} title="End here (O)">
-          End here
         </button>
         <span className="muted">Length {clock(trim.end - start)}</span>
 
@@ -157,7 +165,7 @@ export function TrimPanel({
 
         <label className="trim-mode" title="Off: the trimmed version replaces this clip, and the original goes to the Windows Recycle Bin. On: the trimmed version is saved as a separate clip next to the original.">
           <input type="checkbox" checked={keepOriginal} onChange={(e) => setKeepOriginal(e.target.checked)} />
-          Keep the original too
+          Keep original
         </label>
 
         <span className="spacer" />
