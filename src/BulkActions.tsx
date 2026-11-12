@@ -39,19 +39,23 @@ export function SelectionBar({
 export function ConfirmDelete({
   clips,
   onConfirm,
+  onForce,
   onCancel,
 }: {
   clips: Clip[];
   onConfirm: () => Promise<void>;
+  /** Delete without the Recycle Bin. Offered only after the normal way has failed. */
+  onForce?: () => Promise<void>;
   onCancel: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  async function go() {
+  async function go(action: () => Promise<void>) {
     setBusy(true);
+    setProblem(null);
     try {
-      await onConfirm();
+      await action();
     } catch (e) {
       setProblem(errorMessage(e));
       setBusy(false);
@@ -77,9 +81,16 @@ export function ConfirmDelete({
         </ul>
         <p className="muted small">You can restore them from the Recycle Bin in Windows.</p>
         {problem && <p className="bad small">{problem}</p>}
+        {problem && onForce && (
+          <p className="small">
+            <button className="link" onClick={() => go(onForce)} disabled={busy} title="This skips the Recycle Bin. It cannot be undone.">
+              Delete permanently instead (cannot be undone)
+            </button>
+          </p>
+        )}
         <div className="modal-actions">
-          <button className="danger" onClick={go} disabled={busy} autoFocus>
-            {busy ? "Deleting…" : "Move to Recycle Bin"}
+          <button className="danger" onClick={() => go(onConfirm)} disabled={busy} autoFocus>
+            {busy ? "Working… large files can take a few seconds" : "Move to Recycle Bin"}
           </button>
           <button onClick={onCancel} disabled={busy}>
             Cancel

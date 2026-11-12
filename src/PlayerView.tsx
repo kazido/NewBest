@@ -566,6 +566,12 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
             setConfirmDelete(false);
             onDeleted(clip);
           }}
+          onForce={async () => {
+            await mpv.stop().catch(() => {});
+            await deleteClips([clip.id], true);
+            setConfirmDelete(false);
+            onDeleted(clip);
+          }}
         />
       )}
     </div>

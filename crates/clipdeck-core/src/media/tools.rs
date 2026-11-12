@@ -89,3 +89,19 @@ pub(crate) fn run(tool: &'static str, cmd: &mut Command) -> Result<Output> {
         Err(Error::ToolFailed { tool, message })
     }
 }
+
+/// Stop any FFmpeg or FFprobe process that is working on `path`, such as a
+/// preview strip still being made for a large clip. Returns after asking Windows
+/// to end them. Other programs are never touched.
+pub fn stop_helpers_using(path: &Path) {
+    if !cfg!(windows) {
+        return;
+    }
+    let quoted = path.to_string_lossy().replace(char::from(39), "''");
+    let script = format!(
+        "Get-CimInstance Win32_Process | Where-Object {{ ($_.Name -eq 'ffmpeg.exe' -or $_.Name -eq 'ffprobe.exe') -and $_.CommandLine -and $_.CommandLine.Contains('{quoted}') }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}"
+    );
+    let _ = command(Path::new("powershell"))
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .output();
+}

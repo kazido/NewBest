@@ -268,6 +268,13 @@ export function Library(props: Props) {
             setSelected(new Set());
             props.onRefresh();
           }}
+          onForce={async () => {
+            await mpv.stop().catch(() => {});
+            await deleteClips(toDelete.map((c) => c.id), true);
+            setToDelete(null);
+            setSelected(new Set());
+            props.onRefresh();
+          }}
         />
       )}
       {pickingTags && (

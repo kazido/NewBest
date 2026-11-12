@@ -205,40 +205,62 @@ pub fn set_favorite(state: State<'_, AppState>, id: i64, favorite: bool) -> Comm
     state.library.get(id).map_err(e)?.ok_or_else(|| "Clip not found.".to_string())
 }
 
-/// Move a file to the Recycle Bin. If another program (or one of our own
-/// FFmpeg runs) still has it open, try again for a few seconds before giving up.
-pub fn move_to_bin(path: &Path) -> clipdeck_core::Result<()> {
+/// Wait for a file to stop being "in use" and run `attempt` on it. Large clips
+/// can still be read by our own preview-making FFmpeg for a while, so after the
+/// first failure those are stopped, and the attempt is repeated for several seconds.
+fn when_free(path: &Path, attempt: impl Fn() -> Result<(), String>) -> clipdeck_core::Result<()> {
     let mut last = String::new();
-    for _ in 0..6 {
-        match trash::delete(path) {
+    for round in 0..14 {
+        match attempt() {
             Ok(()) => return Ok(()),
             Err(e) => {
-                last = e.to_string();
+                last = e;
                 if !last.contains("in use") {
                     break;
                 }
             }
         }
-        std::thread::sleep(std::time::Duration::from_millis(500));
+        if round == 0 {
+            clipdeck_core::media::tools::stop_helpers_using(path);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(700));
     }
     let message = if last.contains("in use") {
-        "Windows says another program has this clip open (OBS, a media player, or Explorer's preview pane, for example). Close it and try again.".to_string()
+        "Windows says another program still has this clip open (OBS, a media player or Explorer's preview pane, for example). Close it and try again.".to_string()
     } else {
-        last
+        format!("{last}. Very large clips can be too big for the Recycle Bin. You can raise its size in its Properties, or delete the clip permanently.")
     };
     Err(Error::Io(std::io::Error::other(message)))
 }
 
+/// Move a file to the Recycle Bin.
+pub fn move_to_bin(path: &Path) -> clipdeck_core::Result<()> {
+    when_free(path, || trash::delete(path).map_err(|e| e.to_string()))
+}
+
+/// Delete a file for good, skipping the Recycle Bin.
+fn delete_for_good(path: &Path) -> clipdeck_core::Result<()> {
+    when_free(path, || std::fs::remove_file(path).map_err(|e| e.to_string()))
+}
+
 /// Move clips to the Recycle Bin and forget them. Returns the ids that were removed.
 #[tauri::command]
-pub async fn delete_clips(state: State<'_, AppState>, ids: Vec<i64>) -> CommandResult<Vec<i64>> {
+pub async fn delete_clips(
+    state: State<'_, AppState>,
+    ids: Vec<i64>,
+    permanent: Option<bool>,
+) -> CommandResult<Vec<i64>> {
     let library = state.library.clone();
     blocking(move || {
         let mut done = Vec::new();
         for id in ids {
             let Some(clip) = library.get(id)? else { continue };
             if Path::new(&clip.path).exists() {
-                move_to_bin(Path::new(&clip.path))?;
+                if permanent == Some(true) {
+                    delete_for_good(Path::new(&clip.path))?;
+                } else {
+                    move_to_bin(Path::new(&clip.path))?;
+                }
             }
             if let Some(thumb) = &clip.thumb_path {
                 let _ = std::fs::remove_file(thumb);

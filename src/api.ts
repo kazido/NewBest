@@ -128,7 +128,8 @@ export interface AudioLevels {
   data: number[];
 }
 export const clipAudioLevels = (id: number) => invoke<AudioLevels>("clip_audio_levels", { id });
-export const deleteClips = (ids: number[]) => invoke<number[]>("delete_clips", { ids });
+export const deleteClips = (ids: number[], permanent = false) =>
+  invoke<number[]>("delete_clips", { ids, permanent });
 export const setClipTags = (id: number, tags: string[]) => invoke<Clip>("set_clip_tags", { id, tags });
 export const listTags = () => invoke<string[]>("list_tags");
 export interface Filmstrip {
