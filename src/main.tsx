@@ -8,6 +8,15 @@ import "./styles.css";
 // popup window (opened with "#toast" on the address).
 const isToastWindow = window.location.hash === "#toast";
 
+// Clicking a button, slider or tick box should not leave it "selected": a
+// stuck focus ring looks messy, and Space would press that button again instead
+// of pausing the video. Keyboard use (Tab, arrow keys) is unaffected.
+document.addEventListener("pointerup", (e) => {
+  const target = e.target instanceof Element ? e.target : null;
+  const control = target?.closest<HTMLElement>("button, [role='button'], input[type='range'], input[type='checkbox']");
+  if (control) setTimeout(() => control.blur(), 0);
+});
+
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>{isToastWindow ? <ToastWindow /> : <App />}</React.StrictMode>,
 );

@@ -38,6 +38,10 @@ button:hover:not(:disabled), select:hover { border-color: #3a4050; }
 button:disabled { opacity: 0.45; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; padding: 8px 18px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* No rings on things that are clicked rather than typed into. */
+button:focus, input[type="range"]:focus, input[type="checkbox"]:focus, [role="button"]:focus, select:focus { outline: none; }
+button:focus-visible, input[type="range"]:focus-visible, input[type="checkbox"]:focus-visible { outline: none; }
+input[type="text"]:focus, input[type="search"]:focus, input:not([type]):focus { outline: none; border-color: var(--accent); }
 
 /* Layout */
 .shell { display: flex; flex-direction: column; height: 100%; }
