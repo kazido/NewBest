@@ -36,6 +36,7 @@ import { TitleBar } from "./TitleBar";
 import { useUiScale } from "./useUiScale";
 import { useFont, useMotion, useTheme } from "./useTheme";
 import { GuideView } from "./GuideView";
+import { Tour } from "./Tour";
 import { ThemeFX } from "./ThemeFX";
 import { SettingsView, SETTINGS_PAGES, type SettingsPage } from "./SettingsView";
 import { HOME, useNavigation } from "./navigation";
@@ -109,6 +110,8 @@ export default function App() {
 
   // History steps only carry a clip's id; this remembers the clips themselves.
   const seenClips = useRef(new Map<number, Clip>());
+  const [tourOn, setTourOn] = useState(false);
+
   // The last clip watched, so the library can find it again when you come back.
   const lastViewed = useRef<number | null>(null);
   if (place.clipId !== null) lastViewed.current = place.clipId;
@@ -286,37 +289,38 @@ export default function App() {
     <NoticeProvider>
     <ThemeFX theme={theme} motion={motion} paused={inPlayer || cleanupPlaying} />
     <MenuProvider>
+    {tourOn && <Tour onClose={() => setTourOn(false)} onGoTo={(v) => { if (view !== v) go(v === "library" ? HOME : { view: v, folder: place.folder, clipId: null }); }} />}
     <div className="shell">
     <TitleBar />
     <div className="app">
       <nav className="sidebar">
-        <button className={view === "library" ? "nav active" : "nav"} onClick={() => go(HOME)}>
+        <button data-tour="nav-library" className={view === "library" ? "nav active" : "nav"} onClick={() => go(HOME)}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
             <rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" />
             <rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" />
           </svg>
           Library
         </button>
-        <button className={view === "cleanup" ? "nav active" : "nav"} onClick={() => go({ view: "cleanup", folder: place.folder, clipId: null })}>
+        <button data-tour="nav-cleanup" className={view === "cleanup" ? "nav active" : "nav"} onClick={() => go({ view: "cleanup", folder: place.folder, clipId: null })}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v6M14 10v6" />
           </svg>
           Cleanup
         </button>
-        <button className={view === "storage" ? "nav active" : "nav"} onClick={() => go({ view: "storage", folder: place.folder, clipId: null })}>
+        <button data-tour="nav-storage" className={view === "storage" ? "nav active" : "nav"} onClick={() => go({ view: "storage", folder: place.folder, clipId: null })}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <ellipse cx="12" cy="6" rx="8" ry="3" />
             <path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
           </svg>
           Storage
         </button>
-        <button className={view === "guide" ? "nav active" : "nav"} onClick={() => go({ view: "guide", folder: place.folder, clipId: null })}>
+        <button data-tour="nav-guide" className={view === "guide" ? "nav active" : "nav"} onClick={() => go({ view: "guide", folder: place.folder, clipId: null })}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 114 2c-.9.6-1.5 1.1-1.5 2.2M12 17h0" />
           </svg>
           Guide
         </button>
-        <button className={view === "settings" ? "nav active" : "nav"} onClick={() => go({ view: "settings", folder: place.folder, clipId: null })}>
+        <button data-tour="nav-settings" className={view === "settings" ? "nav active" : "nav"} onClick={() => go({ view: "settings", folder: place.folder, clipId: null })}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
             <path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="8" cy="12" r="2" /><circle cx="18" cy="18" r="2" />
           </svg>
@@ -416,7 +420,7 @@ export default function App() {
           />
         )}
 
-        {!inPlayer && view === "guide" && <GuideView onDone={() => go(HOME)} />}
+        {!inPlayer && view === "guide" && <GuideView onStartTour={() => { go(HOME); setTourOn(true); }} />}
 
         {!inPlayer && view === "storage" && (
           <StorageView

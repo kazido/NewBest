@@ -293,6 +293,7 @@ export function Library(props: Props) {
       <div className="toolbar">
         <input
           type="search"
+          data-tour="search"
           placeholder={currentDir === rootDir || props.layout === "all" ? "Search all clips" : "Search this folder"}
           value={query.search}
           onChange={(e) => onQueryChange({ ...query, search: e.target.value })}

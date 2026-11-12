@@ -15,47 +15,8 @@ import {
 
 type Tab = "tour" | "obs";
 
-const TOUR: { title: string; text: string }[] = [
-  {
-    title: "Your library",
-    text: "Every clip OBS saves shows up here by itself. Clips are sorted into a folder for each game. Click a clip to watch it, click a folder to look inside. Hold Ctrl or Shift to select several clips, then favorite, tag, move or delete them together. Right-click anything for more.",
-  },
-  {
-    title: "Organizing",
-    text: "Drag a clip onto a folder to move it there, or right-click it and choose Move to. Inside a folder, \"Add clips\" lets you pick clips from anywhere and put them in. Folders can hold folders, so you can sort a game by level, by friend, however you like. What you do here happens in the real folders on your drive too.",
-  },
-  {
-    title: "Watching a clip",
-    text: "Space plays and pauses. Use the buttons to step frame by frame, and the left and right arrow keys to jump a few seconds. If the clip has several audio tracks (game, voice, music), pick which to hear from the audio menu. Click the title to rename it, the star to favorite it, and Details for the file, notes and tags.",
-  },
-  {
-    title: "Trim and share",
-    text: "Trim cuts a clip down. \"Lossless\" is instant and keeps the quality but can only start at certain points; \"Precise\" lets you cut anywhere and takes a little longer. The original goes to the Recycle Bin, so you can always get it back. Share to Discord makes a smaller copy that fits Discord's size limit and puts it on your clipboard, ready to paste.",
-  },
-  {
-    title: "Games and tags",
-    text: "ClipDeck notices which game you were playing when a clip is saved and files it under that game. You can change a clip's game any time. Tags are your own labels, like funny or clutch. Use Filters at the top to find clips by game, tag or favorites, even inside folders.",
-  },
-  {
-    title: "Cleanup",
-    text: "Cleanup is a quick game for clearing out clips you don't need. It shows you a few random clips one at a time: Keep, Delete, Move or Skip. Deleted clips only go to the Recycle Bin when you finish, so Back can undo a mistake. Starred and tagged clips are left alone.",
-  },
-  {
-    title: "Storage",
-    text: "See which games and months take up the most space, find your biggest clips, and review old ones.",
-  },
-  {
-    title: "Handy keys",
-    text: "Alt+Z shows or hides ClipDeck from anywhere. Esc goes back one step. Alt+Left and Alt+Right go back and forward, like a browser. Ctrl+Plus and Ctrl+Minus change the size of everything. Ctrl+C copies the selected clip so you can paste it into Discord or a folder.",
-  },
-  {
-    title: "Popups, sounds and themes",
-    text: "Settings lets you choose when you get a popup and a sound (clip saved, ready to clip, not recording), how big it is, and which colors and theme ClipDeck uses.",
-  },
-];
-
 /** The welcome tour and the guided OBS setup. */
-export function GuideView({ onDone }: { onDone: () => void }) {
+export function GuideView({ onStartTour }: { onStartTour: () => void }) {
   const [tab, setTab] = useState<Tab>("tour");
   return (
     <div className="guide">
@@ -69,26 +30,21 @@ export function GuideView({ onDone }: { onDone: () => void }) {
           2 · Take the tour
         </button>
       </div>
-      {tab === "tour" ? <Tour onDone={onDone} /> : <ObsGuide onNext={() => setTab("tour")} />}
+      {tab === "tour" ? <TourIntro onStart={onStartTour} /> : <ObsGuide onNext={() => setTab("tour")} />}
     </div>
   );
 }
 
-function Tour({ onDone }: { onDone: () => void }) {
+function TourIntro({ onStart }: { onStart: () => void }) {
   return (
     <div className="guide-body">
-      <div className="tour-grid">
-        {TOUR.map((step, i) => (
-          <section key={step.title} className="tour-card">
-            <span className="tour-num">{i + 1}</span>
-            <h3>{step.title}</h3>
-            <p>{step.text}</p>
-          </section>
-        ))}
-      </div>
-      <button className="primary" onClick={onDone}>
-        Go to my library
-      </button>
+      <section className="tour-hero">
+        <h2>See how it works</h2>
+        <p>A short walk around the app. ClipDeck points at each part and tells you what it does, in about a minute.</p>
+        <button className="primary" onClick={onStart}>
+          Start the tour
+        </button>
+      </section>
     </div>
   );
 }

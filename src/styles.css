@@ -866,3 +866,17 @@ body.dragging-clips, body.dragging-clips * { cursor: grabbing !important; user-s
 .guide-row input[type="password"] { width: 260px; }
 .guide-report { margin-top: 10px; padding: 10px 14px; border-radius: 8px; background: var(--panel-2); }
 .guide-report ul { margin: 4px 0; }
+
+/* The guided tour: everything is dimmed except the thing being explained */
+.tour-layer { position: fixed; inset: 0; z-index: 300; }
+.tour-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.62); }
+.tour-spot { position: absolute; border-radius: 12px; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.62), 0 0 0 3px var(--accent), 0 0 26px rgb(var(--accent-rgb) / 0.7); transition: all 0.28s cubic-bezier(0.3, 0.8, 0.3, 1); pointer-events: none; }
+.tour-pop { position: absolute; width: 330px; padding: 16px 18px; background: var(--pop); border: 1px solid var(--pop-border); border-radius: var(--radius-lg); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55); animation: tour-in 0.25s ease-out backwards; }
+.tour-pop h3 { margin: 2px 0 6px; font-size: 17px; }
+.tour-pop p { margin: 0 0 14px; color: var(--muted); font-size: 13px; line-height: 1.55; }
+.tour-step { font-size: 11px; color: var(--accent-text); text-transform: uppercase; letter-spacing: 0.08em; }
+.tour-actions { display: flex; gap: 8px; align-items: center; }
+@keyframes tour-in { from { opacity: 0; transform: translateY(8px); } }
+.tour-hero { width: 100%; padding: 34px; text-align: center; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.tour-hero h2 { margin: 0 0 8px; }
+.tour-hero p { margin: 0 auto 18px; max-width: 460px; color: var(--muted); line-height: 1.55; }

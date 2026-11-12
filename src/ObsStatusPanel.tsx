@@ -44,7 +44,7 @@ export function ObsStatusPanel({ onError }: { onError: (message: string) => void
 
   if (status.state === "disconnected") {
     return (
-      <div className="obs" title={status.reason}>
+      <div className="obs" data-tour="obs" title={status.reason}>
         <div className="obs-line">
           <span className="dot off" />
           OBS not connected
@@ -58,7 +58,7 @@ export function ObsStatusPanel({ onError }: { onError: (message: string) => void
 
   const ready = status.replayBufferActive;
   return (
-    <div className="obs">
+    <div className="obs" data-tour="obs">
       <div className="obs-line">
         <span className={ready ? "dot ready" : "dot idle"} />
         {ready ? "Ready to clip" : "Replay buffer off"}
