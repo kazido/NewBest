@@ -75,10 +75,10 @@ fn scan_and_query() {
     // Sounds: built-ins are written once, custom files are listed, odd names are refused.
     let sound_dir = root.join("sounds");
     sounds::ensure_builtin(&sound_dir).unwrap();
-    assert_eq!(
-        sounds::list(&sound_dir),
-        ["Chime.wav", "Click.wav", "Ding.wav", "Happy Beep.wav", "Kaplink.wav", "Pop.wav", "Update.wav", "Zoom-pop.wav"]
-    );
+    let mut expected: Vec<String> = ["Chime.wav", "Click.wav", "Ding.wav", "Pop.wav"].iter().map(|s| s.to_string()).collect();
+    expected.extend(sounds::shipped_names().iter().map(|s| s.to_string()));
+    expected.sort_by_key(|n| n.to_lowercase());
+    assert_eq!(sounds::list(&sound_dir), expected);
     for name in sounds::list(&sound_dir) {
         // ffprobe confirms each generated file is a real, non-empty WAV.
         let out = std::process::Command::new("ffprobe")
@@ -94,7 +94,10 @@ fn scan_and_query() {
     std::fs::write(sound_dir.join("notes.txt"), b"x").unwrap();
     sounds::ensure_builtin(&sound_dir).unwrap();
     assert_eq!(std::fs::read(sound_dir.join("Chime.wav")).unwrap(), b"mine"); // not overwritten
-    assert_eq!(sounds::list(&sound_dir), ["airhorn.WAV", "Chime.wav", "Click.wav", "Ding.wav", "Happy Beep.wav", "Kaplink.wav", "Pop.wav", "Update.wav", "Zoom-pop.wav"]);
+    let mut with_custom = expected.clone();
+    with_custom.push("airhorn.WAV".to_string());
+    with_custom.sort_by_key(|n| n.to_lowercase());
+    assert_eq!(sounds::list(&sound_dir), with_custom);
     assert_eq!(sounds::resolve(&sound_dir, "Pop.wav"), Some(sound_dir.join("Pop.wav")));
     assert_eq!(sounds::resolve(&sound_dir, ""), None);
     assert_eq!(sounds::resolve(&sound_dir, "gone.wav"), None);
@@ -236,6 +239,21 @@ fn scan_and_query() {
     assert_eq!(library.game_for_exe("MyGame.exe").unwrap().as_deref(), Some("My Game"));
     library.reset_reviewed().unwrap();
     assert_eq!(library.cleanup_remaining().unwrap(), remaining);
+    // Tag colours, renaming (with merging) and deleting
+    library.set_tags(first, &["Alpha".into(), "Beta".into()]).unwrap();
+    library.set_tag_color("Alpha", Some("#ff6b6b")).unwrap();
+    let infos = library.tag_infos().unwrap();
+    assert_eq!(infos.iter().map(|t| (t.name.as_str(), t.clips)).collect::<Vec<_>>(), [("Alpha", 1), ("Beta", 1)]);
+    assert_eq!(infos[0].color.as_deref(), Some("#ff6b6b"));
+    library.rename_tag("Beta", "Gamma").unwrap();
+    assert_eq!(library.get(first).unwrap().unwrap().tags, ["Alpha", "Gamma"]);
+    library.rename_tag("Gamma", "alpha").unwrap(); // merges into Alpha
+    assert_eq!(library.get(first).unwrap().unwrap().tags, ["Alpha"]);
+    library.delete_tag("Alpha").unwrap();
+    assert!(library.get(first).unwrap().unwrap().tags.is_empty());
+    library.set_notes(first, &"x".repeat(900)).unwrap();
+    assert_eq!(library.get(first).unwrap().unwrap().notes.chars().count(), 500);
+    library.set_notes(first, "").unwrap();
     library.set_favorite(first, true).unwrap();
     assert_eq!(library.cleanup_remaining().unwrap(), remaining - 1);
     assert!(library.get(first).unwrap().unwrap().favorite);

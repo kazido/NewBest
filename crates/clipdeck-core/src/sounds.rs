@@ -17,6 +17,11 @@ pub const DEFAULT_SOUND: &str = "Chime.wav";
 // The sounds that ship with ClipDeck: every .wav in `assets/sounds` (see build.rs).
 include!(concat!(env!("OUT_DIR"), "/shipped_sounds.rs"));
 
+/// File names of the sounds that ship with the app.
+pub fn shipped_names() -> Vec<&'static str> {
+    SHIPPED.iter().map(|(name, _)| *name).collect()
+}
+
 /// Names of the sounds already put in a person's sounds folder, kept so that one they
 /// deleted or renamed is never put back.
 const INSTALLED_MARKER: &str = ".installed";

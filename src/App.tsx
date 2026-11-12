@@ -27,6 +27,7 @@ import { ClipPreview } from "./Player";
 import { DEFAULT_FILTERS, type Filters } from "./Library";
 import { MenuProvider } from "./ContextMenu";
 import { GameIconProvider } from "./GameIcons";
+import { TagColorProvider } from "./TagColors";
 import { NoticeProvider } from "./Notice";
 import { StorageView } from "./StorageView";
 import { CleanupView } from "./CleanupView";
@@ -157,6 +158,13 @@ export default function App() {
       .catch((e) => setError(errorMessage(e)));
   }, []);
 
+  // Tags renamed or deleted in the tag manager change what clips show.
+  useEffect(() => {
+    const onTags = () => refresh();
+    window.addEventListener("tags-changed", onTags);
+    return () => window.removeEventListener("tags-changed", onTags);
+  }, [refresh]);
+
   // Startup: settings, FFmpeg check, first page of clips.
   useEffect(() => {
     getSettings()
@@ -251,6 +259,7 @@ export default function App() {
 
   return (
     <GameIconProvider>
+    <TagColorProvider>
     <NoticeProvider>
     <ThemeFX theme={theme} motion={motion} paused={inPlayer || cleanupPlaying} />
     <MenuProvider>
@@ -426,6 +435,7 @@ export default function App() {
     </div>
     </MenuProvider>
     </NoticeProvider>
+    </TagColorProvider>
     </GameIconProvider>
   );
 }

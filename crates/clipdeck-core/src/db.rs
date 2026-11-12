@@ -64,6 +64,8 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE clips ADD COLUMN notes TEXT NOT NULL DEFAULT '';",
     // 8: where each game's program lives, so its icon can be shown
     "ALTER TABLE games ADD COLUMN exe_path TEXT;",
+    // 9: a colour for each tag
+    "ALTER TABLE tags ADD COLUMN color TEXT;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

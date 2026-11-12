@@ -198,6 +198,18 @@ pub struct Folder {
     pub thumbs: Vec<String>,
 }
 
+/// The longest a clip's note may be, in characters.
+pub const MAX_NOTE_CHARS: usize = 500;
+
+/// A tag, its colour and how many clips use it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagInfo {
+    pub name: String,
+    pub color: Option<String>,
+    pub clips: i64,
+}
+
 /// A program that is tied to a game.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -635,8 +647,66 @@ impl Library {
     }
 
     pub fn set_notes(&self, id: i64, notes: &str) -> Result<()> {
+        // A note stays short: anything past the limit is cut off.
+        let notes: String = notes.trim().chars().take(MAX_NOTE_CHARS).collect();
         self.conn()
-            .execute("UPDATE clips SET notes = ?2 WHERE id = ?1", params![id, notes.trim()])?;
+            .execute("UPDATE clips SET notes = ?2 WHERE id = ?1", params![id, notes])?;
+        Ok(())
+    }
+
+    /// Every tag with its colour and how many clips use it.
+    pub fn tag_infos(&self) -> Result<Vec<TagInfo>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(
+            "SELECT t.name, t.color, COUNT(ct.clip_id) FROM tags t
+             LEFT JOIN clip_tags ct ON ct.tag_id = t.id
+             GROUP BY t.id ORDER BY t.name COLLATE NOCASE",
+        )?;
+        let rows = stmt
+            .query_map([], |row| Ok(TagInfo { name: row.get(0)?, color: row.get(1)?, clips: row.get(2)? }))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    /// Give a tag a colour (a "#rrggbb" value), or none.
+    pub fn set_tag_color(&self, name: &str, color: Option<&str>) -> Result<()> {
+        self.conn()
+            .execute("UPDATE tags SET color = ?2 WHERE name = ?1", params![name, color])?;
+        Ok(())
+    }
+
+    /// Rename a tag everywhere. If the new name already exists, the two tags are merged.
+    pub fn rename_tag(&self, old: &str, new: &str) -> Result<()> {
+        let new = new.trim();
+        if new.is_empty() || new == old {
+            return Ok(());
+        }
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let old_id: Option<i64> = tx.query_row("SELECT id FROM tags WHERE name = ?1", [old], |r| r.get(0)).optional()?;
+        let Some(old_id) = old_id else { return Ok(()) };
+        let existing: Option<i64> = tx
+            .query_row("SELECT id FROM tags WHERE name = ?1 AND id != ?2", params![new, old_id], |r| r.get(0))
+            .optional()?;
+        match existing {
+            Some(target) => {
+                tx.execute(
+                    "INSERT OR IGNORE INTO clip_tags (clip_id, tag_id) SELECT clip_id, ?1 FROM clip_tags WHERE tag_id = ?2",
+                    params![target, old_id],
+                )?;
+                tx.execute("DELETE FROM tags WHERE id = ?1", [old_id])?;
+            }
+            None => {
+                tx.execute("UPDATE tags SET name = ?2 WHERE id = ?1", params![old_id, new])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Delete a tag, taking it off every clip.
+    pub fn delete_tag(&self, name: &str) -> Result<()> {
+        self.conn().execute("DELETE FROM tags WHERE name = ?1", [name])?;
         Ok(())
     }
 

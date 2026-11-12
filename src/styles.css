@@ -773,3 +773,26 @@ h1, h2, h3, .cu-big, .cu-num, .age-size, .toast-title, .cu-round-name { font-fam
 /* A hover hint near the right edge opens towards the left, and can never make the page scroll sideways */
 .settings, .storage { overflow-x: hidden; }
 .game-row [data-hint]:hover::after, .setting-row > button[data-hint]:hover::after { left: auto; right: 0; }
+
+/* Game icon in front of a clip's title (instead of a tag over the thumbnail) */
+.card-title-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; min-width: 0; }
+.card-title-row .card-title { margin-top: 0; flex: 1; min-width: 0; }
+.title-game { flex: none; display: grid; place-items: center; }
+.title-game img { width: 20px; height: 20px; border-radius: 5px; object-fit: contain; }
+.title-game i { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 800; color: #0b0d12; }
+.tag-game-icon { width: 16px; height: 16px; border-radius: 4px; vertical-align: -3px; margin-right: 6px; }
+
+/* Notes, tags manager */
+.notes { max-height: 200px; }
+.notes-count { text-align: right; margin-top: 2px; }
+.tag-manager { width: min(560px, 92vw); max-height: 80vh; overflow-y: auto; }
+.tag-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
+.tag-list li { padding: 8px 0; border-top: 1px solid var(--border); }
+.tag-list li:first-child { border-top: none; }
+.tag-line { display: flex; align-items: center; gap: 10px; }
+.tag-swatch { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid var(--border); flex: none; }
+.tag-name { padding: 2px 10px; border-radius: 12px; border: 1px solid var(--border); font-weight: 600; font-size: 13px; }
+.palette { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0 2px 32px; }
+.swatch { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid transparent; }
+.swatch.on { border-color: var(--text); }
+.confirm-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 0 2px 32px; font-size: 13px; }

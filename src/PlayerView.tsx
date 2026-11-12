@@ -4,6 +4,7 @@ import { useNotice } from "./Notice";
 import { ConfirmDelete } from "./BulkActions";
 import { BigFrame } from "./FramePreview";
 import { ClipEditor } from "./ClipEditor";
+import { TagManager } from "./TagManager";
 import { Visualizer } from "./Visualizer";
 import { TrimPanel, effectiveStart, type TrimState } from "./TrimPanel";
 import { SharePanel } from "./SharePanel";
@@ -30,6 +31,9 @@ interface Props {
 const MIX = "mix";
 
 /** Full-size player built on mpv, with our own controls. */
+/** The longest a clip's note may be (the backend enforces the same limit). */
+const NOTES_MAX = 500;
+
 export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenClip, onDeleted, onClose, onUnavailable }: Props) {
   const [state, patch] = useReducer(
     (s: mpv.PlayerState, p: Partial<mpv.PlayerState>) => ({ ...s, ...p }),
@@ -44,6 +48,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   const [trim, setTrim] = useState<TrimState | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [managingTags, setManagingTags] = useState(false);
   const notify = useNotice();
   const [notes, setNotes] = useState(clip.notes);
   useEffect(() => setNotes(clip.notes), [clip.id, clip.notes]);
@@ -341,7 +346,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
           <button onClick={onClose} title="Back to library (Esc)">
             ← Library
           </button>
-          <ClipEditor clip={clip} onChange={onChange} />
+          <ClipEditor clip={clip} onChange={onChange} onManageTags={() => setManagingTags(true)} />
           <div className="head-actions">
           <button
             className="head-btn"
@@ -380,6 +385,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
                   <h3>Notes</h3>
                   <textarea
                     className="notes"
+                    maxLength={NOTES_MAX}
                     value={notes}
                     placeholder="Add a note about this clip"
                     onChange={(e) => setNotes(e.target.value)}
@@ -390,6 +396,18 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
                     }}
                     onKeyDown={(e) => e.stopPropagation()}
                   />
+                  <div className="notes-count muted small">
+                    {notes.length} / {NOTES_MAX}
+                  </div>
+                  <h3>Tags</h3>
+                  <button
+                    onClick={() => {
+                      setShowDetails(false);
+                      setManagingTags(true);
+                    }}
+                  >
+                    Manage tags…
+                  </button>
                 </aside>
               </>
             )}
@@ -550,6 +568,15 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
         </div>
       </div>
 
+      {managingTags && (
+        <TagManager
+          onClose={() => setManagingTags(false)}
+          onRenamed={(from, to) =>
+            onChange({ ...clip, tags: [...new Set(clip.tags.map((t) => (t.toLowerCase() === from.toLowerCase() ? to : t)))] })
+          }
+          onDeleted={(gone) => onChange({ ...clip, tags: clip.tags.filter((t) => t.toLowerCase() !== gone.toLowerCase()) })}
+        />
+      )}
       {confirmDelete && onDeleted && (
         <ConfirmDelete
           clips={[clip]}

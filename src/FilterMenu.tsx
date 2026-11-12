@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { gameColor } from "./format";
 import { useGameIcons } from "./GameIcons";
+import { useTagColors } from "./TagColors";
 import { getObsStatus, onObsStatus, type ClipQuery, type ObsStatus, type SortKey } from "./api";
 import type { Filters, GroupBy } from "./Library";
 
@@ -132,7 +133,7 @@ export function FilterMenu({
             {tags.length > 0 && (
               <>
                 <h4>Tags</h4>
-                <GamePicker games={tags} selected={filters.tags} onToggle={toggleTag} />
+                <GamePicker games={tags} selected={filters.tags} onToggle={toggleTag} isTags />
               </>
             )}
 
@@ -178,11 +179,15 @@ function GamePicker({
   games,
   selected,
   onToggle,
+  isTags,
 }: {
   games: string[];
   selected: string[];
   onToggle: (game: string) => void;
+  /** The list holds tags rather than games, so dots use the tag colours. */
+  isTags?: boolean;
 }) {
+  const tagColors = useTagColors();
   const [search, setSearch] = useState("");
   const icons = useGameIcons();
   const label = (g: string) => g;
@@ -208,7 +213,7 @@ function GamePicker({
         {options.map((g) => (
           <label key={g}>
             <input type="checkbox" checked={selected.includes(g)} onChange={() => onToggle(g)} />
-            {icons.icon(g) ? <img className="game-dot-icon" src={icons.icon(g)} alt="" /> : <i className="game-dot" style={{ background: gameColor(g) }} />}
+            {!isTags && icons.icon(g) ? <img className="game-dot-icon" src={icons.icon(g)} alt="" /> : <i className="game-dot" style={{ background: (isTags && tagColors.color(g)) || gameColor(g) }} />}
             {label(g)}
           </label>
         ))}

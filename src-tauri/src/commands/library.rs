@@ -629,3 +629,24 @@ pub async fn link_game_program(state: State<'_, AppState>, game: String, path: S
     })
     .await
 }
+
+/// Every tag with its colour and how many clips use it.
+#[tauri::command]
+pub fn list_tag_infos(state: State<'_, AppState>) -> CommandResult<Vec<clipdeck_core::library::TagInfo>> {
+    state.library.tag_infos().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn set_tag_color(state: State<'_, AppState>, name: String, color: Option<String>) -> CommandResult<()> {
+    state.library.set_tag_color(&name, color.as_deref()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn rename_tag(state: State<'_, AppState>, old: String, new: String) -> CommandResult<()> {
+    state.library.rename_tag(&old, &new).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn delete_tag(state: State<'_, AppState>, name: String) -> CommandResult<()> {
+    state.library.delete_tag(&name).map_err(|e| e.to_string())
+}

@@ -531,47 +531,49 @@ function ClipCard({
             <path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.2 1.3-6.6L2.5 9.4l6.6-.8z" />
           </svg>
         </button>
+        <span className="badge duration">{formatDuration(clip.durationMs)}</span>
+      </div>
+      <div className="card-title-row">
         {clip.game && (
-          <span className="game-pill" title={clip.game}>
+          <span className="title-game" title={clip.game}>
             {gameIcons.icon(clip.game) ? (
               <img src={gameIcons.icon(clip.game)} alt="" />
             ) : (
-              <i style={{ background: gameColor(clip.game) }} />
+              <i style={{ background: gameColor(clip.game) }}>{clip.game.slice(0, 1).toUpperCase()}</i>
             )}
-            {clip.game}
           </span>
         )}
-        <span className="badge duration">{formatDuration(clip.durationMs)}</span>
+        {renaming ? (
+          <input
+            className="card-title-input"
+            value={name}
+            autoFocus
+            onFocus={(e) => e.target.select()}
+            onChange={(e) => setName(e.target.value)}
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Enter") saveName();
+              if (e.key === "Escape") setRenaming(false);
+            }}
+            onBlur={saveName}
+          />
+        ) : (
+          <div
+            className="card-title editable"
+            title="Click to rename"
+            onClick={(e) => {
+              e.stopPropagation();
+              setName(clip.title);
+              setRenaming(true);
+            }}
+          >
+            {clip.title}
+          </div>
+        )}
       </div>
-      {renaming ? (
-        <input
-          className="card-title-input"
-          value={name}
-          autoFocus
-          onFocus={(e) => e.target.select()}
-          onChange={(e) => setName(e.target.value)}
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Enter") saveName();
-            if (e.key === "Escape") setRenaming(false);
-          }}
-          onBlur={saveName}
-        />
-      ) : (
-        <div
-          className="card-title editable"
-          title="Click to rename"
-          onClick={(e) => {
-            e.stopPropagation();
-            setName(clip.title);
-            setRenaming(true);
-          }}
-        >
-          {clip.title}
-        </div>
-      )}
       <div className="card-meta hover-only">
+        {clip.game ? `${clip.game} · ` : ""}
         {clip.height}p{formatFps(clip)} · {formatBytes(clip.sizeBytes)} · {formatDate(clip.createdAtMs)}
       </div>
     </div>

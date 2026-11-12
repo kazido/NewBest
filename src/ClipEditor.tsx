@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import { useGameIcons } from "./GameIcons";
+import { tagStyle, useTagColors } from "./TagColors";
 import { errorMessage, listGames, listTags, renameClip, setClipGame, setClipTags, type Clip } from "./api";
 
 /** The clip's name and game in the player's header, with a small editor. */
-export function ClipEditor({ clip, onChange }: { clip: Clip; onChange: (clip: Clip) => void }) {
+export function ClipEditor({ clip, onChange, onManageTags }: { clip: Clip; onChange: (clip: Clip) => void; onManageTags?: () => void }) {
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(clip.title);
   useEffect(() => {
@@ -50,7 +52,7 @@ export function ClipEditor({ clip, onChange }: { clip: Clip; onChange: (clip: Cl
         </h2>
       )}
       <GamePicker clip={clip} onChange={onChange} />
-      <TagsEditor clip={clip} onChange={onChange} />
+      <TagsEditor clip={clip} onChange={onChange} onManage={onManageTags} />
     </>
   );
 }
@@ -60,6 +62,7 @@ function GamePicker({ clip, onChange }: { clip: Clip; onChange: (clip: Clip) => 
   const [open, setOpen] = useState(false);
   const [games, setGames] = useState<string[]>([]);
   const [text, setText] = useState("");
+  const icons = useGameIcons();
 
   function show() {
     setText("");
@@ -83,6 +86,7 @@ function GamePicker({ clip, onChange }: { clip: Clip; onChange: (clip: Clip) => 
         onClick={() => (open ? setOpen(false) : show())}
         title="Change the game"
       >
+        {clip.game && icons.icon(clip.game) && <img className="tag-game-icon" src={icons.icon(clip.game)} alt="" />}
         {clip.game ?? "+ Game"}
       </button>
       {open && (
@@ -116,7 +120,8 @@ function GamePicker({ clip, onChange }: { clip: Clip; onChange: (clip: Clip) => 
 }
 
 /** The clip's tags as small labels. Picking or removing one saves straight away. */
-function TagsEditor({ clip, onChange }: { clip: Clip; onChange: (clip: Clip) => void }) {
+function TagsEditor({ clip, onChange, onManage }: { clip: Clip; onChange: (clip: Clip) => void; onManage?: () => void }) {
+  const tagColors = useTagColors();
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState<string[]>([]);
   const [text, setText] = useState("");
@@ -135,7 +140,7 @@ function TagsEditor({ clip, onChange }: { clip: Clip; onChange: (clip: Clip) => 
     <div className="game-picker">
       <div className="tag-row">
         {clip.tags.map((t) => (
-          <span key={t} className="tag-chip">
+          <span key={t} className="tag-chip" style={tagStyle(tagColors.color(t))}>
             {t}
             <button onClick={() => toggle(t)} aria-label={`Remove tag ${t}`} title="Remove tag">
               ×
@@ -171,6 +176,11 @@ function TagsEditor({ clip, onChange }: { clip: Clip; onChange: (clip: Clip) => 
               placeholder="Type a new tag and press Enter"
               autoFocus
             />
+            {onManage && (
+              <button className="link" onClick={() => { setOpen(false); onManage(); }}>
+                Manage tags (colours, rename, delete)…
+              </button>
+            )}
             <div className="game-chips">
               {all.map((t) => (
                 <button key={t} className={has(t) ? "chip on" : "chip"} onClick={() => toggle(t)}>

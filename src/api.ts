@@ -131,6 +131,15 @@ export const clipAudioLevels = (id: number) => invoke<AudioLevels>("clip_audio_l
 export const deleteClips = (ids: number[], permanent = false) =>
   invoke<number[]>("delete_clips", { ids, permanent });
 export const setClipTags = (id: number, tags: string[]) => invoke<Clip>("set_clip_tags", { id, tags });
+export interface TagInfo {
+  name: string;
+  color: string | null;
+  clips: number;
+}
+export const listTagInfos = () => invoke<TagInfo[]>("list_tag_infos");
+export const setTagColor = (name: string, color: string | null) => invoke<void>("set_tag_color", { name, color });
+export const renameTag = (old: string, newName: string) => invoke<void>("rename_tag", { old, new: newName });
+export const deleteTag = (name: string) => invoke<void>("delete_tag", { name });
 export const listTags = () => invoke<string[]>("list_tags");
 export interface Filmstrip {
   /** One picture per page, each holding `framesPerPage` tiny frames. */
