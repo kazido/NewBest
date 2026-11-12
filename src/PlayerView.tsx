@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { clipDetails, clipFilmstrip, clipKeyframes, deleteClips, errorMessage, type Clip, type Filmstrip } from "./api";
+import { clipDetails, clipFilmstrip, clipKeyframes, copyClipFile, deleteClips, errorMessage, setClipNotes, type Clip, type Filmstrip } from "./api";
+import { useNotice } from "./Notice";
 import { ConfirmDelete } from "./BulkActions";
 import { BigFrame } from "./FramePreview";
 import { ClipEditor } from "./ClipEditor";
@@ -43,6 +44,9 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   const [trim, setTrim] = useState<TrimState | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const notify = useNotice();
+  const [notes, setNotes] = useState(clip.notes);
+  useEffect(() => setNotes(clip.notes), [clip.id, clip.notes]);
   const [keyframes, setKeyframes] = useState<number[]>([]);
   // Tiny frames along the clip, made the first time they're wanted.
   const [strip, setStrip] = useState<Filmstrip | null>(null);
@@ -331,6 +335,22 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
           </button>
           <ClipEditor clip={clip} onChange={onChange} />
           <div className="head-actions">
+          <button
+            className="delete-btn"
+            onClick={() =>
+              copyClipFile(clip.id)
+                .then(() => notify("Copied. Paste it into Discord or a folder with Ctrl+V."))
+                .catch((e) => notify(errorMessage(e), "bad"))
+            }
+            title="Copy this clip to the clipboard, ready to paste into Discord or a folder"
+            aria-label="Copy clip"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="8" y="8" width="12" height="12" rx="2" />
+              <path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2" />
+            </svg>
+            Copy
+          </button>
           {onDeleted && (
             <button className="delete-btn" onClick={() => setConfirmDelete(true)} title="Move this clip to the Recycle Bin" aria-label="Delete clip">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -349,6 +369,19 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
                 <aside className="player-side details-pop">
                   <p className="muted file-name">{clip.fileName}</p>
                   <ClipFacts clip={clip} />
+                  <h3>Notes</h3>
+                  <textarea
+                    className="notes"
+                    value={notes}
+                    placeholder="Add a note about this clip"
+                    onChange={(e) => setNotes(e.target.value)}
+                    onBlur={() => {
+                      if (notes.trim() !== clip.notes) {
+                        setClipNotes(clip.id, notes).then(onChange).catch((e) => notify(errorMessage(e), "bad"));
+                      }
+                    }}
+                    onKeyDown={(e) => e.stopPropagation()}
+                  />
                 </aside>
               </>
             )}

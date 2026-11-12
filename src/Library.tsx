@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMenu } from "./ContextMenu";
+import { useNotice } from "./Notice";
 import * as mpv from "./mpv";
 import { ConfirmDelete, GameDialog, SelectionBar, TagDialog } from "./BulkActions";
 import { FilterMenu, StatusChip } from "./FilterMenu";
-import { errorMessage, fileUrl, deleteClips, renameClip, revealInFolder, setClipGame, setClipTags, setFavorite, type Clip, type ClipQuery, type Folder } from "./api";
+import { errorMessage, fileUrl, copyClipFile, deleteClips, renameClip, revealInFolder, setClipGame, setClipTags, setFavorite, type Clip, type ClipQuery, type Folder } from "./api";
 import { gameColor, formatBytes, formatDate, formatDuration, formatFps } from "./format";
 
 const MIN_CARD_WIDTH = 260;
@@ -23,7 +24,6 @@ interface Props {
   onQueryChange: (query: ClipQuery) => void;
   onOpen: (clip: Clip) => void;
   onClipChange: (clip: Clip) => void;
-  onEditClip: (clip: Clip) => void;
   onOpenFolder: (path: string) => void;
   layout: "folders" | "all";
   filters: Filters;
@@ -106,7 +106,7 @@ function buildSections(folders: Folder[], clips: Clip[], filters: Filters): Sect
 }
 
 export function Library(props: Props) {
-  const { clips, rootDir, currentDir, query, onQueryChange, onOpen, onOpenFolder, onClipChange, onEditClip } = props;
+  const { clips, rootDir, currentDir, query, onQueryChange, onOpen, onOpenFolder, onClipChange } = props;
   const { filters, onFiltersChange, onOrder } = props;
   const searching = query.search.trim() !== "";
   const folders = searching ? [] : props.folders;
@@ -233,7 +233,6 @@ export function Library(props: Props) {
           onOpen={onOpen}
           onOpenFolder={onOpenFolder}
           onClipChange={onClipChange}
-          onEditClip={onEditClip}
           selection={selection}
         />
       )}
@@ -340,14 +339,12 @@ function Grid({
   onOpen,
   onOpenFolder,
   onClipChange,
-  onEditClip,
   selection,
 }: {
   sections: Section[];
   onOpen: (clip: Clip) => void;
   onOpenFolder: (path: string) => void;
   onClipChange: (clip: Clip) => void;
-  onEditClip: (clip: Clip) => void;
   selection: Selection;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -410,7 +407,7 @@ function Grid({
                   item.kind === "folder" ? (
                     <FolderCard key={item.folder.path} folder={item.folder} onOpen={onOpenFolder} />
                   ) : (
-                    <ClipCard key={item.clip.id} clip={item.clip} onOpen={onOpen} onChange={onClipChange} onEdit={onEditClip} selection={selection} />
+                    <ClipCard key={item.clip.id} clip={item.clip} onOpen={onOpen} onChange={onClipChange} selection={selection} />
                   ),
                 )}
               </div>
@@ -426,15 +423,14 @@ function ClipCard({
   clip,
   onOpen,
   onChange,
-  onEdit,
   selection,
 }: {
   clip: Clip;
   onOpen: (clip: Clip) => void;
   onChange: (clip: Clip) => void;
-  onEdit: (clip: Clip) => void;
   selection: Selection;
 }) {
+  const notify = useNotice();
   const isSelected = selection.ids.has(clip.id);
   const showMenu = useMenu();
   const [renaming, setRenaming] = useState(false);
@@ -460,12 +456,26 @@ function ClipCard({
       onContextMenu={(e) =>
         showMenu(e, [
           { label: "Open", onClick: () => onOpen(clip) },
-          { label: isSelected ? "Deselect" : "Select", onClick: () => selection.toggle(clip) },
-          { label: clip.favorite ? "Remove from favorites" : "Add to favorites", onClick: () => setFavorite(clip.id, !clip.favorite).then(onChange).catch((err) => alert(errorMessage(err))) },
+          {
+            label: "Copy clip",
+            onClick: () =>
+              copyClipFile(clip.id)
+                .then(() => notify("Copied. Paste it into Discord or a folder with Ctrl+V."))
+                .catch((err) => notify(errorMessage(err), "bad")),
+          },
+          {
+            label: clip.favorite ? "Remove favorite" : "Favorite",
+            onClick: () => setFavorite(clip.id, !clip.favorite).then(onChange).catch((err) => notify(errorMessage(err), "bad")),
+          },
           { label: "Rename", onClick: () => { setName(clip.title); setRenaming(true); } },
-          { label: "Name and game…", onClick: () => onEdit(clip) },
-          { label: isSelected && selection.ids.size > 1 ? `Delete ${selection.ids.size} selected…` : "Delete…", onClick: () => selection.askDelete(clip) },
-          { label: "Show in folder", onClick: () => revealInFolder(clip.path).catch((e) => alert(errorMessage(e))) },
+          { label: isSelected ? "Deselect" : "Select", onClick: () => selection.toggle(clip) },
+          { label: "Show in folder", onClick: () => revealInFolder(clip.path).catch((err) => notify(errorMessage(err), "bad")) },
+          {
+            label: isSelected && selection.ids.size > 1 ? `Delete ${selection.ids.size} selected…` : "Delete…",
+            onClick: () => selection.askDelete(clip),
+            divider: true,
+            danger: true,
+          },
         ])
       }
       title={clip.fileName}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { UI_SCALES } from "./useUiScale";
 import { THEMES, type ThemeName } from "./useTheme";
+import { assignGames, suggestGames, type GameSuggestion } from "./api";
 import {
   errorMessage,
   getAppPrefs,
@@ -36,6 +37,8 @@ interface Props {
   onSortByGameChange: (enabled: boolean) => void;
   onGamesChanged: () => void;
   page: SettingsPage;
+  motion: boolean;
+  onMotionChange: (on: boolean) => void;
   theme: ThemeName;
   onThemeChange: (theme: ThemeName) => void;
   uiScale: number;
@@ -54,11 +57,21 @@ export const SETTINGS_PAGES: { key: SettingsPage; label: string }[] = [
   { key: "ffmpeg", label: "FFmpeg" },
 ];
 
+const PAGE_SUBTITLES: Record<SettingsPage, string> = {
+  clips: "Where your clips live and how new ones are handled.",
+  app: "The hotkey, popups, sounds and starting with Windows.",
+  obs: "How ClipDeck talks to OBS.",
+  display: "Colours, animations, size and how the library is laid out.",
+  games: "Rename games, and give a game to clips that don't have one.",
+  ffmpeg: "The tool ClipDeck uses to read and make video.",
+};
+
 export function SettingsView(props: Props) {
   const { settings, tools, toolError, lastScan, scanning } = props;
   return (
     <div className="settings">
       <h1>{SETTINGS_PAGES.find((p) => p.key === props.page)?.label}</h1>
+      <p className="page-sub">{PAGE_SUBTITLES[props.page]}</p>
 
       <section hidden={props.page !== "clips"}>
         <Heading hint="The folder OBS saves replays to. Subfolders are included.">Clips folder</Heading>
@@ -138,6 +151,16 @@ export function SettingsView(props: Props) {
       </section>
 
       <section hidden={props.page !== "display"}>
+        <Heading hint="Fades, slides and hover shines throughout the app. Turn them off if you prefer everything to stay still.">
+          Animations
+        </Heading>
+        <label className="check">
+          <input type="checkbox" checked={props.motion} onChange={(e) => props.onMotionChange(e.target.checked)} />
+          <span>Use animations</span>
+        </label>
+      </section>
+
+      <section hidden={props.page !== "display"}>
         <Heading hint="Makes everything bigger or smaller. You can also press Ctrl and + or -, or hold Ctrl and use the mouse wheel. Ctrl and 0 goes back to normal.">
           Interface size
         </Heading>
@@ -171,6 +194,13 @@ export function SettingsView(props: Props) {
         <GamesList onChanged={props.onGamesChanged} />
       </section>
 
+      <section hidden={props.page !== "games"}>
+        <Heading hint="Looks at clips that have no game. A clip inside a game's folder gets that folder's name, and a clip whose file name starts with a game you already use gets that game. You choose what to apply.">
+          Find games for clips
+        </Heading>
+        <AutoGames onChanged={props.onGamesChanged} />
+      </section>
+
       <section hidden={props.page !== "ffmpeg"}>
         <Heading hint="The tool ClipDeck uses to read clips and make thumbnails.">FFmpeg</Heading>
         {tools && (
@@ -183,6 +213,71 @@ export function SettingsView(props: Props) {
         )}
         {toolError && <p className="bad">{toolError}</p>}
       </section>
+    </div>
+  );
+}
+
+function AutoGames({ onChanged }: { onChanged: () => void }) {
+  const [found, setFound] = useState<GameSuggestion[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  async function look() {
+    setBusy(true);
+    setProblem(null);
+    setMessage(null);
+    try {
+      setFound(await suggestGames());
+    } catch (e) {
+      setProblem(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function apply(items: GameSuggestion[]) {
+    setBusy(true);
+    setProblem(null);
+    try {
+      let n = 0;
+      for (const item of items) n += await assignGames(item.clipIds, item.game);
+      setMessage(`Gave a game to ${n} clip${n === 1 ? "" : "s"}.`);
+      setFound((f) => (f ? f.filter((g) => !items.includes(g)) : f));
+      onChanged();
+    } catch (e) {
+      setProblem(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <div className="setting-row">
+        <button onClick={look} disabled={busy}>
+          {busy ? "Looking…" : found ? "Look again" : "Look for clips without a game"}
+        </button>
+        {found && found.length > 1 && (
+          <button className="primary" onClick={() => apply(found)} disabled={busy}>
+            Apply all
+          </button>
+        )}
+      </div>
+      {found && found.length === 0 && <p className="muted">Nothing to suggest. Every clip either has a game or gives no clue.</p>}
+      {found?.map((g) => (
+        <div className="setting-row" key={g.game}>
+          <span>
+            <strong>{g.game}</strong> <span className="muted">{g.clipIds.length} clip{g.clipIds.length === 1 ? "" : "s"}, from the {g.reason === "folder" ? "folder they're in" : "start of their file names"}</span>
+          </span>
+          <span className="spacer" />
+          <button onClick={() => apply([g])} disabled={busy}>
+            Apply
+          </button>
+        </div>
+      ))}
+      {message && <p className="good">{message}</p>}
+      {problem && <p className="bad">{problem}</p>}
     </div>
   );
 }

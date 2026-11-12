@@ -15,6 +15,13 @@ import {
 import { PlayerView } from "./PlayerView";
 
 const SIZES = [5, 10, 20];
+const AGES: { days: number | null; label: string }[] = [
+  { days: null, label: "Any age" },
+  { days: 30, label: "Older than 30 days" },
+  { days: 90, label: "Older than 90 days" },
+  { days: 180, label: "Older than 180 days" },
+  { days: 365, label: "Older than a year" },
+];
 const NUDGE_KEY = "cleanupNoNudge";
 
 type Decision = "keep" | "delete" | "skip" | null;
@@ -57,6 +64,15 @@ export function CleanupView({ onUnavailable, onLeave }: { onUnavailable: (reason
       return 10;
     }
   });
+  // Only clips older than this many days (set from the Storage page too).
+  const [age, setAge] = useState<number | null>(() => {
+    try {
+      const v = Number(localStorage.getItem("cleanupAge"));
+      return v > 0 ? v : null;
+    } catch {
+      return null;
+    }
+  });
   const [remaining, setRemaining] = useState<number | null>(null);
   const [round, setRound] = useState<Clip[] | null>(null);
   const [index, setIndex] = useState(0);
@@ -72,11 +88,13 @@ export function CleanupView({ onUnavailable, onLeave }: { onUnavailable: (reason
   const busyRef = useRef(false);
 
   const loadInfo = () =>
-    cleanupInfo()
+    cleanupInfo(age)
       .then((i) => setRemaining(i.remaining))
       .catch((e) => setProblem(errorMessage(e)));
   useEffect(() => {
     loadInfo();
+  }, [age]);
+  useEffect(() => {
     cleanupBatch(1)
       .then((b) => setSample(b[0] ?? null))
       .catch(() => {});
@@ -100,7 +118,12 @@ export function CleanupView({ onUnavailable, onLeave }: { onUnavailable: (reason
       } catch {
         /* not saved */
       }
-      const batch = await cleanupBatch(size);
+      try {
+        localStorage.setItem("cleanupAge", age === null ? "" : String(age));
+      } catch {
+        /* not saved */
+      }
+      const batch = await cleanupBatch(size, age);
       setRound(batch);
       setIndex(0);
       setDecisions(batch.map(() => null));
@@ -327,6 +350,16 @@ export function CleanupView({ onUnavailable, onLeave }: { onUnavailable: (reason
               {SIZES.map((n) => (
                 <option key={n} value={n}>
                   {n}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Which clips
+            <select value={age ?? ""} onChange={(e) => setAge(e.target.value === "" ? null : Number(e.target.value))}>
+              {AGES.map((a) => (
+                <option key={a.label} value={a.days ?? ""}>
+                  {a.label}
                 </option>
               ))}
             </select>

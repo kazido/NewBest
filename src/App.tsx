@@ -24,14 +24,15 @@ import {
 import { Library } from "./Library";
 import { ObsStatusPanel } from "./ObsStatusPanel";
 import { ClipPreview } from "./Player";
-import { ClipDialog } from "./ClipEditor";
 import { DEFAULT_FILTERS, type Filters } from "./Library";
 import { MenuProvider } from "./ContextMenu";
+import { NoticeProvider } from "./Notice";
+import { StorageView } from "./StorageView";
 import { CleanupView } from "./CleanupView";
 import { PlayerView } from "./PlayerView";
 import { TitleBar } from "./TitleBar";
 import { useUiScale } from "./useUiScale";
-import { useTheme } from "./useTheme";
+import { useMotion, useTheme } from "./useTheme";
 import { SettingsView, SETTINGS_PAGES, type SettingsPage } from "./SettingsView";
 import { HOME, useNavigation } from "./navigation";
 
@@ -81,8 +82,8 @@ export default function App() {
   const [settingsPage, setSettingsPage] = useState<SettingsPage>("clips");
   const [uiScale, setUiScale] = useUiScale();
   const [theme, setTheme] = useTheme();
+  const [motion, setMotion] = useMotion();
   const shownOrder = useRef<Clip[]>([]);
-  const [editingClip, setEditingClip] = useState<Clip | null>(null);
   const updateClip = (updated: Clip) => {
     seenClips.current.set(updated.id, updated);
     setClips((all) => all.map((c) => (c.id === updated.id ? updated : c)));
@@ -245,6 +246,7 @@ export default function App() {
   const inPlayer = openClip !== null && mpvProblem === null;
 
   return (
+    <NoticeProvider>
     <MenuProvider>
     <div className="shell">
     <TitleBar />
@@ -257,27 +259,37 @@ export default function App() {
           </svg>
           Library
         </button>
-        <button className={view === "settings" ? "nav active" : "nav"} onClick={() => go({ view: "settings", folder: place.folder, clipId: null })}>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            <path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="8" cy="12" r="2" /><circle cx="18" cy="18" r="2" />
-          </svg>
-          Settings
-        </button>
         <button className={view === "cleanup" ? "nav active" : "nav"} onClick={() => go({ view: "cleanup", folder: place.folder, clipId: null })}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v6M14 10v6" />
           </svg>
           Cleanup
         </button>
-        {view === "settings" && (
+        <button className={view === "storage" ? "nav active" : "nav"} onClick={() => go({ view: "storage", folder: place.folder, clipId: null })}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <ellipse cx="12" cy="6" rx="8" ry="3" />
+            <path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
+          </svg>
+          Storage
+        </button>
+        <button className={view === "settings" ? "nav active" : "nav"} onClick={() => go({ view: "settings", folder: place.folder, clipId: null })}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="8" cy="12" r="2" /><circle cx="18" cy="18" r="2" />
+          </svg>
+          Settings
+          <svg className={view === "settings" ? "chev open" : "chev"} viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+        <div className={view === "settings" ? "settings-sub-wrap open" : "settings-sub-wrap"}>
           <div className="settings-sub">
             {SETTINGS_PAGES.map((p) => (
-              <button key={p.key} className={p.key === settingsPage ? "active" : ""} onClick={() => setSettingsPage(p.key)}>
+              <button key={p.key} className={p.key === settingsPage ? "active" : ""} onClick={() => setSettingsPage(p.key)} tabIndex={view === "settings" ? 0 : -1}>
                 {p.label}
               </button>
             ))}
           </div>
-        )}
+        </div>
 
         <div className="sidebar-foot">
           <ObsStatusPanel onError={setError} />
@@ -352,10 +364,23 @@ export default function App() {
             onFiltersChange={setFilters}
             onOrder={(list) => (shownOrder.current = list)}
             onRefresh={refresh}
-            onEditClip={setEditingClip}
             onOpenFolder={(path) =>
               go({ view: "library", folder: path === rootDir ? null : path, clipId: null })
             }
+          />
+        )}
+
+        {!inPlayer && view === "storage" && (
+          <StorageView
+            onOpenClip={showClip}
+            onReview={(days) => {
+              try {
+                localStorage.setItem("cleanupAge", String(days));
+              } catch {
+                /* not saved */
+              }
+              go({ view: "cleanup", folder: place.folder, clipId: null });
+            }}
           />
         )}
 
@@ -373,6 +398,8 @@ export default function App() {
             onSortByGameChange={saveSortByGame}
             onGamesChanged={refresh}
             page={settingsPage}
+            motion={motion}
+            onMotionChange={setMotion}
             theme={theme}
             onThemeChange={setTheme}
             uiScale={uiScale}
@@ -387,11 +414,9 @@ export default function App() {
         <ClipPreview clip={openClip} reason={mpvProblem} onClose={goUp} />
       )}
 
-      {editingClip && (
-        <ClipDialog clip={editingClip} onSaved={updateClip} onClose={() => setEditingClip(null)} />
-      )}
     </div>
     </div>
     </MenuProvider>
+    </NoticeProvider>
   );
 }

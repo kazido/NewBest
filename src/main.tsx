@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import { ToastWindow } from "./ToastWindow";
 import "./styles.css";
-import { applyTheme, storedTheme } from "./useTheme";
+import { applyMotion, applyTheme, storedMotion, storedTheme } from "./useTheme";
 
 // The same page is loaded in two windows: the app itself, and the small
 // popup window (opened with "#toast" on the address).
@@ -11,6 +11,7 @@ const isToastWindow = window.location.hash === "#toast";
 
 // Set the colours before anything is drawn, so the theme never flashes.
 applyTheme(storedTheme());
+applyMotion(storedMotion());
 
 // Clicking a button, slider or tick box should not leave it "selected": a
 // stuck focus ring looks messy, and Space would press that button again instead

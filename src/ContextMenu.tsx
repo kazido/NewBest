@@ -3,6 +3,10 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 export interface MenuItem {
   label: string;
   onClick: () => void;
+  /** Draw a thin line above this item. */
+  divider?: boolean;
+  /** Shown in red, for things that delete. */
+  danger?: boolean;
 }
 
 type ShowMenu = (e: React.MouseEvent, items: MenuItem[]) => void;
@@ -54,15 +58,18 @@ export function MenuProvider({ children }: { children: React.ReactNode }) {
           <div className="menu-back" onMouseDown={() => setMenu(null)} onContextMenu={(e) => e.preventDefault()} />
           <div className="menu" ref={ref} style={{ left: menu.x, top: menu.y }}>
             {menu.items.map((item) => (
-              <button
-                key={item.label}
-                onClick={() => {
-                  setMenu(null);
-                  item.onClick();
-                }}
-              >
-                {item.label}
-              </button>
+              <div key={item.label} className="menu-item">
+                {item.divider && <hr />}
+                <button
+                  className={item.danger ? "danger-item" : undefined}
+                  onClick={() => {
+                    setMenu(null);
+                    item.onClick();
+                  }}
+                >
+                  {item.label}
+                </button>
+              </div>
             ))}
           </div>
         </>
