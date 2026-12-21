@@ -39,21 +39,28 @@
 
 /* Dash: Geometry Dash's menu blue, with GD green for progress and gold for stars. Colors only. */
 :root[data-theme="dash"] {
-  /* GD's saturated menu blue, its green "play" buttons and gold titles */
-  --bg: #04103a; --panel: #0a2266; --panel-2: #10307f; --border: #2149a8;
-  --text: #ffffff; --muted: #a9c2f0; --good: #5ee82b; --bad: #ff3b3b;
-  --accent: #4fd61c; --accent-rgb: 79 214 28; --accent-bright: #6ef03a; --accent-text: #8cff5c; --on-accent: #062300;
-  --warning: #ffb400; --star: #ffd200; --media-gold: #ffd200;
-  --keep: #4fd61c; --keep-hover: #6ef03a; --on-keep: #062300;
-  --danger: #e0261b; --danger-hover: #f5402f; --on-danger: #fff; --danger-text: #ff8a7a;
-  --pop: #071a55; --pop-border: #2f5fd0;
-  --folder-a: #1446c2; --folder-b: #08215f; --folder-border: rgb(255 210 0 / 0.45);
-  --scroll: #2149a8; --scroll-hover: #3a6be0;
-  --practice: #00ffff;
+  /* Colors sampled from Geometry Dash's own images: green button GJ_button_01
+     #78d828, blue dialog GJ_square02 #304098, gold title font #f8d038 to #e89810,
+     cyan GJ_button_02 #20e0e0, red GJ_button_06 #d82830. The menu blue is the
+     game's default background tint, darkened for a dark theme. */
+  --bg: #051340; --panel: #142463; --panel-2: #304098; --border: #3d50b0;
+  --text: #ffffff; --muted: #aab8e8; --good: #78d828; --bad: #d82830;
+  --accent: #78d828; --accent-rgb: 120 216 40; --accent-bright: #8ce83c; --accent-text: #9cf05a; --on-accent: #0b2a00;
+  --warning: #f0b020; --star: #f8d038; --media-gold: #f8d038;
+  --keep: #78d828; --keep-hover: #8ce83c; --on-keep: #0b2a00;
+  --danger: #d82830; --danger-hover: #ee3a40; --on-danger: #fff; --danger-text: #ff8a8e;
+  --pop: #0c1b52; --pop-border: #3d50b0;
+  --folder-a: #304098; --folder-b: #142463; --folder-border: rgb(248 208 56 / 0.5);
+  --scroll: #3d50b0; --scroll-hover: #5468d0;
+  --practice: #20e0e0;
   --radius: 4px; --radius-lg: 6px;
 }
-/* Gold titles, like GD's menus */
-:root[data-theme="dash"] :is(h1, h2) { color: var(--star); }
+/* Gold titles with GD's dark outline */
+:root[data-theme="dash"] :is(h1, h2, .section-title, .shelf-name) {
+  color: var(--star);
+  text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000, 0 2px 0 #000;
+  font-weight: 400; letter-spacing: 0.02em;
+}
 
 /* Black: sharp corners and bright borders. */
 :root[data-theme="black"] {
