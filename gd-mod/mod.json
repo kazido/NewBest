@@ -1,0 +1,9 @@
+{
+	"geode": "6.1.0",
+	"gd": { "win": "2.2091" },
+	"id": "clipdeck.attempt_log_test",
+	"name": "ClipDeck Attempt Log (test)",
+	"version": "v0.1.0",
+	"developer": "clipdeck",
+	"description": "Local test only: logs each attempt so ClipDeck can auto-clip it."
+}
