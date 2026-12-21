@@ -63,6 +63,18 @@ pub fn run() {
                 data_dir.join("sound-cache"),
             ));
 
+            // Start OBS while WebView2 initializes. Subscribe once the toast
+            // window exists so early notifications have a destination.
+            obs::autostart(app.handle());
+            std::thread::spawn(|| {
+                let start = std::time::Instant::now();
+                loop {
+                    clipdeck_core::obs::tidy_obs_docks();
+                    let ms = if start.elapsed().as_secs() < 8 { 150 } else { 1000 };
+                    std::thread::sleep(std::time::Duration::from_millis(ms));
+                }
+            });
+
             // The windows are created here, not automatically, so that no page
             // can call a command before the state above exists.
             // (Skips any window that already exists, in case the app was built
@@ -75,11 +87,12 @@ pub fn run() {
 
             tray::create(app)?;
             toast::prepare(app.handle());
+            obs::connect(app.handle());
 
             // The window starts hidden; show it unless Windows launched us at login.
             if !std::env::args().any(|arg| arg == STARTED_AT_LOGIN) {
                 tray::show_main_window(app.handle());
-                // The opening sound, as the window fades in
+                // The opening sound is only for an interactive launch.
                 let state = app.state::<state::AppState>();
                 if state.library.startup_sound().unwrap_or(true) {
                     let volume = state.library.popup_options().map(|o| o.volume).unwrap_or(70);
@@ -99,14 +112,6 @@ pub fn run() {
             if let Err(problem) = hotkey::apply(app.handle(), &wanted_hotkey) {
                 eprintln!("{problem}");
             }
-
-            obs::autostart(app.handle());
-            obs::connect(app.handle());
-            // Keep OBS's floating docks hidden while OBS is in the tray.
-            std::thread::spawn(|| loop {
-                clipdeck_core::obs::tidy_obs_docks();
-                std::thread::sleep(std::time::Duration::from_secs(1));
-            });
 
             if source_dir.is_some() {
                 // Catch up on anything that changed while the app was closed,
@@ -145,6 +150,7 @@ pub fn run() {
             commands::library::rename_tag,
             commands::library::delete_tag,
             commands::library::clip_keyframes,
+            commands::library::clip_banner,
             commands::library::set_clip_notes,
             commands::library::storage_overview,
             commands::library::suggest_games,

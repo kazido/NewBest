@@ -1,0 +1,105 @@
+:root {
+  --warning: #e0b341;
+  --star: #ffc857;
+  --media-gold: #ffc857;
+  --bg: #0e0f13;
+  --panel: #14161c;
+  --panel-2: #1c1f28;
+  --border: #262a35;
+  --text: #e7e9ee;
+  --muted: #8b91a1;
+  --accent: #6c7cff;
+  --good: #4fd18b;
+  --bad: #ff6b6b;
+  --accent-rgb: 79 139 255;
+  --accent-bright: #4f8bff;
+  --accent-text: #9dbcff;
+  --on-accent: #fff;
+  --keep: #2c9d62; --keep-hover: #36b574; --on-keep: #fff;
+  --danger: #c42b1c; --danger-hover: #d6402f; --on-danger: #fff;
+  --pop: #0f1218;
+  --pop-border: #3a4050;
+  --folder-a: #1b2a4a;
+  --folder-b: #121a2e;
+  --folder-border: rgb(80 130 255 / 0.35);
+  --scroll: #2b3040;
+  --scroll-hover: #4a5170;
+  --radius: 8px;
+  --radius-lg: 10px;
+  color-scheme: dark;
+  --font-body: Geist, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-heading: "Bricolage Grotesque", Geist, "Segoe UI", sans-serif;
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+
+/* ===== Themes. Midnight is the default and lives in :root above. ===== */
+
+/* Black: sharp corners and bright borders. */
+:root[data-theme="black"] {
+  --bg: #000;
+  --panel: #070707;
+  --panel-2: #111;
+  --border: #262626;
+  --text: #f4f4f4;
+  --muted: #8c8c8c;
+  --accent: #fff;
+  --accent-rgb: 255 255 255;
+  --accent-bright: #fff;
+  --accent-text: #fff;
+  --on-accent: #000;
+  --pop: #0a0a0a;
+  --pop-border: #3b3b3b;
+  --folder-a: #151515;
+  --folder-b: #000;
+  --folder-border: rgb(255 255 255 / 0.3);
+  --scroll: #2a2a2a;
+  --scroll-hover: #555;
+  --radius: 2px;
+  --radius-lg: 3px;
+}
+
+.delete-btn { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); }
+.delete-btn:hover:not(:disabled) { color: #ff8a80; border-color: #c42b1c; }
+
+/* ===== More themes ===== */
+:root[data-theme="mocha"] {
+  --bg: #17110d; --panel: #201813; --panel-2: #2c2119; --border: #3b2d22;
+  --text: #f1e4d6; --muted: #a18a76; --good: #8fc78a; --bad: #e8806e;
+  --accent: #d19a66; --accent-rgb: 209 154 102; --accent-bright: #e0aa75; --accent-text: #e8bb8b; --on-accent: #1a120c;
+  --pop: #1c1510; --pop-border: #4a3a2c;
+  --folder-a: #3a2a1e; --folder-b: #1d1510; --folder-border: rgb(209 154 102 / 0.4);
+  --scroll: #3d2f24; --scroll-hover: #5c4838; --radius: 8px; --radius-lg: 14px;
+}
+
+/* Black theme extras */
+:root[data-theme="black"] .folder-art { background: #000; border-color: #3a3a3a; }
+:root[data-theme="black"] .badge { background: rgb(0 0 0 / 0.8); border: 1px solid #2c2c2c; }
+:root[data-theme="black"] { --keep: #fff; --keep-hover: #d8d8d8; --on-keep: #000; }
+:root[data-theme="black"] .trim-range { background: rgb(255 255 255 / 0.18); }
+
+/* ===== More dark themes ===== */
+:root[data-theme="nord"] {
+  --bg: #2b303b; --panel: #353b49; --panel-2: #3e4556; --border: #4a5266;
+  --text: #eceff4; --muted: #9aa5b8; --good: #a3be8c; --bad: #bf616a;
+  --accent: #88c0d0; --accent-rgb: 136 192 208; --accent-bright: #88c0d0; --accent-text: #a5d3e0; --on-accent: #1f2530;
+  --pop: #2a2f3a; --pop-border: #4a5266;
+  --folder-a: #434c5e; --folder-b: #2b303b; --folder-border: rgb(136 192 208 / 0.4);
+  --scroll: #465068; --scroll-hover: #5f6c88;
+}
+:root[data-theme="dracula"] {
+  --bg: #1c1d26; --panel: #252733; --panel-2: #313445; --border: #424659;
+  --text: #f8f8f2; --muted: #9aa0c0; --good: #50fa7b; --bad: #ff5555;
+  --accent: #bd93f9; --accent-rgb: 189 147 249; --accent-bright: #c9a6ff; --accent-text: #d6bcff; --on-accent: #1c1d26;
+  --pop: #20222d; --pop-border: #424659;
+  --folder-a: #3a3d52; --folder-b: #1c1d26; --folder-border: rgb(189 147 249 / 0.4);
+  --scroll: #3e4257; --scroll-hover: #595f7d;
+}
+:root[data-theme="obsidian"] {
+  --bg: #0a0a0c; --panel: #121215; --panel-2: #1b1b20; --border: #2a2a31;
+  --text: #ece8df; --muted: #8f8a7e; --good: #9bc88a; --bad: #e07a6a;
+  --accent: #d4af37; --accent-rgb: 212 175 55; --accent-bright: #e6c24f; --accent-text: #e9c95a; --on-accent: #151208;
+  --pop: #0e0e11; --pop-border: #3a372c;
+  --folder-a: #221e10; --folder-b: #0a0a0c; --folder-border: rgb(212 175 55 / 0.38);
+  --scroll: #2e2e35; --scroll-hover: #55503a; --radius: 4px; --radius-lg: 8px;
+}

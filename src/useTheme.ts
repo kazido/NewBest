@@ -2,10 +2,9 @@ import { useCallback, useState } from "react";
 
 export type ThemeName =
   | "midnight" | "black" | "nord" | "dracula" | "obsidian" | "mocha"
- 
-  | "light" | "cappuccino" | "rose" | "mint" | "lavender";
+ ;
 
-export const THEME_GROUPS = ["Dark", "Premium", "Light and pastel"] as const;
+export const THEME_GROUPS = ["Dark", "Premium"] as const;
 
 export const THEMES: { key: ThemeName; label: string; group: (typeof THEME_GROUPS)[number] }[] = [
   { key: "midnight", label: "Midnight (blue)", group: "Dark" },
@@ -14,11 +13,6 @@ export const THEMES: { key: ThemeName; label: string; group: (typeof THEME_GROUP
   { key: "dracula", label: "Dracula (purple)", group: "Dark" },
   { key: "obsidian", label: "Obsidian (black and gold)", group: "Dark" },
   { key: "mocha", label: "Mocha (dark coffee)", group: "Dark" },
-  { key: "light", label: "Light", group: "Light and pastel" },
-  { key: "cappuccino", label: "Cappuccino (warm cream)", group: "Light and pastel" },
-  { key: "rose", label: "Rose (pastel pink)", group: "Light and pastel" },
-  { key: "mint", label: "Mint (pastel green)", group: "Light and pastel" },
-  { key: "lavender", label: "Lavender (pastel purple)", group: "Light and pastel" },
 ];
 
 export function storedTheme(): ThemeName {

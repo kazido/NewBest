@@ -536,7 +536,7 @@ export function CleanupView({
       <div className="cleanup-start cu-done">
         {done.deleted > 0 && <Confetti />}
         <div className="cu-done-card">
-          <h1>{done.deleted > 0 ? "Nicely done!" : "Round finished"}</h1>
+          <h1>{done.deleted > 0 ? "Nicely done" : "Round finished"}</h1>
           {done.deleted > 0 ? (
             <>
               <div className="cu-big">

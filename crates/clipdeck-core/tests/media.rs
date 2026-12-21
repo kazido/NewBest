@@ -106,6 +106,17 @@ fn probe_and_thumbnail() {
         assert_eq!(thumb_info.video.height, 270);
     }
 
+    // The banner frame is large, made once, and replaced when the clip changes size.
+    let clip = dir.join("sample.mp4");
+    let banners = dir.join("banners");
+    std::fs::create_dir_all(&banners).unwrap();
+    let first = thumbnail::banner(&tools, &clip, 3000, &banners, 7, 100).unwrap();
+    assert_eq!(probe(&tools, &first).unwrap().video.width, 1280);
+    assert_eq!(thumbnail::banner(&tools, &clip, 3000, &banners, 7, 100).unwrap(), first);
+    let second = thumbnail::banner(&tools, &clip, 3000, &banners, 7, 200).unwrap();
+    assert!(second.is_file());
+    assert!(!first.exists());
+
     // Failure cases should be clean errors, not panics.
     assert!(probe(&tools, &dir.join("missing.mp4")).is_err());
     let junk = dir.join("junk.mp4");

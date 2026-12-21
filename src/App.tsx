@@ -22,6 +22,7 @@ import {
   type ToolStatus,
 } from "./api";
 import { Library } from "./Library";
+import { useObs } from "./useObs";
 import { ObsStatusPanel } from "./ObsStatusPanel";
 import { ClipPreview } from "./Player";
 import { DEFAULT_FILTERS, type Filters } from "./Library";
@@ -56,6 +57,7 @@ export default function App() {
   const [progress, setProgress] = useState<ScanProgress | null>(null);
   const [lastScan, setLastScan] = useState<ScanSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const obs = useObs(setError, settings?.sourceDir === null || !!error);
   // Set when the mpv player failed to start; the basic player is used instead.
   const [mpvProblem, setMpvProblem] = useState<string | null>(null);
 
@@ -293,6 +295,28 @@ export default function App() {
 
   const inPlayer = openClip !== null && mpvProblem === null;
 
+  if (obs.starting && settings?.sourceDir !== null && !error) {
+    const connected = obs.status?.state === "connected";
+    return (
+      <div className="shell startup">
+        <TitleBar />
+        <main>
+          <div className="startup-inner">
+            <img src="/icon.png" alt="" width="48" height="48" />
+            <h1>ClipDeck</h1>
+            <p role="status">{!obs.managed ? "Opening library…" : connected ? "Starting replay buffer…" : "Connecting to OBS…"}</p>
+            <div className="startup-steps" aria-hidden="true">
+              <span className={settings ? "done" : ""} />
+              <span className={connected ? "done" : ""} />
+              <span />
+            </div>
+            <button className="link" onClick={obs.skip}>Open library now</button>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <GameIconProvider>
     <TagColorProvider>
@@ -313,7 +337,7 @@ export default function App() {
         </button>
         <button data-tour="nav-cleanup" className={view === "cleanup" ? "nav active" : "nav"} onClick={() => go({ view: "cleanup", folder: place.folder, clipId: null })}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v6M14 10v6" />
+            <path d="M3 5h17M3 11h8M3 17h5M12 16l3 3 6-8" />
           </svg>
           Cleanup
         </button>
@@ -350,7 +374,10 @@ export default function App() {
         </div>
 
         <div className="sidebar-foot">
-          <ObsStatusPanel onError={setError} />
+          <ObsStatusPanel status={obs.status} problem={obs.problem} onError={setError} onSettings={() => {
+            setSettingsPage("recording");
+            go({ view: "settings", folder: place.folder, clipId: null });
+          }} />
           {scanning && (
             <div className="scan">
               <div>

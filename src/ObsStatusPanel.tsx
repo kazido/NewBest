@@ -1,42 +1,32 @@
 import { useEffect, useState } from "react";
 import {
   errorMessage,
-  getObsStatus,
   launchObs,
-  onObsProblem,
-  onObsStatus,
   setReplayBuffer,
   showObs,
   type ObsStatus,
 } from "./api";
 
 /** Sidebar widget: is OBS ready to clip, with the one button that fixes it. */
-export function ObsStatusPanel({ onError }: { onError: (message: string) => void }) {
-  const [status, setStatus] = useState<ObsStatus | null>(null);
+export function ObsStatusPanel({ status, problem, onError, onSettings }: {
+  status: ObsStatus | null;
+  problem: string | null;
+  onError: (message: string) => void;
+  onSettings: () => void;
+}) {
   const [busy, setBusy] = useState(false);
-
+  useEffect(() => setBusy(false), [status, problem]);
   useEffect(() => {
-    getObsStatus().then(setStatus).catch(() => {});
-    const offStatus = onObsStatus((next) => {
-      setStatus(next);
-      setBusy(false);
-    });
-    const offProblem = onObsProblem((message) => {
-      setBusy(false);
-      onError(message);
-    });
-    return () => {
-      offStatus.then((off) => off());
-      offProblem.then((off) => off());
-    };
-  }, [onError]);
+    if (!busy) return;
+    const timer = window.setTimeout(() => setBusy(false), 8000);
+    return () => window.clearTimeout(timer);
+  }, [busy]);
 
   if (!status) return null;
 
   // A request to OBS normally answers within a second; never stay "busy" for long.
   function act(action: Promise<void>) {
     setBusy(true);
-    setTimeout(() => setBusy(false), 8000);
     action.catch((e) => {
       setBusy(false);
       onError(errorMessage(e));
@@ -44,15 +34,17 @@ export function ObsStatusPanel({ onError }: { onError: (message: string) => void
   }
 
   if (status.state === "disconnected") {
+    const configure = /password|OBS is open/i.test(status.reason);
     return (
       <div className="obs" data-tour="obs" title={status.reason}>
         <div className="obs-line">
           <span className="dot off" />
-          OBS not connected
+          {busy ? "Starting OBS…" : /password/i.test(status.reason) ? "Check OBS password" : "OBS not connected"}
         </div>
+        {configure ? <button onClick={onSettings}>Recording settings</button> : (
         <button onClick={() => act(launchObs())} disabled={busy}>
-          {busy ? "Starting…" : "Start OBS"}
-        </button>
+          {busy ? "Connecting…" : "Start OBS"}
+        </button>)}
       </div>
     );
   }

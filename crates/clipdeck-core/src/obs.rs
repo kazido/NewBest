@@ -118,13 +118,24 @@ struct Connection {
 
 impl Connection {
     fn run(&self, commands: Receiver<Command>) {
+        let startup = Instant::now();
         while !self.stopped() {
-            if let Err(reason) = self.session(&commands) {
-                self.set_status(ObsStatus::Disconnected { reason });
-            }
+            let Err(reason) = self.session(&commands) else { break };
+            let auth_failed = reason.contains("password");
+            self.set_status(ObsStatus::Disconnected { reason });
             // Wait before retrying, staying responsive to shutdown. Commands
             // sent while disconnected cannot be carried out, so drop them.
-            let wait_until = Instant::now() + RETRY_EVERY;
+            // The server often opens just after the first connection attempt.
+            // Only accelerate local retries during a managed cold start.
+            let retry = if self.config.ensure_replay_buffer
+                && startup.elapsed() < Duration::from_secs(8)
+                && !auth_failed
+            {
+                Duration::from_millis(400)
+            } else {
+                RETRY_EVERY
+            };
+            let wait_until = Instant::now() + retry;
             while Instant::now() < wait_until && !self.stopped() {
                 while commands.try_recv().is_ok() {}
                 std::thread::sleep(Duration::from_millis(100));
@@ -221,12 +232,15 @@ impl Connection {
                         }
                         // OBS may already be starting the buffer itself, which makes our
                         // own start request fail. Check again before calling it a problem.
-                        "auto" if !ok => {
-                            auto_problem = Some(match comment {
-                                Some(comment) => format!("OBS said: {comment}"),
-                                None => "OBS could not change the replay buffer".to_string(),
-                            });
-                            verify_at = Some(Instant::now() + Duration::from_secs(2));
+                        "auto" => {
+                            // Confirm success even if the state-change event was missed.
+                            if !ok {
+                                auto_problem = Some(match comment {
+                                    Some(comment) => format!("OBS said: {comment}"),
+                                    None => "OBS could not change the replay buffer".to_string(),
+                                });
+                            }
+                            verify_at = Some(Instant::now() + Duration::from_millis(if ok { 600 } else { 2000 }));
                         }
                         "verify" => {
                             let active = ok && data["responseData"]["outputActive"].as_bool().unwrap_or(false);
@@ -417,7 +431,7 @@ unsafe fn obs_window_is_main(window: windows_sys::Win32::Foundation::HWND) -> bo
 pub fn show_obs_window() -> bool {
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
+        EnumWindows, IsIconic, SetForegroundWindow, ShowWindowAsync, SW_RESTORE, SW_SHOW,
     };
 
     unsafe extern "system" fn visit(window: HWND, found: LPARAM) -> i32 {
@@ -435,8 +449,9 @@ pub fn show_obs_window() -> bool {
         if found.is_null() {
             return false;
         }
-        ShowWindow(found, SW_SHOW);
-        ShowWindow(found, SW_RESTORE);
+        // Let OBS's UI thread process the visibility change just once.
+        let mode = if IsIconic(found) != 0 { SW_RESTORE } else { SW_SHOW };
+        ShowWindowAsync(found, mode);
         SetForegroundWindow(found);
         true
     }
@@ -462,7 +477,8 @@ static HIDDEN_DOCKS: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::n
 pub fn tidy_obs_docks() {
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetWindow, IsWindow, IsWindowVisible, ShowWindow, GW_OWNER, SW_HIDE, SW_SHOWNOACTIVATE,
+        EnumWindows, GetWindow, GetWindowLongW, GetWindowThreadProcessId, IsWindowVisible,
+        ShowWindowAsync, GWL_EXSTYLE, GW_OWNER, SW_HIDE, SW_SHOWNOACTIVATE, WS_EX_TOOLWINDOW,
     };
 
     struct Scan {
@@ -477,9 +493,19 @@ pub fn tidy_obs_docks() {
         }
         1
     }
+    // Dialogs and browser helper windows may also be owned by OBS. Never
+    // hide those or force them onto the desktop when restoring the docks.
+    unsafe fn is_dock(window: HWND, main: HWND) -> bool {
+        let mut pid = 0;
+        let mut main_pid = 0;
+        GetWindowThreadProcessId(window, &mut pid);
+        GetWindowThreadProcessId(main, &mut main_pid);
+        pid != 0 && pid == main_pid && GetWindow(window, GW_OWNER) == main
+            && GetWindowLongW(window, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW != 0
+    }
     unsafe extern "system" fn find_owned(window: HWND, scan: LPARAM) -> i32 {
         let scan = &mut *(scan as *mut Scan);
-        if IsWindowVisible(window) != 0 && GetWindow(window, GW_OWNER) == scan.main {
+        if IsWindowVisible(window) != 0 && is_dock(window, scan.main) {
             scan.owned_visible.push(window);
         }
         1
@@ -497,16 +523,17 @@ pub fn tidy_obs_docks() {
         if IsWindowVisible(scan.main) != 0 {
             for window in hidden.drain(..) {
                 let window = window as HWND;
-                if IsWindow(window) != 0 {
-                    ShowWindow(window, SW_SHOWNOACTIVATE);
+                if is_dock(window, scan.main) {
+                    ShowWindowAsync(window, SW_SHOWNOACTIVATE);
                 }
             }
             return;
         }
         EnumWindows(Some(find_owned), &mut scan as *mut Scan as LPARAM);
         for window in scan.owned_visible {
-            ShowWindow(window, SW_HIDE);
-            hidden.push(window as usize);
+            if ShowWindowAsync(window, SW_HIDE) != 0 && !hidden.contains(&(window as usize)) {
+                hidden.push(window as usize);
+            }
         }
     }
 }

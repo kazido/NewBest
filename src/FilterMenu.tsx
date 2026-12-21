@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { gameColor } from "./format";
 import { useGameIcons } from "./GameIcons";
 import { useTagColors } from "./TagColors";
-import { getObsStatus, onObsStatus, type ClipQuery, type ObsStatus, type SortKey } from "./api";
+import { type ClipQuery, type SortKey } from "./api";
 import type { Filters, GroupBy } from "./Library";
 
 const SORTS: { key: SortKey; label: string }[] = [
@@ -16,31 +16,6 @@ const GROUPS: { key: GroupBy; label: string }[] = [
   { key: "game", label: "Game" },
   { key: "month", label: "Month" },
 ];
-
-/** A small always-visible light: is OBS ready to save a clip? */
-export function StatusChip() {
-  const [status, setStatus] = useState<ObsStatus | null>(null);
-  useEffect(() => {
-    getObsStatus().then(setStatus).catch(() => {});
-    const off = onObsStatus(setStatus);
-    return () => {
-      off.then((f) => f());
-    };
-  }, []);
-  if (!status) return null;
-  const [dot, text] =
-    status.state === "disconnected"
-      ? ["off", "OBS not connected"]
-      : status.replayBufferActive
-        ? ["ready", "Ready to clip"]
-        : ["idle", "Replay buffer off"];
-  return (
-    <span className="status-chip" title="Whether OBS is ready to save a clip">
-      <span className={`dot ${dot}`} />
-      {text}
-    </span>
-  );
-}
 
 /** One button that opens a popup with the sort, filter and grouping choices as tick boxes. */
 export function FilterMenu({

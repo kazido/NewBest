@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorMessage, exportTrim, type Clip } from "./api";
 
 export interface TrimState {
@@ -7,22 +7,22 @@ export interface TrimState {
   precise: boolean;
 }
 
-/** 1:23.45 */
+/** 1:23.450 */
 export function clock(seconds: number): string {
-  const safe = Math.max(seconds, 0);
+  const safe = Math.round(Math.max(seconds, 0) * 1000) / 1000;
   const m = Math.floor(safe / 60);
-  return `${m}:${(safe - m * 60).toFixed(2).padStart(5, "0")}`;
+  return `${m}:${(safe - m * 60).toFixed(3).padStart(6, "0")}`;
 }
 
-/** The start a lossless cut will really use: the keyframe at or before it. */
 /** Whether the clip's keyframes (needed for a lossless cut) have arrived. */
 export type KeyframeStatus = "loading" | "ready" | "failed";
 
+/** The start a lossless cut will really use: the keyframe at or before it. */
 export function effectiveStart(trim: TrimState, keyframes: number[]): number {
   if (trim.precise || keyframes.length === 0) return trim.start;
   let best = keyframes[0];
   for (const k of keyframes) {
-    if (k <= trim.start + 0.001) best = k;
+    if (k <= trim.start + 1e-9) best = k;
     else break;
   }
   return Math.min(best, trim.start);
@@ -37,7 +37,7 @@ export function TrimPanel({
   keyframeStatus,
   trim,
   onTrim,
-  onSeek,
+  scrubTrim,
   onClose,
   onExported,
   onOpenClip,
@@ -53,7 +53,7 @@ export function TrimPanel({
   trim: TrimState;
   onTrim: (trim: TrimState) => void;
   /** `final` is true for the last seek of a drag, which should be exact. */
-  onSeek: (seconds: number, final: boolean) => void;
+  scrubTrim: (seconds: number, final: boolean, fine: boolean) => void;
   onClose: () => void;
   onExported: (clip: Clip) => void;
   onOpenClip: (clip: Clip) => void;
@@ -67,7 +67,9 @@ export function TrimPanel({
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState<Clip | null>(null);
-  const [keepOriginal, setKeepOriginal] = useState(false);
+  const confirmation = useRef<HTMLDialogElement>(null);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
 
   const total = Math.max(duration, 0.1);
   const start = effectiveStart(trim, keyframes);
@@ -77,32 +79,88 @@ export function TrimPanel({
   // A few hundred ticks are plenty to see where the keyframes are.
   const ticks = keyframes.filter((_, i) => i % Math.ceil(keyframes.length / 400 || 1) === 0);
 
-  function drag(which: "start" | "end", e: React.PointerEvent) {
-    e.preventDefault();
-    const el = track.current;
-    if (!el) return;
-    el.setPointerCapture(e.pointerId);
-    let lastT = which === "start" ? trim.start : trim.end;
-    const move = (ev: PointerEvent) => {
-      const rect = el.getBoundingClientRect();
-      const t = Math.min(Math.max((ev.clientX - rect.left) / rect.width, 0), 1) * total;
-      const next =
-        which === "start"
-          ? { ...trim, start: Math.min(t, trim.end - 0.1) }
-          : { ...trim, end: Math.max(t, trim.start + 0.1) };
-      lastT = t;
-      onTrim(next);
-      onSeek(t, false);
-    };
-    const up = () => {
-      onSeek(lastT, true);
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-    };
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
+  const frame = clip.fpsNum > 0 && clip.fpsDen > 0 && Number.isFinite(clip.fpsDen / clip.fpsNum)
+    ? clip.fpsDen / clip.fpsNum : 1 / 30;
+  const blocked = saving || losslessBlocked || trim.end - trim.start < 0.1 - 1e-9 || duration < 0.1;
+  type Edge = "start" | "end";
+  function clamp(edge: Edge, value: number) {
+    return edge === "start" ? Math.max(0, Math.min(value, trim.end - 0.1))
+      : Math.min(duration, Math.max(value, trim.start + 0.1));
   }
-  async function save() {
+
+  function drag(edge: Edge, e: React.PointerEvent<HTMLDivElement>) {
+    const width = track.current?.getBoundingClientRect().width ?? 0;
+    if (!width || active.current || saving || e.button !== 0) return;
+    e.preventDefault();
+    const el = e.currentTarget;
+    el.focus();
+    const id = e.pointerId;
+    el.setPointerCapture(id);
+    const controller = new AbortController();
+    active.current = controller;
+    const options = { signal: controller.signal };
+    let x = e.clientX, anchor = x, last = trim[edge], origin = last;
+    let shift = e.shiftKey, moved = false, stamp = e.timeStamp;
+    function reanchor(next: boolean) {
+      if (shift === next) return;
+      shift = next;
+      anchor = x;
+      origin = last;
+      if (shift && moved) scrubTrim(last, false, true);
+    }
+    function move(ev: PointerEvent) {
+      if (ev.pointerId !== id) return;
+      reanchor(ev.shiftKey);
+      if (ev.clientX === x) return;
+      const slow = Math.abs(ev.clientX - x) <= 0.2 * (ev.timeStamp - stamp);
+      stamp = ev.timeStamp;
+      x = ev.clientX;
+      const delta = x - anchor;
+      last = clamp(edge, origin + (shift ? Math.trunc(delta / 4) * frame : delta * total / width));
+      moved = true;
+      onTrim({ ...trim, [edge]: last });
+      scrubTrim(last, false, shift || slow);
+    }
+    function finish(ev: Event) {
+      if (ev instanceof PointerEvent && ev.pointerId !== id) return;
+      if (ev instanceof PointerEvent && ev.type === "pointerup") move(ev);
+      controller.abort();
+      active.current = null;
+      if (el.hasPointerCapture(id)) el.releasePointerCapture(id);
+      if (moved) scrubTrim(last, true, true);
+    }
+    el.addEventListener("pointermove", move, options);
+    for (const name of ["pointerup", "pointercancel", "lostpointercapture"])
+      el.addEventListener(name, finish, options);
+    window.addEventListener("blur", finish, options);
+    window.addEventListener("keydown", ev => reanchor(ev.shiftKey), options);
+    window.addEventListener("keyup", ev => reanchor(ev.shiftKey), options);
+  }
+
+  function handle(edge: Edge) {
+    return (
+      <div className={"trim-handle " + edge} style={{ left: pct(trim[edge]) }}
+        role="slider" tabIndex={saving ? -1 : 0} aria-label={"Trim " + edge}
+        aria-valuemin={edge === "start" ? 0 : trim.start + 0.1}
+        aria-valuemax={edge === "end" ? total : trim.end - 0.1}
+        aria-valuenow={trim[edge]} aria-valuetext={clock(trim[edge])}
+        title="Drag to trim. Shift-drag or use Left/Right for frame steps (approximate with variable frame rate)."
+        onPointerDown={e => drag(edge, e)}
+        onKeyDown={e => {
+          if (e.ctrlKey || e.metaKey || e.altKey || saving || active.current) return;
+          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+          e.preventDefault();
+          e.stopPropagation();
+          const value = clamp(edge, trim[edge] + (e.key === "ArrowRight" ? frame : -frame));
+          onTrim({ ...trim, [edge]: value });
+          scrubTrim(value, true, true);
+        }} />
+    );
+  }
+
+  async function save(keepOriginal: boolean) {
+    if (blocked) return;
+
     setSaving(true);
     setProblem(null);
     setSaved(null);
@@ -126,29 +184,32 @@ export function TrimPanel({
   return (
     <div className="trim-panel">
       <div className="trim-track" ref={track}>
-        <div className="trim-range" style={{ left: pct(start), width: `calc(${pct(trim.end)} - ${pct(start)})` }} />
+        <div className="trim-range" style={{ left: pct(trim.start), width: pct(trim.end - trim.start) }} />
+        {!losslessBlocked && start < trim.start && (
+          <div className="trim-extra" style={{ left: pct(start), width: pct(trim.start - start) }} />
+        )}
         {ticks.map((k) => (
           <i key={k} className="trim-tick" style={{ left: pct(k) }} />
         ))}
         <div className="trim-playhead" style={{ left: pct(time) }} />
-        <div className="trim-handle" style={{ left: pct(start) }} onPointerDown={(e) => drag("start", e)} title="Drag to set the start" />
-        <div className="trim-handle end" style={{ left: pct(trim.end) }} onPointerDown={(e) => drag("end", e)} title="Drag to set the end" />
+        {handle("start")}
+        {handle("end")}
       </div>
 
       <div className="trim-row">
         <button
           className="trim-time"
-          onClick={() => onTrim({ ...trim, start: Math.min(time, trim.end - 0.1) })}
+          onClick={() => onTrim({ ...trim, start: clamp("start", time) })}
           title="Click to set the start to where the video is now (I)"
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
             <path d="M9 4H5v16h4M5 12h14M15 8l4 4-4 4" />
           </svg>
-          Start <strong>{clock(start)}</strong>
+          Start <strong>{clock(trim.start)}</strong>
         </button>
         <button
           className="trim-time"
-          onClick={() => onTrim({ ...trim, end: Math.max(time, trim.start + 0.1) })}
+          onClick={() => onTrim({ ...trim, end: clamp("end", time) })}
           title="Click to set the end to where the video is now (O)"
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -158,23 +219,22 @@ export function TrimPanel({
         </button>
         <span className="muted trim-length">Length {clock(trim.end - start)}</span>
 
-        <label
-          className="trim-mode"
-          title="Lossless is instant and keeps full quality, but starts at the nearest keyframe before your start point. Precise starts exactly where you say, but re-encodes the clip, which takes longer."
-        >
-          <input type="checkbox" checked={trim.precise} onChange={(e) => onTrim({ ...trim, precise: e.target.checked })} />
-          Precise cut (slower)
-        </label>
-
-        <label className="trim-mode" title="Off: the trimmed version replaces this clip, and the original goes to the Windows Recycle Bin. On: the trimmed version is saved as a separate clip next to the original.">
-          <input type="checkbox" checked={keepOriginal} onChange={(e) => setKeepOriginal(e.target.checked)} />
-          Keep original
-        </label>
-
+        <select className="trim-mode" aria-label="Trim mode" disabled={saving}
+          value={trim.precise ? "precise" : "lossless"}
+          onChange={e => onTrim({ ...trim, precise: e.target.value === "precise" })}>
+          <option value="lossless">Lossless</option>
+          <option value="precise">Precise (re-encode)</option>
+        </select>
         <span className="spacer" />
-        <button className="primary" onClick={save} disabled={saving || losslessBlocked || trim.end - start < 0.1}>
-          {saving ? "Saving…" : keepOriginal ? "Save as new clip" : "Save trim"}
+        <button className="primary" disabled={blocked} onClick={() => confirmation.current?.showModal()}>
+          {saving ? "Saving..." : "Replace clip"}
         </button>
+        <button disabled={blocked} onClick={() => save(true)}>Save as new</button>
+        <dialog ref={confirmation} className="trim-confirm" aria-label="Replace clip" aria-modal="true">
+          <p>Replace this clip with the trim? The original will go to the Windows Recycle Bin.</p>
+          <button autoFocus onClick={() => confirmation.current?.close()}>Cancel</button>
+          <button className="primary" onClick={() => { confirmation.current?.close(); void save(false); }}>Replace clip</button>
+        </dialog>
         <button onClick={onClose} disabled={saving}>
           Close
         </button>
@@ -189,8 +249,8 @@ export function TrimPanel({
               Use precise cut
             </button>
           </>
-        ) : !trim.precise && start < trim.start - 0.01 ? (
-          `Lossless cut: the start moved back to the keyframe at ${clock(start)}.`
+        ) : !trim.precise ? (
+          "Saved start " + clock(start) + " / " + Math.round((trim.start - start) * 1000) + " ms extra"
         ) : (
           "\u00a0"
         )}

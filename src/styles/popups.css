@@ -1,0 +1,40 @@
+/* The popup window (its page background stays transparent) */
+.toast {
+  position: fixed; inset: 6px; display: flex; align-items: center; gap: 12px; padding: 0 16px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--pop) 97%, transparent); border: 1px solid var(--pop-border); border-radius: var(--radius-lg);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);
+  animation: toast-in 0.12s ease-out, toast-out 0.35s ease-in var(--toast-life, 3.1s) forwards;
+}
+.toast.small { gap: 10px; padding: 0 12px; }
+.toast.small .toast-title { font-size: 12px; }
+.toast.small .toast-body { font-size: 11px; }
+.toast.large { gap: 16px; padding: 0 22px; }
+.toast.large .toast-mark { width: 14px; height: 14px; }
+.toast.large .toast-title { font-size: 18px; }
+.toast.large .toast-body { font-size: 14px; }
+.toast.xlarge { gap: 20px; padding: 0 28px; }
+.toast.xlarge .toast-mark { width: 18px; height: 18px; }
+.toast.xlarge .toast-title { font-size: 22px; }
+.toast.xlarge .toast-body { font-size: 16px; }
+
+.toast-mark { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.toast.good .toast-mark { background: var(--good); box-shadow: 0 0 10px var(--good); }
+.toast.warning .toast-mark { background: var(--warning); box-shadow: 0 0 10px var(--warning); }
+.toast-text { min-width: 0; }
+.toast-title { font-weight: 500; font-size: 14px; }
+.toast-body { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@keyframes toast-in { from { opacity: 0; } }
+@keyframes toast-out { to { opacity: 0; transform: translateX(30px); } }
+
+.toast::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+
+/* Popup particles { position: fixed; inset: -6px; width: 100vw; height: 100vh; pointer-events: none; }
+.toast-check { flex: none; color: var(--good); width: 1.35em; height: 1.35em; }
+
+:root[data-theme] .toast.event-ready, :root[data-theme] .toast.event-stopped {
+  animation: toast-in 0.12s ease-out, toast-out 0.35s ease-in var(--toast-life, 3.1s) forwards;
+  clip-path: none;
+}
+:root[data-theme] .toast.event-ready::after, :root[data-theme] .toast.event-stopped::after { content: none; }
+:root[data-theme] .toast.event-ready::before, :root[data-theme] .toast.event-stopped::before { content: none; }

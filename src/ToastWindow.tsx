@@ -57,7 +57,11 @@ export function ToastWindow() {
       // The fade-out starts just before the window is hidden.
       style={{ "--toast-life": `${toast.durationMs - 350}ms` } as React.CSSProperties}
     >
-      <span className="toast-mark" />
+      {toast.event === "saved" ? (
+        <svg className="toast-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 12l5 5L20 6" />
+        </svg>
+      ) : <span className="toast-mark" />}
       <div className="toast-text">
         <div className="toast-title">{toast.title}</div>
         <div className="toast-body">{toast.body}</div>

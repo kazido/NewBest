@@ -138,6 +138,30 @@ fn full_conversation() {
 }
 
 #[test]
+fn managed_start_verifies_buffer_when_obs_omits_the_event() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (tx, rx) = mpsc::channel();
+    let client = ObsClient::start(config(port, "supersecretpassword", true), move |event| {
+        let _ = tx.send(event);
+    });
+    let mut ws = accept(&listener).unwrap();
+    ws.get_ref().set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let status = receive(&mut ws);
+    respond(&mut ws, &status, true, json!({"outputActive": false}));
+    let start = receive(&mut ws);
+    assert_eq!(start["d"]["requestType"], "StartReplayBuffer");
+    respond(&mut ws, &start, true, json!(null));
+    let verify = receive(&mut ws);
+    assert_eq!(verify["d"]["requestType"], "GetReplayBufferStatus");
+    assert_eq!(client.status(), ObsStatus::Connected { replay_buffer_active: false });
+    respond(&mut ws, &verify, true, json!({"outputActive": true}));
+    for active in [false, true] {
+        assert_eq!(next(&rx), ObsEvent::Status(ObsStatus::Connected { replay_buffer_active: active }));
+    }
+}
+
+#[test]
 fn wrong_password_and_nothing_listening() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();

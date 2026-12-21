@@ -286,6 +286,28 @@ pub fn list_tags(state: State<'_, AppState>) -> CommandResult<Vec<String>> {
     state.library.tags().map_err(|e| e.to_string())
 }
 
+/// The large frame shown in the Library banner (made on first use).
+#[tauri::command]
+pub async fn clip_banner(app: AppHandle, state: State<'_, AppState>, id: i64) -> CommandResult<String> {
+    let tools = state.tools(&app).map_err(|e| e.to_string())?;
+    let library = state.library.clone();
+    blocking(move || {
+        let clip = library
+            .get(id)?
+            .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
+        let path = clipdeck_core::media::thumbnail::banner(
+            &tools,
+            Path::new(&clip.path),
+            clip.duration_ms,
+            library.thumbs_dir(),
+            clip.id,
+            clip.size_bytes,
+        )?;
+        Ok(path.to_string_lossy().into_owned())
+    })
+    .await
+}
+
 /// Times of a clip's keyframes, for the trim bar.
 #[tauri::command]
 pub async fn clip_keyframes(app: AppHandle, state: State<'_, AppState>, id: i64) -> CommandResult<Vec<f64>> {

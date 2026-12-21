@@ -58,18 +58,11 @@ export const SETTINGS_PAGES: { key: SettingsPage; label: string }[] = [
   { key: "games", label: "Games" },
 ];
 
-const PAGE_SUBTITLES: Record<SettingsPage, string> = {
-  recording: "Your clips folder, how new clips are handled, and how ClipDeck talks to OBS.",
-  app: "How ClipDeck behaves, and how it looks.",
-  games: "Give a game to clips that don't have one, and rename games.",
-};
-
 export function SettingsView(props: Props) {
   const { settings, tools, toolError, lastScan, scanning } = props;
   return (
     <div className="settings">
       <h1>{SETTINGS_PAGES.find((p) => p.key === props.page)?.label}</h1>
-      <p className="page-sub">{PAGE_SUBTITLES[props.page]}</p>
 
       <section hidden={props.page !== "recording"}>
         <Heading>Clips</Heading>

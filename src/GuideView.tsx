@@ -193,7 +193,7 @@ function ObsGuide({ onNext }: { onNext: () => void }) {
         <li>
           <h3>Pick a save key</h3>
           <p>
-            In OBS, open <strong>Settings → Hotkeys</strong>, find <strong>Save Replay</strong>, click its box and press the key you want, for example <strong>Alt+S</strong>. This is the key you press in
+            In OBS, open <strong>Settings → Hotkeys</strong>, find <strong>Save Replay</strong>, click its box and press the key you want, for example <kbd>Alt</kbd>+<kbd>S</kbd>. This is the key you press in
             game when something cool happens.
           </p>
         </li>

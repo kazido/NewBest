@@ -1,0 +1,99 @@
+import { useEffect, useRef, useState } from "react";
+import { useCopyClips } from "./Notice";
+import { setFavorite, type Clip } from "./api";
+import { useClipMoves } from "./useClipMoves";
+
+/** What the cards need to take part in selecting clips. */
+export interface Selection {
+  ids: Set<number>;
+  click: (clip: Clip, e: React.MouseEvent) => void;
+  toggle: (clip: Clip) => void;
+  askDelete: (clip: Clip) => void;
+  /** Ask where to move this clip (or the whole selection, if it is part of it). */
+  askMove: (clip: Clip) => void;
+  /** Begin dragging this clip (or the whole selection) towards a folder. */
+  startDrag: (clip: Clip, e: React.MouseEvent) => void;
+}
+
+export function useClipSelection(shownClips: Clip[], rootDir: string, currentDir: string,
+  onOpen: (clip: Clip) => void, onClipChange: (clip: Clip) => void, onRefresh: () => void) {
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const anchor = useRef<number | null>(null);
+  const [toDelete, setToDelete] = useState<Clip[] | null>(null);
+  const chosen = shownClips.filter((c) => selected.has(c.id));
+  const copyClips = useCopyClips();
+  const { drag, startDrag, chooseAndMove, moveInto } = useClipMoves(rootDir, currentDir, selected, () => {
+    setSelected(new Set());
+    onRefresh();
+  });
+
+  // Selections only ever hold clips that are still on screen.
+  useEffect(() => {
+    setSelected((old) => {
+      const here = new Set(shownClips.map((c) => c.id));
+      const next = new Set([...old].filter((id) => here.has(id)));
+      return next.size === old.size ? old : next;
+    });
+  }, [shownClips]);
+
+  const toggle = (clip: Clip) => {
+    anchor.current = clip.id;
+    setSelected((old) => {
+      const next = new Set(old);
+      if (!next.delete(clip.id)) next.add(clip.id);
+      return next;
+    });
+  };
+  const click = (clip: Clip, e: React.MouseEvent) => {
+    if (e.shiftKey && anchor.current !== null) {
+      const ids = shownClips.map((c) => c.id);
+      const a = ids.indexOf(anchor.current);
+      const b = ids.indexOf(clip.id);
+      if (a >= 0 && b >= 0) {
+        setSelected((old) => new Set([...old, ...ids.slice(Math.min(a, b), Math.max(a, b) + 1)]));
+        return;
+      }
+    }
+    if (e.ctrlKey || e.metaKey || selected.size > 0) toggle(clip);
+    else onOpen(clip);
+  };
+  const selection: Selection = {
+    ids: selected,
+    click,
+    toggle,
+    askDelete: (clip) => setToDelete(selected.has(clip.id) ? chosen : [clip]),
+    askMove: (clip) => chooseAndMove(selected.has(clip.id) ? chosen : [clip]),
+    startDrag,
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLSelectElement;
+      if (typing || selected.size === 0) return;
+      if (e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "c" && !window.getSelection()?.toString()) {
+        e.preventDefault();
+        copyClips(chosen.map((c) => c.id));
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setSelected(new Set());
+      } else if (e.key === "Delete") {
+        e.preventDefault();
+        setToDelete(chosen);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  async function favoriteSelected() {
+    const make = !chosen.every((c) => c.favorite);
+    for (const clip of chosen) {
+      if (clip.favorite !== make) onClipChange(await setFavorite(clip.id, make));
+    }
+  }
+
+  return { selected, setSelected, chosen, selection, drag, chooseAndMove, moveInto,
+    toDelete, setToDelete, favoriteSelected };
+}

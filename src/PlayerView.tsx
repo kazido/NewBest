@@ -1,15 +1,20 @@
-import { useEffect, useReducer, useRef, useState } from "react";
-import { clipDetails, clipFilmstrip, clipKeyframes, deleteClips, errorMessage, revealInFolder, createTag, setClipNotes, type Clip, type Filmstrip } from "./api";
+import { useEffect, useState } from "react";
+import { deleteClips, errorMessage, revealInFolder, createTag, setClipNotes, type Clip } from "./api";
 import { useCopyClips, useNotice } from "./Notice";
 import { ConfirmDelete } from "./BulkActions";
 import { BigFrame } from "./FramePreview";
 import { ClipEditor } from "./ClipEditor";
 import { TagManager } from "./TagManager";
 import { Visualizer } from "./Visualizer";
-import { TrimPanel, effectiveStart, type KeyframeStatus, type TrimState } from "./TrimPanel";
+import { TrimPanel, effectiveStart } from "./TrimPanel";
 import { SharePanel } from "./SharePanel";
 import { ClipFacts } from "./Player";
 import * as mpv from "./mpv";
+import { MIX, usePlayback } from "./usePlayback";
+import { useClipTrim } from "./useClipTrim";
+import { useScrubbing } from "./useScrubbing";
+import { usePlayerShortcuts } from "./usePlayerShortcuts";
+import { useFilmstrip } from "./useFilmstrip";
 
 interface Props {
   clip: Clip;
@@ -27,24 +32,14 @@ interface Props {
   /** Called when mpv can't start, so the app can use the basic player instead. */
   onUnavailable: (reason: string) => void;
 }
-
-const MIX = "mix";
-
-/** Full-size player built on mpv, with our own controls. */
 /** The longest a clip's note may be (the backend enforces the same limit). */
 const NOTES_MAX = 500;
 
 export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenClip, onDeleted, onClose, onUnavailable }: Props) {
-  const [state, patch] = useReducer(
-    (s: mpv.PlayerState, p: Partial<mpv.PlayerState>) => ({ ...s, ...p }),
-    mpv.INITIAL_STATE,
-  );
-  // Which entry of the Audio menu is active: a position in the track list, or MIX.
-  // Starts on the first track, which is what mpv plays by default.
-  const [audioChoice, setAudioChoice] = useState("0");
-  const defaultAudioApplied = useRef(false);
-  const [scrubTime, setScrubTime] = useState<number | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const { state, audioChoice, chooseAudio, trackNames, videoArea, problem, run } = usePlayback(clip, onUnavailable);
+  const { strip, askForStrip } = useFilmstrip(clip);
+  const { trim, setTrim, keyframes, keyframeStatus, openTrim } = useClipTrim(clip, state.duration, askForStrip);
+  const { scrubTime, dragging, dragTime, scrub, scrubTrim, togglePlay } = useScrubbing(clip, state, run, askForStrip);
   const [showDetails, setShowDetails] = useState(false);
   const [newTag, setNewTag] = useState("");
   const makeTag = () => {
@@ -58,7 +53,6 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
       })
       .catch((e) => notify(errorMessage(e), "bad"));
   };
-  const [trim, setTrim] = useState<TrimState | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   // The clip a delete confirmation is about, fixed when it opens.
   const [confirmDelete, setConfirmDelete] = useState<Clip | null>(null);
@@ -67,366 +61,11 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   const copyClips = useCopyClips();
   const [notes, setNotes] = useState(clip.notes);
   useEffect(() => setNotes(clip.notes), [clip.id, clip.notes]);
-  const [keyframes, setKeyframes] = useState<number[]>([]);
-  const [keyframeStatus, setKeyframeStatus] = useState<KeyframeStatus>("loading");
-  const keyframesFor = useRef<string | null>(null);
-  // Tiny frames along the clip, made the first time they're wanted.
-  const [strip, setStrip] = useState<Filmstrip | null>(null);
-  const stripAsked = useRef<string | null>(null);
-  function askForStrip() {
-    const key = `${clip.id}-${clip.sizeBytes}`;
-    if (stripAsked.current === key) return;
-    stripAsked.current = key;
-    clipFilmstrip(clip.id)
-      .then((s) => stripAsked.current === key && setStrip(s))
-      .catch(() => {
-        if (stripAsked.current === key) stripAsked.current = null;
-      });
-  }
-  // Track names as written by the recorder (e.g. OBS). mpv doesn't read the
-  // place MP4 files keep them, so they come from our own probe of the file.
-  const [trackNames, setTrackNames] = useState<(string | null)[]>([]);
-
-  // Each clip starts with the trim panel closed.
   useEffect(() => {
-    setTrim(null);
     setShareOpen(false);
-    setKeyframes([]);
-    setKeyframeStatus("loading");
-    keyframesFor.current = null;
     setConfirmDelete(null);
-    setStrip(null);
-    stripAsked.current = null;
-    // A new clip starts playing by itself; forget anything left over from a drag.
-    cancelScrub();
-    scrubbing.current = false;
-    resumeAfter.current = false;
-    setDragging(false);
-    setScrubTime(null);
   }, [clip.id, clip.sizeBytes]);
-
-  function openTrim() {
-    if (trim) return setTrim(null);
-    setTrim({ start: 0, end: state.duration || clip.durationMs / 1000, precise: false });
-    // Only use the answer if it is still about this clip (and this version of it).
-    const key = `${clip.id}-${clip.sizeBytes}`;
-    keyframesFor.current = key;
-    setKeyframes([]);
-    setKeyframeStatus("loading");
-    clipKeyframes(clip.id)
-      .then((found) => {
-        if (keyframesFor.current !== key) return;
-        setKeyframes(found);
-        setKeyframeStatus(found.length > 0 ? "ready" : "failed");
-      })
-      .catch(() => keyframesFor.current === key && setKeyframeStatus("failed"));
-    askForStrip();
-  }
-
-  useEffect(() => {
-    let active = true;
-    setTrackNames([]);
-    clipDetails(clip.id)
-      .then((details) => active && setTrackNames(details.audio.map((a) => a.title)))
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [clip.id]);
-  const videoArea = useRef<HTMLDivElement>(null);
-  const clipPath = useRef(clip.path);
-  clipPath.current = clip.path;
-
-  const run = (action: Promise<unknown>) => action.catch((e) => setProblem(errorMessage(e)));
-
-  // Start mpv, load the clip, and follow its state.
-  useEffect(() => {
-    let active = true;
-    let unwatch = () => {};
-    setAudioChoice("0");
-    defaultAudioApplied.current = false;
-    mpv
-      .startMpv()
-      .then(() => mpv.watchPlayer((p) => active && patch(p)))
-      .then((off) => {
-        unwatch = off;
-        if (!active) return off();
-        return mpv.loadFile(clip.path).catch((e) => setProblem(errorMessage(e)));
-      })
-      .catch((e) => active && onUnavailable(errorMessage(e)));
-    return () => {
-      active = false;
-      unwatch();
-      mpv.stop().catch(() => {});
-    };
-  }, [clip.path, onUnavailable]);
-
-  // The window's close button destroys mpv (and only hides the window). When
-  // the window is back, start mpv again and reopen the clip if it was lost.
-  useEffect(() => {
-    const check = () => {
-      if (document.visibilityState === "hidden") return;
-      mpv
-        .startMpv()
-        .then(async () => {
-          if (await mpv.isIdle()) {
-            await mpv.loadFile(clipPath.current);
-            const el = videoArea.current;
-            if (el) await mpv.setVideoArea(el.getBoundingClientRect());
-          }
-        })
-        .catch(() => {});
-    };
-    window.addEventListener("focus", check);
-    document.addEventListener("visibilitychange", check);
-    return () => {
-      window.removeEventListener("focus", check);
-      document.removeEventListener("visibilitychange", check);
-    };
-  }, []);
-
-  // Keep mpv's picture lined up with the transparent area of the page.
-  useEffect(() => {
-    const el = videoArea.current;
-    if (!el) return;
-    const sync = () => mpv.setVideoArea(el.getBoundingClientRect()).catch(() => {});
-    const observer = new ResizeObserver(sync);
-    observer.observe(el);
-    window.addEventListener("resize", sync);
-    // mpv ignores this until it has started, so send it again once it has.
-    mpv.startMpv().then(sync, () => {});
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", sync);
-    };
-  }, []);
-
-  function togglePlay() {
-    resumeAfter.current = false;
-    if (state.ended) run(mpv.seekTo(0).then(() => mpv.setPaused(false)));
-    else run(mpv.togglePause());
-  }
-
-  // Use the audio track picked in Settings as soon as a clip's tracks are known.
-  useEffect(() => {
-    if (defaultAudioApplied.current || state.audioTracks.length < 2) return;
-    defaultAudioApplied.current = true;
-    let pref = "first";
-    try {
-      pref = localStorage.getItem("defaultAudio") ?? "first";
-    } catch {
-      /* use the first track */
-    }
-    if (pref === "mix") chooseAudio(MIX);
-    else if (pref.startsWith("track")) {
-      const i = Number(pref.slice(5)) - 1;
-      if (i > 0 && i < state.audioTracks.length) chooseAudio(String(i));
-    }
-  });
-
-  function chooseAudio(choice: string) {
-    const previous = audioChoice;
-    setProblem(null);
-    setAudioChoice(choice); // show it straight away; undone below if mpv refuses
-    const change =
-      choice === MIX
-        ? mpv.mixAllAudioTracks(state.audioTracks)
-        : mpv.selectAudioTrack(state.audioTracks[Number(choice)].id);
-    change.catch((e) => {
-      setAudioChoice(previous);
-      setProblem(errorMessage(e));
-    });
-  }
-
-  // ---- scrubbing (the seek bar and the trim handles work the same way) ----
-  // While the pointer moves, the picture follows it with quick jumps to the
-  // nearest keyframe, which keeps it lively without any extra work. As soon as
-  // the pointer rests for a moment, the player moves to the exact frame, and
-  // it does so for good when you let go. Frame buttons (and the , and . keys)
-  // fine-tune from there. Playback pauses during a drag and resumes after.
-  const scrubbing = useRef(false);
-  // True from the start of a drag until the player has landed on the exact frame.
-  const [dragging, setDragging] = useState(false);
-  const [dragTime, setDragTime] = useState(0);
-  // Set when a drag paused playback that should carry on afterwards. It stays
-  // set until playback really resumes (or the user plays or pauses by hand),
-  // so quick back-to-back drags can't lose it.
-  const resumeAfter = useRef(false);
-  const settleTimer = useRef<number | undefined>(undefined);
-  // Delayed steps of a drag. Switching clips bumps the generation, so steps
-  // still waiting from the old clip do nothing.
-  const scrubGen = useRef(0);
-  const scrubTimers = useRef(new Set<number>());
-  function later(fn: () => void, ms: number) {
-    const gen = scrubGen.current;
-    const id = window.setTimeout(() => {
-      scrubTimers.current.delete(id);
-      if (gen === scrubGen.current) fn();
-    }, ms);
-    scrubTimers.current.add(id);
-    return id;
-  }
-  function clearScrubTimers() {
-    scrubTimers.current.forEach((id) => window.clearTimeout(id));
-    scrubTimers.current.clear();
-    window.clearTimeout(settleTimer.current);
-  }
-  function cancelScrub() {
-    scrubGen.current++;
-    clearScrubTimers();
-    seekNext.current = null;
-  }
-  const lastScrub = useRef(0);
-  const latest = useRef(state);
-  latest.current = state;
-
-  // Seeks go out one at a time, keeping only the newest one waiting. Callbacks
-  // of waiting seeks that get replaced are kept and run when the next one ends.
-  const seekBusy = useRef(false);
-  const seekNext = useRef<{ t: number; fast: boolean; dones: (() => void)[] } | null>(null);
-  function seekSmooth(t: number, fast: boolean, done?: () => void) {
-    if (seekBusy.current) {
-      const dones = [...(seekNext.current?.dones ?? []), ...(done ? [done] : [])];
-      seekNext.current = { t, fast, dones };
-      return;
-    }
-    seekBusy.current = true;
-    const gen = scrubGen.current;
-    // A seek that never answers (for example while the clip is still loading)
-    // must not block the ones after it.
-    Promise.race([mpv.seekTo(t, fast), new Promise((resolve) => setTimeout(resolve, 2000))])
-      .catch(() => {})
-      .finally(() => {
-        seekBusy.current = false;
-        if (gen === scrubGen.current) done?.();
-        const next = seekNext.current;
-        seekNext.current = null;
-        if (next) {
-          const [first, ...rest] = next.dones;
-          seekSmooth(next.t, next.fast, () => {
-            first?.();
-            rest.forEach((d) => d());
-          });
-        }
-      });
-  }
-
-  function resumePlayback() {
-    if (!resumeAfter.current) return;
-    resumeAfter.current = false;
-    run(
-      mpv.setPaused(false).then(async () => {
-        // Make sure it really is playing; if something paused it again, resume once more.
-        const gen = scrubGen.current;
-        await new Promise((r) => setTimeout(r, 400));
-        if (gen === scrubGen.current && !scrubbing.current && (await mpv.isPausedNow())) await mpv.setPaused(false);
-      }),
-    );
-  }
-
-  // Called for every move of a drag (final = false) and once on release (final = true).
-  function scrub(seconds: number, final: boolean) {
-    setScrubTime(final ? null : seconds);
-    window.clearTimeout(settleTimer.current);
-    lastScrub.current = seconds;
-    if (!final) {
-      setDragTime(seconds);
-      if (!scrubbing.current) {
-        scrubbing.current = true;
-        // Leftover steps from the previous drag must not end this one.
-        clearScrubTimers();
-        setDragging(true);
-        askForStrip();
-        const s = latest.current;
-        // Keep an unfinished "resume" from an earlier drag: the player may still
-        // report paused from it.
-        if (!s.paused && !s.ended) {
-          resumeAfter.current = true;
-          run(mpv.setPaused(true));
-        }
-      }
-      seekSmooth(seconds, true);
-      settleTimer.current = later(() => seekSmooth(seconds, false), 90);
-      return;
-    }
-    setDragTime(seconds);
-    scrubbing.current = false;
-    seekSmooth(seconds, false, () => {
-      // The player is on the exact frame now: swap the stand-in picture away.
-      later(() => setDragging(false), 80);
-      resumePlayback();
-    });
-    // Even if that seek is slow or lost, playback must not stay paused.
-    later(() => {
-      if (!scrubbing.current) {
-        setDragging(false);
-        resumePlayback();
-      }
-    }, 3000);
-  }
-
-  useEffect(() => () => cancelScrub(), []);
-
-  // A drag that ends outside the slider (or is interrupted) must still end.
-  useEffect(() => {
-    const end = () => {
-      if (scrubbing.current) scrub(lastScrub.current, true);
-    };
-    window.addEventListener("pointerup", end);
-    window.addEventListener("pointercancel", end);
-    window.addEventListener("blur", end);
-    return () => {
-      window.removeEventListener("pointerup", end);
-      window.removeEventListener("pointercancel", end);
-      window.removeEventListener("blur", end);
-    };
-  });
-
-  // Keyboard shortcuts.
-  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
-  keys.current = (e) => {
-    const typing =
-      e.target instanceof HTMLSelectElement ||
-      e.target instanceof HTMLTextAreaElement ||
-      (e.target instanceof HTMLInputElement && e.target.type !== "range" && e.target.type !== "checkbox");
-    // Ctrl+C copies the clip itself, unless some text is selected to copy.
-    if (!typing && e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "c" && !window.getSelection()?.toString()) {
-      copyClips([clip.id]);
-      e.preventDefault();
-      return;
-    }
-    // Ctrl + arrow keys move to the previous or next clip (not while a delete is being confirmed).
-    if (!typing && !confirmDelete && e.ctrlKey && !e.altKey && !e.metaKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-      const go = e.key === "ArrowLeft" ? onPrev : onNext;
-      if (go) go();
-      e.preventDefault();
-      return;
-    }
-    if (typing || e.ctrlKey || e.altKey || e.metaKey) return;
-    // A confirmation or other dialog on top keeps its own keys.
-    if (confirmDelete || document.querySelector('.modal, [aria-modal="true"]')) return;
-    // A focused control keeps the keys it uses itself: Space presses buttons and ticks boxes, arrows move sliders.
-    const t = e.target;
-    if (e.key === " " && (t instanceof HTMLButtonElement || t instanceof HTMLInputElement)) return;
-    if (e.key.startsWith("Arrow") && t instanceof HTMLInputElement && t.type === "range") return;
-    const digit = /^[1-9]$/.test(e.key) ? Number(e.key) : null;
-    if (e.key === " ") togglePlay();
-    else if (e.key === "ArrowLeft") run(mpv.seekBy(-5));
-    else if (e.key === "ArrowRight") run(mpv.seekBy(5));
-    else if (e.key === ",") run(mpv.stepFrame(-1));
-    else if (e.key === ".") run(mpv.stepFrame(1));
-    else if (trim && e.key.toLowerCase() === "i") setTrim({ ...trim, start: Math.min(state.time, trim.end - 0.1) });
-    else if (trim && e.key.toLowerCase() === "o") setTrim({ ...trim, end: Math.max(state.time, trim.start + 0.1) });
-    else if (e.key.toLowerCase() === "m") run(mpv.setMuted(!state.muted));
-    else if (digit !== null) run(mpv.seekToPercent(digit * 10));
-    else return;
-    e.preventDefault();
-  };
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => keys.current(e);
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
+  usePlayerShortcuts({ clip, state, trim, setTrim, confirmDelete, onPrev, onNext, togglePlay, run });
 
   const time = scrubTime ?? state.time;
   return (
@@ -552,7 +191,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
             />
           )}
           {trim && (
-            <TrimPanel
+            <TrimPanel key={clip.id + ":" + clip.sizeBytes}
               clip={clip}
               duration={state.duration || clip.durationMs / 1000}
               time={time}
@@ -560,7 +199,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
               keyframeStatus={keyframeStatus}
               trim={trim}
               onTrim={setTrim}
-              onSeek={scrub}
+              scrubTrim={scrubTrim}
               onClose={() => setTrim(null)}
               onExported={onExported}
               onOpenClip={onOpenClip}
@@ -589,8 +228,10 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
           />
 
           <div className="control-row">
-            <button className="play" onClick={togglePlay} title="Play / pause (Space)">
-              {state.paused || state.ended ? "▶" : "❚❚"}
+            <button className="play" onClick={togglePlay} title="Play / pause (Space)" aria-label={state.paused || state.ended ? "Play" : "Pause"}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d={state.paused || state.ended ? "M6 3v18l14-9z" : "M5 4h5v16H5zM14 4h5v16h-5z"} />
+              </svg>
             </button>
             <button className="frame-btn" onClick={() => run(mpv.stepFrame(-1))} title="Back one frame (,)" aria-label="Back one frame">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
@@ -609,25 +250,6 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
             </span>
 
             <span className="spacer" />
-            <button
-              className={shareOpen ? "frame-btn on" : "frame-btn"}
-              onClick={() => setShareOpen(!shareOpen)}
-              title="Make a small copy and copy it to the clipboard, ready to paste into Discord"
-              aria-label="Share"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M4 12v7a1 1 0 001 1h14a1 1 0 001-1v-7M16 6l-4-4-4 4M12 2v13" />
-              </svg>
-              Share
-            </button>
-            <button className={trim ? "frame-btn on" : "frame-btn"} onClick={openTrim} title="Trim this clip into a new one" aria-label="Trim">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="6" cy="6" r="3" />
-                <circle cx="6" cy="18" r="3" />
-                <path d="M8.5 8l11.5 9M8.5 16L20 7" />
-              </svg>
-              Trim
-            </button>
             <Visualizer key={`${clip.id}-${clip.sizeBytes}`} clipId={clip.id} time={time} paused={state.paused || state.ended} />
 
             {state.audioTracks.length > 1 && (
@@ -671,6 +293,19 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
               onChange={(e) => run(mpv.setVolume(Number(e.target.value)))}
               aria-label="Volume"
             />
+            <div className="clip-actions">
+              <button
+                className={shareOpen ? "frame-btn on" : "frame-btn"}
+                onClick={() => setShareOpen(!shareOpen)}
+                title="Make a small copy and copy it to the clipboard, ready to paste into Discord"
+                aria-label="Share"
+              >
+                Share
+              </button>
+              <button className={trim ? "frame-btn on" : "frame-btn"} onClick={openTrim} title="Trim clip" aria-label="Trim">
+                Trim
+              </button>
+            </div>
           </div>
           {problem && <div className="bad small">{problem}</div>}
         </div>

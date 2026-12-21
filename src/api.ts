@@ -202,6 +202,8 @@ export const cleanupBatch = (count: number, olderThanDays: number | null = null)
 export const setReviewed = (id: number, reviewed: boolean) => invoke<Clip>("set_reviewed", { id, reviewed });
 export const resetReviewed = () => invoke<void>("reset_reviewed");
 export const clipKeyframes = (id: number) => invoke<number[]>("clip_keyframes", { id });
+/** Path of the large banner frame for a clip (made on first use). */
+export const clipBanner = (id: number) => invoke<string>("clip_banner", { id });
 export const exportTrim = (id: number, start: number, end: number, precise: boolean, keepOriginal: boolean) =>
   invoke<Clip>("export_trim", { id, start, end, precise, keepOriginal });
 export interface GameProgram {

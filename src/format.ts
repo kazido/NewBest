@@ -67,3 +67,30 @@ export function gameColor(name: string): string {
   for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
   return `hsl(${hash % 360} 70% 62%)`;
 }
+
+export function plural(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+const tileDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+const tileClock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
+
+export function formatClipTime(ms: number): string {
+  const date = new Date(ms);
+  const now = new Date();
+  const day = date.toDateString() === now.toDateString() ? "Today"
+    : date.getFullYear() === now.getFullYear() ? tileDate.format(date) : formatDate(ms);
+  return day + " · " + tileClock.format(date);
+}
+
+/** "just now", "14 min ago", "3 h ago", "2 days ago", then the date. */
+export function timeAgo(ms: number, now = Date.now()): string {
+  const minutes = Math.floor((now - ms) / 60000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 14) return days === 1 ? "yesterday" : `${days} days ago`;
+  return formatDate(ms);
+}

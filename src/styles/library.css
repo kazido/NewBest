@@ -1,0 +1,188 @@
+/* Library */
+.breadcrumbs { padding: 24px 24px 4px; font-size: 22px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crumb { background: transparent; border: none; padding: 2px 4px; font-weight: 400; color: var(--muted); }
+.crumb:hover:not(:disabled) { color: var(--text); }
+.crumb.current { color: var(--text); font-weight: 500; }
+/* Folder cards */
+.folder-art {
+  position: relative; aspect-ratio: 16 / 9; padding: 6px; border-radius: 12px;
+  background: var(--panel-2); border: 1px solid var(--border);
+  overflow: hidden; transition: border-color 0.12s;
+}
+.folder-empty { position: absolute; inset: 0; margin: auto; width: 30%; height: 30%; color: var(--muted); opacity: 0.6; }
+.card.folder:hover .folder-art { border-color: var(--accent-bright); }
+.folder-clip {
+  position: absolute; left: 7%; bottom: 8%; width: 86%; aspect-ratio: 16 / 9; object-fit: cover;
+  border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5); transform-origin: center;
+  transition: transform 0.2s ease, filter 0.2s ease;
+}
+
+.toolbar { display: flex; align-items: center; gap: 8px; padding: 12px 24px 16px; border-bottom: 1px solid var(--border); position: relative; z-index: 30; }
+.toolbar input[type="search"] { width: 280px; }
+.toolbar .count { color: var(--muted); margin-right: auto; }
+
+.grid-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 24px; }
+.grid-row { position: absolute; top: 0; left: 0; width: 100%; display: grid; gap: 24px; }
+
+.card {
+  display: block; text-align: left; padding: 0; background: transparent; border: none;
+  border-radius: 8px; min-width: 0; align-self: start;
+}
+.card-thumb {
+  position: relative; aspect-ratio: 16 / 9; background: var(--panel-2); border-radius: var(--radius-lg);
+  overflow: hidden; display: grid; place-items: center; font-size: 12px;
+  outline: 2px solid transparent; transition: outline-color 0.12s;
+}
+.card:where(:hover) .card-thumb { outline-color: var(--border); }
+.card-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.badge {
+  position: absolute; bottom: 6px; padding: 1px 6px; border-radius: 4px;
+  background: rgba(0, 0, 0, 0.75); color: white; font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.badge.duration { right: 6px; }
+.badge.tracks { left: 6px; }
+.card-title { margin-top: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-meta { margin-top: 2px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clip-meta { display: flex; gap: 8px; align-items: baseline; }
+.clip-meta span { overflow: hidden; text-overflow: ellipsis; }
+.clip-meta time { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; }
+.card.folder .card-meta { flex: none; margin: 0; }
+
+.card-title.editable { cursor: text; }
+.card-title.editable:hover { color: var(--accent-text); }
+.card-title-input { width: 100%; padding: 2px 6px; font: inherit; }
+
+.star { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: rgba(10, 12, 18, 0.55); border-color: transparent; color: #fff; opacity: 0; transition: opacity 0.12s; z-index: 3; }
+.card:hover .star, .card:focus-within .star, .star:focus-visible, .star.on { opacity: 1; }
+.star.on { color: var(--media-gold); }
+.star:hover:not(:disabled) { background: rgba(10, 12, 18, 0.85); }
+.section-title { display: flex; align-items: baseline; gap: 10px; padding: 16px 2px 8px; font-size: 15px; font-weight: 500; }
+.section-title .muted { font-size: 12px; font-weight: 400; }
+.toolbar select { max-width: 170px; }
+
+.filter-wrap { position: relative; }
+.filter-back { position: fixed; inset: 0; z-index: 60; }
+.filter-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 61; width: 280px; max-height: 70vh; overflow-y: auto; padding: 14px 16px; background: var(--pop); border: 1px solid var(--pop-border); border-radius: var(--radius-lg); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); display: grid; gap: 4px; }
+.filter-pop h4 { margin: 12px 0 4px; font-size: 12px; color: var(--muted); font-weight: 500; }
+.filter-pop h4:first-child { margin-top: 0; }
+.filter-pop label { display: flex; align-items: center; gap: 9px; padding: 4px 2px; cursor: pointer; }
+.filter-count { margin-left: 6px; min-width: 18px; padding: 0 6px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 500; }
+
+.filter-wrap > button { white-space: nowrap; min-width: 84px; display: inline-flex; align-items: center; justify-content: center; }
+
+.filter-games { display: grid; gap: 6px; }
+
+.filter-games .chip { display: inline-flex; align-items: center; gap: 6px; }
+.filter-games input[type="search"] { width: 100%; }
+.filter-games .list { max-height: 170px; overflow-y: auto; display: grid; margin: 0 -4px; padding: 0 4px; }
+.game-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+
+.filter-bar { display: flex; gap: 8px; align-items: center; }
+.rev-btn { padding: 6px 10px; display: inline-flex; align-items: center; }
+.rev-btn.on { border-color: var(--accent); color: var(--accent-text); }
+.fav-toggle { display: flex; align-items: center; gap: 10px; padding: 4px 8px 4px 4px; background: transparent; border-color: transparent; color: var(--muted); }
+.fav-toggle svg { flex: none; transition: transform 0.15s, color 0.15s; width: 18px; height: 18px; }
+.fav-toggle:hover:not(:disabled) svg { transform: scale(1.12) rotate(-6deg); }
+.fav-toggle.on { color: var(--text); }
+.fav-toggle.on svg { color: var(--star); }
+
+.clear-btn { font-size: 12px; padding: 6px 10px; color: var(--accent-text); border-color: rgb(var(--accent-rgb) / 0.4); white-space: nowrap; }
+.select-box { position: absolute; top: 6px; left: 6px; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: rgba(10, 12, 18, 0.55); border: 2px solid rgba(255, 255, 255, 0.7); color: #fff; opacity: 0; transition: opacity 0.12s; z-index: 4; }
+.card:hover .select-box, .card:focus-within .select-box, .card.selecting .select-box, .select-box.on { opacity: 1; }
+.select-box.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+.card.selected .card-thumb { outline-color: var(--accent); }
+.card.selected .card-thumb::after { content: ""; position: absolute; inset: 0; background: rgb(var(--accent-rgb) / 0.22); pointer-events: none; }
+.sel-bar { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--pop); border: 1px solid var(--pop-border); border-radius: var(--radius-lg); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); animation: sel-in 0.15s ease-out; }
+@keyframes sel-in { from { opacity: 0; transform: translate(-50%, 10px); } }
+
+.card, .card:focus, .card:focus-visible { outline: none; }
+.card:focus .card-thumb, .card:focus-visible .folder-art { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
+
+/* Game icon in front of a clip's title (instead of a tag over the thumbnail) */
+.card-title-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; min-height: 20px; min-width: 0; }
+.card-title-row .card-title { margin-top: 0; flex: 1; min-width: 0; }
+.title-game { flex: none; display: grid; place-items: center; }
+.title-game img { width: 20px; height: 20px; border-radius: 5px; object-fit: contain; }
+.title-game i { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 800; color: #0b0d12; }
+
+/* Moving clips: the folder list, the "add clips" picker and dragging a clip onto a folder */
+.add-dialog { display: flex; flex-direction: column; gap: 10px; width: min(820px, 92vw); }
+.add-dialog h2 { margin: 0; }
+
+.add-grid { max-height: 56vh; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.add-item { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 5px; text-align: left; background: var(--panel-2); border: 2px solid transparent; border-radius: 8px; }
+.add-item.on { border-color: var(--accent); }
+.add-thumb { aspect-ratio: 16 / 9; background: #000; border-radius: 5px; overflow: hidden; }
+.add-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.add-name { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.add-check { position: absolute; top: 9px; right: 9px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; background: rgba(0, 0, 0, 0.5); border: 1px solid rgba(255, 255, 255, 0.5); color: var(--on-accent); }
+.add-item.on .add-check { background: var(--accent); border-color: var(--accent); }
+.card img { -webkit-user-drag: none; user-select: none; }
+body.dragging-clips, body.dragging-clips * { cursor: grabbing !important; user-select: none; }
+.drop-target { outline: 2px solid var(--accent); outline-offset: 2px; background-color: rgb(var(--accent-rgb) / 0.08); }
+.crumb.drop-target { border-radius: 6px; }
+.drag-ghost { position: fixed; z-index: 200; pointer-events: none; padding: 5px 11px; border-radius: 12px; font-size: 12px; background: var(--accent); color: var(--on-accent); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }
+
+/* Folders / All clips switch in the library toolbar. */
+.layout-toggle { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.layout-toggle button { display: flex; align-items: center; gap: 6px; border: 0; border-radius: 0; background: transparent; color: var(--muted); padding: 6px 10px; }
+.layout-toggle button + button { border-left: 1px solid var(--border); }
+.layout-toggle button:hover:not(:disabled) { color: var(--text); background: var(--panel-2); }
+.layout-toggle button.on { background: var(--panel-2); color: var(--text); }
+
+/* Library empty and loading states. */
+.empty-actions { display: flex; gap: 8px; justify-content: center; }
+.loading-hint { opacity: 0; animation: appear 0.2s ease-out 0.3s forwards; }
+:root[data-motion="off"] .loading-hint { opacity: 1; }
+@keyframes appear { to { opacity: 1; } }
+
+/* Game Shelf banner: the newest clip, edge to edge, at the top of a folder. */
+.grid-hero { position: absolute; top: -24px; left: -24px; width: calc(100% + 48px); }
+.lib-hero { position: relative; height: 100%; overflow: hidden; background: var(--panel); }
+.lib-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; user-select: none; }
+/* Neutral scrims only: dark on the left for the text (white in every theme), then a fade into the page. */
+.lib-hero::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(90deg, rgb(10 10 12 / 0.92) 0%, rgb(10 10 12 / 0.6) 40%, rgb(10 10 12 / 0) 70%),
+    linear-gradient(0deg, var(--bg) 0%, transparent 36%);
+}
+.lib-hero-text { position: absolute; z-index: 1; left: 40px; bottom: 48px; max-width: 560px; color: #f2f2f2; }
+.lib-hero h1 { margin: 4px 0 8px; font-size: 56px; line-height: 1.02; font-weight: 600; letter-spacing: -0.03em; font-size-adjust: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lib-hero-crumbs { font-size: 13px; color: rgb(242 242 242 / 0.7); }
+.lib-hero-crumbs .crumb { padding: 0; font: inherit; color: inherit; }
+.lib-hero-crumbs .crumb:hover:not(:disabled) { color: #fff; text-decoration: underline; }
+.lib-hero-sub { display: flex; align-items: center; gap: 8px; margin: 0; color: rgb(242 242 242 / 0.75); }
+.lib-hero-sub img { width: 18px; height: 18px; border-radius: 4px; }
+.lib-hero-actions { display: flex; gap: 8px; margin-top: 20px; }
+.lib-hero-actions button { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border-radius: 10px; font-weight: 500; border: none; }
+.hero-primary { background: #f2f2f2; color: #111; }
+.hero-primary:hover:not(:disabled) { background: #fff; }
+.hero-secondary { background: rgb(255 255 255 / 0.12); color: #f2f2f2; }
+.hero-secondary:hover:not(:disabled) { background: rgb(255 255 255 / 0.2); }
+.lib-hero-actions button:active:not(:disabled) { transform: scale(0.98); }
+.lib-hero-actions button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* Game Shelf tiles: title and length on the picture, game and date underneath. */
+.card-thumb { border-radius: 10px; }
+.card-thumb::before { content: ""; position: absolute; inset: 50% 0 0; z-index: 1; pointer-events: none; background: linear-gradient(0deg, rgb(0 0 0 / 0.78), transparent); }
+.tile-caption { position: absolute; z-index: 2; left: 12px; right: 12px; bottom: 8px; display: flex; align-items: baseline; gap: 8px; color: #f2f2f2; font-size: 13px; }
+.tile-caption .card-title { margin: 0; flex: 0 1 auto; min-width: 0; font-weight: 500; text-shadow: 0 1px 2px rgb(0 0 0 / 0.5); }
+.tile-caption .card-title.editable:hover { color: #fff; text-decoration: underline; }
+.tile-caption .card-title-input { flex: 1; min-width: 0; padding: 2px 6px; font-size: 13px; }
+.tile-length { margin-left: auto; flex: none; font-size: 12px; color: rgb(242 242 242 / 0.78); font-variant-numeric: tabular-nums; }
+.card .star, .card .select-box { z-index: 3; }
+.card-thumb > span.muted { position: relative; z-index: 2; }
+.card > .clip-meta { margin-top: 8px; align-items: center; }
+.clip-meta .title-game img, .clip-meta .title-game i { width: 16px; height: 16px; border-radius: 4px; font-size: 10px; font-weight: 600; }
+
+/* Shelf headings and section titles. */
+.section-title { align-items: baseline; padding: 20px 2px 8px; }
+.section-title, .shelf-name { font-family: var(--font-heading); font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.shelf-name { padding: 0; border: none; background: none; color: var(--text); }
+.shelf-name:hover:not(:disabled) { color: var(--accent-text); }
+.section-title .muted { font-family: var(--font-body); font-size: 13px; font-weight: 400; letter-spacing: 0; }
+.shelf-all { margin-left: auto; padding: 4px 8px; border: none; background: none; font-size: 13px; color: var(--muted); }
+.shelf-all:hover:not(:disabled) { color: var(--text); }
+.shelf-head.drop-target { border-radius: 8px; }
