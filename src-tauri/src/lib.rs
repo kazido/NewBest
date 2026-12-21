@@ -62,6 +62,7 @@ pub fn run() {
                 library,
                 sounds_dir,
                 data_dir.join("sound-cache"),
+                data_dir.join("obs"),
             ));
 
             // Start OBS while WebView2 initializes. Subscribe once the toast
@@ -190,6 +191,8 @@ pub fn run() {
             commands::library::gd_overview,
             commands::library::gd_level_clips,
             commands::library::gd_import,
+            obs::own_obs_status,
+            obs::install_own_obs,
             commands::library::gd_link_clips,
             commands::app::set_hotkey,
             commands::app::pause_hotkey,

@@ -12,6 +12,7 @@ pub mod library;
 pub mod live;
 pub mod media;
 pub mod obs;
+pub mod own_obs;
 pub mod obs_setup;
 pub mod organize;
 pub mod scan;

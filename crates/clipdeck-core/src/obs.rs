@@ -379,7 +379,8 @@ pub fn find_obs(preferred: Option<&Path>) -> Option<PathBuf> {
 /// attached to OBS's main window.)
 /// `--disable-shutdown-check` stops the "OBS crashed, start in safe mode?"
 /// question from blocking an unattended start after a crash.
-pub fn launch_obs(exe: &Path) -> std::io::Result<()> {
+/// `extra` are more options, e.g. ClipDeck's own OBS's (`own_obs::OwnObs::launch_args`).
+pub fn launch_obs(exe: &Path, extra: &[&str]) -> std::io::Result<()> {
     let folder = exe.parent().unwrap_or(Path::new("."));
     #[cfg(windows)]
     {
@@ -387,9 +388,10 @@ pub fn launch_obs(exe: &Path) -> std::io::Result<()> {
         // `/D` starts OBS in its own folder, which is where it finds its files.
         let mut command = crate::media::tools::command(Path::new("cmd"));
         command.raw_arg(format!(
-            "/C start \"\" /MIN /D \"{}\" \"{}\" --startreplaybuffer --minimize-to-tray --disable-shutdown-check",
+            "/C start \"\" /MIN /D \"{}\" \"{}\" --startreplaybuffer --minimize-to-tray --disable-shutdown-check {}",
             folder.display(),
-            exe.display()
+            exe.display(),
+            extra.iter().map(|a| format!("\"{a}\"")).collect::<Vec<_>>().join(" ")
         ));
         command.spawn().map(|_| ())
     }
@@ -398,15 +400,16 @@ pub fn launch_obs(exe: &Path) -> std::io::Result<()> {
         crate::media::tools::command(exe)
             .current_dir(folder)
             .args(["--startreplaybuffer", "--minimize-to-tray", "--disable-shutdown-check"])
+            .args(extra)
             .spawn()
             .map(|_| ())
     }
 }
 
-/// Whether `window` is OBS's main window.
+/// If `window` is an OBS main window: the path of its obs64.exe, lowercase.
 // SAFETY: valid buffers with their true lengths; handles are closed.
 #[cfg(windows)]
-unsafe fn obs_window_is_main(window: windows_sys::Win32::Foundation::HWND) -> bool {
+unsafe fn obs_main_window_exe(window: windows_sys::Win32::Foundation::HWND) -> Option<String> {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{
         OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -416,45 +419,55 @@ unsafe fn obs_window_is_main(window: windows_sys::Win32::Foundation::HWND) -> bo
     let len = GetWindowTextW(window, title.as_mut_ptr(), title.len() as i32);
     // The main window is titled like "OBS 31.0.2 - Profile: … - Scenes: …".
     if !String::from_utf16_lossy(&title[..len.max(0) as usize]).starts_with("OBS ") {
-        return false;
+        return None;
     }
     let mut process_id = 0u32;
     GetWindowThreadProcessId(window, &mut process_id);
     let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process_id);
     if process.is_null() {
-        return false;
+        return None;
     }
     let mut path = [0u16; 1024];
     let mut path_len = path.len() as u32;
     let ok = QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut path_len);
     CloseHandle(process);
-    ok != 0
-        && String::from_utf16_lossy(&path[..path_len as usize])
-            .to_lowercase()
-            .ends_with("obs64.exe")
+    let exe = String::from_utf16_lossy(&path[..path_len as usize]).to_lowercase();
+    (ok != 0 && exe.ends_with("obs64.exe")).then_some(exe)
 }
 
 /// Bring OBS's main window to the front, even when it is hidden in the tray.
+/// With `only_in`, only an OBS run from that folder (ClipDeck's own OBS).
 /// Returns false when no OBS window was found.
 #[cfg(windows)]
-pub fn show_obs_window() -> bool {
+pub fn show_obs_window(only_in: Option<&Path>) -> bool {
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         EnumWindows, IsIconic, SetForegroundWindow, ShowWindowAsync, SW_RESTORE, SW_SHOW,
     };
 
-    unsafe extern "system" fn visit(window: HWND, found: LPARAM) -> i32 {
-        if obs_window_is_main(window) {
-            *(found as *mut HWND) = window;
-            return 0; // stop
+    struct Search {
+        only_in: Option<String>,
+        found: HWND,
+    }
+    unsafe extern "system" fn visit(window: HWND, search: LPARAM) -> i32 {
+        let search = &mut *(search as *mut Search);
+        match obs_main_window_exe(window) {
+            Some(exe) if search.only_in.as_ref().is_none_or(|dir| exe.starts_with(dir.as_str())) => {
+                search.found = window;
+                0 // stop
+            }
+            _ => 1,
         }
-        1
     }
 
-    // SAFETY: `found` outlives the enumeration, and the callback only writes a HWND to it.
+    // SAFETY: `search` outlives the enumeration, and the callback only touches it.
     unsafe {
-        let mut found: HWND = std::ptr::null_mut();
-        EnumWindows(Some(visit), &mut found as *mut HWND as LPARAM);
+        let mut search = Search {
+            only_in: only_in.map(|d| d.to_string_lossy().to_lowercase()),
+            found: std::ptr::null_mut(),
+        };
+        EnumWindows(Some(visit), &mut search as *mut Search as LPARAM);
+        let found = search.found;
         if found.is_null() {
             return false;
         }
@@ -467,7 +480,7 @@ pub fn show_obs_window() -> bool {
 }
 
 #[cfg(not(windows))]
-pub fn show_obs_window() -> bool {
+pub fn show_obs_window(_only_in: Option<&Path>) -> bool {
     false
 }
 
@@ -496,7 +509,7 @@ pub fn tidy_obs_docks() {
     }
     unsafe extern "system" fn find_main(window: HWND, scan: LPARAM) -> i32 {
         let scan = &mut *(scan as *mut Scan);
-        if obs_window_is_main(window) {
+        if obs_main_window_exe(window).is_some() {
             scan.main = window;
             return 0;
         }

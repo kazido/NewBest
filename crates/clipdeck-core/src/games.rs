@@ -3,7 +3,7 @@
 //! A replay is saved moments after something happens in a game, so whichever
 //! program is in the foreground when the file appears is almost always it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The program that had focus at some moment.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -228,6 +228,19 @@ pub fn foreground_app() -> Option<ForegroundApp> {
 
         Some(ForegroundApp { exe, window_title, path: full_path })
     }
+}
+
+/// The full paths of running programs with this file name, lowercase.
+pub fn process_paths(exe: &str) -> Vec<PathBuf> {
+    if !cfg!(windows) {
+        return Vec::new();
+    }
+    let name = exe.trim_end_matches(".exe");
+    crate::media::tools::command(std::path::Path::new("powershell"))
+        .args(["-NoProfile", "-Command", &format!("Get-Process -Name '{name}' -ErrorAction SilentlyContinue | ForEach-Object {{ $_.Path }}")])
+        .output()
+        .map(|out| String::from_utf8_lossy(&out.stdout).lines().filter(|l| !l.trim().is_empty()).map(|l| PathBuf::from(l.trim().to_lowercase())).collect())
+        .unwrap_or_default()
 }
 
 /// Whether a program with this file name (e.g. "obs64.exe") is running.

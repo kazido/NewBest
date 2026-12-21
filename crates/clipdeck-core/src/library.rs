@@ -78,6 +78,7 @@ const OBS_PORT_KEY: &str = "obs_port";
 pub const DEFAULT_HOTKEY: &str = "Alt+Z";
 const OBS_PASSWORD_KEY: &str = "obs_password";
 const OBS_AUTOSTART_KEY: &str = "obs_autostart";
+const OBS_OWN_KEY: &str = "obs_own";
 
 /// How ClipDeck reaches and manages OBS.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,6 +89,10 @@ pub struct ObsSettings {
     pub password: String,
     /// Start OBS (if needed) and its replay buffer whenever ClipDeck starts.
     pub autostart: bool,
+    /// Use ClipDeck's own OBS (see `own_obs`) instead of an installed one.
+    /// Port and password then come from that OBS.
+    #[serde(default)]
+    pub own: bool,
 }
 
 /// Owns the database connection. Safe to share between threads.
@@ -456,13 +461,15 @@ impl Library {
                 .unwrap_or(crate::obs::DEFAULT_PORT),
             password: self.setting(OBS_PASSWORD_KEY)?.unwrap_or_default(),
             autostart: self.setting(OBS_AUTOSTART_KEY)?.as_deref() != Some("false"),
+            own: self.setting(OBS_OWN_KEY)?.as_deref() == Some("true"),
         })
     }
 
     pub fn set_obs_settings(&self, settings: &ObsSettings) -> Result<()> {
         self.set_setting(OBS_PORT_KEY, &settings.port.to_string())?;
         self.set_setting(OBS_PASSWORD_KEY, &settings.password)?;
-        self.set_setting(OBS_AUTOSTART_KEY, if settings.autostart { "true" } else { "false" })
+        self.set_setting(OBS_AUTOSTART_KEY, if settings.autostart { "true" } else { "false" })?;
+        self.set_setting(OBS_OWN_KEY, if settings.own { "true" } else { "false" })
     }
 
     // --- queries ------------------------------------------------------------

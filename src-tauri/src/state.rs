@@ -8,6 +8,7 @@ use clipdeck_core::library::Library;
 use clipdeck_core::live::LiveIngest;
 use clipdeck_core::media::Tools;
 use clipdeck_core::obs::ObsClient;
+use clipdeck_core::own_obs::OwnObs;
 use tauri::{AppHandle, Manager};
 
 pub struct AppState {
@@ -22,11 +23,13 @@ pub struct AppState {
     pub live: Mutex<Option<LiveIngest>>,
     /// The connection to OBS. Replaced when its settings change.
     pub obs: Mutex<Option<ObsClient>>,
+    /// ClipDeck's own OBS (installed or not).
+    pub own_obs: OwnObs,
     tools: Mutex<Option<Tools>>,
 }
 
 impl AppState {
-    pub fn new(library: Library, sounds_dir: PathBuf, sound_cache_dir: PathBuf) -> Self {
+    pub fn new(library: Library, sounds_dir: PathBuf, sound_cache_dir: PathBuf, own_obs_dir: PathBuf) -> Self {
         Self {
             library: Arc::new(library),
             sounds_dir,
@@ -34,6 +37,7 @@ impl AppState {
             scanning: AtomicBool::new(false),
             live: Mutex::new(None),
             obs: Mutex::new(None),
+            own_obs: OwnObs::new(own_obs_dir),
             tools: Mutex::new(None),
         }
     }

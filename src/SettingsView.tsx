@@ -10,6 +10,11 @@ import {
   errorMessage,
   getAppPrefs,
   getObsSettings,
+  installOwnObs,
+  launchObs,
+  onOwnObsProgress,
+  ownObsStatus,
+  showObs,
   listGames,
   renameGame,
   importSound,
@@ -26,6 +31,7 @@ import {
   testPopup,
   type AppPrefs,
   type ObsSettings,
+  type OwnObsStatus,
   type PopupOptions,
   type PopupSize,
 } from "./api";
@@ -352,56 +358,139 @@ function GamesList({ onChanged }: { onChanged: () => void }) {
   );
 }
 
+type ObsChoice = "own" | "mine";
+const OBS_OPTIONS: SelectOption<ObsChoice>[] = [
+  { value: "own", label: "ClipDeck's own OBS" },
+  { value: "mine", label: "My OBS installation" },
+];
+
 function ObsSettingsForm() {
   const [saved, setSaved] = useState<ObsSettings | null>(null);
   const [draft, setDraft] = useState<ObsSettings | null>(null);
+  const [own, setOwn] = useState<OwnObsStatus | null>(null);
+  // "own" chosen but not set up yet: shows the set-up button.
+  const [choice, setChoice] = useState<ObsChoice | null>(null);
+  const [downloaded, setDownloaded] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
-    getObsSettings()
-      .then((s) => {
+    Promise.all([getObsSettings(), ownObsStatus()])
+      .then(([s, o]) => {
         setSaved(s);
         setDraft(s);
+        setOwn(o);
+        setChoice(s.own && o.installed ? "own" : "mine");
       })
-      .catch((e) => setProblem(String(e)));
+      .catch((e) => setProblem(errorMessage(e)));
+    const off = onOwnObsProgress(setDownloaded);
+    return () => void off.then((stop) => stop());
   }, []);
 
-  if (!draft || !saved) return problem ? <p className="bad">{problem}</p> : null;
+  if (!draft || !saved || !own || !choice) return problem ? <p className="bad">{problem}</p> : null;
 
   const validPort = Number.isInteger(draft.port) && draft.port >= 1 && draft.port <= 65535;
-  const changed = JSON.stringify(draft) !== JSON.stringify(saved);
+  const changed = draft.port !== saved.port || draft.password !== saved.password;
+  const usingOwn = saved.own && own.installed;
+  const mb = (bytes: number) => Math.round(bytes / 1_000_000);
 
-  function save(next: ObsSettings) {
+  /** Resolves true once saved (a failure is shown on the page). */
+  function save(next: ObsSettings): Promise<boolean> {
     setProblem(null);
-    setObsSettings(next)
-      .then(() => setSaved(next))
-      .catch((e) => setProblem(String(e)));
+    return setObsSettings(next)
+      .then(() => {
+        setSaved(next);
+        return true;
+      })
+      .catch((e) => {
+        setProblem(errorMessage(e));
+        return false;
+      });
+  }
+
+  function choose(next: ObsChoice) {
+    setChoice(next);
+    // Switching needs no set-up when ClipDeck's OBS is already there.
+    if (next === "mine" || own?.installed) {
+      // Then start ClipDeck's OBS right away (an error just means it is already running).
+      void save({ ...saved!, own: next === "own" }).then((ok) => {
+        if (ok && next === "own") launchObs().catch(() => {});
+      });
+    }
+  }
+
+  function setUp() {
+    setProblem(null);
+    setDownloaded(0);
+    installOwnObs()
+      .then(() => {
+        setOwn((o) => o && { ...o, installed: true });
+        setSaved((s) => s && { ...s, own: true });
+      })
+      .catch((e) => setProblem(errorMessage(e)))
+      .finally(() => setDownloaded(null));
   }
 
   return (
     <>
-      <Line label="Port" hint="The port shown in OBS's WebSocket Server Settings. 4455 unless you changed it.">
-        <input
-          className="narrow"
-          inputMode="numeric"
-          value={draft.port || ""}
-          onChange={(e) => setDraft({ ...draft, port: Number(e.target.value.replace(/\D/g, "")) })}
-        />
+      <Line
+        label="OBS"
+        hint="ClipDeck's own OBS is a separate copy just for clipping: its own settings, scenes and audio, nothing from an OBS you stream with. Change its picture size, frame rate or audio in its own settings."
+      >
+        <Select value={choice} options={OBS_OPTIONS} onChange={choose} disabled={downloaded !== null} />
       </Line>
-      <Line label="Password" hint={'The server password from "Show Connect Info" in OBS. Leave empty if authentication is off.'}>
-        <input
-          type="password"
-          value={draft.password}
-          onChange={(e) => setDraft({ ...draft, password: e.target.value })}
-          placeholder="Leave empty if OBS has none"
-        />
-        <button className="primary" onClick={() => save(draft)} disabled={!changed || !validPort}>
-          Save and connect
-        </button>
-      </Line>
+      {choice === "own" && !own.installed && (
+        <Line
+          label="Set up"
+          hint={`Downloads OBS ${own.version} (${mb(own.downloadBytes)} MB) from OBS's official page and sets it up for clipping: your screen size, 60 fps, a 3-minute replay buffer. An OBS you installed yourself is not changed.`}
+        >
+          {downloaded === null ? (
+            <button className="primary" onClick={setUp}>
+              Set up ClipDeck's OBS
+            </button>
+          ) : (
+            <span className="muted">
+              {downloaded < own.downloadBytes
+                ? `Downloading OBS: ${mb(downloaded)} of ${mb(own.downloadBytes)} MB`
+                : "Setting up OBS…"}
+            </span>
+          )}
+        </Line>
+      )}
+      {usingOwn && (
+        <Line label="Its settings" hint="Opens ClipDeck's OBS, to change its picture size, frame rate, audio or anything else.">
+          <button onClick={() => showObs().catch((e) => setProblem(errorMessage(e)))}>Open ClipDeck's OBS</button>
+        </Line>
+      )}
+      {choice === "mine" && (
+        <>
+          <Line label="Port" hint="The port shown in OBS's WebSocket Server Settings. 4455 unless you changed it.">
+            <input
+              className="narrow"
+              inputMode="numeric"
+              value={draft.port || ""}
+              onChange={(e) => setDraft({ ...draft, port: Number(e.target.value.replace(/\D/g, "")) })}
+            />
+          </Line>
+          <Line label="Password" hint={'The server password from "Show Connect Info" in OBS. Leave empty if authentication is off.'}>
+            <input
+              type="password"
+              value={draft.password}
+              onChange={(e) => setDraft({ ...draft, password: e.target.value })}
+              placeholder="Leave empty if OBS has none"
+            />
+            <button
+              className="primary"
+              onClick={() => save({ ...saved, port: draft.port, password: draft.password })}
+              disabled={!changed || !validPort}
+            >
+              Save and connect
+            </button>
+          </Line>
+        </>
+      )}
       <Line label="Keep OBS ready" hint="When ClipDeck starts, opens OBS in the background if it isn't running and turns the replay buffer on.">
         <Toggle
-          checked={draft.autostart}
+          checked={saved.autostart}
           onChange={(autostart) => {
             // Applies immediately; it does not need the Save button.
             setDraft({ ...draft, autostart });

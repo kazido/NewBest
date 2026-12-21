@@ -371,6 +371,14 @@ export interface ObsSettings {
   port: number;
   password: string;
   autostart: boolean;
+  /** Use ClipDeck's own OBS; port and password then come from it. */
+  own: boolean;
+}
+
+export interface OwnObsStatus {
+  installed: boolean;
+  version: string;
+  downloadBytes: number;
 }
 
 export const getObsStatus = () => invoke<ObsStatus>("get_obs_status");
@@ -380,6 +388,11 @@ export const setObsSettings = (settings: ObsSettings) =>
   invoke<void>("set_obs_settings", { settings });
 export const launchObs = () => invoke<void>("launch_obs");
 export const showObs = () => invoke<void>("show_obs");
+export const ownObsStatus = () => invoke<OwnObsStatus>("own_obs_status");
+/** Downloads and sets up ClipDeck's own OBS, switches to it and starts it. */
+export const installOwnObs = () => invoke<void>("install_own_obs");
+export const onOwnObsProgress = (handler: (bytes: number) => void): Promise<UnlistenFn> =>
+  listen<number>("own-obs-progress", (e) => handler(e.payload));
 
 export const onObsStatus = (handler: (s: ObsStatus) => void): Promise<UnlistenFn> =>
   listen<ObsStatus>("obs-status", (e) => handler(e.payload));
