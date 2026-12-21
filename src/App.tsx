@@ -41,7 +41,7 @@ import { GuideView } from "./GuideView";
 import { Tour } from "./Tour";
 import { ThemeFX } from "./ThemeFX";
 import { SettingsView, SETTINGS_PAGES, type SettingsPage } from "./SettingsView";
-import { HOME, useNavigation } from "./navigation";
+import { HOME, holdTransition, useNavigation } from "./navigation";
 
 /** How often the grid refreshes while a scan is adding clips. */
 const REFRESH_DURING_SCAN_MS = 800;
@@ -168,6 +168,7 @@ export default function App() {
     const { query, currentDir, layout, filtering } = wantedRef.current;
     if (currentDir === null) return;
     const id = ++requestId.current;
+    const release = holdTransition();
     // Searching and filtering look through subfolders as well; browsing shows one folder at a time.
     const searching = query.search.trim() !== "";
     const all = layout === "all";
@@ -181,6 +182,7 @@ export default function App() {
         if (id === requestId.current) setError(errorMessage(e));
       })
       .finally(() => {
+        release();
         if (id === requestId.current) setLoading(false);
       });
     setLoading(true);
@@ -208,8 +210,16 @@ export default function App() {
 
   // Re-query shortly after the search box, sort, direction or folder changes.
   useEffect(() => {
-    const timer = setTimeout(refresh, 150);
-    return () => clearTimeout(timer);
+    // Held from now, so a page transition waits through the delay too.
+    const release = holdTransition();
+    const timer = setTimeout(() => {
+      refresh(); // takes its own hold before this one is released
+      release();
+    }, 150);
+    return () => {
+      clearTimeout(timer);
+      release();
+    };
   }, [query, currentDir, layout, filtering, refresh]);
 
   // The first time ClipDeck opens with a clips folder chosen, show the guide.

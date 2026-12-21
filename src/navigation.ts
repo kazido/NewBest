@@ -7,6 +7,7 @@
 // of the library.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 export type View = "library" | "settings" | "cleanup" | "storage" | "guide";
 
@@ -34,6 +35,73 @@ export function parentOf(place: Place, rootDir: string | null): Place | null {
   return { ...place, folder: insideRoot ? parent : null };
 }
 
+// ----- Transitions between places -----
+// The old screen is kept as a picture while the new one is put in place, then
+// one slides out as the other slides in (see motion.css). If the new place is
+// still loading (a folder's clips), the old picture waits for it, briefly.
+
+/** Longest the old screen waits for the new place to finish loading. */
+const MAX_WAIT_MS = 600;
+let holds = 0;
+/** Transitions waiting for the holds to end. */
+const waiters = new Set<() => void>();
+
+/**
+ * Call when the page starts loading what a place shows; call the returned
+ * function when it is on screen. A transition in progress waits for it.
+ */
+export function holdTransition(): () => void {
+  holds += 1;
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    holds -= 1;
+    if (holds === 0) for (const wake of [...waiters]) wake();
+  };
+}
+
+function waitForHolds(): Promise<void> {
+  return new Promise((resolve) => {
+    // Let effects started by the new place begin their loads first.
+    setTimeout(() => {
+      if (holds === 0) return resolve();
+      const finish = () => {
+        clearTimeout(timer);
+        waiters.delete(finish);
+        resolve();
+      };
+      const timer = setTimeout(finish, MAX_WAIT_MS);
+      waiters.add(finish);
+    }, 0);
+  });
+}
+
+type Direction = "forward" | "back";
+
+/** Whether `next` is above `current`: closing a clip, or a parent folder. */
+function isUp(current: Place, next: Place): boolean {
+  if (current.clipId !== null && next.clipId === null) return current.view === next.view && current.folder === next.folder;
+  if (current.view !== "library" || next.view !== "library" || current.folder === null) return false;
+  return next.folder === null || current.folder.startsWith(next.folder + "\\") || current.folder.startsWith(next.folder + "/");
+}
+
+let latestTransition = 0;
+
+function transition(update: () => void, direction: Direction) {
+  const root = document.documentElement;
+  if (!("startViewTransition" in document) || root.dataset.motion === "off") return update();
+  const id = ++latestTransition;
+  root.dataset.nav = direction;
+  const t = document.startViewTransition(async () => {
+    flushSync(update);
+    await waitForHolds();
+  });
+  t.finished.finally(() => {
+    if (id === latestTransition) delete root.dataset.nav;
+  });
+}
+
 export function useNavigation() {
   const [place, setPlace] = useState<Place>(HOME);
   // Our own record of the history steps we created, so "up" can tell whether
@@ -46,8 +114,10 @@ export function useNavigation() {
 
     const onPopState = (e: PopStateEvent) => {
       const next: Place | undefined = e.state?.place;
-      position.current = next ? (e.state.position ?? 0) : 0;
-      setPlace(next ?? HOME);
+      const nextPosition = next ? (e.state.position ?? 0) : 0;
+      const direction: Direction = nextPosition < position.current ? "back" : "forward";
+      position.current = nextPosition;
+      transition(() => setPlace(next ?? HOME), direction);
     };
     // Some setups deliver the mouse side buttons as plain clicks instead.
     const onMouseUp = (e: MouseEvent) => {
@@ -71,7 +141,8 @@ export function useNavigation() {
     position.current += 1;
     steps.current = [...steps.current.slice(0, position.current), next];
     window.history.pushState({ position: position.current, place: next }, "");
-    setPlace(next);
+    // Going up a level (Escape, or a parent folder) slides like going back.
+    transition(() => setPlace(next), isUp(current, next) ? "back" : "forward");
   }, []);
 
   /** Go up one level (Escape). Does nothing at the top of the library. */

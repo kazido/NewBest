@@ -15,6 +15,20 @@
 
 button:active:not(:disabled) { transform: scale(0.97); }
 
+/* Moving between pages, folders and clips (navigation.ts): only the content
+   area moves; the title bar and side bar stay still. */
+main.content { view-transition-name: page; }
+::view-transition-old(root) { display: none; }
+::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-old(page) { animation: page-out-forward 0.14s ease-in both; }
+::view-transition-new(page) { animation: page-in-forward 0.2s ease-out both; }
+:root[data-nav="back"]::view-transition-old(page) { animation-name: page-out-back; }
+:root[data-nav="back"]::view-transition-new(page) { animation-name: page-in-back; }
+@keyframes page-out-forward { to { opacity: 0; transform: translateX(-20px); } }
+@keyframes page-in-forward { from { opacity: 0; transform: translateX(20px); } }
+@keyframes page-out-back { to { opacity: 0; transform: translateX(20px); } }
+@keyframes page-in-back { from { opacity: 0; transform: translateX(-20px); } }
+
 /* Turned off in Settings > Display */
 :root[data-motion="off"] *, :root[data-motion="off"] *::before, :root[data-motion="off"] *::after {
   animation: none !important;

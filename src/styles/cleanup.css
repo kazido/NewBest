@@ -14,8 +14,8 @@
 .cleanup-actions .keep:hover:not(:disabled) { background: var(--keep-hover); border-color: var(--keep-hover); }
 .cleanup-problem { padding: 6px 16px; }
 /* The setup and its looping picture sit together in the middle of wide windows */
-.cleanup-start { flex: 1; padding: 0 max(0px, calc((100% - 1240px) / 2)); background: var(--bg); user-select: text; display: flex; align-items: stretch; overflow-y: auto; }
-.cleanup-intro { flex: none; width: 400px; padding: 36px 32px 36px 40px; }
+.cleanup-start { flex: 1; padding: 0 max(0px, calc((100% - 1680px) / 2)); background: var(--bg); user-select: text; display: flex; align-items: center; overflow-y: auto; }
+.cleanup-intro { flex: none; width: clamp(360px, 28%, 460px); padding: 36px 32px 36px 40px; }
 .mock-wrap { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 32px 40px; }
 @media (max-width: 900px) {
   .cleanup-start:not(.cu-done) { flex-direction: column; }
@@ -23,11 +23,11 @@
   .mock-wrap { padding: 0 40px 32px; }
 }
 /* The looping picture on the Cleanup start page */
-.mock { margin: 0 auto; width: 100%; min-width: 340px; max-width: 760px; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; background: var(--panel); position: relative; pointer-events: none; }
+.mock { margin: 0 auto; width: 100%; min-width: 340px; max-width: 1120px; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; background: var(--panel); position: relative; pointer-events: none; }
 .mock-bar { display: flex; gap: 14px; align-items: center; padding: 10px 16px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--border); }
 .mock-bar strong { color: var(--text); }
 .mock-end { margin-left: auto; padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--radius); }
-.mock-video { position: relative; height: 310px; background: #15161a center / cover; display: grid; place-items: center; }
+.mock-video { position: relative; height: clamp(310px, 34vw, 600px); background: #15161a center / cover; display: grid; place-items: center; }
 
 .mock-title { position: absolute; top: 12px; left: 16px; right: 16px; font-size: 14px; font-weight: 600; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mock-caption { position: absolute; left: 16px; right: 16px; bottom: 14px; font-size: 14px; opacity: 0; text-align: center; padding: 8px 12px; border-radius: var(--radius-lg); background: rgba(8, 10, 16, 0.78); }
