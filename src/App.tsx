@@ -133,6 +133,8 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
+      // An open dialog handles its own Escape.
+      if (document.querySelector('.modal, [aria-modal="true"]')) return;
       const focused = document.activeElement;
       // First press in a text box or menu just leaves it.
       if (focused instanceof HTMLInputElement || focused instanceof HTMLSelectElement) {

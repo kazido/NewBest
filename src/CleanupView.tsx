@@ -520,7 +520,7 @@ export function CleanupView({
               <div className="cu-big">
                 <CountUp value={done.freed} format={formatBytes} ms={1200} />
               </div>
-              <p className="muted">freed. Your deleted clips are in the Recycle Bin if you change your mind.</p>
+              <p className="muted">moved to the Recycle Bin. The space comes back when you empty it, and until then you can restore any clip.</p>
             </>
           ) : (
             <p className="muted">Nothing deleted this time. Your clips are safe and sound.</p>
@@ -565,7 +565,7 @@ export function CleanupView({
               <span className="cu-num">
                 <CountUp value={lifetime.freed} format={formatBytes} />
               </span>
-              <span className="muted">freed so far</span>
+              <span className="muted">sent to the Recycle Bin so far</span>
             </div>
           )}
         </div>

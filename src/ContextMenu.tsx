@@ -17,6 +17,8 @@ export const useMenu = () => useContext(MenuContext);
 export function MenuProvider({ children }: { children: React.ReactNode }) {
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const openRef = useRef(false);
+  openRef.current = menu !== null;
 
   const show = useCallback<ShowMenu>((e, items) => {
     e.preventDefault();
@@ -31,14 +33,19 @@ export function MenuProvider({ children }: { children: React.ReactNode }) {
       e.preventDefault();
     };
     const close = () => setMenu(null);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
+    // While the menu is open, Escape only closes it (not also going up a folder).
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !openRef.current) return;
+      e.preventDefault();
+      setMenu(null);
+    };
     window.addEventListener("contextmenu", off);
     window.addEventListener("blur", close);
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     return () => {
       window.removeEventListener("contextmenu", off);
       window.removeEventListener("blur", close);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
     };
   }, []);
 

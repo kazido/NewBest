@@ -374,6 +374,12 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
       return;
     }
     if (typing || e.ctrlKey || e.altKey || e.metaKey) return;
+    // A confirmation or other dialog on top keeps its own keys.
+    if (confirmDelete || document.querySelector('.modal, [aria-modal="true"]')) return;
+    // A focused control keeps the keys it uses itself: Space presses buttons and ticks boxes, arrows move sliders.
+    const t = e.target;
+    if (e.key === " " && (t instanceof HTMLButtonElement || t instanceof HTMLInputElement)) return;
+    if (e.key.startsWith("Arrow") && t instanceof HTMLInputElement && t.type === "range") return;
     const digit = /^[1-9]$/.test(e.key) ? Number(e.key) : null;
     if (e.key === " ") togglePlay();
     else if (e.key === "ArrowLeft") run(mpv.seekBy(-5));

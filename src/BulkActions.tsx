@@ -71,7 +71,9 @@ export function ConfirmDelete({
       <div
         className="modal"
         onMouseDown={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.key === "Escape" && onCancel()}
+        onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), onCancel())}
+        role="dialog"
+        aria-modal="true"
       >
         <h2>
           Move {clips.length === 1 ? "this clip" : `${clips.length} clips`} to the Recycle Bin?
