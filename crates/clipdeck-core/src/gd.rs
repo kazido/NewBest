@@ -10,9 +10,10 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-/// Seconds kept before the attempt starts and after it ends.
-pub const PAD_BEFORE_S: f64 = 3.0;
-pub const PAD_AFTER_S: f64 = 3.0;
+/// Lead-in before the attempt when the end of the attempt before it is unknown.
+const LEAD_IN_MS: i64 = 1_500;
+/// How much of the end is kept when the capture time is unknown.
+const TAIL_MS: i64 = 3_000;
 
 /// One attempt the player asked to clip.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -39,6 +40,23 @@ pub struct Capture {
     pub result: String,
     #[serde(default)]
     pub new_best: bool,
+    /// When the attempt before this one ended (filled in from the log).
+    #[serde(default)]
+    pub prev_end_ms: Option<i64>,
+}
+
+impl Capture {
+    /// The run as players say it: "100%" for a completion, "34-87%" for a run
+    /// from a start position, "49%" otherwise.
+    pub fn run_label(&self) -> String {
+        if self.result == "completed" {
+            "100%".to_string()
+        } else if self.start_percent > 0 {
+            format!("{}-{}%", self.start_percent, self.end_percent)
+        } else {
+            format!("{}%", self.end_percent)
+        }
+    }
 }
 
 /// Where the mod writes its log.
@@ -55,18 +73,25 @@ pub fn parse_capture(line: &str) -> Option<Capture> {
     serde_json::from_value(value).ok()
 }
 
+fn attempt_end(line: &str) -> Option<i64> {
+    let value: serde_json::Value = serde_json::from_str(line).ok()?;
+    (value.get("type")?.as_str()? == "attempt").then(|| value.get("end_ms")?.as_i64()).flatten()
+}
+
 /// Reads lines added to the log since the last look. Starts at the end of the
 /// file, so captures from before ClipDeck started are ignored.
 pub struct LogTail {
     path: PathBuf,
     offset: u64,
     partial: String,
+    /// End times of recent attempts, to find where the one before a capture ended.
+    recent_ends: Vec<i64>,
 }
 
 impl LogTail {
     pub fn new(path: PathBuf) -> Self {
         let offset = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-        Self { path, offset, partial: String::new() }
+        Self { path, offset, partial: String::new(), recent_ends: Vec::new() }
     }
 
     /// New captures since the last call.
@@ -91,19 +116,33 @@ impl LogTail {
             Some(i) => self.partial.drain(..=i).collect::<String>(),
             None => return Vec::new(),
         };
-        complete.lines().filter_map(parse_capture).collect()
+        let mut captures = Vec::new();
+        for line in complete.lines() {
+            if let Some(mut capture) = parse_capture(line) {
+                capture.prev_end_ms = self.recent_ends.iter().copied().filter(|&e| e <= capture.start_ms).max();
+                captures.push(capture);
+            } else if let Some(end) = attempt_end(line) {
+                self.recent_ends.push(end);
+                if self.recent_ends.len() > 50 {
+                    self.recent_ends.remove(0);
+                }
+            }
+        }
+        captures
     }
 }
 
-/// The part of a saved replay (in seconds from its start) that covers the
-/// attempt plus padding. `clip_end_ms` is when the replay ends (when OBS was
-/// asked to save). None if the attempt is not inside the replay at all.
+/// The part of a saved replay (in seconds from its start) to keep: from where
+/// the attempt before ended, through the attempt, to the Capture press.
+/// `clip_end_ms` is when the replay ends (when OBS was asked to save).
+/// None if the attempt is not inside the replay at all.
 pub fn trim_window(capture: &Capture, clip_end_ms: i64, clip_duration_ms: u64) -> Option<(f64, f64)> {
     let duration = clip_duration_ms as f64 / 1000.0;
     let clip_start_ms = clip_end_ms - clip_duration_ms as i64;
-    let from = (capture.start_ms - clip_start_ms) as f64 / 1000.0 - PAD_BEFORE_S;
-    let to = (capture.end_ms - clip_start_ms) as f64 / 1000.0 + PAD_AFTER_S;
-    let (from, to) = (from.max(0.0), to.min(duration));
+    let from_ms = capture.prev_end_ms.unwrap_or(capture.start_ms - LEAD_IN_MS);
+    let to_ms = if capture.captured_ms > capture.end_ms { capture.captured_ms } else { capture.end_ms + TAIL_MS };
+    let from = ((from_ms - clip_start_ms) as f64 / 1000.0).max(0.0);
+    let to = ((to_ms - clip_start_ms) as f64 / 1000.0).min(duration);
     (to - from >= 1.0).then_some((from, to))
 }
 
@@ -122,10 +161,15 @@ mod tests {
     }
 
     #[test]
-    fn window_pads_and_clamps() {
-        // 60 s replay ending at t=100 s; attempt from 70 s to 80 s.
+    fn window_runs_from_previous_end_to_capture() {
+        // 60 s replay ending at t=100 s; previous attempt ended at 69 s, this one 70-80 s, Capture at 90 s.
+        let mut c = capture(70_000, 80_000);
+        c.prev_end_ms = Some(69_000);
+        c.captured_ms = 90_000;
+        assert_eq!(trim_window(&c, 100_000, 60_000).unwrap(), (29.0, 50.0));
+        // Unknown previous end and capture time: short lead-in and tail.
         let w = trim_window(&capture(70_000, 80_000), 100_000, 60_000).unwrap();
-        assert_eq!(w, (27.0, 43.0));
+        assert_eq!(w, (28.5, 43.0));
         // Attempt started before the replay: clamp to 0. Ends 1 s before save: clamp to end.
         let w = trim_window(&capture(30_000, 99_000), 100_000, 60_000).unwrap();
         assert_eq!(w, (0.0, 60.0));
@@ -150,6 +194,7 @@ mod tests {
         let got = tail.poll();
         assert_eq!(got.len(), 1);
         assert_eq!((got[0].start_ms, got[0].end_ms), (5, 6));
+        assert_eq!(got[0].prev_end_ms, Some(4));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

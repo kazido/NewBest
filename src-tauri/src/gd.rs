@@ -52,11 +52,6 @@ fn request_save(app: &AppHandle, capture: Capture) {
         toast::show(app, Kind::Warning, SoundEvent::Stopped, "Can't capture", "ClipDeck isn't connected to OBS");
         return;
     }
-    // Let the padding after the attempt be recorded before saving.
-    let wait = capture.end_ms + (gd::PAD_AFTER_S * 1000.0) as i64 - now_ms();
-    if wait > 0 {
-        std::thread::sleep(Duration::from_millis(wait.min(5_000) as u64));
-    }
     let state = app.state::<AppState>();
     let obs = state.obs.lock().unwrap();
     let Some(obs) = obs.as_ref() else { return };
@@ -102,17 +97,11 @@ fn trim_to_attempt(app: &AppHandle, id: i64, pending: &Pending) -> Result<(), St
     let new_id = clipdeck_core::scan::export_trim(&library, &tools, id, from, to, false, Some(&to_bin))
         .map_err(|e| e.to_string())?;
 
-    let what = if c.result == "completed" {
-        format!("Completed · attempt {}", c.attempt)
-    } else if c.start_percent > 0 {
-        format!("Attempt {} · {}% → {}%", c.attempt, c.start_percent, c.end_percent)
-    } else {
-        format!("Attempt {} · {}%", c.attempt, c.end_percent)
-    };
+    let run = c.run_label();
     if !c.level_name.is_empty() {
-        let _ = library.set_title(new_id, &format!("{} · {what}", c.level_name));
+        let _ = library.set_title(new_id, &format!("{} {run}", c.level_name));
     }
-    toast::show(app, Kind::Good, SoundEvent::Saved, &c.level_name, &what);
+    toast::show(app, Kind::Good, SoundEvent::Saved, &c.level_name, &run);
     if let Ok(Some(clip)) = library.get(new_id) {
         let _ = app.emit("live-event", LiveEvent::Added { id: new_id, path: clip.path, game: clip.game });
     }
