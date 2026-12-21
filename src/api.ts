@@ -170,7 +170,6 @@ export const finishPendingDeletes = () =>
   invoke<{ count: number; bytes: number; failed: string[] }>("finish_pending_deletes");
 export const discardPendingDeletes = () => invoke<number>("discard_pending_deletes");
 export const setClipNotes = (id: number, notes: string) => invoke<Clip>("set_clip_notes", { id, notes });
-export const copyClipFile = (id: number) => invoke<void>("copy_clip_file", { id });
 export const copyClipFiles = (ids: number[]) => invoke<void>("copy_clip_files", { ids });
 
 export interface Usage {

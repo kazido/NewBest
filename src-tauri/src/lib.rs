@@ -149,7 +149,6 @@ pub fn run() {
             commands::library::storage_overview,
             commands::library::suggest_games,
             commands::library::assign_games,
-            commands::library::copy_clip_file,
             commands::library::list_game_programs,
             commands::library::link_game_program,
             commands::library::copy_clip_files,

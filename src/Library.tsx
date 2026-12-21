@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMenu } from "./ContextMenu";
-import { useNotice } from "./Notice";
+import { useCopyClips, useNotice } from "./Notice";
 import { useGameIcons } from "./GameIcons";
 import * as mpv from "./mpv";
 import { ConfirmDelete, GameDialog, NewFolderDialog, SelectionBar, TagDialog } from "./BulkActions";
 import { AddClipsDialog } from "./MoveDialogs";
 import { FilterMenu, StatusChip } from "./FilterMenu";
-import { errorMessage, fileUrl, createFolder, copyClipFile, copyClipFiles, deleteClips, listGames, listTagInfos, moveClips, pickFolder, renameClip, revealInFolder, setClipGame, setClipTags, setFavorite, type Clip, type ClipQuery, type Folder } from "./api";
+import { errorMessage, fileUrl, createFolder, deleteClips, listGames, listTagInfos, moveClips, pickFolder, renameClip, revealInFolder, setClipGame, setClipTags, setFavorite, type Clip, type ClipQuery, type Folder } from "./api";
 import { gameColor, formatBytes, formatDate, formatDuration, formatFps } from "./format";
 
 const MIN_CARD_WIDTH = 260;
@@ -153,6 +153,7 @@ export function Library(props: Props) {
   const [drag, setDrag] = useState<{ count: number; x: number; y: number } | null>(null);
   const chosen = shownClips.filter((c) => selected.has(c.id));
   const notify = useNotice();
+  const copyClips = useCopyClips();
 
   // Selections only ever hold clips that are still on screen.
   useEffect(() => {
@@ -267,9 +268,7 @@ export function Library(props: Props) {
       if (typing || selected.size === 0) return;
       if (e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "c" && !window.getSelection()?.toString()) {
         e.preventDefault();
-        copyClipFiles(chosen.map((c) => c.id))
-          .then(() => notify(chosen.length === 1 ? "Copied. Paste it into Discord or a folder with Ctrl+V." : `Copied ${chosen.length} clips. Paste them into a folder with Ctrl+V.`))
-          .catch((err) => notify(errorMessage(err), "bad"));
+        copyClips(chosen.map((c) => c.id));
         return;
       }
       if (e.key === "Escape") {
@@ -628,6 +627,7 @@ function ClipCard({
   selection: Selection;
 }) {
   const notify = useNotice();
+  const copyClips = useCopyClips();
   const gameIcons = useGameIcons();
   const isSelected = selection.ids.has(clip.id);
   const showMenu = useMenu();
@@ -659,10 +659,7 @@ function ClipCard({
           { label: "Open", onClick: () => onOpen(clip) },
           {
             label: "Copy clip",
-            onClick: () =>
-              copyClipFile(clip.id)
-                .then(() => notify("Copied. Paste it into Discord or a folder with Ctrl+V."))
-                .catch((err) => notify(errorMessage(err), "bad")),
+            onClick: () => copyClips([clip.id]),
           },
           {
             label: clip.favorite ? "Remove favorite" : "Favorite",

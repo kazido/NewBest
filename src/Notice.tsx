@@ -1,9 +1,24 @@
 import { createContext, useCallback, useContext, useRef, useState } from "react";
+import { copyClipFiles, errorMessage } from "./api";
 
 type Kind = "good" | "bad";
 type Notify = (text: string, kind?: Kind) => void;
 const NoticeContext = createContext<Notify>(() => {});
 export const useNotice = () => useContext(NoticeContext);
+
+/** Copy clips' files to the clipboard and say how it went. */
+export function useCopyClips() {
+  const notify = useNotice();
+  return useCallback(
+    (ids: number[]) =>
+      copyClipFiles(ids)
+        .then(() =>
+          notify(ids.length === 1 ? "Copied. Paste it into Discord or a folder with Ctrl+V." : `Copied ${ids.length} clips. Paste them into a folder with Ctrl+V.`),
+        )
+        .catch((err) => notify(errorMessage(err), "bad")),
+    [notify],
+  );
+}
 
 /** A small message that appears at the bottom of the window for a few seconds. */
 export function NoticeProvider({ children }: { children: React.ReactNode }) {

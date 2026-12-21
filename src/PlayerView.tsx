@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { clipDetails, clipFilmstrip, clipKeyframes, copyClipFile, deleteClips, errorMessage, revealInFolder, createTag, setClipNotes, type Clip, type Filmstrip } from "./api";
-import { useNotice } from "./Notice";
+import { clipDetails, clipFilmstrip, clipKeyframes, deleteClips, errorMessage, revealInFolder, createTag, setClipNotes, type Clip, type Filmstrip } from "./api";
+import { useCopyClips, useNotice } from "./Notice";
 import { ConfirmDelete } from "./BulkActions";
 import { BigFrame } from "./FramePreview";
 import { ClipEditor } from "./ClipEditor";
@@ -64,6 +64,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   const [confirmDelete, setConfirmDelete] = useState<Clip | null>(null);
   const [managingTags, setManagingTags] = useState(false);
   const notify = useNotice();
+  const copyClips = useCopyClips();
   const [notes, setNotes] = useState(clip.notes);
   useEffect(() => setNotes(clip.notes), [clip.id, clip.notes]);
   const [keyframes, setKeyframes] = useState<number[]>([]);
@@ -390,9 +391,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
       (e.target instanceof HTMLInputElement && e.target.type !== "range" && e.target.type !== "checkbox");
     // Ctrl+C copies the clip itself, unless some text is selected to copy.
     if (!typing && e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "c" && !window.getSelection()?.toString()) {
-      copyClipFile(clip.id)
-        .then(() => notify("Copied. Paste it into Discord or a folder with Ctrl+V."))
-        .catch((err) => notify(errorMessage(err), "bad"));
+      copyClips([clip.id]);
       e.preventDefault();
       return;
     }
@@ -441,11 +440,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
           <div className="head-actions">
           <button
             className="head-btn"
-            onClick={() =>
-              copyClipFile(clip.id)
-                .then(() => notify("Copied. Paste it into Discord or a folder with Ctrl+V."))
-                .catch((e) => notify(errorMessage(e), "bad"))
-            }
+            onClick={() => copyClips([clip.id])}
             title="Copy this clip to the clipboard, ready to paste into Discord or a folder"
             aria-label="Copy clip"
           >
