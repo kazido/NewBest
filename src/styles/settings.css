@@ -1,83 +1,95 @@
-/* Settings: popup options and the hotkey recorder */
-.option-group { margin: 4px 0 12px 26px; display: grid; gap: 4px; }
-.option-group .setting-row { margin: 4px 0; }
-.setting-row label { display: flex; align-items: center; gap: 8px; color: var(--muted); }
-.setting-row input.narrow { width: 80px; }
-.setting-row input.medium { width: 150px; }
-.setting-row input.tiny { width: 70px; }
-.setting-row input[type="range"] { padding: 0; border: none; background: transparent; accent-color: var(--accent); width: 160px; }
-.unit { color: var(--muted); }
-.hotkey { min-width: 150px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
-.hotkey.recording { border-color: var(--accent); color: var(--accent); }
-
-/* Settings */
-
-.settings p { margin: 6px 0; }
-.setting-row { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
-.setting-row input:where(:not([type="checkbox"])) { width: 240px; }
-.setting-row code { min-width: 0; flex: 1; background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; overflow-wrap: anywhere; }
-.failed { margin: 8px 0 0; padding-left: 18px; font-size: 12px; }
-.check { display: flex; align-items: flex-start; gap: 10px; margin: 10px 0; cursor: pointer; }
-.check input { margin-top: 3px; accent-color: var(--accent); }
-
-.games-list .setting-row { margin-bottom: 6px; }
-
-/* ===== Settings and Storage pages ===== */
-.settings, .storage { padding: 24px 32px 56px; max-width: 960px; overflow-y: auto; user-select: text; }
-.storage { flex: 1; }
+/* ===== Settings and Storage pages =====
+   One column, centred on wide windows. The side padding does the centring so the
+   scrollbar stays at the window's edge. */
+.settings, .storage {
+  flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden; user-select: text;
+  padding: 24px max(32px, calc((100% - 880px) / 2)) 56px;
+}
 .settings h1, .storage h1 { font-size: 20px; line-height: 1.3; font-weight: 600; margin: 0 0 16px; }
 .page-sub { color: var(--muted); margin: 0 0 26px; font-size: 14px; }
 .settings section, .storage section {
   background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg);
   padding: 16px 20px 12px; margin: 0 0 16px;
 }
-.settings section:not([hidden]) ~ section:not([hidden]) { padding-top: 22px; border-top: 1px solid var(--border); margin-top: 0; }
-.settings h2, .storage h2 {
-  font-size: 14px; line-height: 1.45; font-weight: 600; margin: 0 0 8px; padding-bottom: 0;
-  border-bottom: none;
-}
+.settings h2, .storage h2 { font-size: 14px; line-height: 1.45; font-weight: 600; margin: 0 0 4px; }
 .settings h2[data-hint] { display: flex; width: 100%; }
-.settings section > h2 + *, .storage section > h2 + * { border-top: none; }
-.settings .setting-row { margin: 0; padding: 11px 0; border-top: none; }
-.settings .check { margin: 0; padding: 11px 0; border-top: none; align-items: center; }
-.settings .option-group .setting-row { border-top: none; padding: 7px 0; }
-.settings section > label:not(.check) { display: flex; padding: 8px 0 6px; }
-.settings section > p { padding: 10px 0; }
+.settings p { margin: 6px 0; }
 
-/* Storage page */
-.age-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-top: 14px; }
-.age-card { border: 1px solid var(--border); background: var(--panel-2); border-radius: var(--radius); padding: 14px; display: grid; gap: 4px; justify-items: start; }
+/* One setting per line: its name on the left, its controls on the right */
+.setting-line { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 12px 0; }
+.setting-line + .setting-line { border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent); }
+.line-label { flex: none; }
+.line-label[data-hint] { cursor: help; }
+.line-control { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.line-control input:where(:not([type="checkbox"], [type="range"])) { width: 240px; }
+.line-control input.narrow { width: 80px; }
+.line-control input.tiny { width: 70px; }
+.line-control input[type="range"] { padding: 0; border: none; background: transparent; accent-color: var(--accent); width: 160px; }
+/* Hints inside the controls sit near the right edge, so they open towards the left */
+.line-control [data-hint]:hover::after { left: auto; right: 0; }
+.path { min-width: 0; background: var(--panel-2); border-radius: var(--radius); padding: 7px 10px; overflow-wrap: anywhere; }
+.tool-found[data-hint] { cursor: help; }
+.tool-found[data-hint]:hover::after { white-space: pre-line; }
+
+/* Popup options sit indented under "Show popups" */
+.option-group { margin-left: 20px; padding-left: 16px; border-left: 1px solid color-mix(in srgb, var(--border) 55%, transparent); }
+.option-group .setting-line { padding: 8px 0; border-top: none; }
+
+.unit { color: var(--muted); }
+.switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; color: var(--muted); }
+.switch input { accent-color: var(--accent); width: 18px; height: 18px; margin: 0; }
+.hotkey { min-width: 150px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hotkey.recording { border-color: var(--accent); color: var(--accent); }
+.failed { margin: 8px 0 0; padding-left: 18px; font-size: 12px; }
+
+/* Small heading over a list inside a card */
+.group-label { font-size: 13px; font-weight: 500; color: var(--muted); margin: 16px 0 4px; width: fit-content; }
+
+/* Plain rows: Cleanup's finish screen, game suggestions, renaming a game */
+.setting-row { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+.settings .setting-row { margin: 0; padding: 8px 0; }
+.suggestion-text { min-width: 0; overflow-wrap: anywhere; }
+.games-list input { width: 240px; max-width: 100%; }
+
+/* Games: each row's buttons show up when you point at the row */
+.game-row { gap: 14px; }
+.row-actions { flex: none; display: flex; gap: 8px; opacity: 0; transition: opacity 0.12s ease-out; }
+.game-row:hover .row-actions, .game-row:focus-within .row-actions { opacity: 1; }
+.row-actions [data-hint]:hover::after { left: auto; right: 0; }
+.game-icon { width: 34px; height: 34px; border-radius: var(--radius); object-fit: contain; flex: none; background: var(--panel-2); padding: 3px; }
+.game-icon.placeholder { display: grid; place-items: center; font-weight: 600; color: var(--muted); padding: 0; }
+.game-name { min-width: 0; display: grid; gap: 1px; font-weight: 600; overflow-wrap: anywhere; }
+.game-dot-icon { width: 16px; height: 16px; border-radius: var(--radius); flex: none; }
+
+/* ===== Storage page ===== */
+/* Each tile is one button: click it to review those clips */
+.age-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 12px; }
+.age-card {
+  display: grid; gap: 2px; justify-items: start; text-align: left; padding: 14px;
+  background: var(--panel-2); border: 1px solid transparent; border-radius: var(--radius);
+}
+/* Keeps its fill on hover instead of the global button hover colour */
+.age-card:hover { border-color: var(--accent); background: var(--panel-2); }
 .age-days { font-weight: 600; }
-.age-size { font-size: 24px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.age-card button { margin-top: 8px; }
+.age-size { font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .bars { display: grid; gap: 2px; padding-top: 8px; }
-.bar-row { display: grid; grid-template-columns: 190px 1fr 150px; gap: 16px; align-items: center; padding: 6px 0; }
+.bar-row { display: grid; grid-template-columns: minmax(90px, 190px) 1fr auto; gap: 16px; align-items: center; padding: 6px 0; }
 .bar-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bar-track { height: 10px; background: var(--panel-2); border-radius: var(--radius); overflow: hidden; }
-.bar-fill { display: block; height: 100%; border-radius: var(--radius); animation: bar-grow 0.7s ease-out both; transform-origin: left; }
+.bar-fill { display: block; height: 100%; border-radius: var(--radius); background: var(--accent); animation: bar-grow 0.18s ease-out both; transform-origin: left; }
+.bar-fill.none { background: var(--muted); }
 @keyframes bar-grow { from { transform: scaleX(0); } }
-.bar-value { text-align: right; font-variant-numeric: tabular-nums; }
+.bar-value { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .largest { list-style: none; padding: 0; margin: 0; }
 .largest li { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px solid var(--border); }
 .largest li:first-child { border-top: none; }
-.largest-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.largest-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .largest-size { font-variant-numeric: tabular-nums; font-weight: 600; }
 
-/* Settings: lines inside one card, and small group labels */
-.group-label { font-size: 13px; font-weight: 500; color: var(--muted); margin: 20px 0 4px; }
-.group-label:first-of-type { margin-top: 6px; }
-.settings .setting-line { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 14px 0; }
-.settings .setting-line + .setting-line { border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent); }
-.setting-line .line-text { display: grid; gap: 2px; min-width: 0; }
-.switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; color: var(--muted); }
-.switch input { accent-color: var(--accent); width: 18px; height: 18px; }
-
-.game-row { gap: 14px; }
-.game-icon { width: 34px; height: 34px; border-radius: var(--radius-lg); object-fit: contain; flex: none; background: var(--panel-2); padding: 3px; }
-.game-icon.placeholder { display: grid; place-items: center; font-weight: 500; color: var(--muted); padding: 0; }
-.game-name { display: grid; gap: 1px; font-weight: 600; }
-
-.game-dot-icon { width: 16px; height: 16px; border-radius: var(--radius); flex: none; }
-/* A hover hint near the right edge opens towards the left, and can never make the page scroll sideways */
-.settings, .storage { overflow-x: hidden; }
-.game-row [data-hint]:hover::after, .setting-row > button[data-hint]:hover::after { left: auto; right: 0; }
+/* Narrow windows: a setting's controls go under its name */
+@media (max-width: 720px) {
+  .setting-line { flex-wrap: wrap; gap: 8px 24px; }
+  .line-control { flex-wrap: wrap; justify-content: flex-start; }
+  .line-control input:where(:not([type="checkbox"], [type="range"])) { width: 100%; max-width: 240px; }
+  .bar-row { grid-template-columns: 90px 1fr auto; gap: 10px; }
+}

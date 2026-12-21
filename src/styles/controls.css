@@ -30,7 +30,7 @@ input[type="text"]:focus, input[type="search"]:focus, input:not([type]):focus { 
 /* Help text that appears on hover, for anything with a data-hint attribute */
 [data-hint] { position: relative; }
 h2[data-hint] { display: inline-flex; align-items: center; gap: 8px; }
-[data-hint]:hover::after {
+[data-hint]:hover::after, [data-hint]:focus-visible::after {
   content: attr(data-hint);
   position: absolute; left: 0; top: calc(100% + 6px); z-index: 20;
   width: max-content; max-width: 340px; padding: 8px 10px;
@@ -88,7 +88,7 @@ button.link { background: transparent; border: none; padding: 0; color: var(--ac
 @keyframes notice-in { from { opacity: 0; transform: translate(-50%, 10px); } }
 .menu-item hr { margin: 4px 6px; border: none; border-top: 1px solid var(--pop-border); }
 .menu-item button { width: 100%; }
-.menu button.danger-item { color: #ff8a80; }
+.menu button.danger-item { color: var(--danger-text); }
 .menu button.danger-item:hover:not(:disabled) { background: rgba(196, 43, 28, 0.2); }
 textarea { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; }
 textarea:focus { outline: none; border-color: var(--accent); }
@@ -106,3 +106,11 @@ kbd { display: inline-block; min-width: 20px; padding: 0 6px; border: 1px solid 
 .select-list button.active { background: var(--panel-2); }
 .select-list button[aria-selected="true"] { color: var(--accent-text); }
 .select-group { padding: 8px 10px 4px; font-size: 11px; color: var(--muted); }
+
+/* Shortcut hints on the right of right-click menu items. */
+.menu-item button:has(.menu-hint) { display: flex; align-items: center; gap: 24px; }
+.menu-hint { margin-left: auto; font: inherit; font-size: 11px; color: var(--muted); }
+
+/* Quiet text button (Close, Cancel). */
+.text-btn { background: transparent; border-color: transparent; color: var(--muted); }
+.text-btn:hover:not(:disabled) { background: transparent; border-color: transparent; color: var(--text); }

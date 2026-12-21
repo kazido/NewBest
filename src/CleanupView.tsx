@@ -20,6 +20,7 @@ import {
 import { formatBytes } from "./format";
 import { useNotice } from "./Notice";
 import { PlayerView } from "./PlayerView";
+import { Select } from "./Select";
 
 const ROUNDS = [
   { n: 5, name: "Quick round", blurb: "A few spare minutes" },
@@ -455,7 +456,7 @@ export function CleanupView({
           </div>
         )}
         <div className="cleanup-actions">
-          <button className="back-btn" onClick={back} disabled={busy || index === 0} title="Go back and undo your choice for the previous clip">
+          <button className="minor back-btn" onClick={back} disabled={busy || index === 0} title="Go back and undo your choice for the previous clip">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3" />
             </svg>
@@ -464,21 +465,21 @@ export function CleanupView({
           <button className="big danger" onClick={() => decide("delete")} disabled={busy} title="Hide it now; it goes to the Recycle Bin when the session ends">
             Delete
           </button>
-          <button className="big skip" onClick={() => decide("skip")} disabled={busy} title="Leave it for a later round">
+          <button className="minor" onClick={() => decide("skip")} disabled={busy} title="Leave it for a later round">
             Skip
           </button>
           <button
-            className={clip.favorite ? "fav-btn on" : "fav-btn"}
+            className={clip.favorite ? "minor fav-btn on" : "minor fav-btn"}
             onClick={toggleFavorite}
             disabled={busy}
             title={clip.favorite ? "Starred: it won't come up in cleanup again. Click to unstar." : "Star it as a favorite. Starred clips are left out of cleanup rounds."}
             aria-label="Favorite"
           >
-            <svg width="22" height="22" viewBox="0 0 24 24" fill={clip.favorite ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill={clip.favorite ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
               <path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.2 1.3-6.6L2.5 9.4l6.6-.8z" />
             </svg>
           </button>
-          <button className="big skip" onClick={moveAndKeep} disabled={busy} title="Move it to a folder (it counts as kept)">
+          <button className="minor" onClick={moveAndKeep} disabled={busy} title="Move it to a folder (it counts as kept)">
             Move…
           </button>
           <button className="big keep" onClick={askKeep} disabled={busy}>
@@ -583,7 +584,7 @@ export function CleanupView({
             <span className="muted">in those clips</span>
           </div>
           {lifetime.freed > 0 && (
-            <div className="cu-stat good">
+            <div className="cu-stat">
               <span className="cu-num">
                 <CountUp value={lifetime.freed} format={formatBytes} />
               </span>
@@ -594,8 +595,8 @@ export function CleanupView({
 
         <h3 className="cu-heading">Pick a round</h3>
         <div className="cu-rounds">
-          {ROUNDS.map((r, i) => (
-            <button key={r.n} className="cu-round" style={{ animationDelay: `${0.08 * i}s` }} onClick={() => start(r.n)} disabled={!remaining}>
+          {ROUNDS.map((r) => (
+            <button key={r.n} className="cu-round" onClick={() => start(r.n)} disabled={!remaining}>
               <span className="cu-round-name">{r.name}</span>
               <span className="cu-round-meta">
                 {Math.min(r.n, remaining ?? r.n)} clips, about {minutes(r.n)} min
@@ -606,16 +607,15 @@ export function CleanupView({
             </button>
           ))}
         </div>
-        <label className="cu-focus">
+        <div className="cu-focus">
           Focus on
-          <select value={age ?? ""} onChange={(e) => setAge(e.target.value === "" ? null : Number(e.target.value))}>
-            {AGES.map((a) => (
-              <option key={a.label} value={a.days ?? ""}>
-                {a.label}
-              </option>
-            ))}
-          </select>
-        </label>
+          <Select
+            aria-label="Focus on"
+            value={String(age ?? "")}
+            options={AGES.map((a) => ({ value: String(a.days ?? ""), label: a.label }))}
+            onChange={(v) => setAge(v === "" ? null : Number(v))}
+          />
+        </div>
         <p className="muted small">
           Estimates use your average clip size and how much of a round you usually delete
           {decided >= 10 ? ` (about ${Math.round(deleteRate * 100)}%)` : " (we'll learn as you go; starting at about a third)"}.

@@ -51,8 +51,10 @@ export function ClipEditor({ clip, onChange, onManageTags }: { clip: Clip; onCha
           {clip.title}
         </h2>
       )}
-      <GamePicker clip={clip} onChange={onChange} />
-      <TagsEditor clip={clip} onChange={onChange} onManage={onManageTags} />
+      <div className="head-chips">
+        <GamePicker clip={clip} onChange={onChange} />
+        <TagsEditor clip={clip} onChange={onChange} onManage={onManageTags} />
+      </div>
     </>
   );
 }

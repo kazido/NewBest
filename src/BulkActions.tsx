@@ -28,7 +28,7 @@ export function SelectionBar({
       <button onClick={onGame}>Set game…</button>
       <button onClick={onMove}>Move to…</button>
       <button onClick={onTags}>Add tags…</button>
-      <button className="danger" onClick={onDelete}>
+      <button className="sel-delete" onClick={onDelete}>
         Delete…
       </button>
       <button onClick={onClear} title="Clear the selection (Esc)">

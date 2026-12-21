@@ -9,6 +9,7 @@ import { Visualizer } from "./Visualizer";
 import { TrimPanel, effectiveStart } from "./TrimPanel";
 import { SharePanel } from "./SharePanel";
 import { ClipFacts } from "./Player";
+import { Select, type SelectOption } from "./Select";
 import * as mpv from "./mpv";
 import { MIX, usePlayback } from "./usePlayback";
 import { useClipTrim } from "./useClipTrim";
@@ -68,6 +69,11 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   usePlayerShortcuts({ clip, state, trim, setTrim, confirmDelete, onPrev, onNext, togglePlay, run });
 
   const time = scrubTime ?? state.time;
+  const trackName = (i: number) => trackNames[i] ?? state.audioTracks[i]?.title ?? `Track ${i + 1}`;
+  const audioOptions: SelectOption<string>[] = [
+    ...state.audioTracks.map((_, i) => ({ value: String(i), label: trackName(i) })),
+    { value: MIX, label: "All tracks mixed" },
+  ];
   return (
     <div className="player-view">
       <div className="player-main">
@@ -90,16 +96,24 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
             Copy
           </button>
           {onDeleted && (
-            <button className="delete-btn" onClick={() => setConfirmDelete(clip)} title="Move this clip to the Recycle Bin" aria-label="Delete clip">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <button className="head-icon delete-btn" onClick={() => setConfirmDelete(clip)} title="Move this clip to the Recycle Bin" aria-label="Delete clip">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v6M14 10v6" />
               </svg>
-              Delete
             </button>
           )}
           <div className="details-wrap">
-            <button onClick={() => setShowDetails(!showDetails)} aria-expanded={showDetails} title="File details">
-              Details
+            <button
+              className={showDetails ? "head-icon on" : "head-icon"}
+              onClick={() => setShowDetails(!showDetails)}
+              aria-expanded={showDetails}
+              title="Details, notes and tags"
+              aria-label="Details"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 11v6M12 7.5v.01" />
+              </svg>
             </button>
             {showDetails && (
               <>
@@ -127,15 +141,19 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
                   <div className="notes-count muted small">
                     {notes.length} / {NOTES_MAX}
                   </div>
-                  <h3>Tags</h3>
-                  <button
-                    onClick={() => {
-                      setShowDetails(false);
-                      setManagingTags(true);
-                    }}
-                  >
-                    Manage tags…
-                  </button>
+                  <div className="details-heading">
+                    <h3>Tags</h3>
+                    <button
+                      className="link"
+                      title="Edit tags (colors, rename, delete)"
+                      onClick={() => {
+                        setShowDetails(false);
+                        setManagingTags(true);
+                      }}
+                    >
+                      Manage…
+                    </button>
+                  </div>
                   <div className="tag-create">
                     <input
                       value={newTag}
@@ -186,7 +204,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
             <SharePanel
               clip={clip}
               range={trim ? { start: effectiveStart(trim, keyframes), end: trim.end } : null}
-              trackNames={state.audioTracks.map((t, i) => trackNames[i] ?? t.title ?? `Track ${i + 1}`)}
+              trackNames={state.audioTracks.map((_, i) => trackName(i))}
               onClose={() => setShareOpen(false)}
             />
           )}
@@ -197,6 +215,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
               time={time}
               keyframes={keyframes}
               keyframeStatus={keyframeStatus}
+              strip={strip}
               trim={trim}
               onTrim={setTrim}
               scrubTrim={scrubTrim}
@@ -253,17 +272,10 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
             <Visualizer key={`${clip.id}-${clip.sizeBytes}`} clipId={clip.id} time={time} paused={state.paused || state.ended} />
 
             {state.audioTracks.length > 1 && (
-              <label className="audio-select">
+              <span className="audio-select">
                 Audio
-                <select value={audioChoice} onChange={(e) => chooseAudio(e.target.value)}>
-                  {state.audioTracks.map((track, i) => (
-                    <option key={track.id} value={String(i)}>
-                      {trackNames[i] ?? track.title ?? `Track ${i + 1}`}
-                    </option>
-                  ))}
-                  <option value={MIX}>All tracks mixed</option>
-                </select>
-              </label>
+                <Select aria-label="Audio track" value={audioChoice} options={audioOptions} onChange={chooseAudio} />
+              </span>
             )}
 
             <button
@@ -295,14 +307,14 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
             />
             <div className="clip-actions">
               <button
-                className={shareOpen ? "frame-btn on" : "frame-btn"}
+                className="primary"
                 onClick={() => setShareOpen(!shareOpen)}
+                aria-pressed={shareOpen}
                 title="Make a small copy and copy it to the clipboard, ready to paste into Discord"
-                aria-label="Share"
               >
                 Share
               </button>
-              <button className={trim ? "frame-btn on" : "frame-btn"} onClick={openTrim} title="Trim clip" aria-label="Trim">
+              <button className={trim ? "frame-btn on" : "frame-btn"} onClick={openTrim} aria-pressed={!!trim} title="Trim clip">
                 Trim
               </button>
             </div>

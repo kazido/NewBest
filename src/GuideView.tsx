@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import {
   applyObsSetup,
   errorMessage,
@@ -12,8 +12,13 @@ import {
   type ObsSetupReport,
   type ObsStatus,
 } from "./api";
+import { Select } from "./Select";
 
 type Tab = "tour" | "obs";
+const TABS: { key: Tab; label: string }[] = [
+  { key: "obs", label: "Set up OBS" },
+  { key: "tour", label: "Take the tour" },
+];
 
 /** The welcome tour and the guided OBS setup. */
 export function GuideView({ onStartTour }: { onStartTour: () => void }) {
@@ -23,12 +28,15 @@ export function GuideView({ onStartTour }: { onStartTour: () => void }) {
       <h1>Welcome to ClipDeck</h1>
       <p className="muted">Get set up in a couple of minutes, then forget about it. ClipDeck keeps your clips tidy while OBS does the recording.</p>
       <div className="guide-tabs" role="tablist">
-        <button role="tab" aria-selected={tab === "obs"} className={tab === "obs" ? "on" : ""} onClick={() => setTab("obs")}>
-          1 · Set up OBS
-        </button>
-        <button role="tab" aria-selected={tab === "tour"} className={tab === "tour" ? "on" : ""} onClick={() => setTab("tour")}>
-          2 · Take the tour
-        </button>
+        {TABS.map((t, i) => (
+          <Fragment key={t.key}>
+            {i > 0 && <span className="guide-tab-line" aria-hidden />}
+            <button role="tab" aria-selected={tab === t.key} className={tab === t.key ? "on" : ""} onClick={() => setTab(t.key)}>
+              <span className="guide-tab-num">{i + 1}</span>
+              {t.label}
+            </button>
+          </Fragment>
+        ))}
       </div>
       {tab === "tour" ? <TourIntro onStart={onStartTour} /> : <ObsGuide onNext={() => setTab("tour")} />}
     </div>
@@ -39,12 +47,42 @@ function TourIntro({ onStart }: { onStart: () => void }) {
   return (
     <div className="guide-body">
       <section className="tour-hero">
-        <h2>See how it works</h2>
-        <p>A short walk around the app. ClipDeck points at each part and tells you what it does, in about a minute.</p>
-        <button className="primary" onClick={onStart}>
-          Start the tour
-        </button>
+        <div className="tour-hero-text">
+          <h2>See how it works</h2>
+          <p>A short walk around the app. ClipDeck points at each part and tells you what it does, in about a minute.</p>
+          <button className="primary" onClick={onStart}>
+            Start the tour
+          </button>
+        </div>
+        <LibrarySketch />
       </section>
+    </div>
+  );
+}
+
+/** A small drawing of the library (clips filed under their games), so the tour card shows what it is about. */
+function LibrarySketch() {
+  const shelves = [
+    { game: "Rocket League", clips: 4 },
+    { game: "Minecraft", clips: 3 },
+  ];
+  return (
+    <div className="lib-sketch" aria-hidden>
+      <div className="lib-sketch-bar">
+        <span className="lib-sketch-search" />
+      </div>
+      {shelves.map((s) => (
+        <div key={s.game} className="lib-sketch-shelf">
+          <span className="lib-sketch-title">
+            {s.game} <span className="muted">{s.clips} clips</span>
+          </span>
+          <div className="lib-sketch-row">
+            {Array.from({ length: 4 }, (_, i) => (
+              <span key={i} className={i < s.clips ? "lib-sketch-clip" : "lib-sketch-clip empty"} />
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -154,16 +192,13 @@ function ObsGuide({ onNext }: { onNext: () => void }) {
           </ul>
           <p className="muted small">Audio tracks and the rest of OBS are left exactly as you have them.</p>
           <div className="guide-row">
-            <label>
-              Keep the last{" "}
-              <select value={seconds} onChange={(e) => setSeconds(Number(e.target.value))}>
-                {LENGTHS.map((n) => (
-                  <option key={n} value={n}>
-                    {n} seconds
-                  </option>
-                ))}
-              </select>
-            </label>
+            <span>Keep the last</span>
+            <Select
+              aria-label="Replay length"
+              value={String(seconds)}
+              options={LENGTHS.map((n) => ({ value: String(n), label: `${n} seconds` }))}
+              onChange={(v) => setSeconds(Number(v))}
+            />
             <button className="primary" onClick={apply} disabled={busy || !connected}>
               {busy ? "Working…" : "Set up OBS for me"}
             </button>

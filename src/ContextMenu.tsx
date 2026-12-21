@@ -7,6 +7,8 @@ export interface MenuItem {
   divider?: boolean;
   /** Shown in red, for things that delete. */
   danger?: boolean;
+  /** The keyboard shortcut that does the same, shown faintly on the right. */
+  hint?: string;
 }
 
 type ShowMenu = (e: React.MouseEvent, items: MenuItem[]) => void;
@@ -75,6 +77,7 @@ export function MenuProvider({ children }: { children: React.ReactNode }) {
                   }}
                 >
                   {item.label}
+                  {item.hint && <kbd className="menu-hint">{item.hint}</kbd>}
                 </button>
               </div>
             ))}

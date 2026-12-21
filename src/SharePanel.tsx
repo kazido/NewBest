@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { errorMessage, revealInFolder, shareClip, type Clip, type Shared } from "./api";
 import { clock } from "./TrimPanel";
+import { Select, type SelectOption } from "./Select";
 
 const LIMITS = [8, 10, 20, 50, 100];
+const LIMIT_OPTIONS = LIMITS.map((l) => ({ value: String(l), label: `${l} MB` }));
 
 function stored<T>(key: string, fallback: T): T {
   try {
@@ -45,6 +47,11 @@ export function SharePanel({
 
   const start = range?.start ?? 0;
   const end = range?.end ?? clip.durationMs / 1000;
+  const audioOptions: SelectOption<string>[] = [
+    ...(clip.audioTracks > 1 ? [{ value: "mix", label: "All tracks mixed" }] : []),
+    ...Array.from({ length: clip.audioTracks }, (_, i) => ({ value: String(i), label: trackNames[i] ?? `Track ${i + 1}` })),
+    { value: "none", label: "No audio" },
+  ];
 
   async function make() {
     setBusy(true);
@@ -67,35 +74,21 @@ export function SharePanel({
         <span className="muted">
           {range ? `Selection ${clock(start)} to ${clock(end)}` : `Whole clip, ${clock(end)}`}
         </span>
-        <label className="trim-mode" title="The copy is squeezed to fit under this size. Discord's limit is 20 MB.">
+        <span className="trim-mode" title="The copy is squeezed to fit under this size. Discord's limit is 20 MB.">
           Size limit
-          <select value={limit} onChange={(e) => setLimit(Number(e.target.value))}>
-            {LIMITS.map((l) => (
-              <option key={l} value={l}>
-                {l} MB
-              </option>
-            ))}
-          </select>
-        </label>
+          <Select aria-label="Size limit" value={String(limit)} options={LIMIT_OPTIONS} onChange={(v) => setLimit(Number(v))} />
+        </span>
         {clip.audioTracks > 0 && (
-          <label className="trim-mode" title="Which audio goes into the copy.">
+          <span className="trim-mode" title="Which audio goes into the copy.">
             Audio
-            <select value={audio} onChange={(e) => setAudio(e.target.value)}>
-              {clip.audioTracks > 1 && <option value="mix">All tracks mixed</option>}
-              {Array.from({ length: clip.audioTracks }, (_, i) => (
-                <option key={i} value={String(i)}>
-                  {trackNames[i] ?? `Track ${i + 1}`}
-                </option>
-              ))}
-              <option value="none">No audio</option>
-            </select>
-          </label>
+            <Select aria-label="Audio in the copy" value={audio} options={audioOptions} onChange={setAudio} />
+          </span>
         )}
         <span className="spacer" />
         <button className="primary" onClick={make} disabled={busy || end - start < 0.2}>
           {busy ? "Working…" : "Make and copy"}
         </button>
-        <button onClick={onClose} disabled={busy}>
+        <button className="text-btn" onClick={onClose} disabled={busy}>
           Close
         </button>
       </div>

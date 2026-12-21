@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { UI_SCALES } from "./useUiScale";
+import { Select, type SelectOption } from "./Select";
 import { FONTS, THEMES, THEME_GROUPS, type FxQuality, type ThemeName } from "./useTheme";
 import { assignGames, pickProgramFile, suggestGames, type GameSuggestion } from "./api";
 import { useGameIcons } from "./GameIcons";
+import { plural } from "./format";
 import {
   errorMessage,
   getAppPrefs,
@@ -67,11 +69,8 @@ export function SettingsView(props: Props) {
       <section hidden={props.page !== "recording"}>
         <Heading>Clips</Heading>
 
-        <div className="group-label" data-hint="The folder OBS saves replays to. Subfolders are included.">
-          Clips folder
-        </div>
-        <div className="setting-row">
-          <code>{settings?.sourceDir ?? "Not set"}</code>
+        <Line label="Clips folder" hint="The folder OBS saves replays to. Subfolders are included.">
+          <code className="path">{settings?.sourceDir ?? "Not set"}</code>
           <button data-hint="Pick a different folder. Nothing is moved or deleted." onClick={props.onChooseFolder}>
             Change…
           </button>
@@ -82,9 +81,9 @@ export function SettingsView(props: Props) {
           >
             {scanning ? "Scanning…" : "Rescan"}
           </button>
-        </div>
+        </Line>
         {lastScan && (
-          <p className="muted">
+          <p className="muted small">
             Last scan: {lastScan.found} video files found, {lastScan.indexed} newly indexed,{" "}
             {lastScan.missing} missing, {lastScan.failed.length} unreadable.
           </p>
@@ -100,33 +99,22 @@ export function SettingsView(props: Props) {
           </ul>
         )}
 
-        <div className="group-label" data-hint="While ClipDeck is running (including in the system tray), clips OBS saves appear in the library automatically.">
-          New clips
-        </div>
-        <label
-          className="check"
-          data-hint="Moves each new clip into a folder named after the game you were playing, and puts the game in its name."
+        <Line
+          label="Sort new clips by game"
+          hint="Moves each new clip into a folder named after the game you were playing, and puts the game in its name."
         >
-          <input
-            type="checkbox"
-            checked={settings?.sortByGame ?? true}
-            onChange={(e) => props.onSortByGameChange(e.target.checked)}
-          />
-          <span>Sort new clips by game</span>
-        </label>
+          <Toggle checked={settings?.sortByGame ?? true} onChange={props.onSortByGameChange} />
+        </Line>
 
-        <div className="group-label" data-hint="The tool ClipDeck uses to read clips and make thumbnails.">
-          Video tools
-        </div>
-        {tools && (
-          <>
-            <p className="good">{tools.version.split(" Copyright")[0]}</p>
-            <p className="muted">
-              <code>{tools.ffmpegPath}</code>
-            </p>
-          </>
-        )}
-        {toolError && <p className="bad">{toolError}</p>}
+        <Line label="Video tools" hint="The tool ClipDeck uses to read clips and make thumbnails.">
+          {tools && (
+            <span className="tool-found" data-hint={`${tools.version.split(" Copyright")[0]}\n${displayPath(tools.ffmpegPath)}`}>
+              FFmpeg found <span className="good">✓</span>
+            </span>
+          )}
+          {toolError && <span className="bad">{toolError}</span>}
+          {!tools && !toolError && <span className="muted">Checking…</span>}
+        </Line>
       </section>
 
       <section hidden={props.page !== "recording"}>
@@ -149,90 +137,58 @@ export function SettingsView(props: Props) {
       <section hidden={props.page !== "app"}>
         <Heading>Display</Heading>
 
-        <div className="setting-line">
-          <div className="line-text">
-            <strong>Theme</strong>
-            <span className="muted small">Colors for the whole app. Premium themes also have a special effect.</span>
-          </div>
-          <select value={props.theme} onChange={(e) => props.onThemeChange(e.target.value as ThemeName)}>
-            {THEME_GROUPS.map((group) => (
-              <optgroup key={group} label={group}>
-                {THEMES.filter((t) => t.group === group).map((t) => (
-                  <option key={t.key} value={t.key}>
-                    {t.label}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </div>
+        <Line label="Theme" hint="Colors for the whole app. Premium themes also have a special effect.">
+          <Select value={props.theme} options={THEME_OPTIONS} onChange={props.onThemeChange} />
+        </Line>
 
-        <div className="setting-line">
-          <div className="line-text">
-            <strong>Font</strong>
-            <span className="muted small">Use one font everywhere, or let each theme pick its own look for headings.</span>
-          </div>
-          <select value={props.font} onChange={(e) => props.onFontChange(e.target.value)}>
-            {FONTS.map((f) => (
-              <option key={f.key} value={f.key}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Line label="Font" hint="Use one font everywhere, or let each theme pick its own look for headings.">
+          <Select value={props.font} options={FONT_OPTIONS} onChange={props.onFontChange} />
+        </Line>
 
-        <div className="setting-line">
-          <div className="line-text">
-            <strong>Animations</strong>
-            <span className="muted small">Fades, slides and hover shines. Turn off to keep everything still.</span>
-          </div>
-          <label className="switch">
-            <input type="checkbox" checked={props.motion} onChange={(e) => props.onMotionChange(e.target.checked)} />
-            <span>{props.motion ? "On" : "Off"}</span>
-          </label>
-        </div>
+        <Line label="Animations" hint="Fades, slides and hover shines. Turn off to keep everything still.">
+          <Toggle checked={props.motion} onChange={props.onMotionChange} />
+        </Line>
 
-        <div className="setting-line">
-          <div className="line-text">
-            <strong data-hint="Premium themes draw a live effect behind the app. High is the smoothest and adds extra large, soft particles (drifting ash, mist, glowing orbs, big petals). Balanced keeps the standard particles at 30 fps. Light skips the particles and shows only soft moving colors, the easiest on your graphics card. Any of them drops to 30 fps while ClipDeck is in the background, and ClipDeck lowers the setting by itself if your computer struggles.">Effect quality</strong>
-            <span className="muted small">For the premium themes' moving backgrounds.</span>
-          </div>
-          <select value={props.fxQuality} onChange={(e) => props.onFxQualityChange(e.target.value as FxQuality)}>
-            <option value="high">High (60 fps, extra particles)</option>
-            <option value="balanced">Balanced (30 fps, standard particles)</option>
-            <option value="light">Light (soft gradients only)</option>
-          </select>
-        </div>
+        <Line
+          label="Effect quality"
+          hint="For the premium themes' moving backgrounds. High is the smoothest and adds extra large, soft particles (drifting ash, mist, glowing orbs, big petals). Balanced keeps the standard particles at 30 fps. Light skips the particles and shows only soft moving colors, the easiest on your graphics card. Any of them drops to 30 fps while ClipDeck is in the background, and ClipDeck lowers the setting by itself if your computer struggles."
+        >
+          <Select value={props.fxQuality} options={FX_OPTIONS} onChange={props.onFxQualityChange} />
+        </Line>
 
-        <div className="setting-line">
-          <div className="line-text">
-            <strong>Interface size</strong>
-            <span className="muted small">Or press Ctrl and + or -, or hold Ctrl and use the mouse wheel. Ctrl and 0 resets.</span>
-          </div>
-          <select value={props.uiScale} onChange={(e) => props.onUiScaleChange(Number(e.target.value))}>
-            {UI_SCALES.map((v) => (
-              <option key={v} value={v}>
-                {Math.round(v * 100)}%{v === 1 ? " (normal)" : ""}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Line label="Interface size" hint="Or press Ctrl and + or -, or hold Ctrl and use the mouse wheel. Ctrl and 0 resets.">
+          <Select
+            value={String(props.uiScale)}
+            options={UI_SCALES.map((v) => ({ value: String(v), label: `${Math.round(v * 100)}%${v === 1 ? " (normal)" : ""}` }))}
+            onChange={(v) => props.onUiScaleChange(Number(v))}
+          />
+        </Line>
       </section>
 
       <section hidden={props.page !== "games"}>
         <Heading>Games</Heading>
-        <div className="group-label" data-hint="Looks at clips that have no game. A clip whose file name starts with a game you already use gets that game; otherwise a clip inside a game's folder gets that folder's name. You choose what to apply.">
-          Find games for clips
-        </div>
         <AutoGames onChanged={props.onGamesChanged} />
         <div className="group-label" data-hint="Rename a game on all its clips. Future clips from the same program use the new name. Files are not renamed or moved.">
-          Rename games
+          Your games
         </div>
         <GamesList onChanged={props.onGamesChanged} />
       </section>
     </div>
   );
 }
+
+const THEME_OPTIONS: SelectOption<ThemeName>[] = THEME_GROUPS.flatMap((group) =>
+  THEMES.filter((t) => t.group === group).map((t) => ({ value: t.key, label: t.label, group })),
+);
+const FONT_OPTIONS: SelectOption<string>[] = FONTS.map((f) => ({ value: f.key, label: f.label }));
+const FX_OPTIONS: SelectOption<FxQuality>[] = [
+  { value: "high", label: "High (60 fps, extra particles)" },
+  { value: "balanced", label: "Balanced (30 fps, standard particles)" },
+  { value: "light", label: "Light (soft gradients only)" },
+];
+
+/** Windows' long-path prefix (\\?\C:\...) means nothing to a person; show the plain path. */
+const displayPath = (path: string) => path.replace(/^\\\\\?\\/, "");
 
 function AutoGames({ onChanged }: { onChanged: () => void }) {
   const [found, setFound] = useState<GameSuggestion[] | null>(null);
@@ -270,22 +226,25 @@ function AutoGames({ onChanged }: { onChanged: () => void }) {
   }
 
   return (
-    <div>
-      <div className="setting-row">
-        <button onClick={look} disabled={busy}>
-          {busy ? "Looking…" : found ? "Look again" : "Look for clips without a game"}
-        </button>
+    <>
+      <Line
+        label="Find games for clips"
+        hint="Looks at clips that have no game. A clip whose file name starts with a game you already use gets that game; otherwise a clip inside a game's folder gets that folder's name. You choose what to apply."
+      >
         {found && found.length > 1 && (
           <button className="primary" onClick={() => apply(found)} disabled={busy}>
             Apply all
           </button>
         )}
-      </div>
+        <button onClick={look} disabled={busy}>
+          {busy ? "Looking…" : found ? "Look again" : "Look for clips without a game"}
+        </button>
+      </Line>
       {found && found.length === 0 && <p className="muted">Nothing to suggest. Every clip either has a game or gives no clue.</p>}
       {found?.map((g) => (
         <div className="setting-row" key={g.game}>
-          <span>
-            <strong>{g.game}</strong> <span className="muted">{g.clipIds.length} clip{g.clipIds.length === 1 ? "" : "s"}, from the {g.reason === "folder" ? "folder they're in" : "start of their file names"}</span>
+          <span className="suggestion-text">
+            <strong>{g.game}</strong> <span className="muted">{plural(g.clipIds.length, "clip")}, from the {g.reason === "folder" ? "folder they're in" : "start of their file names"}</span>
           </span>
           <span className="spacer" />
           <button onClick={() => apply([g])} disabled={busy}>
@@ -295,7 +254,7 @@ function AutoGames({ onChanged }: { onChanged: () => void }) {
       ))}
       {message && <p className="good">{message}</p>}
       {problem && <p className="bad">{problem}</p>}
-    </div>
+    </>
   );
 }
 
@@ -347,7 +306,7 @@ function GamesList({ onChanged }: { onChanged: () => void }) {
               <img className="game-icon" src={icons.icon(game)} alt="" />
             ) : (
               <span className="game-icon placeholder" aria-hidden>
-                {game.slice(0, 1).toUpperCase()}
+                {[...game][0]?.toUpperCase()}
               </span>
             )}
             <span className="game-name">
@@ -355,31 +314,33 @@ function GamesList({ onChanged }: { onChanged: () => void }) {
               {icons.program(game) && <span className="muted small"> {icons.program(game)}</span>}
             </span>
             <span className="spacer" />
-            <button
-              data-hint="Pick the game's program (.exe). ClipDeck then shows its icon, and clips made while it is in front are sorted into this game."
-              onClick={async () => {
-                try {
-                  setProblem(null);
-                  const file = await pickProgramFile();
-                  if (file) {
-                    await icons.link(game, file);
-                    icons.reload();
+            <span className="row-actions">
+              <button
+                data-hint="Pick the game's program (.exe). ClipDeck then shows its icon, and clips made while it is in front are sorted into this game."
+                onClick={async () => {
+                  try {
+                    setProblem(null);
+                    const file = await pickProgramFile();
+                    if (file) {
+                      await icons.link(game, file);
+                      icons.reload();
+                    }
+                  } catch (e) {
+                    setProblem(errorMessage(e));
                   }
-                } catch (e) {
-                  setProblem(errorMessage(e));
-                }
-              }}
-            >
-              Link program…
-            </button>
-            <button
-              onClick={() => {
-                setEditing(game);
-                setName(game);
-              }}
-            >
-              Rename
-            </button>
+                }}
+              >
+                Link program…
+              </button>
+              <button
+                onClick={() => {
+                  setEditing(game);
+                  setName(game);
+                }}
+              >
+                Rename
+              </button>
+            </span>
           </div>
         ),
       )}
@@ -416,45 +377,35 @@ function ObsSettingsForm() {
 
   return (
     <>
-      <div className="setting-row">
-        <label data-hint="The port shown in OBS's WebSocket Server Settings. 4455 unless you changed it.">
-          Port{" "}
-          <input
-            className="narrow"
-            inputMode="numeric"
-            value={draft.port || ""}
-            onChange={(e) => setDraft({ ...draft, port: Number(e.target.value.replace(/\D/g, "")) })}
-          />
-        </label>
-        <label data-hint={'The server password from "Show Connect Info" in OBS. Leave empty if authentication is off.'}>
-          Password{" "}
-          <input
-            type="password"
-            value={draft.password}
-            onChange={(e) => setDraft({ ...draft, password: e.target.value })}
-            placeholder="Leave empty if OBS has none"
-          />
-        </label>
-        <button onClick={() => save(draft)} disabled={!changed || !validPort}>
+      <Line label="Port" hint="The port shown in OBS's WebSocket Server Settings. 4455 unless you changed it.">
+        <input
+          className="narrow"
+          inputMode="numeric"
+          value={draft.port || ""}
+          onChange={(e) => setDraft({ ...draft, port: Number(e.target.value.replace(/\D/g, "")) })}
+        />
+      </Line>
+      <Line label="Password" hint={'The server password from "Show Connect Info" in OBS. Leave empty if authentication is off.'}>
+        <input
+          type="password"
+          value={draft.password}
+          onChange={(e) => setDraft({ ...draft, password: e.target.value })}
+          placeholder="Leave empty if OBS has none"
+        />
+        <button className="primary" onClick={() => save(draft)} disabled={!changed || !validPort}>
           Save and connect
         </button>
-      </div>
-      <label
-        className="check"
-        data-hint="When ClipDeck starts, opens OBS in the background if it isn't running and turns the replay buffer on."
-      >
-        <input
-          type="checkbox"
+      </Line>
+      <Line label="Keep OBS ready" hint="When ClipDeck starts, opens OBS in the background if it isn't running and turns the replay buffer on.">
+        <Toggle
           checked={draft.autostart}
-          onChange={(e) => {
+          onChange={(autostart) => {
             // Applies immediately; it does not need the Save button.
-            const next = { ...saved, autostart: e.target.checked };
-            setDraft({ ...draft, autostart: e.target.checked });
-            save(next);
+            setDraft({ ...draft, autostart });
+            save({ ...saved, autostart });
           }}
         />
-        <span>Keep OBS ready</span>
-      </label>
+      </Line>
       {problem && <p className="bad">{problem}</p>}
     </>
   );
@@ -497,72 +448,50 @@ function AppPrefsForm() {
 
   return (
     <>
-      <div className="setting-row">
-        <span
-          className="muted"
-          data-hint="Shows or hides ClipDeck from anywhere. Click the button, then press the keys you want, such as Alt+Z. Escape cancels; Backspace removes the hotkey."
-        >
-          Show / hide hotkey
-        </span>
+      <Line
+        label="Show / hide hotkey"
+        hint="Shows or hides ClipDeck from anywhere. Click the button, then press the keys you want, such as Alt+Z. Escape cancels; Backspace removes the hotkey."
+      >
         <HotkeyRecorder
           hotkey={prefs.hotkey}
           onChange={(hotkey) => change(setHotkey(hotkey), { hotkey })}
           onProblem={setProblem}
         />
-      </div>
+      </Line>
 
-      <label
-        className="check"
-        data-hint="A small note in the top right of the screen when a clip is saved, or recording starts or stops."
-      >
-        <input
-          type="checkbox"
-          checked={prefs.popups}
-          onChange={(e) => change(setPopups(e.target.checked), { popups: e.target.checked })}
-        />
-        <span>Show popups</span>
-      </label>
+      <Line label="Show popups" hint="A small note in the top right of the screen when a clip is saved, or recording starts or stops.">
+        <Toggle checked={prefs.popups} onChange={(popups) => change(setPopups(popups), { popups })} />
+      </Line>
       <div className="option-group">
-        <div className="setting-row">
-          <label data-hint="How long each popup stays on screen, from 0.5 to 15 seconds.">
-            Stay for{" "}
-            <NumberBox
-              value={prefs.popupOptions.durationMs / 1000}
-              min={0.5}
-              max={15}
-              step={0.5}
-              onCommit={(seconds) => changePopup({ durationMs: Math.round(seconds * 1000) })}
-            />
-            <span className="unit">seconds</span>
-          </label>
-          <label data-hint="How big the popup is.">
-            Size{" "}
-            <select
-              value={prefs.popupOptions.size}
-              onChange={(e) => changePopup({ size: e.target.value as PopupSize })}
-            >
-              <option value="small">Small</option>
-              <option value="medium">Medium</option>
-              <option value="large">Large</option>
-              <option value="xlarge">Extra large</option>
-            </select>
-          </label>
-        </div>
+        <Line label="Stay for" hint="How long each popup stays on screen, from 0.5 to 15 seconds.">
+          <NumberBox
+            label="Seconds each popup stays"
+            value={prefs.popupOptions.durationMs / 1000}
+            min={0.5}
+            max={15}
+            step={0.5}
+            onCommit={(seconds) => changePopup({ durationMs: Math.round(seconds * 1000) })}
+          />
+          <span className="unit">seconds</span>
+        </Line>
+        <Line label="Size" hint="How big the popup is.">
+          <Select value={prefs.popupOptions.size} options={POPUP_SIZES} onChange={(size) => changePopup({ size })} />
+        </Line>
 
         {SOUND_SLOTS.map(({ key, label, event, hint }) => (
-          <div className="setting-row" key={key}>
-            <label data-hint={hint}>
-              {label}{" "}
-              <select value={prefs.popupOptions[key]} onChange={(e) => changePopup({ [key]: e.target.value })}>
-                <option value="">None</option>
-                {prefs.sounds.map((name) => (
-                  <option key={name} value={name}>
-                    {name.replace(/\.wav$/i, "").replace(/_+$/, "")}
-                    {prefs.defaultSounds[key] === name ? "  (default)" : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
+          <Line label={label} hint={hint} key={key}>
+            <Select
+              aria-label={`${label} sound`}
+              value={prefs.popupOptions[key]}
+              options={[
+                { value: "", label: "None" },
+                ...prefs.sounds.map((name) => ({
+                  value: name,
+                  label: `${name.replace(/\.wav$/i, "").replace(/_+$/, "")}${prefs.defaultSounds[key] === name ? " (default)" : ""}`,
+                })),
+              ]}
+              onChange={(name) => changePopup({ [key]: name })}
+            />
             <button
               className="frame-btn"
               data-hint="Plays this sound with a sample popup."
@@ -573,18 +502,17 @@ function AppPrefsForm() {
                 <path d="M7 4v16l13-8z" />
               </svg>
             </button>
-          </div>
+          </Line>
         ))}
 
-        <div className="setting-row">
-          <label data-hint="How loud the popup sounds are.">
-            Volume{" "}
-            <VolumeSlider
-              value={prefs.popupOptions.volume}
-              disabled={SOUND_SLOTS.every(({ key }) => prefs.popupOptions[key] === "")}
-              onCommit={(volume) => changePopup({ volume })}
-            />
-          </label>
+        <Line label="Volume" hint="How loud the popup sounds are.">
+          <VolumeSlider
+            value={prefs.popupOptions.volume}
+            disabled={SOUND_SLOTS.every(({ key }) => prefs.popupOptions[key] === "")}
+            onCommit={(volume) => changePopup({ volume })}
+          />
+        </Line>
+        <Line label="Your sounds" hint="Any .wav in the sounds folder can be picked above.">
           <button
             data-hint="Pick an audio file (MP3, WAV, OGG and more). It is converted and added to the list, keeping the first 8 seconds."
             onClick={async () => {
@@ -606,34 +534,43 @@ function AppPrefsForm() {
           >
             Sounds folder
           </button>
-        </div>
+        </Line>
       </div>
 
-      <label
-        className="check"
-        data-hint="Opens ClipDeck hidden in the system tray when you sign in. Only works from an installed copy, not the development build."
+      <Line
+        label="Start with Windows"
+        hint="Opens ClipDeck hidden in the system tray when you sign in. Only works from an installed copy, not the development build."
       >
-        <input
-          type="checkbox"
+        <Toggle
           checked={prefs.startWithWindows}
-          onChange={(e) =>
-            change(setStartWithWindows(e.target.checked), { startWithWindows: e.target.checked })
-          }
+          onChange={(startWithWindows) => change(setStartWithWindows(startWithWindows), { startWithWindows })}
         />
-        <span>Start with Windows</span>
-      </label>
-      <label className="check" data-hint="Plays a short sound as ClipDeck opens, while the window fades in. It uses the popup volume.">
-        <input
-          type="checkbox"
+      </Line>
+      <Line label="Sound when ClipDeck opens" hint="Plays a short sound as ClipDeck opens, while the window fades in. It uses the popup volume.">
+        <Toggle
           checked={prefs.startupSound}
-          onChange={(e) => change(setStartupSound(e.target.checked), { startupSound: e.target.checked })}
+          onChange={(startupSound) => change(setStartupSound(startupSound), { startupSound })}
         />
-        <span>Play a sound when ClipDeck opens</span>
-      </label>
+      </Line>
       {problem && <p className="bad">{problem}</p>}
     </>
   );
 }
+
+const POPUP_SIZES: SelectOption<PopupSize>[] = [
+  { value: "small", label: "Small" },
+  { value: "medium", label: "Medium" },
+  { value: "large", label: "Large" },
+  { value: "xlarge", label: "Extra large" },
+];
+
+const AUDIO_CHOICES: SelectOption<string>[] = [
+  { value: "first", label: "First track" },
+  { value: "mix", label: "All tracks mixed" },
+  { value: "track2", label: "Track 2" },
+  { value: "track3", label: "Track 3" },
+  { value: "track4", label: "Track 4" },
+];
 
 /** Which audio track the player starts on for clips with several tracks. */
 function DefaultAudioSetting() {
@@ -645,31 +582,50 @@ function DefaultAudioSetting() {
     }
   });
   return (
-    <div className="setting-line">
-      <div className="line-text">
-        <strong data-hint="Used when a clip has more than one audio track (for example game, microphone and Discord). You can still switch tracks in the player for any clip.">
-          Default audio track
-        </strong>
-        <span className="muted small">What you hear when a clip opens.</span>
-      </div>
-      <select
+    <Line
+      label="Default audio track"
+      hint="What you hear when a clip opens, if it has more than one audio track (for example game, microphone and Discord). You can still switch tracks in the player for any clip."
+    >
+      <Select
+       
         value={value}
-        onChange={(e) => {
-          setValue(e.target.value);
+        options={AUDIO_CHOICES}
+        onChange={(next) => {
+          setValue(next);
           try {
-            localStorage.setItem("defaultAudio", e.target.value);
+            localStorage.setItem("defaultAudio", next);
           } catch {
             /* not saved */
           }
         }}
-      >
-        <option value="first">First track</option>
-        <option value="mix">All tracks mixed</option>
-        <option value="track2">Track 2</option>
-        <option value="track3">Track 3</option>
-        <option value="track4">Track 4</option>
-      </select>
+      />
+    </Line>
+  );
+}
+
+/** One setting: its name on the left (hover it for help), its controls on the right. */
+function Line({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  // The name also names the controls for screen readers, so they need no label of their own.
+  const id = useId();
+  return (
+    <div className="setting-line">
+      <span className="line-label" id={id} data-hint={hint}>
+        {label}
+      </span>
+      <div className="line-control" role="group" aria-labelledby={id}>
+        {children}
+      </div>
     </div>
+  );
+}
+
+/** An on/off switch, named by the line it sits in. */
+function Toggle({ checked, onChange }: { checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="switch">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>{checked ? "On" : "Off"}</span>
+    </label>
   );
 }
 
@@ -685,6 +641,7 @@ function Heading({ hint, children }: { hint?: string; children: React.ReactNode 
 
 /** A number field that saves when you press Enter or click away, kept within its limits. */
 function NumberBox(props: {
+  label: string;
   value: number;
   min: number;
   max: number;
@@ -706,6 +663,7 @@ function NumberBox(props: {
     <input
       className="tiny"
       type="number"
+      aria-label={props.label}
       min={props.min}
       max={props.max}
       step={props.step}
@@ -727,6 +685,7 @@ function VolumeSlider(props: { value: number; disabled: boolean; onCommit: (valu
     <>
       <input
         type="range"
+        aria-label="Popup volume"
         min={0}
         max={100}
         value={value}

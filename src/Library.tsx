@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMenu } from "./ContextMenu";
 import { useNotice } from "./Notice";
 import * as mpv from "./mpv";
@@ -56,8 +56,17 @@ function monthLabel(ms: number): string {
   return new Date(ms).toLocaleDateString(undefined, { month: "long", year: "numeric" });
 }
 
-/** Folders first, then favourites, then the rest (grouped if asked). */
-function buildSections(folders: Folder[], clips: Clip[], filters: Filters, shelves: Map<string, Clip[]>): Section[] {
+const GROUP_LABELS: Record<Exclude<GroupBy, "none">, string> = { game: "Grouped by game", month: "Grouped by month" };
+
+function lastPart(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+}
+
+/** Folders first (small ones as tiles, ones that fill a row as shelves), then favourites,
+ *  then the rest (grouped if asked). `folderName` is the open folder's name, if any. */
+function buildSections(
+  folders: Folder[], clips: Clip[], filters: Filters, shelves: Map<string, Clip[]>, columns: number, folderName?: string,
+): Section[] {
   const { groupBy, games, favoritesOnly } = filters;
   const wantedTags = filters.tags ?? [];
   const filtering = games.length > 0 || wantedTags.length > 0 || favoritesOnly;
@@ -71,16 +80,24 @@ function buildSections(folders: Folder[], clips: Clip[], filters: Filters, shelv
   const asItems = (list: Clip[]) => list.map((clip): Item => ({ kind: "clip", clip }));
   const shelved = folders.length > 0 && !filtering;
   if (shelved) {
-    for (const folder of folders) sections.push({ folder, items: asItems(shelves.get(folder.path) ?? []) });
+    const small = folders.filter((f) => f.clipCount < columns);
+    if (small.length > 0) sections.push({ title: "Folders", folders: small, items: [] });
+    for (const folder of folders) {
+      if (folder.clipCount < columns) continue;
+      const items = asItems((shelves.get(folder.path) ?? []).slice(0, columns));
+      sections.push({ folder, items, hideGame: folder.name });
+    }
   }
   const favorites = shown.filter((c) => c.favorite);
   const rest = shown.filter((c) => !c.favorite);
-  if (favorites.length > 0) sections.push({ title: "\u2605 Favorites", count: favorites.length, items: asItems(favorites) });
+  if (favorites.length > 0) {
+    sections.push({ title: "\u2605 Favorites", count: favorites.length, items: asItems(favorites), hideGame: folderName });
+  }
 
   if (groupBy === "none") {
     if (rest.length > 0) {
       const title = favorites.length > 0 ? "All clips" : shelved ? "Clips in this folder" : undefined;
-      sections.push({ title, count: rest.length, items: asItems(rest) });
+      sections.push({ title, count: rest.length, items: asItems(rest), hideGame: folderName });
     }
     return sections;
   }
@@ -93,7 +110,11 @@ function buildSections(folders: Folder[], clips: Clip[], filters: Filters, shelv
   if (groupBy === "game") {
     keys.sort((a, b) => (a === "No game" ? 1 : b === "No game" ? -1 : a.localeCompare(b)));
   }
-  for (const key of keys) sections.push({ title: key, count: groups.get(key)!.length, items: asItems(groups.get(key)!) });
+  for (const key of keys) {
+    const items = asItems(groups.get(key)!);
+    const hideGame = groupBy === "game" ? key : folderName;
+    sections.push({ title: key, count: items.length, items, hideGame });
+  }
   return sections;
 }
 
@@ -124,13 +145,17 @@ export function Library(props: Props) {
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [folders, query.sort, query.ascending, clips, props.layout]);
+  // How many cards fit in a row: a folder with fewer clips than that is a tile, not a shelf.
+  const [columns, setColumns] = useState(1);
+  const onColumns = useCallback((n: number) => setColumns(n), []);
+  const inFolder = props.layout === "folders" && currentDir !== rootDir;
   const sections = useMemo(
-    () => buildSections(folders, clips, filters, shelves),
-    [folders, clips, filters, shelves],
+    () => buildSections(folders, clips, filters, shelves, columns, inFolder ? lastPart(currentDir) : undefined),
+    [folders, clips, filters, shelves, columns, inFolder, currentDir],
   );
   // Every clip on the page (shelves first), for selection and the player's arrows.
   const shownClips = useMemo(() => sections.flatMap((s) => s.items.map((i) => i.clip)), [sections]);
-  const looseCount = useMemo(() => sections.filter((s) => !s.folder).reduce((n, s) => n + s.items.length, 0), [sections]);
+  const looseCount = useMemo(() => sections.filter((s) => !s.folder && !s.folders).reduce((n, s) => n + s.items.length, 0), [sections]);
   useEffect(() => {
     onOrder(shownClips);
   });
@@ -146,22 +171,20 @@ export function Library(props: Props) {
   const { selected, setSelected, chosen, selection, drag, chooseAndMove, moveInto,
     toDelete, setToDelete, favoriteSelected } = useClipSelection(shownClips, rootDir, currentDir, onOpen, onClipChange, props.onRefresh);
 
-  // The banner: the newest clip in this folder (and its subfolders), in Folders view while not searching.
-  const showBanner = props.layout === "folders" && !searching && !filtered;
-  const latest = useLatestClip(currentDir, showBanner, clips);
-  const lastPart = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
-  const hero = latest?.latest
+  // The newest clip in this folder (and its subfolders), in Folders view while not searching:
+  // a big banner at the top of the library, a "Watch latest" button inside a folder.
+  const latest = useLatestClip(currentDir, props.layout === "folders", clips);
+  const newest = latest?.latest ?? null;
+  const hero = latest && newest && !inFolder && !filtered && !searching
     ? {
         height: BANNER_HEIGHT,
         node: (
           <LibraryBanner
-            latest={latest.latest}
+            latest={newest}
             name={lastPart(currentDir)}
             total={latest.total}
             folderCount={folders.length}
-            crumbs={currentDir !== rootDir && <Breadcrumbs rootDir={rootDir} currentDir={currentDir} onOpenFolder={onOpenFolder} parentsOnly />}
-            onWatch={() => onOpen(latest.latest!)}
-            onAdd={currentDir !== rootDir ? () => setAdding(true) : undefined}
+            onWatch={() => onOpen(newest)}
           />
         ),
       }
@@ -169,8 +192,23 @@ export function Library(props: Props) {
 
   return (
     <>
-      {props.layout === "folders" && !hero && (
-        <Breadcrumbs rootDir={rootDir} currentDir={currentDir} onOpenFolder={onOpenFolder} />
+      {inFolder ? (
+        <header className="folder-head">
+          <Breadcrumbs rootDir={rootDir} currentDir={currentDir} onOpenFolder={onOpenFolder} />
+          <div className="folder-head-actions">
+            {newest && (
+              <button onClick={() => onOpen(newest)} title={`Play \u201c${newest.title}\u201d`}>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" /></svg>
+                Watch latest
+              </button>
+            )}
+            <button onClick={() => setAdding(true)} title="Pick clips from your library to move into this folder">
+              Add clips
+            </button>
+          </div>
+        </header>
+      ) : (
+        props.layout === "folders" && !hero && <Breadcrumbs rootDir={rootDir} currentDir={currentDir} onOpenFolder={onOpenFolder} />
       )}
       <div className="toolbar">
         <input
@@ -180,15 +218,18 @@ export function Library(props: Props) {
           value={query.search}
           onChange={(e) => onQueryChange({ ...query, search: e.target.value })}
         />
-        {props.layout === "folders" && currentDir !== rootDir && !hero && (
-          <button onClick={() => setAdding(true)} title="Pick clips from your library to move into this folder">
-            Add clips
-          </button>
-        )}
         <span className="count">
           {folders.length > 0 && `${plural(folders.length, "folder")}, `}
           {plural(looseCount, "clip")}
         </span>
+        {filters.groupBy !== "none" && (
+          <span className="group-chip">
+            {GROUP_LABELS[filters.groupBy]}
+            <button onClick={() => onFiltersChange({ ...filters, groupBy: "none" })} aria-label="Stop grouping" title="Stop grouping">
+              <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1l8 8M9 1L1 9" stroke="currentColor" strokeWidth="1.6" /></svg>
+            </button>
+          </span>
+        )}
         <div className="layout-toggle" role="group" aria-label="Library view">
           <button className={props.layout === "folders" ? "on" : ""} onClick={() => props.onLayoutChange("folders")} title="Folders, as on your drive">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M3 6a1 1 0 011-1h5l2 2h9a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1z" /></svg>
@@ -234,11 +275,6 @@ export function Library(props: Props) {
           ) : (
             <>
               <p>No clips in this folder yet.</p>
-              {props.layout === "folders" && currentDir !== rootDir && (
-                <div className="empty-actions">
-                  <button onClick={() => setAdding(true)}>Add clips</button>
-                </div>
-              )}
             </>
           )}
         </div>
@@ -252,6 +288,7 @@ export function Library(props: Props) {
           focusClipId={props.focusClipId ?? null}
           onFocused={props.onFocused}
           hero={hero}
+          onColumns={onColumns}
         />
       )}
       </div>
@@ -344,35 +381,14 @@ export function Library(props: Props) {
 }
 
 /** "Videos › Rocket League › Montage", each part clickable. */
-function Breadcrumbs({
-  rootDir,
-  currentDir,
-  onOpenFolder,
-  parentsOnly,
-}: Pick<Props, "rootDir" | "currentDir" | "onOpenFolder"> & { parentsOnly?: boolean }) {
+function Breadcrumbs({ rootDir, currentDir, onOpenFolder }: Pick<Props, "rootDir" | "currentDir" | "onOpenFolder">) {
   const separator = rootDir.includes("\\") ? "\\" : "/";
-  const lastPart = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
   const inside = currentDir.startsWith(rootDir) ? currentDir.slice(rootDir.length) : "";
 
   const crumbs = [{ name: lastPart(rootDir), path: rootDir }];
   for (const part of inside.split(/[\\/]/).filter(Boolean)) {
     const parent = crumbs[crumbs.length - 1].path;
     crumbs.push({ name: part, path: `${parent}${separator}${part}` });
-  }
-
-  if (parentsOnly) {
-    return (
-      <nav className="lib-hero-crumbs" aria-label="Folder">
-        {crumbs.slice(0, -1).map((crumb) => (
-          <span key={crumb.path}>
-            <button className="crumb" data-drop-dir={crumb.path} onClick={() => onOpenFolder(crumb.path)}>
-              {crumb.name}
-            </button>
-            <span> › </span>
-          </span>
-        ))}
-      </nav>
-    );
   }
 
   return (

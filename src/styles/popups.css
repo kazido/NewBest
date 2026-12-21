@@ -19,8 +19,8 @@
 .toast.xlarge .toast-body { font-size: 16px; }
 
 .toast-mark { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
-.toast.good .toast-mark { background: var(--good); box-shadow: 0 0 10px var(--good); }
-.toast.warning .toast-mark { background: var(--warning); box-shadow: 0 0 10px var(--warning); }
+.toast.good .toast-mark { background: var(--good); }
+.toast.warning .toast-mark { background: var(--warning); }
 .toast-text { min-width: 0; }
 .toast-title { font-weight: 500; font-size: 14px; }
 .toast-body { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

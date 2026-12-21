@@ -19,7 +19,14 @@ export function formatBytes(bytes: number): string {
     value /= 1024;
     unit++;
   }
-  return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
+  // Rounding can reach 1024 ("1024 KB"); show that as the next unit instead.
+  if (Math.round(value) >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  // One decimal only while it matters: "8.4 MB", "260 MB", "1 GB".
+  const shown = unit === 0 || value >= 10 ? String(Math.round(value)) : value.toFixed(1).replace(/\.0$/, "");
+  return `${shown} ${units[unit]}`;
 }
 
 /** 0:07, 1:23, 1:02:03 */
@@ -73,14 +80,15 @@ export function plural(count: number, word: string): string {
 }
 
 const tileDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
-const tileClock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
+const tileClock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
 export function formatClipTime(ms: number): string {
   const date = new Date(ms);
   const now = new Date();
-  const day = date.toDateString() === now.toDateString() ? "Today"
-    : date.getFullYear() === now.getFullYear() ? tileDate.format(date) : formatDate(ms);
-  return day + " · " + tileClock.format(date);
+  // "Today 3:34 PM", "Dec 15, 4:50 AM", older years with the year.
+  if (date.toDateString() === now.toDateString()) return `Today ${tileClock.format(date)}`;
+  const day = date.getFullYear() === now.getFullYear() ? tileDate.format(date) : formatDate(ms);
+  return `${day}, ${tileClock.format(date)}`;
 }
 
 /** "just now", "14 min ago", "3 h ago", "2 days ago", then the date. */

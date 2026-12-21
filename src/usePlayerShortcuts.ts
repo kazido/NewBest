@@ -20,7 +20,8 @@ export function usePlayerShortcuts({ clip, state, trim, setTrim, confirmDelete, 
   const copyClips = useCopyClips();
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
-    if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
+    // An open dialog or dropdown list owns the keyboard.
+    if (e.defaultPrevented || document.querySelector('dialog[open], [role="listbox"]')) return;
     if (e.target instanceof Element && e.target.closest('[role="menu"], [role="menuitem"]')) return;
     if (e.key.startsWith("Arrow") && e.target instanceof Element && e.target.closest('button, [role="slider"]')) return;
     const typing =

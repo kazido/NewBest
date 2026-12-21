@@ -9,6 +9,46 @@ function locate(strip: Filmstrip, time: number) {
   return { page, col: local % strip.columns, row: Math.floor(local / strip.columns) };
 }
 
+/** Background style that shows the strip's frame nearest `time`, filling the element. */
+function frameStyle(strip: Filmstrip, time: number): React.CSSProperties {
+  const { page, col, row } = locate(strip, time);
+  return {
+    backgroundColor: "#000",
+    backgroundImage: `url("${fileUrl(strip.pagePaths[page])}")`,
+    backgroundRepeat: "no-repeat",
+    backgroundSize: `${strip.columns * 100}% ${strip.rows * 100}%`,
+    backgroundPosition: `${strip.columns > 1 ? (col / (strip.columns - 1)) * 100 : 0}% ${strip.rows > 1 ? (row / (strip.rows - 1)) * 100 : 0}%`,
+  };
+}
+
+/** A row of evenly spaced frames filling its box, so the trim bar shows what is being cut. */
+export function StripFrames({ strip, duration }: { strip: Filmstrip; duration: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [tiles, setTiles] = useState({ count: 0, width: 0, total: 0 });
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fit = () => {
+      // Whole frames at their own shape; the strip clips the last one.
+      const width = el.clientHeight * (strip.frameWidth / strip.frameHeight);
+      const total = el.clientWidth;
+      setTiles(width > 0 && total > 0 ? { count: Math.ceil(total / width), width, total } : { count: 0, width: 0, total: 0 });
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [strip]);
+
+  return (
+    <div className="strip-frames" ref={box} aria-hidden="true">
+      {Array.from({ length: tiles.count }, (_, i) => (
+        <div key={i} style={{ width: tiles.width, ...frameStyle(strip, Math.min(((i + 0.5) * tiles.width) / tiles.total, 1) * duration) }} />
+      ))}
+    </div>
+  );
+}
+
 /** The clip's frame nearest `time`, large, standing in for the video while the playhead is being dragged. */
 export function BigFrame({ strip, time }: { strip: Filmstrip; time: number }) {
   const box = useRef<HTMLDivElement>(null);
@@ -27,7 +67,7 @@ export function BigFrame({ strip, time }: { strip: Filmstrip; time: number }) {
     return () => observer.disconnect();
   }, [strip]);
 
-  const { page, col, row } = locate(strip, time);
+  const { page } = locate(strip, time);
 
   // Keep the pages on either side loaded, so crossing into the next one doesn't flash.
   const ready = useRef(new Map<number, HTMLImageElement>());
@@ -45,17 +85,7 @@ export function BigFrame({ strip, time }: { strip: Filmstrip; time: number }) {
 
   return (
     <div className="big-frame" ref={box}>
-      <div
-        style={{
-          width: size.w,
-          height: size.h,
-          backgroundColor: "#000",
-          backgroundImage: `url("${fileUrl(strip.pagePaths[page])}")`,
-          backgroundRepeat: "no-repeat",
-          backgroundSize: `${strip.columns * 100}% ${strip.rows * 100}%`,
-          backgroundPosition: `${strip.columns > 1 ? (col / (strip.columns - 1)) * 100 : 0}% ${strip.rows > 1 ? (row / (strip.rows - 1)) * 100 : 0}%`,
-        }}
-      />
+      <div style={{ width: size.w, height: size.h, ...frameStyle(strip, time) }} />
     </div>
   );
 }

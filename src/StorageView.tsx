@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { errorMessage, storageOverview, type Clip, type Storage, type Usage } from "./api";
-import { formatBytes } from "./format";
-import { gameColor } from "./format";
+import { formatBytes, plural } from "./format";
 
 /** Where the space goes: by game, by month, the biggest clips, and old clips worth reviewing. */
 export function StorageView({
@@ -22,6 +21,7 @@ export function StorageView({
   if (problem) return <div className="storage"><p className="bad">{problem}</p></div>;
   if (!data) return <div className="storage"><p className="muted">Counting…</p></div>;
 
+  const aged = data.aged.filter((a) => a.clips > 0);
   const monthLabel = (m: string | null) => {
     if (!m) return "Unknown";
     const [y, mo] = m.split("-").map(Number);
@@ -36,34 +36,43 @@ export function StorageView({
       </p>
 
       <section>
-        <h2>Older clips</h2>
-        <p className="muted small">Clips you haven't starred. Review them in a cleanup round to free up space.</p>
-        <div className="age-cards">
-          {data.aged.map((a) => (
-            <div key={a.days} className="age-card">
-              <div className="age-days">{a.days === 365 ? "Over a year old" : `Over ${a.days} days old`}</div>
-              <div className="age-size">{formatBytes(a.bytes)}</div>
-              <div className="muted small">{a.clips} clip{a.clips === 1 ? "" : "s"}</div>
-              <button onClick={() => onReview(a.days)} disabled={a.clips === 0}>
-                Review these
+        <h2 data-hint="Clips you haven't starred. Click a group to review it in a cleanup round and free up space.">
+          Older clips
+          <span className="hint-mark">?</span>
+        </h2>
+        {aged.length === 0 ? (
+          <p className="muted small">No old clips without a star. Nothing to review.</p>
+        ) : (
+          <div className="age-cards">
+            {aged.map((a) => (
+              <button
+                key={a.days}
+                className="age-card"
+                aria-label={`Review ${plural(a.clips, "clip")} ${a.days === 365 ? "over a year" : `over ${a.days} days`} old`}
+                onClick={() => onReview(a.days)}
+              >
+                <span className="age-days">{a.days === 365 ? "Over a year old" : `Over ${a.days} days old`}</span>
+                <span className="age-size">{formatBytes(a.bytes)}</span>
+                <span className="muted small">{plural(a.clips, "clip")} · Review</span>
               </button>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <section>
         <h2>By game</h2>
-        <Bars rows={data.byGame} total={data.totalBytes} label={(u) => u.name ?? "No game"} color={(u) => (u.name ? gameColor(u.name) : "var(--muted)")} />
+        <Bars rows={data.byGame} total={data.totalBytes} label={(u) => u.name ?? "No game"} muted={(u) => !u.name} />
       </section>
 
       <section>
         <h2>By month</h2>
-        <Bars rows={data.byMonth} total={data.totalBytes} label={(u) => monthLabel(u.name)} color={() => "var(--accent)"} />
+        <Bars rows={data.byMonth} total={data.totalBytes} label={(u) => monthLabel(u.name)} />
       </section>
 
       <section>
         <h2>Largest clips</h2>
+        {data.largest.length === 0 && <p className="muted small">No clips yet.</p>}
         <ol className="largest">
           {data.largest.map((c) => (
             <li key={c.id}>
@@ -83,20 +92,22 @@ function Bars({
   rows,
   total,
   label,
-  color,
+  muted,
 }: {
   rows: Usage[];
   total: number;
   label: (u: Usage) => string;
-  color: (u: Usage) => string;
+  /** Rows drawn grey instead of in the accent, such as clips with no game. */
+  muted?: (u: Usage) => boolean;
 }) {
+  if (rows.length === 0) return <p className="muted small">No clips yet.</p>;
   return (
     <div className="bars">
       {rows.map((u, i) => (
         <div className="bar-row" key={`${u.name}-${i}`}>
           <span className="bar-label">{label(u)}</span>
           <span className="bar-track">
-            <span className="bar-fill" style={{ width: `${total > 0 ? Math.max((u.bytes / total) * 100, 0.5) : 0}%`, background: color(u) }} />
+            <span className={muted?.(u) ? "bar-fill none" : "bar-fill"} style={{ width: `${total > 0 ? Math.max((u.bytes / total) * 100, 0.5) : 0}%` }} />
           </span>
           <span className="bar-value">
             {formatBytes(u.bytes)} <span className="muted small">({u.clips})</span>

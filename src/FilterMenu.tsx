@@ -9,15 +9,34 @@ const SORTS: { key: SortKey; label: string }[] = [
   { key: "date", label: "Date" },
   { key: "name", label: "Name" },
   { key: "duration", label: "Duration" },
-  { key: "size", label: "File size" },
+  { key: "size", label: "Size" },
 ];
 
 const GROUPS: { key: GroupBy; label: string }[] = [
+  { key: "none", label: "None" },
   { key: "game", label: "Game" },
   { key: "month", label: "Month" },
 ];
 
-/** One button that opens a popup with the sort, filter and grouping choices as tick boxes. */
+/** A one-of choice as a row of buttons, the picked one lit. */
+function Segmented<T extends string>({ label, options, value, onChange }: {
+  label: string;
+  options: { key: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="segmented" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.key} aria-pressed={value === o.key} className={value === o.key ? "on" : ""} onClick={() => onChange(o.key)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** One button that opens a popup with the sort, filter and grouping choices. */
 export function FilterMenu({
   filters,
   onFiltersChange,
@@ -113,28 +132,10 @@ export function FilterMenu({
             )}
 
             <h4>Group by</h4>
-            {GROUPS.map((g) => (
-              <label key={g.key}>
-                <input
-                  type="checkbox"
-                  checked={filters.groupBy === g.key}
-                  onChange={(e) => onFiltersChange({ ...filters, groupBy: e.target.checked ? g.key : "none" })}
-                />
-                {g.label}
-              </label>
-            ))}
+            <Segmented label="Group by" options={GROUPS} value={filters.groupBy} onChange={(groupBy) => onFiltersChange({ ...filters, groupBy })} />
 
             <h4>Sort by</h4>
-            {SORTS.map((s) => (
-              <label key={s.key}>
-                <input
-                  type="checkbox"
-                  checked={query.sort === s.key}
-                  onChange={() => onQueryChange({ ...query, sort: s.key })}
-                />
-                {s.label}
-              </label>
-            ))}
+            <Segmented label="Sort by" options={SORTS} value={query.sort} onChange={(sort) => onQueryChange({ ...query, sort })} />
 
             {active > 0 && (
               <button style={{ marginTop: 8 }} onClick={() => onFiltersChange({ games: [], tags: [], favoritesOnly: false, groupBy: "none" })}>
@@ -171,7 +172,7 @@ function GamePicker({
     <div className="filter-games">
       <div className="picked-line">
         {selected.length === 0 ? (
-          <span className="muted small">Nothing picked</span>
+          <span className="muted small">{isTags ? "All tags" : "All games"}</span>
         ) : (
           <>
             <span className="small">{selected.length} picked</span>
@@ -182,7 +183,7 @@ function GamePicker({
         )}
       </div>
       {games.length > 5 && (
-        <input type="search" placeholder="Search games" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <input type="search" placeholder={isTags ? "Search tags" : "Search games"} value={search} onChange={(e) => setSearch(e.target.value)} />
       )}
       <div className="list">
         {options.map((g) => (
@@ -192,7 +193,7 @@ function GamePicker({
             {label(g)}
           </label>
         ))}
-        {options.length === 0 && <span className="muted small">No games match.</span>}
+        {options.length === 0 && <span className="muted small">{isTags ? "No tags match." : "No games match."}</span>}
       </div>
     </div>
   );
