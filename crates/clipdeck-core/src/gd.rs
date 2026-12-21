@@ -16,6 +16,13 @@ use crate::library::{GdLevel, GdRun};
 const LEAD_IN_MS: i64 = 1_500;
 /// How much of the end is kept when the capture time is unknown.
 const TAIL_MS: i64 = 3_000;
+/// The clip ends at the Capture press, but at most this long after the attempt
+/// ended (or the pause menu opened), so sitting in a menu isn't recorded.
+const MAX_TAIL_MS: i64 = 5_000;
+/// A previous attempt that ended longer ago than this before the captured one
+/// started isn't "the attempt before it" (first attempt in a level, alt-tabbing
+/// in between), so the clip starts just before the attempt instead.
+const MAX_RESPAWN_GAP_MS: i64 = 4_000;
 
 /// How much of the log's end is read at startup, to learn the level being
 /// played and recent attempt ends.
@@ -228,14 +235,22 @@ impl LogTail {
 }
 
 /// The part of a saved replay (in seconds from its start) to keep: from where
-/// the attempt before ended, through the attempt, to the Capture press.
+/// the attempt before ended (if it was just before), through the attempt, to
+/// the Capture press (at most a few seconds after the attempt).
 /// `clip_end_ms` is when the replay ends (when OBS was asked to save).
 /// None if the attempt is not inside the replay at all.
 pub fn trim_window(capture: &Capture, clip_end_ms: i64, clip_duration_ms: u64) -> Option<(f64, f64)> {
     let duration = clip_duration_ms as f64 / 1000.0;
     let clip_start_ms = clip_end_ms - clip_duration_ms as i64;
-    let from_ms = capture.prev_end_ms.unwrap_or(capture.start_ms - LEAD_IN_MS);
-    let to_ms = if capture.captured_ms > capture.end_ms { capture.captured_ms } else { capture.end_ms + TAIL_MS };
+    let from_ms = capture
+        .prev_end_ms
+        .filter(|&prev| capture.start_ms - prev <= MAX_RESPAWN_GAP_MS)
+        .unwrap_or(capture.start_ms - LEAD_IN_MS);
+    let to_ms = if capture.captured_ms > capture.end_ms {
+        capture.captured_ms.min(capture.end_ms + MAX_TAIL_MS)
+    } else {
+        capture.end_ms + TAIL_MS
+    };
     let from = ((from_ms - clip_start_ms) as f64 / 1000.0).max(0.0);
     let to = ((to_ms - clip_start_ms) as f64 / 1000.0).min(duration);
     (to - from >= 1.0).then_some((from, to))
@@ -274,11 +289,17 @@ mod tests {
 
     #[test]
     fn window_runs_from_previous_end_to_capture() {
-        // 60 s replay ending at t=100 s; previous attempt ended at 69 s, this one 70-80 s, Capture at 90 s.
+        // 60 s replay ending at t=100 s; previous attempt ended at 69 s, this one 70-80 s, Capture at 83 s.
         let mut c = capture(70_000, 80_000);
         c.prev_end_ms = Some(69_000);
-        c.captured_ms = 90_000;
-        assert_eq!(trim_window(&c, 100_000, 60_000).unwrap(), (29.0, 50.0));
+        c.captured_ms = 83_000;
+        assert_eq!(trim_window(&c, 100_000, 60_000).unwrap(), (29.0, 43.0));
+        // Capture long after the attempt: capped a few seconds after it ended.
+        c.captured_ms = 99_000;
+        assert_eq!(trim_window(&c, 100_000, 60_000).unwrap(), (29.0, 45.0));
+        // Previous attempt long before (first attempt, alt-tabbed): short lead-in instead.
+        c.prev_end_ms = Some(50_000);
+        assert_eq!(trim_window(&c, 100_000, 60_000).unwrap().0, 28.5);
         // Unknown previous end and capture time: short lead-in and tail.
         let w = trim_window(&capture(70_000, 80_000), 100_000, 60_000).unwrap();
         assert_eq!(w, (28.5, 43.0));
