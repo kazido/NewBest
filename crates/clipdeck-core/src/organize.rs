@@ -7,8 +7,29 @@ use crate::library::Library;
 use crate::{Error, Result};
 
 /// True if `path` is `root` or inside it, with no ".." tricks to climb back out.
+/// Whole folder names are compared, ignoring case as Windows does, so
+/// `C:\ClipsBackup` is not inside `C:\Clips` but `c:\clips\x` is.
 fn inside(root: &Path, path: &Path) -> bool {
-    path.starts_with(root) && !path.components().any(|c| c == Component::ParentDir)
+    if path.components().any(|c| c == Component::ParentDir) {
+        return false;
+    }
+    let lower = |p: &Path| p.components().map(|c| c.as_os_str().to_string_lossy().to_lowercase()).collect::<Vec<_>>();
+    let (root, path) = (lower(root), lower(path));
+    path.len() >= root.len() && path[..root.len()] == root[..]
+}
+
+#[cfg(test)]
+mod inside_tests {
+    use super::inside;
+    use std::path::Path;
+
+    #[test]
+    fn whole_folder_names_ignoring_case() {
+        assert!(inside(Path::new(r"C:\Clips"), Path::new(r"C:\Clips")));
+        assert!(inside(Path::new(r"C:\Clips"), Path::new(r"c:\clips\Valorant")));
+        assert!(!inside(Path::new(r"C:\Clips"), Path::new(r"C:\ClipsBackup")));
+        assert!(!inside(Path::new(r"C:\Clips"), Path::new(r"C:\Clips\..\Other")));
+    }
 }
 
 /// Every folder inside `root` (at any depth), sorted, with full paths.

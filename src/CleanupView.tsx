@@ -73,6 +73,14 @@ function CountUp({ value, format = (n: number) => String(Math.round(n)), ms = 90
   return <>{format(shown)}</>;
 }
 
+/** Whether `path` is `root` or a folder inside it (whole folder names, so C:\ClipsBackup is not inside C:\Clips). */
+function isInside(root: string, path: string) {
+  const norm = (p: string) => p.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+  const r = norm(root);
+  const p = norm(path);
+  return p === r || p.startsWith(r + "\\");
+}
+
 /** A burst of small colored pieces, for finishing a round that freed space. */
 function Confetti() {
   const pieces = Array.from({ length: 28 }, (_, i) => i);
@@ -259,11 +267,15 @@ export function CleanupView({
       waiting.current = 0;
       if (result.failed.length > 0) {
         // Those stay in the library, visible again.
-        await discardPendingDeletes().catch(() => {});
+        const unhidden = await discardPendingDeletes().then(
+          () => true,
+          () => false,
+        );
         setProblem(
           `${result.failed.length} clip${result.failed.length === 1 ? "" : "s"} couldn't be moved to the Recycle Bin and ${
             result.failed.length === 1 ? "was" : "were"
-          } kept (maybe open in another program): ${result.failed.join("; ")}`,
+          } kept (maybe open in another program): ${result.failed.join("; ")}` +
+            (unhidden ? "" : ". They may stay hidden from the library until you restart ClipDeck."),
         );
       }
       const count = (d: Decision) => decisions.filter((x) => x === d).length;
@@ -308,21 +320,31 @@ export function CleanupView({
   /** Pick a folder, move the clip there, and count it as kept. */
   async function moveAndKeep() {
     if (!clip || busyRef.current) return;
+    // Nothing else may happen to this clip until the move is done.
+    busyRef.current = true;
+    setBusy(true);
+    setProblem(null);
     try {
       const root = (await getSettings()).sourceDir;
       const parent = clip.path.slice(0, Math.max(clip.path.lastIndexOf("\\"), clip.path.lastIndexOf("/")));
       const dest = await pickFolder(parent);
       if (!dest) return;
-      if (root && !dest.toLowerCase().startsWith(root.toLowerCase())) {
+      if (root && !isInside(root, dest)) {
         setProblem("Pick a folder inside your clips folder.");
         return;
       }
       await mpv.stop().catch(() => {});
       await moveClips([clip.id], dest);
       update(await getClip(clip.id));
-      await decide("keep");
+      await setReviewed(clip.id, true);
+      setDecisions((d) => d.map((x, i) => (i === index ? "keep" : x)));
+      setIndex((i) => i + 1);
+      setNudge(false);
     } catch (e) {
       setProblem(errorMessage(e));
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
     }
   }
 
