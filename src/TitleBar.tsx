@@ -1,7 +1,9 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
-/** ClipDeck's own window bar, replacing the Windows one. */
-export function TitleBar() {
+/** ClipDeck's own window bar, replacing the Windows one.
+ *  While a clip is open, `onClose` is set: the X closes the clip first, so a miss-click
+ *  on the window's X (right above the clip's X) does not hide the whole app. */
+export function TitleBar({ onClose }: { onClose?: () => void }) {
   const win = getCurrentWindow();
   return (
     <div className="titlebar" data-tauri-drag-region onDoubleClick={() => win.toggleMaximize()}>
@@ -14,7 +16,7 @@ export function TitleBar() {
         <button onClick={() => win.toggleMaximize()} aria-label="Maximize">
           <svg width="10" height="10" viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9" fill="none" stroke="currentColor" /></svg>
         </button>
-        <button className="win-close" onClick={() => win.close()} aria-label="Close to tray">
+        <button className="win-close" onClick={() => (onClose ? onClose() : win.close())} aria-label={onClose ? "Close clip" : "Close to tray"} title={onClose ? "Close clip" : "Close to tray"}>
           <svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor" /></svg>
         </button>
       </div>

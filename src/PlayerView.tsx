@@ -6,7 +6,7 @@ import { BigFrame } from "./FramePreview";
 import { ClipEditor } from "./ClipEditor";
 import { TagManager } from "./TagManager";
 import { Visualizer } from "./Visualizer";
-import { TrimPanel, effectiveStart, type TrimState } from "./TrimPanel";
+import { TrimPanel, effectiveStart, type KeyframeStatus, type TrimState } from "./TrimPanel";
 import { SharePanel } from "./SharePanel";
 import { ClipFacts } from "./Player";
 import * as mpv from "./mpv";
@@ -42,6 +42,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   // Which entry of the Audio menu is active: a position in the track list, or MIX.
   // Starts on the first track, which is what mpv plays by default.
   const [audioChoice, setAudioChoice] = useState("0");
+  const defaultAudioApplied = useRef(false);
   const [scrubTime, setScrubTime] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [showDetails, setShowDetails] = useState(false);
@@ -59,12 +60,15 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   };
   const [trim, setTrim] = useState<TrimState | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  // The clip a delete confirmation is about, fixed when it opens.
+  const [confirmDelete, setConfirmDelete] = useState<Clip | null>(null);
   const [managingTags, setManagingTags] = useState(false);
   const notify = useNotice();
   const [notes, setNotes] = useState(clip.notes);
   useEffect(() => setNotes(clip.notes), [clip.id, clip.notes]);
   const [keyframes, setKeyframes] = useState<number[]>([]);
+  const [keyframeStatus, setKeyframeStatus] = useState<KeyframeStatus>("loading");
+  const keyframesFor = useRef<string | null>(null);
   // Tiny frames along the clip, made the first time they're wanted.
   const [strip, setStrip] = useState<Filmstrip | null>(null);
   const stripAsked = useRef<string | null>(null);
@@ -87,6 +91,9 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
     setTrim(null);
     setShareOpen(false);
     setKeyframes([]);
+    setKeyframeStatus("loading");
+    keyframesFor.current = null;
+    setConfirmDelete(null);
     setStrip(null);
     stripAsked.current = null;
     // A new clip starts playing by itself; forget anything left over from a drag.
@@ -99,7 +106,18 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   function openTrim() {
     if (trim) return setTrim(null);
     setTrim({ start: 0, end: state.duration || clip.durationMs / 1000, precise: false });
-    clipKeyframes(clip.id).then(setKeyframes).catch(() => {});
+    // Only use the answer if it is still about this clip (and this version of it).
+    const key = `${clip.id}-${clip.sizeBytes}`;
+    keyframesFor.current = key;
+    setKeyframes([]);
+    setKeyframeStatus("loading");
+    clipKeyframes(clip.id)
+      .then((found) => {
+        if (keyframesFor.current !== key) return;
+        setKeyframes(found);
+        setKeyframeStatus(found.length > 0 ? "ready" : "failed");
+      })
+      .catch(() => keyframesFor.current === key && setKeyframeStatus("failed"));
     askForStrip();
   }
 
@@ -124,6 +142,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
     let active = true;
     let unwatch = () => {};
     setAudioChoice("0");
+    defaultAudioApplied.current = false;
     mpv
       .startMpv()
       .then(() => mpv.watchPlayer((p) => active && patch(p)))
@@ -185,6 +204,23 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
     if (state.ended) run(mpv.seekTo(0).then(() => mpv.setPaused(false)));
     else run(mpv.togglePause());
   }
+
+  // Use the audio track picked in Settings as soon as a clip's tracks are known.
+  useEffect(() => {
+    if (defaultAudioApplied.current || state.audioTracks.length < 2) return;
+    defaultAudioApplied.current = true;
+    let pref = "first";
+    try {
+      pref = localStorage.getItem("defaultAudio") ?? "first";
+    } catch {
+      /* use the first track */
+    }
+    if (pref === "mix") chooseAudio(MIX);
+    else if (pref.startsWith("track")) {
+      const i = Number(pref.slice(5)) - 1;
+      if (i > 0 && i < state.audioTracks.length) chooseAudio(String(i));
+    }
+  });
 
   function chooseAudio(choice: string) {
     const previous = audioChoice;
@@ -252,7 +288,13 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   function resumePlayback() {
     if (!resumeAfter.current) return;
     resumeAfter.current = false;
-    run(mpv.setPaused(false));
+    run(
+      mpv.setPaused(false).then(async () => {
+        // Make sure it really is playing; if something paused it again, resume once more.
+        await new Promise((r) => setTimeout(r, 400));
+        if (!scrubbing.current && (await mpv.isPausedNow())) await mpv.setPaused(false);
+      }),
+    );
   }
 
   // Called for every move of a drag (final = false) and once on release (final = true).
@@ -324,8 +366,8 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
       e.preventDefault();
       return;
     }
-    // Ctrl + arrow keys move to the previous or next clip.
-    if (!typing && e.ctrlKey && !e.altKey && !e.metaKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+    // Ctrl + arrow keys move to the previous or next clip (not while a delete is being confirmed).
+    if (!typing && !confirmDelete && e.ctrlKey && !e.altKey && !e.metaKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       const go = e.key === "ArrowLeft" ? onPrev : onNext;
       if (go) go();
       e.preventDefault();
@@ -378,7 +420,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
             Copy
           </button>
           {onDeleted && (
-            <button className="delete-btn" onClick={() => setConfirmDelete(true)} title="Move this clip to the Recycle Bin" aria-label="Delete clip">
+            <button className="delete-btn" onClick={() => setConfirmDelete(clip)} title="Move this clip to the Recycle Bin" aria-label="Delete clip">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v6M14 10v6" />
               </svg>
@@ -484,6 +526,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
               duration={state.duration || clip.durationMs / 1000}
               time={time}
               keyframes={keyframes}
+              keyframeStatus={keyframeStatus}
               trim={trim}
               onTrim={setTrim}
               onSeek={scrub}
@@ -613,25 +656,25 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
       )}
       {confirmDelete && onDeleted && (
         <ConfirmDelete
-          clips={[clip]}
-          onCancel={() => setConfirmDelete(false)}
+          clips={[confirmDelete]}
+          onCancel={() => setConfirmDelete(null)}
           onConfirm={async () => {
             // Windows won't move a file that is still open in the player.
             await mpv.stop().catch(() => {});
             try {
-              await deleteClips([clip.id]);
+              await deleteClips([confirmDelete.id]);
             } catch (e) {
-              mpv.loadFile(clip.path).catch(() => {});
+              mpv.loadFile(confirmDelete.path).catch(() => {});
               throw e;
             }
-            setConfirmDelete(false);
-            onDeleted(clip);
+            setConfirmDelete(null);
+            onDeleted(confirmDelete);
           }}
           onForce={async () => {
             await mpv.stop().catch(() => {});
-            await deleteClips([clip.id], true);
-            setConfirmDelete(false);
-            onDeleted(clip);
+            await deleteClips([confirmDelete.id], true);
+            setConfirmDelete(null);
+            onDeleted(confirmDelete);
           }}
         />
       )}

@@ -166,7 +166,9 @@ export const shareClip = (id: number, start: number, end: number, limitMb: numbe
   invoke<Shared>("share_clip", { id, start, end, limitMb, audio });
 export const markPendingDelete = (id: number, pending: boolean) =>
   invoke<void>("mark_pending_delete", { id, pending });
-export const finishPendingDeletes = () => invoke<{ count: number; bytes: number }>("finish_pending_deletes");
+export const finishPendingDeletes = () =>
+  invoke<{ count: number; bytes: number; failed: string[] }>("finish_pending_deletes");
+export const discardPendingDeletes = () => invoke<number>("discard_pending_deletes");
 export const setClipNotes = (id: number, notes: string) => invoke<Clip>("set_clip_notes", { id, notes });
 export const copyClipFile = (id: number) => invoke<void>("copy_clip_file", { id });
 export const copyClipFiles = (ids: number[]) => invoke<void>("copy_clip_files", { ids });
@@ -305,6 +307,7 @@ export const getObsSettings = () => invoke<ObsSettings>("get_obs_settings");
 export const setObsSettings = (settings: ObsSettings) =>
   invoke<void>("set_obs_settings", { settings });
 export const launchObs = () => invoke<void>("launch_obs");
+export const showObs = () => invoke<void>("show_obs");
 
 export const onObsStatus = (handler: (s: ObsStatus) => void): Promise<UnlistenFn> =>
   listen<ObsStatus>("obs-status", (e) => handler(e.payload));

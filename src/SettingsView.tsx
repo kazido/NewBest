@@ -49,8 +49,6 @@ interface Props {
   onThemeChange: (theme: ThemeName) => void;
   uiScale: number;
   onUiScaleChange: (scale: number) => void;
-  layout: "folders" | "all";
-  onLayoutChange: (layout: "folders" | "all") => void;
 }
 
 export type SettingsPage = "recording" | "app" | "games";
@@ -151,6 +149,11 @@ export function SettingsView(props: Props) {
       </section>
 
       <section hidden={props.page !== "app"}>
+        <Heading>Playback</Heading>
+        <DefaultAudioSetting />
+      </section>
+
+      <section hidden={props.page !== "app"}>
         <Heading>Display</Heading>
 
         <div className="setting-line">
@@ -219,17 +222,6 @@ export function SettingsView(props: Props) {
                 {Math.round(v * 100)}%{v === 1 ? " (normal)" : ""}
               </option>
             ))}
-          </select>
-        </div>
-
-        <div className="setting-line">
-          <div className="line-text">
-            <strong>Library view</strong>
-            <span className="muted small">Folders matches your drive. All clips shows everything together.</span>
-          </div>
-          <select value={props.layout} onChange={(e) => props.onLayoutChange(e.target.value as "folders" | "all")}>
-            <option value="folders">Folders, as on the drive</option>
-            <option value="all">All clips together</option>
           </select>
         </div>
       </section>
@@ -647,6 +639,44 @@ function AppPrefsForm() {
       </label>
       {problem && <p className="bad">{problem}</p>}
     </>
+  );
+}
+
+/** Which audio track the player starts on for clips with several tracks. */
+function DefaultAudioSetting() {
+  const [value, setValue] = useState(() => {
+    try {
+      return localStorage.getItem("defaultAudio") ?? "first";
+    } catch {
+      return "first";
+    }
+  });
+  return (
+    <div className="setting-line">
+      <div className="line-text">
+        <strong data-hint="Used when a clip has more than one audio track (for example game, microphone and Discord). You can still switch tracks in the player for any clip.">
+          Default audio track
+        </strong>
+        <span className="muted small">What you hear when a clip opens.</span>
+      </div>
+      <select
+        value={value}
+        onChange={(e) => {
+          setValue(e.target.value);
+          try {
+            localStorage.setItem("defaultAudio", e.target.value);
+          } catch {
+            /* not saved */
+          }
+        }}
+      >
+        <option value="first">First track</option>
+        <option value="mix">All tracks mixed</option>
+        <option value="track2">Track 2</option>
+        <option value="track3">Track 3</option>
+        <option value="track4">Track 4</option>
+      </select>
+    </div>
   );
 }
 

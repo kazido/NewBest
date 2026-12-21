@@ -5,6 +5,7 @@ import {
   cleanupInfo,
   errorMessage,
   fileUrl,
+  discardPendingDeletes,
   finishPendingDeletes,
   getClip,
   getSettings,
@@ -17,6 +18,7 @@ import {
   type Clip,
 } from "./api";
 import { formatBytes } from "./format";
+import { useNotice } from "./Notice";
 import { PlayerView } from "./PlayerView";
 
 const ROUNDS = [
@@ -129,8 +131,8 @@ function readNoNudge(): boolean {
 /**
  * A quick round of clip cleanup: random clips that aren't starred and haven't
  * been looked at yet, one at a time. Deleting only hides a clip; the files go
- * to the Recycle Bin when the round ends (or the app closes), so Back can
- * always undo a choice before then.
+ * to the Recycle Bin only when the user finishes the round, so Back can always
+ * undo a choice. Leaving any other way deletes nothing.
  */
 export function CleanupView({
   onUnavailable,
@@ -166,6 +168,9 @@ export function CleanupView({
   // A random clip shown in the example picture (nothing is changed by looking).
   const [sample, setSample] = useState<Clip | null>(null);
   const busyRef = useRef(false);
+  // Asking what to do with marked clips before leaving the round.
+  const [askLeave, setAskLeave] = useState(false);
+  const notify = useNotice();
 
   const loadInfo = () =>
     cleanupInfo(age)
@@ -183,15 +188,32 @@ export function CleanupView({
       .catch(() => {});
   }, []);
 
-  // Anything still waiting to be deleted when this screen goes away is deleted then.
+  // Leaving this screen without finishing deletes nothing: the marked clips come back.
   const waiting = useRef(0);
-  waiting.current = decisions.filter((d) => d === "delete").length;
+  const settled = useRef(false); // the marks were already carried out or dropped
+  waiting.current = done || settled.current ? 0 : decisions.filter((d) => d === "delete").length;
   useEffect(
     () => () => {
-      if (waiting.current > 0) finishPendingDeletes().catch(() => {});
+      if (waiting.current > 0) {
+        const n = waiting.current;
+        discardPendingDeletes()
+          .then(() => notify(`Cleanup left unfinished: the ${n} clip${n === 1 ? "" : "s"} you marked were not deleted.`))
+          .catch((e) => notify(errorMessage(e), "bad"));
+      }
     },
     [],
   );
+  // Escape asks first while clips are marked, instead of leaving straight away.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || waiting.current === 0 || e.defaultPrevented) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setAskLeave((open) => !open);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
 
   async function start(count: number) {
     setProblem(null);
@@ -202,6 +224,7 @@ export function CleanupView({
         /* not saved */
       }
       const batch = await cleanupBatch(count, age);
+      settled.current = false;
       setRound(batch);
       setIndex(0);
       setDecisions(batch.map(() => null));
@@ -232,11 +255,23 @@ export function CleanupView({
       // The player may still have a file open, which would block deleting it.
       if (waiting.current > 0) await mpv.stop().catch(() => {});
       const result = await finishPendingDeletes();
+      settled.current = true;
+      waiting.current = 0;
+      if (result.failed.length > 0) {
+        // Those stay in the library, visible again.
+        await discardPendingDeletes().catch(() => {});
+        setProblem(
+          `${result.failed.length} clip${result.failed.length === 1 ? "" : "s"} couldn't be moved to the Recycle Bin and ${
+            result.failed.length === 1 ? "was" : "were"
+          } kept (maybe open in another program): ${result.failed.join("; ")}`,
+        );
+      }
       const count = (d: Decision) => decisions.filter((x) => x === d).length;
       addLifetime(count("keep"), result.count, result.bytes);
       setLifetime(readLifetime());
       setDone({ kept: count("keep"), deleted: result.count, skipped: count("skip"), freed: result.bytes });
       setNudge(false);
+      setAskLeave(false);
       loadInfo();
     } catch (e) {
       setProblem(errorMessage(e));
@@ -330,10 +365,22 @@ export function CleanupView({
     }
   }
 
-  async function leave() {
-    if (waiting.current > 0) await finishPendingDeletes().catch(() => {});
-    waiting.current = 0;
-    onLeave();
+  function leave() {
+    if (waiting.current > 0) setAskLeave(true);
+    else onLeave();
+  }
+
+  /** Leave without deleting: the marked clips come back. */
+  async function discardAndLeave() {
+    try {
+      await discardPendingDeletes();
+      settled.current = true;
+      waiting.current = 0;
+      onLeave();
+    } catch (e) {
+      setAskLeave(false);
+      setProblem(errorMessage(e));
+    }
   }
 
   if (clip && round) {
@@ -366,6 +413,25 @@ export function CleanupView({
           onClose={leave}
           onUnavailable={onUnavailable}
         />
+        {askLeave && (
+          <div className="modal-back" onMouseDown={() => setAskLeave(false)}>
+            <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
+              <h2>Delete the {toDelete} marked clip{toDelete === 1 ? "" : "s"}?</h2>
+              <p className="muted">They go to the Recycle Bin, so you can still restore them.</p>
+              <div className="modal-actions">
+                <button onClick={() => setAskLeave(false)} autoFocus>
+                  Keep reviewing
+                </button>
+                <button onClick={discardAndLeave} disabled={busy}>
+                  Don't delete, leave
+                </button>
+                <button className="danger" onClick={finish} disabled={busy}>
+                  Delete and finish
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         <div className="cleanup-actions">
           <button className="back-btn" onClick={back} disabled={busy || index === 0} title="Go back and undo your choice for the previous clip">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -571,7 +637,7 @@ function CleanupPreview({ sample }: { sample: Clip | null }) {
         <span className="mock-btn back">Back</span>
         <span className="mock-btn del">Delete</span>
         <span className="mock-btn skip">Skip</span>
-        <span className="mock-btn star">★</span>
+        <span className="mock-btn mock-star">★</span>
         <span className="mock-btn keep">Keep</span>
         <span className="mock-cursor" />
       </div>

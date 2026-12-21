@@ -50,6 +50,7 @@ export default function App() {
   const [tools, setTools] = useState<ToolStatus | null>(null);
   const [toolError, setToolError] = useState<string | null>(null);
   const [clips, setClips] = useState<Clip[]>([]);
+  const [loading, setLoading] = useState(false);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [query, setQuery] = useState<ClipQuery>({ sort: "date", ascending: false, search: "" });
   const [progress, setProgress] = useState<ScanProgress | null>(null);
@@ -164,7 +165,13 @@ export default function App() {
         setClips(clips);
         setFolders(folders);
       })
-      .catch((e) => setError(errorMessage(e)));
+      .catch((e) => {
+        if (id === requestId.current) setError(errorMessage(e));
+      })
+      .finally(() => {
+        if (id === requestId.current) setLoading(false);
+      });
+    setLoading(true);
   }, []);
 
   // Tags renamed or deleted in the tag manager change what clips show.
@@ -292,7 +299,7 @@ export default function App() {
     <MenuProvider>
     {tourOn && <Tour onClose={() => setTourOn(false)} onGoTo={(v) => { if (view !== v) go(v === "library" ? HOME : { view: v, folder: place.folder, clipId: null }); }} />}
     <div className="shell">
-    <TitleBar />
+    <TitleBar onClose={inPlayer ? goUp : undefined} />
     <div className="app">
       <nav className="sidebar">
         <button data-tour="nav-library" className={view === "library" ? "nav active" : "nav"} onClick={() => go(HOME)}>
@@ -409,10 +416,12 @@ export default function App() {
             onOpen={showClip}
             onClipChange={updateClip}
             layout={layout}
+            onLayoutChange={setLayout}
             filters={filters}
             onFiltersChange={setFilters}
             onOrder={(list) => (shownOrder.current = list)}
             onRefresh={refresh}
+            loading={loading}
             focusClipId={lastViewed.current}
             onFocused={() => (lastViewed.current = null)}
             onOpenFolder={(path) =>
@@ -461,8 +470,6 @@ export default function App() {
             onThemeChange={setTheme}
             uiScale={uiScale}
             onUiScaleChange={setUiScale}
-            layout={layout}
-            onLayoutChange={setLayout}
           />
         )}
       </main>

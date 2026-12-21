@@ -262,10 +262,16 @@ pub(crate) fn open_socket(config: &ObsConfig, subscriptions: u32) -> Result<WebS
         const NOT_REACHABLE: &str =
             "OBS is not running, or its WebSocket server is turned off";
 
+        // OBS is open but nothing answers: either the WebSocket server is off or OBS is
+        // too old to have one (it was added in OBS 28; the replay buffer needs a recent OBS too).
+        const RUNNING_NO_SERVER: &str =
+            "OBS is open, but ClipDeck cannot reach it. Turn on the WebSocket server under Tools > WebSocket Server Settings. If that menu entry is missing, your OBS is too old: install the latest OBS from obsproject.com";
+
         let address = format!("{}:{}", config.host, config.port);
         let socket_address: SocketAddr = address.parse().map_err(|_| format!("bad address {address}"))?;
-        let stream = TcpStream::connect_timeout(&socket_address, Duration::from_secs(1))
-            .map_err(|_| NOT_REACHABLE.to_string())?;
+        let stream = TcpStream::connect_timeout(&socket_address, Duration::from_secs(1)).map_err(|_| {
+            if config.port == 4455 && obs_is_running() { RUNNING_NO_SERVER } else { NOT_REACHABLE }.to_string()
+        })?;
         stream.set_read_timeout(Some(Duration::from_secs(5))).ok();
         stream.set_nodelay(true).ok();
 
@@ -342,11 +348,12 @@ pub fn find_obs(preferred: Option<&Path>) -> Option<PathBuf> {
     candidates.into_iter().find(|path| path.is_file())
 }
 
-/// Start OBS minimized, with the replay buffer running.
+/// Start OBS hidden in the system tray, with the replay buffer running.
 ///
-/// OBS is started minimized to the taskbar rather than with `--minimize-to-tray`:
-/// hiding OBS's main window to the tray leaves any floating docks stranded on
-/// the desktop, while a minimized main window takes its docks with it.
+/// `--minimize-to-tray` keeps OBS off the taskbar entirely; `show_obs_window`
+/// (or OBS's own tray icon) brings it back when its settings are needed.
+/// (Floating OBS docks stay on the desktop when hidden this way, so keep docks
+/// attached to OBS's main window.)
 /// `--disable-shutdown-check` stops the "OBS crashed, start in safe mode?"
 /// question from blocking an unattended start after a crash.
 pub fn launch_obs(exe: &Path) -> std::io::Result<()> {
@@ -354,11 +361,10 @@ pub fn launch_obs(exe: &Path) -> std::io::Result<()> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // `start /MIN` makes Windows show OBS's first window minimized, and
-        // `/D` starts it in its own folder, which is where OBS finds its files.
+        // `/D` starts OBS in its own folder, which is where it finds its files.
         let mut command = crate::media::tools::command(Path::new("cmd"));
         command.raw_arg(format!(
-            "/C start \"\" /MIN /D \"{}\" \"{}\" --startreplaybuffer --disable-shutdown-check",
+            "/C start \"\" /MIN /D \"{}\" \"{}\" --startreplaybuffer --minimize-to-tray --disable-shutdown-check",
             folder.display(),
             exe.display()
         ));
@@ -368,11 +374,145 @@ pub fn launch_obs(exe: &Path) -> std::io::Result<()> {
     {
         crate::media::tools::command(exe)
             .current_dir(folder)
-            .args(["--startreplaybuffer", "--disable-shutdown-check"])
+            .args(["--startreplaybuffer", "--minimize-to-tray", "--disable-shutdown-check"])
             .spawn()
             .map(|_| ())
     }
 }
+
+/// Whether `window` is OBS's main window.
+// SAFETY: valid buffers with their true lengths; handles are closed.
+#[cfg(windows)]
+unsafe fn obs_window_is_main(window: windows_sys::Win32::Foundation::HWND) -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowTextW, GetWindowThreadProcessId};
+    let mut title = [0u16; 512];
+    let len = GetWindowTextW(window, title.as_mut_ptr(), title.len() as i32);
+    // The main window is titled like "OBS 31.0.2 - Profile: … - Scenes: …".
+    if !String::from_utf16_lossy(&title[..len.max(0) as usize]).starts_with("OBS ") {
+        return false;
+    }
+    let mut process_id = 0u32;
+    GetWindowThreadProcessId(window, &mut process_id);
+    let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process_id);
+    if process.is_null() {
+        return false;
+    }
+    let mut path = [0u16; 1024];
+    let mut path_len = path.len() as u32;
+    let ok = QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut path_len);
+    CloseHandle(process);
+    ok != 0
+        && String::from_utf16_lossy(&path[..path_len as usize])
+            .to_lowercase()
+            .ends_with("obs64.exe")
+}
+
+/// Bring OBS's main window to the front, even when it is hidden in the tray.
+/// Returns false when no OBS window was found.
+#[cfg(windows)]
+pub fn show_obs_window() -> bool {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
+    };
+
+    unsafe extern "system" fn visit(window: HWND, found: LPARAM) -> i32 {
+        if obs_window_is_main(window) {
+            *(found as *mut HWND) = window;
+            return 0; // stop
+        }
+        1
+    }
+
+    // SAFETY: `found` outlives the enumeration, and the callback only writes a HWND to it.
+    unsafe {
+        let mut found: HWND = std::ptr::null_mut();
+        EnumWindows(Some(visit), &mut found as *mut HWND as LPARAM);
+        if found.is_null() {
+            return false;
+        }
+        ShowWindow(found, SW_SHOW);
+        ShowWindow(found, SW_RESTORE);
+        SetForegroundWindow(found);
+        true
+    }
+}
+
+#[cfg(not(windows))]
+pub fn show_obs_window() -> bool {
+    false
+}
+
+/// Floating OBS docks we hid, so they can be shown again with OBS.
+#[cfg(windows)]
+static HIDDEN_DOCKS: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
+
+/// Keep floating OBS docks in step with OBS's main window.
+///
+/// When OBS sits in the tray its main window is hidden, but Qt leaves floating
+/// docks (Stats, browser docks, …) on the desktop. They are windows owned by the
+/// main window, so: while it is hidden, hide the ones that are showing; once it is
+/// shown again (our button or OBS's own tray icon), bring back the ones we hid.
+/// Call this regularly; it is cheap.
+#[cfg(windows)]
+pub fn tidy_obs_docks() {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindow, IsWindow, IsWindowVisible, ShowWindow, GW_OWNER, SW_HIDE, SW_SHOWNOACTIVATE,
+    };
+
+    struct Scan {
+        main: HWND,
+        owned_visible: Vec<HWND>,
+    }
+    unsafe extern "system" fn find_main(window: HWND, scan: LPARAM) -> i32 {
+        let scan = &mut *(scan as *mut Scan);
+        if obs_window_is_main(window) {
+            scan.main = window;
+            return 0;
+        }
+        1
+    }
+    unsafe extern "system" fn find_owned(window: HWND, scan: LPARAM) -> i32 {
+        let scan = &mut *(scan as *mut Scan);
+        if IsWindowVisible(window) != 0 && GetWindow(window, GW_OWNER) == scan.main {
+            scan.owned_visible.push(window);
+        }
+        1
+    }
+
+    let mut hidden = HIDDEN_DOCKS.lock().unwrap_or_else(|e| e.into_inner());
+    // SAFETY: `scan` outlives both enumerations; the callbacks only touch it.
+    unsafe {
+        let mut scan = Scan { main: std::ptr::null_mut(), owned_visible: Vec::new() };
+        EnumWindows(Some(find_main), &mut scan as *mut Scan as LPARAM);
+        if scan.main.is_null() {
+            hidden.clear(); // OBS is closed
+            return;
+        }
+        if IsWindowVisible(scan.main) != 0 {
+            for window in hidden.drain(..) {
+                let window = window as HWND;
+                if IsWindow(window) != 0 {
+                    ShowWindow(window, SW_SHOWNOACTIVATE);
+                }
+            }
+            return;
+        }
+        EnumWindows(Some(find_owned), &mut scan as *mut Scan as LPARAM);
+        for window in scan.owned_visible {
+            ShowWindow(window, SW_HIDE);
+            hidden.push(window as usize);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn tidy_obs_docks() {}
 
 /// Whether an OBS process exists right now. Always false off Windows.
 pub fn obs_is_running() -> bool {

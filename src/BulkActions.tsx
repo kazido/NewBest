@@ -92,10 +92,10 @@ export function ConfirmDelete({
           </p>
         )}
         <div className="modal-actions">
-          <button className="danger" onClick={() => go(onConfirm)} disabled={busy} autoFocus>
+          <button className="danger" onClick={() => go(onConfirm)} disabled={busy}>
             {busy ? "Working… large files can take a few seconds" : "Move to Recycle Bin"}
           </button>
-          <button onClick={onCancel} disabled={busy}>
+          <button onClick={onCancel} disabled={busy} autoFocus>
             Cancel
           </button>
         </div>
@@ -105,6 +105,57 @@ export function ConfirmDelete({
 }
 
 /** Pick a game for every selected clip. */
+/** Ask for a name and make a new folder. */
+export function NewFolderDialog({ onSave, onCancel }: { onSave: (name: string) => Promise<void>; onCancel: () => void }) {
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  async function save() {
+    if (!name.trim()) return;
+    setBusy(true);
+    try {
+      await onSave(name.trim());
+    } catch (e) {
+      setProblem(errorMessage(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="modal-back" onMouseDown={onCancel}>
+      <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
+        <h2>New folder</h2>
+        <div className="clip-form">
+          <div className="clip-editor">
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") save();
+                if (e.key === "Escape") {
+                  e.stopPropagation();
+                  onCancel();
+                }
+              }}
+              placeholder="Folder name"
+              aria-label="Folder name"
+              autoFocus
+            />
+            <button className="primary" onClick={save} disabled={busy || !name.trim()}>
+              Create
+            </button>
+            <button onClick={onCancel} disabled={busy}>
+              Cancel
+            </button>
+          </div>
+          {problem && <span className="bad small">{problem}</span>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function GameDialog({
   count,
   onSave,

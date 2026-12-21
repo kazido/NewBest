@@ -15,6 +15,9 @@ export function clock(seconds: number): string {
 }
 
 /** The start a lossless cut will really use: the keyframe at or before it. */
+/** Whether the clip's keyframes (needed for a lossless cut) have arrived. */
+export type KeyframeStatus = "loading" | "ready" | "failed";
+
 export function effectiveStart(trim: TrimState, keyframes: number[]): number {
   if (trim.precise || keyframes.length === 0) return trim.start;
   let best = keyframes[0];
@@ -31,6 +34,7 @@ export function TrimPanel({
   duration,
   time,
   keyframes,
+  keyframeStatus,
   trim,
   onTrim,
   onSeek,
@@ -45,6 +49,7 @@ export function TrimPanel({
   duration: number;
   time: number;
   keyframes: number[];
+  keyframeStatus: KeyframeStatus;
   trim: TrimState;
   onTrim: (trim: TrimState) => void;
   /** `final` is true for the last seek of a drag, which should be exact. */
@@ -66,6 +71,8 @@ export function TrimPanel({
 
   const total = Math.max(duration, 0.1);
   const start = effectiveStart(trim, keyframes);
+  // A lossless cut must know the real keyframes, or the saved start would differ from the one shown.
+  const losslessBlocked = !trim.precise && keyframeStatus !== "ready";
   const pct = (t: number) => `${Math.min(Math.max(t / total, 0), 1) * 100}%`;
   // A few hundred ticks are plenty to see where the keyframes are.
   const ticks = keyframes.filter((_, i) => i % Math.ceil(keyframes.length / 400 || 1) === 0);
@@ -165,7 +172,7 @@ export function TrimPanel({
         </label>
 
         <span className="spacer" />
-        <button className="primary" onClick={save} disabled={saving || trim.end - start < 0.1}>
+        <button className="primary" onClick={save} disabled={saving || losslessBlocked || trim.end - start < 0.1}>
           {saving ? "Saving…" : keepOriginal ? "Save as new clip" : "Save trim"}
         </button>
         <button onClick={onClose} disabled={saving}>
@@ -173,9 +180,20 @@ export function TrimPanel({
         </button>
       </div>
       <div className="muted small trim-note">
-        {!trim.precise && start < trim.start - 0.01
-          ? `Lossless cut: the start moved back to the keyframe at ${clock(start)}.`
-          : "\u00a0"}
+        {losslessBlocked && keyframeStatus === "loading" ? (
+          "Finding keyframes…"
+        ) : losslessBlocked ? (
+          <>
+            Couldn’t read this clip’s keyframes, so a lossless cut isn’t safe.{" "}
+            <button className="link" onClick={() => onTrim({ ...trim, precise: true })}>
+              Use precise cut
+            </button>
+          </>
+        ) : !trim.precise && start < trim.start - 0.01 ? (
+          `Lossless cut: the start moved back to the keyframe at ${clock(start)}.`
+        ) : (
+          "\u00a0"
+        )}
       </div>
       {saved && (
         <div className="good small">

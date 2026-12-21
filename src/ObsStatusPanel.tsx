@@ -6,6 +6,7 @@ import {
   onObsProblem,
   onObsStatus,
   setReplayBuffer,
+  showObs,
   type ObsStatus,
 } from "./api";
 
@@ -63,9 +64,17 @@ export function ObsStatusPanel({ onError }: { onError: (message: string) => void
         <span className={ready ? "dot ready" : "dot idle"} />
         {ready ? "Ready to clip" : "Replay buffer off"}
       </div>
-      <button onClick={() => act(setReplayBuffer(!ready))} disabled={busy}>
-        {ready ? "Turn off" : "Turn on"}
-      </button>
+      <div className="obs-buttons">
+        <button onClick={() => act(setReplayBuffer(!ready))} disabled={busy}>
+          {ready ? "Turn off" : "Turn on"}
+        </button>
+        <button
+          onClick={() => showObs().catch((e) => onError(errorMessage(e)))}
+          title="OBS runs hidden in the background. Open its window to change scenes or settings."
+        >
+          Open OBS
+        </button>
+      </div>
     </div>
   );
 }

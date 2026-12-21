@@ -472,22 +472,31 @@ pub fn reset_reviewed(state: State<'_, AppState>) -> CommandResult<()> {
 }
 
 /// Move every clip marked for deletion to the Recycle Bin and forget it.
-/// Returns how many were removed and how many bytes that freed.
-pub fn apply_pending_deletes(library: &clipdeck_core::library::Library) -> clipdeck_core::Result<(usize, u64)> {
-    let mut count = 0;
-    let mut bytes = 0;
+/// A clip that can't be moved stays marked and is listed in `failed`; the rest still go.
+pub fn apply_pending_deletes(library: &clipdeck_core::library::Library) -> clipdeck_core::Result<Deleted> {
+    let mut done = Deleted { count: 0, bytes: 0, failed: Vec::new() };
     for clip in library.pending_deletes()? {
-        if Path::new(&clip.path).exists() {
-            move_to_bin(Path::new(&clip.path))?;
+        let path = Path::new(&clip.path);
+        if path.exists() {
+            if let Err(e) = move_to_bin(path) {
+                done.failed.push(format!("{}: {e}", clip.title));
+                continue;
+            }
         }
         if let Some(thumb) = &clip.thumb_path {
             let _ = std::fs::remove_file(thumb);
         }
         library.delete(clip.id)?;
-        count += 1;
-        bytes += clip.size_bytes;
+        done.count += 1;
+        done.bytes += clip.size_bytes;
     }
-    Ok((count, bytes))
+    Ok(done)
+}
+
+/// Forget the deletion marks of a cleanup round that was left unfinished.
+#[tauri::command]
+pub fn discard_pending_deletes(state: State<'_, AppState>) -> CommandResult<usize> {
+    state.library.clear_pending_deletes().map_err(|e| e.to_string())
 }
 
 /// Mark a clip as waiting to be deleted (hidden everywhere), or bring it back.
@@ -501,13 +510,15 @@ pub fn mark_pending_delete(state: State<'_, AppState>, id: i64, pending: bool) -
 pub struct Deleted {
     count: usize,
     bytes: u64,
+    /// Clips that could not be moved to the Recycle Bin, with the reason.
+    failed: Vec<String>,
 }
 
 /// Carry out the deletions marked during a cleanup round.
 #[tauri::command]
 pub async fn finish_pending_deletes(state: State<'_, AppState>) -> CommandResult<Deleted> {
     let library = state.library.clone();
-    blocking(move || apply_pending_deletes(&library).map(|(count, bytes)| Deleted { count, bytes })).await
+    blocking(move || apply_pending_deletes(&library)).await
 }
 
 /// Save a clip's note.
@@ -677,8 +688,10 @@ pub async fn list_dirs(state: State<'_, AppState>) -> CommandResult<Vec<String>>
 #[tauri::command]
 pub async fn create_folder(state: State<'_, AppState>, parent: String, name: String) -> CommandResult<String> {
     let root = clips_root(&state)?;
+    let library = state.library.clone();
     blocking(move || {
         let path = clipdeck_core::organize::create_folder(&root, Path::new(&parent), &name)?;
+        library.add_new_folder(&path);
         Ok(path.to_string_lossy().into_owned())
     })
     .await

@@ -94,6 +94,9 @@ pub struct ObsSettings {
 pub struct Library {
     conn: Mutex<Connection>,
     thumbs_dir: PathBuf,
+    /// Folders made in ClipDeck since it started. Shown even while empty; other empty
+    /// folders on the drive are not, as programs keep their own folders in Videos.
+    new_folders: Mutex<Vec<PathBuf>>,
 }
 
 /// One indexed clip, as sent to the UI.
@@ -284,6 +287,7 @@ impl Library {
         Ok(Self {
             conn: Mutex::new(db::open(db_path)?),
             thumbs_dir: thumbs_dir.to_path_buf(),
+            new_folders: Mutex::new(Vec::new()),
         })
     }
 
@@ -484,6 +488,14 @@ impl Library {
                 }),
             }
         }
+        // Folders made in ClipDeck this session are shown while still empty.
+        let new_folders = self.new_folders.lock().unwrap_or_else(|e| e.into_inner());
+        for dir in new_folders.iter().filter(|d| d.parent() == Some(Path::new(parent)) && d.is_dir()) {
+            let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            if !name.is_empty() && !folders.iter().any(|f| f.name.eq_ignore_ascii_case(&name)) {
+                folders.push(Folder { path: format!("{prefix}{name}"), name, clip_count: 0, thumbs: Vec::new() });
+            }
+        }
         folders.sort_by_key(|f| f.name.to_lowercase());
         Ok(folders)
     }
@@ -491,6 +503,11 @@ impl Library {
     pub fn get(&self, id: i64) -> Result<Option<Clip>> {
         let sql = format!("SELECT {CLIP_COLUMNS} FROM clips WHERE id = ?1");
         Ok(self.conn().query_row(&sql, [id], clip_from_row).optional()?)
+    }
+
+    /// Remember a folder made in ClipDeck, so it shows while it is empty.
+    pub fn add_new_folder(&self, path: &Path) {
+        self.new_folders.lock().unwrap_or_else(|e| e.into_inner()).push(path.to_path_buf());
     }
 
     // --- games ---------------------------------------------------------------
@@ -833,6 +850,11 @@ impl Library {
         self.conn()
             .execute("UPDATE clips SET pending_delete = ?2 WHERE id = ?1", params![id, pending as i64])?;
         Ok(())
+    }
+
+    /// Bring back every clip waiting to be deleted (a cleanup round left unfinished).
+    pub fn clear_pending_deletes(&self) -> Result<usize> {
+        Ok(self.conn().execute("UPDATE clips SET pending_delete = 0 WHERE pending_delete = 1", [])?)
     }
 
     /// Clips waiting to be deleted.

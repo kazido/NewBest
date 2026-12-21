@@ -144,6 +144,19 @@ pub fn launch_obs() -> CommandResult<()> {
     obs::launch_obs(&exe).map_err(|e| format!("Could not start OBS: {e}"))
 }
 
+/// Show OBS's window (it normally runs hidden in the tray), starting OBS first if needed.
+#[tauri::command]
+pub fn show_obs() -> CommandResult<()> {
+    if obs::show_obs_window() {
+        return Ok(());
+    }
+    if obs::obs_is_running() {
+        return Err("OBS is running but its window could not be found. Use the OBS icon in the system tray.".into());
+    }
+    let exe = obs::find_obs(None).ok_or("Could not find OBS. Is it installed in the default location?")?;
+    obs::launch_obs(&exe).map_err(|e| format!("Could not start OBS: {e}"))
+}
+
 fn setup_config(state: &AppState) -> Result<ObsConfig, String> {
     let settings = state.library.obs_settings().map_err(|e| e.to_string())?;
     Ok(ObsConfig {

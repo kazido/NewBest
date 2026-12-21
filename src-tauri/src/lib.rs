@@ -35,7 +35,8 @@ pub fn run() {
             let data_dir = app.path().app_data_dir()?;
             let library = Library::open(&data_dir.join("clipdeck.db"), &data_dir.join("thumbs"))?;
             let source_dir = library.source_dir()?;
-            let _ = commands::library::apply_pending_deletes(&library);
+            // A cleanup round never finished (e.g. a crash): nothing is deleted without "Finish".
+            let _ = library.clear_pending_deletes();
 
             // The webview may only load local files from folders we allow.
             let scope = app.asset_protocol_scope();
@@ -101,6 +102,11 @@ pub fn run() {
 
             obs::autostart(app.handle());
             obs::connect(app.handle());
+            // Keep OBS's floating docks hidden while OBS is in the tray.
+            std::thread::spawn(|| loop {
+                clipdeck_core::obs::tidy_obs_docks();
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            });
 
             if source_dir.is_some() {
                 // Catch up on anything that changed while the app was closed,
@@ -130,6 +136,7 @@ pub fn run() {
             commands::library::delete_clips,
             commands::library::mark_pending_delete,
             commands::library::finish_pending_deletes,
+            commands::library::discard_pending_deletes,
             commands::library::set_clip_tags,
             commands::library::list_tags,
             commands::library::list_tag_infos,
@@ -163,6 +170,7 @@ pub fn run() {
             obs::get_obs_settings,
             obs::set_obs_settings,
             obs::launch_obs,
+            obs::show_obs,
             obs::read_obs_setup,
             obs::apply_obs_setup,
             commands::app::get_app_prefs,
@@ -178,10 +186,10 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {
-            // Deletions chosen in a cleanup round are carried out when the app closes.
+            // A cleanup round left open when the app closes deletes nothing.
             if let tauri::RunEvent::Exit = event {
                 if let Some(state) = app.try_state::<state::AppState>() {
-                    let _ = commands::library::apply_pending_deletes(&state.library);
+                    let _ = state.library.clear_pending_deletes();
                 }
             }
         });

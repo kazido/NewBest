@@ -4,10 +4,10 @@ import { useMenu } from "./ContextMenu";
 import { useNotice } from "./Notice";
 import { useGameIcons } from "./GameIcons";
 import * as mpv from "./mpv";
-import { ConfirmDelete, GameDialog, SelectionBar, TagDialog } from "./BulkActions";
+import { ConfirmDelete, GameDialog, NewFolderDialog, SelectionBar, TagDialog } from "./BulkActions";
 import { AddClipsDialog } from "./MoveDialogs";
 import { FilterMenu, StatusChip } from "./FilterMenu";
-import { errorMessage, fileUrl, copyClipFile, copyClipFiles, deleteClips, listGames, listTagInfos, moveClips, pickFolder, renameClip, revealInFolder, setClipGame, setClipTags, setFavorite, type Clip, type ClipQuery, type Folder } from "./api";
+import { errorMessage, fileUrl, createFolder, copyClipFile, copyClipFiles, deleteClips, listGames, listTagInfos, moveClips, pickFolder, renameClip, revealInFolder, setClipGame, setClipTags, setFavorite, type Clip, type ClipQuery, type Folder } from "./api";
 import { gameColor, formatBytes, formatDate, formatDuration, formatFps } from "./format";
 
 const MIN_CARD_WIDTH = 260;
@@ -28,6 +28,7 @@ interface Props {
   onClipChange: (clip: Clip) => void;
   onOpenFolder: (path: string) => void;
   layout: "folders" | "all";
+  onLayoutChange: (layout: "folders" | "all") => void;
   filters: Filters;
   onFiltersChange: (filters: Filters) => void;
   /** Tells the app the clips in the order they are shown, for the player's arrows. */
@@ -38,6 +39,8 @@ interface Props {
   onFocused?: () => void;
   /** Reload the lists after clips were removed. */
   onRefresh: () => void;
+  /** True while the lists are being fetched. */
+  loading?: boolean;
 }
 
 export type GroupBy = "none" | "game" | "month";
@@ -136,6 +139,7 @@ export function Library(props: Props) {
     onOrder(shownClips);
   });
   const empty = sections.length === 0;
+  const filtered = filters.games.length > 0 || filters.tags.length > 0 || filters.favoritesOnly;
 
   // ---- selecting clips ----
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -144,6 +148,8 @@ export function Library(props: Props) {
   const [pickingGame, setPickingGame] = useState(false);
   const [pickingTags, setPickingTags] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [newFolder, setNewFolder] = useState(false);
+  const showBackMenu = useMenu();
   const [drag, setDrag] = useState<{ count: number; x: number; y: number } | null>(null);
   const chosen = shownClips.filter((c) => selected.has(c.id));
   const notify = useNotice();
@@ -308,6 +314,16 @@ export function Library(props: Props) {
           {folders.length > 0 && `${plural(folders.length, "folder")}, `}
           {plural(shownClips.length, "clip")}
         </span>
+        <div className="layout-toggle" role="group" aria-label="Library view">
+          <button className={props.layout === "folders" ? "on" : ""} onClick={() => props.onLayoutChange("folders")} title="Folders, as on your drive">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M3 6a1 1 0 011-1h5l2 2h9a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1z" /></svg>
+            Folders
+          </button>
+          <button className={props.layout === "all" ? "on" : ""} onClick={() => props.onLayoutChange("all")} title="Every clip together">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>
+            All clips
+          </button>
+        </div>
         <FilterMenu
           filters={filters}
           onFiltersChange={onFiltersChange}
@@ -318,9 +334,38 @@ export function Library(props: Props) {
         />
       </div>
 
-      {empty ? (
+      <div
+        style={{ display: "contents" }}
+        onContextMenu={(e) => {
+          if (props.layout === "folders") showBackMenu(e, [{ label: "New folder…", onClick: () => setNewFolder(true) }]);
+        }}
+      >
+      {empty && props.loading ? (
+        <div className="empty loading-hint">
+          <p>Loading clips…</p>
+        </div>
+      ) : empty ? (
         <div className="empty">
-          <p>{searching || filters.games.length > 0 || filters.tags.length > 0 || filters.favoritesOnly ? "No clips match." : "No clips in this folder yet."}</p>
+          {searching || filtered ? (
+            <>
+              <p>No clips match.</p>
+              <div className="empty-actions">
+                {searching && <button onClick={() => onQueryChange({ ...query, search: "" })}>Clear search</button>}
+                {filtered && (
+                  <button onClick={() => onFiltersChange({ ...filters, games: [], tags: [], favoritesOnly: false })}>Clear filters</button>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <p>No clips in this folder yet.</p>
+              {props.layout === "folders" && currentDir !== rootDir && (
+                <div className="empty-actions">
+                  <button onClick={() => setAdding(true)}>Add clips…</button>
+                </div>
+              )}
+            </>
+          )}
         </div>
       ) : (
         <Grid
@@ -333,12 +378,24 @@ export function Library(props: Props) {
           onFocused={props.onFocused}
         />
       )}
+      </div>
 
+      {newFolder && (
+        <NewFolderDialog
+          onCancel={() => setNewFolder(false)}
+          onSave={async (name) => {
+            await createFolder(currentDir || rootDir, name);
+            setNewFolder(false);
+            props.onRefresh();
+            notify(`Made folder ${name}.`);
+          }}
+        />
+      )}
       {selected.size > 0 && (
         <SelectionBar
           count={selected.size}
           allFavorite={chosen.every((c) => c.favorite)}
-          onFavorite={() => favoriteSelected().catch((e) => alert(errorMessage(e)))}
+          onFavorite={() => favoriteSelected().catch((e) => notify(errorMessage(e), "bad"))}
           onGame={() => setPickingGame(true)}
           onMove={() => chooseAndMove(chosen)}
           onTags={() => setPickingTags(true)}
@@ -583,7 +640,7 @@ function ClipCard({
     try {
       onChange(await renameClip(clip.id, name));
     } catch (e) {
-      alert(errorMessage(e));
+      notify(errorMessage(e), "bad");
     }
   }
 
@@ -652,7 +709,7 @@ function ClipCard({
           aria-label="Favorite"
           onClick={(e) => {
             e.stopPropagation();
-            setFavorite(clip.id, !clip.favorite).then(onChange).catch((err) => alert(errorMessage(err)));
+            setFavorite(clip.id, !clip.favorite).then(onChange).catch((err) => notify(errorMessage(err), "bad"));
           }}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill={clip.favorite ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
@@ -746,9 +803,14 @@ function FolderCard({ folder, onOpen }: { folder: Folder; onOpen: (path: string)
             />
           );
         })}
+        {folder.thumbs.length === 0 && (
+          <svg className="folder-empty" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+            <path d="M3 6a1 1 0 011-1h5l2 2h9a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1z" />
+          </svg>
+        )}
       </div>
       <div className="card-title">{folder.name}</div>
-      <div className="card-meta">{plural(folder.clipCount, "clip")}</div>
+      <div className="card-meta">{folder.clipCount === 0 ? "Empty" : plural(folder.clipCount, "clip")}</div>
     </button>
   );
 }

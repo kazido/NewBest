@@ -157,7 +157,16 @@ export async function loadFile(path: string): Promise<void> {
 }
 
 export const stop = () => command("stop");
-export const setPaused = (paused: boolean) => setProperty("pause", paused);
+// Pause/resume requests go out strictly one after another, so a quick
+// "pause, then resume" from a short scrub can never be applied the wrong way round.
+let pauseChain: Promise<unknown> = Promise.resolve();
+export const setPaused = (paused: boolean) => {
+  const next = pauseChain.catch(() => {}).then(() => setProperty("pause", paused));
+  pauseChain = next;
+  return next;
+};
+/** Whether mpv itself (not our copy of the state) is paused right now. */
+export const isPausedNow = async () => (await getProperty("pause", "flag")) === true;
 /** Flip play/pause inside mpv itself, so it can never disagree with our copy of the state. */
 export const togglePause = () => command("cycle", ["pause"]);
 /**

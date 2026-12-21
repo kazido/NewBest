@@ -4,7 +4,7 @@ import {
   errorMessage,
   getObsSettings,
   getObsStatus,
-  launchObs,
+  showObs,
   onObsStatus,
   readObsSetup,
   setObsSettings,
@@ -134,7 +134,7 @@ function ObsGuide({ onNext }: { onNext: () => void }) {
             <button onClick={connect} disabled={busy}>
               Connect
             </button>
-            <button onClick={() => launchObs().catch((e) => setProblem(errorMessage(e)))} title="Start OBS for you">
+            <button onClick={() => showObs().catch((e) => setProblem(errorMessage(e)))} title="Open OBS (starts it if needed)">
               Open OBS
             </button>
           </div>
