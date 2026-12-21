@@ -102,3 +102,10 @@ export function timeAgo(ms: number, now = Date.now()): string {
   if (days < 14) return days === 1 ? "yesterday" : `${days} days ago`;
   return formatDate(ms);
 }
+
+/** A run as players say it: "100%", "34-87%" from a start position, "49%". Null if unknown. */
+export function formatRun(run: { result: string | null; startPercent: number | null; endPercent: number | null }): string | null {
+  if (run.result === "completed") return "100%";
+  if (run.endPercent === null) return null;
+  return run.startPercent ? `${run.startPercent}-${run.endPercent}%` : `${run.endPercent}%`;
+}

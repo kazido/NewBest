@@ -57,6 +57,29 @@ export interface Clip {
   tags: string[];
   reviewed: boolean;
   notes: string;
+  /** The Geometry Dash run this clip shows, if it is linked to a level. */
+  run: GdRun | null;
+}
+
+/** A Geometry Dash level, known by its ID (names are not unique). */
+export interface GdLevel {
+  levelId: number;
+  name: string;
+  creator: string;
+  stars: number;
+}
+
+/** A clip saved with Alt+S while in a level only knows the level. */
+export interface GdRun {
+  level: GdLevel;
+  attempt: number | null;
+  startPercent: number | null;
+  endPercent: number | null;
+  practice: boolean;
+  startPos: boolean;
+  /** "died", "completed", "in_progress", ... null when only the level is known. */
+  result: string | null;
+  newBest: boolean;
 }
 
 export type SortKey = "date" | "name" | "duration" | "size";

@@ -66,6 +66,27 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE games ADD COLUMN exe_path TEXT;",
     // 9: a color for each tag
     "ALTER TABLE tags ADD COLUMN color TEXT;",
+    // 10: Geometry Dash levels, and the run each GD clip shows
+    "CREATE TABLE gd_levels (
+        level_id       INTEGER PRIMARY KEY,
+        level_name     TEXT NOT NULL,
+        creator        TEXT NOT NULL DEFAULT '',
+        stars          INTEGER NOT NULL DEFAULT 0,
+        level_length   INTEGER NOT NULL DEFAULT 0,
+        last_played_ms INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE gd_runs (
+        clip_id       INTEGER PRIMARY KEY REFERENCES clips(id) ON DELETE CASCADE,
+        level_id      INTEGER NOT NULL REFERENCES gd_levels(level_id),
+        attempt       INTEGER,
+        start_percent INTEGER,
+        end_percent   INTEGER,
+        practice      INTEGER NOT NULL DEFAULT 0,
+        start_pos     INTEGER NOT NULL DEFAULT 0,
+        result        TEXT,
+        new_best      INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX gd_runs_level ON gd_runs(level_id);",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

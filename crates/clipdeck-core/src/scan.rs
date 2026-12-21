@@ -260,6 +260,9 @@ pub fn export_trim(
         if !original.tags.is_empty() {
             library.set_tags(new_id, &original.tags)?;
         }
+        if let Some(run) = &original.run {
+            library.set_gd_run(new_id, run, original.created_at_ms)?;
+        }
     }
     Ok(new_id)
 }

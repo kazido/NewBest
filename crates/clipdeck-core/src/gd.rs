@@ -10,10 +10,16 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::library::{GdLevel, GdRun};
+
 /// Lead-in before the attempt when the end of the attempt before it is unknown.
 const LEAD_IN_MS: i64 = 1_500;
 /// How much of the end is kept when the capture time is unknown.
 const TAIL_MS: i64 = 3_000;
+
+/// How much of the log's end is read at startup, to learn the level being
+/// played and recent attempt ends.
+const STARTUP_READ_BYTES: u64 = 64 * 1024;
 
 /// One attempt the player asked to clip.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -29,9 +35,15 @@ pub struct Capture {
     #[serde(default)]
     pub creator: String,
     #[serde(default)]
+    pub stars: i64,
+    #[serde(default)]
+    pub length: i64,
+    #[serde(default)]
     pub attempt: i64,
     #[serde(default)]
     pub practice: bool,
+    #[serde(default)]
+    pub start_pos: bool,
     #[serde(default)]
     pub start_percent: i64,
     #[serde(default)]
@@ -57,6 +69,26 @@ impl Capture {
             format!("{}%", self.end_percent)
         }
     }
+
+    /// The run to store with the captured clip.
+    pub fn to_run(&self) -> GdRun {
+        GdRun {
+            level: GdLevel {
+                level_id: self.level_id,
+                name: self.level_name.clone(),
+                creator: self.creator.clone(),
+                stars: self.stars,
+                length: self.length,
+            },
+            attempt: Some(self.attempt),
+            start_percent: Some(self.start_percent),
+            end_percent: Some(if self.result == "completed" { 100 } else { self.end_percent }),
+            practice: self.practice,
+            start_pos: self.start_pos,
+            result: Some(self.result.clone()),
+            new_best: self.new_best,
+        }
+    }
 }
 
 /// Where the mod writes its log.
@@ -64,38 +96,114 @@ pub fn log_path() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("ClipDeck").join("gd-attempts.jsonl"))
 }
 
-/// The capture in one log line, if it is one.
-pub fn parse_capture(line: &str) -> Option<Capture> {
-    let value: serde_json::Value = serde_json::from_str(line).ok()?;
-    if value.get("type")?.as_str()? != "capture" {
-        return None;
+/// A level as the mod writes it on entering.
+#[derive(Deserialize)]
+struct LevelLine {
+    level_id: i64,
+    #[serde(default)]
+    level_name: String,
+    #[serde(default)]
+    creator: String,
+    #[serde(default)]
+    stars: i64,
+    #[serde(default)]
+    length: i64,
+}
+
+impl From<LevelLine> for GdLevel {
+    fn from(l: LevelLine) -> Self {
+        GdLevel { level_id: l.level_id, name: l.level_name, creator: l.creator, stars: l.stars, length: l.length }
     }
-    serde_json::from_value(value).ok()
 }
 
-fn attempt_end(line: &str) -> Option<i64> {
-    let value: serde_json::Value = serde_json::from_str(line).ok()?;
-    (value.get("type")?.as_str()? == "attempt").then(|| value.get("end_ms")?.as_i64()).flatten()
+/// One line of the mod's log.
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum LogLine {
+    Attempt {
+        end_ms: i64,
+        /// Attempt lines name their level too, so the level is known even when
+        /// its "level_enter" line is older than the part read at startup.
+        #[serde(flatten)]
+        level: Option<LevelLine>,
+    },
+    Capture(Capture),
+    LevelEnter(LevelLine),
+    LevelExit,
+    #[serde(other)]
+    Other,
 }
 
-/// Reads lines added to the log since the last look. Starts at the end of the
-/// file, so captures from before ClipDeck started are ignored.
+/// Reads lines added to the log since the last look. Captures written before
+/// ClipDeck started are ignored, but the end of the log is read at startup to
+/// know the level being played and where recent attempts ended.
 pub struct LogTail {
     path: PathBuf,
     offset: u64,
-    partial: String,
+    /// Bytes after the last complete line, kept for the next read.
+    partial: Vec<u8>,
     /// End times of recent attempts, to find where the one before a capture ended.
     recent_ends: Vec<i64>,
+    /// The level open in the game right now, if any.
+    current_level: Option<GdLevel>,
 }
 
 impl LogTail {
     pub fn new(path: PathBuf) -> Self {
-        let offset = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-        Self { path, offset, partial: String::new(), recent_ends: Vec::new() }
+        let len = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        let start = len.saturating_sub(STARTUP_READ_BYTES);
+        let mut tail = Self { path, offset: start, partial: Vec::new(), recent_ends: Vec::new(), current_level: None };
+        let mut lines = tail.read_new_lines();
+        if start > 0 && !lines.is_empty() {
+            lines.remove(0); // probably cut in the middle
+        }
+        for line in &lines {
+            tail.apply(line); // old captures are dropped
+        }
+        tail
+    }
+
+    /// The level open in the game right now, as far as the log says.
+    pub fn current_level(&self) -> Option<&GdLevel> {
+        self.current_level.as_ref()
     }
 
     /// New captures since the last call.
     pub fn poll(&mut self) -> Vec<Capture> {
+        self.read_new_lines().iter().filter_map(|line| self.apply(line)).collect()
+    }
+
+    /// Note what one line says; returns it if it is a capture.
+    fn apply(&mut self, line: &str) -> Option<Capture> {
+        match serde_json::from_str::<LogLine>(line).ok()? {
+            LogLine::Attempt { end_ms, level } => {
+                if let Some(l) = level {
+                    self.current_level = Some(l.into());
+                }
+                self.recent_ends.push(end_ms);
+                if self.recent_ends.len() > 50 {
+                    self.recent_ends.remove(0);
+                }
+                None
+            }
+            LogLine::Capture(mut capture) => {
+                capture.prev_end_ms = self.recent_ends.iter().copied().filter(|&e| e <= capture.start_ms).max();
+                Some(capture)
+            }
+            LogLine::LevelEnter(l) => {
+                self.current_level = Some(l.into());
+                None
+            }
+            LogLine::LevelExit => {
+                self.current_level = None;
+                None
+            }
+            LogLine::Other => None,
+        }
+    }
+
+    /// Complete lines added since the last read; an unfinished last line waits.
+    fn read_new_lines(&mut self) -> Vec<String> {
         let Ok(mut file) = File::open(&self.path) else { return Vec::new() };
         let len = file.metadata().map(|m| m.len()).unwrap_or(0);
         if len < self.offset {
@@ -106,29 +214,16 @@ impl LogTail {
         if len == self.offset || file.seek(SeekFrom::Start(self.offset)).is_err() {
             return Vec::new();
         }
-        let mut added = String::new();
-        let Ok(read) = file.read_to_string(&mut added) else { return Vec::new() };
+        let Ok(read) = file.read_to_end(&mut self.partial) else { return Vec::new() };
         self.offset += read as u64;
-        self.partial.push_str(&added);
-
-        // Keep an unfinished last line for next time.
-        let complete = match self.partial.rfind('\n') {
-            Some(i) => self.partial.drain(..=i).collect::<String>(),
-            None => return Vec::new(),
-        };
-        let mut captures = Vec::new();
-        for line in complete.lines() {
-            if let Some(mut capture) = parse_capture(line) {
-                capture.prev_end_ms = self.recent_ends.iter().copied().filter(|&e| e <= capture.start_ms).max();
-                captures.push(capture);
-            } else if let Some(end) = attempt_end(line) {
-                self.recent_ends.push(end);
-                if self.recent_ends.len() > 50 {
-                    self.recent_ends.remove(0);
-                }
+        // Decode only complete lines, so a character split between reads stays whole.
+        match self.partial.iter().rposition(|&b| b == b'\n') {
+            Some(i) => {
+                let complete: Vec<u8> = self.partial.drain(..=i).collect();
+                String::from_utf8_lossy(&complete).lines().map(str::to_string).collect()
             }
+            None => Vec::new(),
         }
-        captures
     }
 }
 
@@ -151,13 +246,30 @@ mod tests {
     use super::*;
 
     fn capture(start_ms: i64, end_ms: i64) -> Capture {
-        parse_capture(&format!(r#"{{"type":"capture","start_ms":{start_ms},"end_ms":{end_ms},"level_name":"X"}}"#)).unwrap()
+        serde_json::from_str(&format!(r#"{{"start_ms":{start_ms},"end_ms":{end_ms},"level_name":"X"}}"#)).unwrap()
+    }
+
+    fn tail_with(dir_name: &str, text: &str) -> (LogTail, PathBuf, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("clipdeck-gd-{dir_name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("log.jsonl");
+        std::fs::write(&path, text).unwrap();
+        (LogTail::new(path.clone()), path, dir)
     }
 
     #[test]
-    fn ignores_attempt_lines() {
-        assert!(parse_capture(r#"{"type":"attempt","start_ms":1,"end_ms":2}"#).is_none());
-        assert!(parse_capture("not json").is_none());
+    fn tracks_the_current_level() {
+        let (mut tail, path, dir) = tail_with(
+            "level",
+            "{\"type\":\"level_enter\",\"level_id\":7,\"level_name\":\"Wave\",\"creator\":\"M\"}\n",
+        );
+        assert_eq!(tail.current_level().map(|l| l.level_id), Some(7)); // read at startup
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        writeln!(f, "{{\"type\":\"level_exit\"}}\nnot json\n{{\"type\":\"something_new\"}}").unwrap();
+        assert!(tail.poll().is_empty());
+        assert!(tail.current_level().is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -179,12 +291,8 @@ mod tests {
 
     #[test]
     fn tail_reads_only_new_complete_lines() {
-        let dir = std::env::temp_dir().join(format!("clipdeck-gd-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("log.jsonl");
-        std::fs::write(&path, "{\"type\":\"capture\",\"start_ms\":1,\"end_ms\":2}\n").unwrap();
-        let mut tail = LogTail::new(path.clone());
-        assert!(tail.poll().is_empty()); // old lines ignored
+        let (mut tail, path, dir) = tail_with("tail", "{\"type\":\"capture\",\"start_ms\":1,\"end_ms\":2}\n");
+        assert!(tail.poll().is_empty()); // old captures ignored
 
         use std::io::Write;
         let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();

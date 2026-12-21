@@ -130,6 +130,37 @@ pub struct Clip {
     pub reviewed: bool,
     /// A free-text note.
     pub notes: String,
+    /// The Geometry Dash run this clip shows, if it is linked to a level.
+    pub run: Option<GdRun>,
+}
+
+/// A Geometry Dash level, known by its ID (names are not unique).
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GdLevel {
+    pub level_id: i64,
+    pub name: String,
+    pub creator: String,
+    pub stars: i64,
+    /// GD's length class (0 tiny .. 4 XL, 5 platformer); not returned with clips.
+    #[serde(default)]
+    pub length: i64,
+}
+
+/// The run a clip shows. A clip saved with Alt+S while in a level knows only
+/// the level, so the run details are optional.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GdRun {
+    pub level: GdLevel,
+    pub attempt: Option<i64>,
+    pub start_percent: Option<i64>,
+    pub end_percent: Option<i64>,
+    pub practice: bool,
+    pub start_pos: bool,
+    /// "died", "completed", "in_progress", ... None when only the level is known.
+    pub result: Option<String>,
+    pub new_best: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -429,7 +460,7 @@ impl Library {
         // A clip is directly inside a folder when its path starts with the
         // folder and has no further separator after that.
         let sql = format!(
-            "SELECT {CLIP_COLUMNS} FROM clips
+            "SELECT {CLIP_COLUMNS} FROM {CLIP_FROM}
              WHERE status != 'missing' AND pending_delete = 0
                AND (?1 IS NULL OR title LIKE ?1 ESCAPE '\\' OR file_name LIKE ?1 ESCAPE '\\'
                     OR notes LIKE ?1 ESCAPE '\\'
@@ -501,8 +532,37 @@ impl Library {
     }
 
     pub fn get(&self, id: i64) -> Result<Option<Clip>> {
-        let sql = format!("SELECT {CLIP_COLUMNS} FROM clips WHERE id = ?1");
+        let sql = format!("SELECT {CLIP_COLUMNS} FROM {CLIP_FROM} WHERE id = ?1");
         Ok(self.conn().query_row(&sql, [id], clip_from_row).optional()?)
+    }
+
+    // --- Geometry Dash ---------------------------------------------------------
+
+    /// Link a clip to a level (adding or updating the level) and record its run.
+    pub fn set_gd_run(&self, clip_id: i64, run: &GdRun, played_ms: i64) -> Result<()> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let l = &run.level;
+        tx.execute(
+            "INSERT INTO gd_levels (level_id, level_name, creator, stars, level_length, last_played_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(level_id) DO UPDATE SET
+                level_name = excluded.level_name, creator = excluded.creator, stars = excluded.stars,
+                level_length = excluded.level_length,
+                last_played_ms = max(last_played_ms, excluded.last_played_ms)",
+            params![l.level_id, l.name, l.creator, l.stars, l.length, played_ms],
+        )?;
+        tx.execute(
+            "INSERT OR REPLACE INTO gd_runs
+                (clip_id, level_id, attempt, start_percent, end_percent, practice, start_pos, result, new_best)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                clip_id, l.level_id, run.attempt, run.start_percent, run.end_percent,
+                run.practice, run.start_pos, run.result, run.new_best
+            ],
+        )?;
+        tx.commit()?;
+        Ok(())
     }
 
     /// Remember a folder made in ClipDeck, so it shows while it is empty.
@@ -663,7 +723,7 @@ impl Library {
     /// Like `cleanup_batch`, but only clips recorded more than `days` days ago.
     pub fn cleanup_batch_older(&self, count: usize, days: Option<u32>) -> Result<Vec<Clip>> {
         let sql = format!(
-            "SELECT {CLIP_COLUMNS} FROM clips
+            "SELECT {CLIP_COLUMNS} FROM {CLIP_FROM}
              WHERE status != 'missing' AND pending_delete = 0 AND favorite = 0 AND reviewed = 0
                AND NOT EXISTS (SELECT 1 FROM clip_tags WHERE clip_tags.clip_id = clips.id)
                AND (?2 IS NULL OR created_at_ms < ?2)
@@ -766,7 +826,7 @@ impl Library {
             .query_map([], |row| Ok(Usage { name: row.get(0)?, clips: row.get(1)?, bytes: row.get(2)? }))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let largest = conn
-            .prepare(&format!("SELECT {CLIP_COLUMNS} FROM clips WHERE {live} ORDER BY size_bytes DESC LIMIT 10"))?
+            .prepare(&format!("SELECT {CLIP_COLUMNS} FROM {CLIP_FROM} WHERE {live} ORDER BY size_bytes DESC LIMIT 10"))?
             .query_map([], clip_from_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let mut aged = Vec::new();
@@ -859,7 +919,7 @@ impl Library {
 
     /// Clips waiting to be deleted.
     pub fn pending_deletes(&self) -> Result<Vec<Clip>> {
-        let sql = format!("SELECT {CLIP_COLUMNS} FROM clips WHERE pending_delete = 1");
+        let sql = format!("SELECT {CLIP_COLUMNS} FROM {CLIP_FROM} WHERE pending_delete = 1");
         let conn = self.conn();
         let mut stmt = conn.prepare(&sql)?;
         let clips = stmt.query_map([], clip_from_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
@@ -1025,7 +1085,15 @@ const CLIP_COLUMNS: &str = "id, path, file_name, title, size_bytes, created_at_m
      (SELECT group_concat(name, char(31)) FROM (
           SELECT t.name AS name FROM clip_tags ct JOIN tags t ON t.id = ct.tag_id
           WHERE ct.clip_id = clips.id ORDER BY t.name COLLATE NOCASE)), \
-     reviewed, notes";
+     reviewed, notes, \
+     gd_runs.level_id, gd_levels.level_name, gd_levels.creator, gd_levels.stars, \
+     gd_runs.attempt, gd_runs.start_percent, gd_runs.end_percent, gd_runs.practice, \
+     gd_runs.start_pos, gd_runs.result, gd_runs.new_best";
+
+/// Clips with their Geometry Dash run, if they have one.
+const CLIP_FROM: &str = "clips \
+     LEFT JOIN gd_runs ON gd_runs.clip_id = clips.id \
+     LEFT JOIN gd_levels ON gd_levels.level_id = gd_runs.level_id";
 
 fn clip_from_row(row: &Row<'_>) -> rusqlite::Result<Clip> {
     Ok(Clip {
@@ -1054,6 +1122,25 @@ fn clip_from_row(row: &Row<'_>) -> rusqlite::Result<Clip> {
             .unwrap_or_default(),
         reviewed: row.get::<_, i64>(20)? != 0,
         notes: row.get(21)?,
+        run: match row.get::<_, Option<i64>>(22)? {
+            None => None,
+            Some(level_id) => Some(GdRun {
+                level: GdLevel {
+                    level_id,
+                    name: row.get(23)?,
+                    creator: row.get(24)?,
+                    stars: row.get(25)?,
+                    length: 0,
+                },
+                attempt: row.get(26)?,
+                start_percent: row.get(27)?,
+                end_percent: row.get(28)?,
+                practice: row.get::<_, i64>(29)? != 0,
+                start_pos: row.get::<_, i64>(30)? != 0,
+                result: row.get(31)?,
+                new_best: row.get::<_, i64>(32)? != 0,
+            }),
+        },
     })
 }
 
@@ -1086,4 +1173,59 @@ pub(crate) fn system_time_ms(t: SystemTime) -> i64 {
     t.duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod gd_tests {
+    use super::*;
+
+    fn add_clip(library: &Library, path: &str) -> i64 {
+        let conn = library.conn();
+        conn.execute(
+            "INSERT INTO clips (path, file_name, title, size_bytes, file_mtime_ms, created_at_ms, imported_at_ms,
+                duration_ms, width, height, fps_num, fps_den, video_codec, container, audio_tracks, status)
+             VALUES (?1, 'a.mp4', 'a', 1, 0, 0, 0, 1000, 1920, 1080, 60, 1, 'h264', 'mp4', 1, 'ok')",
+            [path],
+        )
+        .unwrap();
+        conn.last_insert_rowid()
+    }
+
+    fn run(level_id: i64, end: Option<i64>) -> GdRun {
+        GdRun {
+            level: GdLevel { level_id, name: "Wave".into(), creator: "M".into(), stars: 2, length: 1 },
+            attempt: end.map(|_| 12),
+            start_percent: end.map(|_| 0),
+            end_percent: end,
+            practice: false,
+            start_pos: false,
+            result: end.map(|_| "died".into()),
+            new_best: true,
+        }
+    }
+
+    #[test]
+    fn run_round_trip_replace_and_cascade() {
+        let root = std::env::temp_dir().join(format!("clipdeck-gdrun-{}", std::process::id()));
+        let library = Library::open(&root.join("t.db"), &root.join("thumbs")).unwrap();
+        let id = add_clip(&library, "C:\\clips\\a.mp4");
+        assert_eq!(library.get(id).unwrap().unwrap().run, None);
+
+        library.set_gd_run(id, &run(7, Some(49)), 10).unwrap();
+        let got = library.get(id).unwrap().unwrap().run.unwrap();
+        assert_eq!((got.level.level_id, got.end_percent, got.attempt), (7, Some(49), Some(12)));
+        assert_eq!(got.level.length, 0, "length is not loaded with clips");
+        assert!(library.list(&ClipQuery::default()).unwrap().iter().any(|c| c.run.is_some()));
+
+        // Replacing keeps one run per clip.
+        library.set_gd_run(id, &run(7, None), 20).unwrap();
+        assert_eq!(library.get(id).unwrap().unwrap().run.unwrap().end_percent, None);
+
+        // Deleting the clip deletes its run.
+        library.delete(id).unwrap();
+        let runs: i64 = library.conn().query_row("SELECT COUNT(*) FROM gd_runs", [], |r| r.get(0)).unwrap();
+        assert_eq!(runs, 0);
+        drop(library);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

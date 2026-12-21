@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use clipdeck_core::gd::{self, Capture, LogTail};
+use clipdeck_core::library::{GdLevel, GdRun};
 use clipdeck_core::live::LiveEvent;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -21,6 +22,12 @@ struct Pending {
 }
 
 static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
+
+/// The level open in the game, as the mod's log last said.
+static CURRENT_LEVEL: Mutex<Option<GdLevel>> = Mutex::new(None);
+
+const GAME_NAME: &str = "Geometry Dash";
+const GAME_EXE: &str = "GeometryDash.exe";
 
 /// A new clip this long after the save request still belongs to it.
 const MATCH_WITHIN_MS: i64 = 60_000;
@@ -39,7 +46,9 @@ pub fn start(app: &AppHandle) {
     std::thread::spawn(move || {
         let mut tail = LogTail::new(path);
         loop {
-            for capture in tail.poll() {
+            let captures = tail.poll();
+            *CURRENT_LEVEL.lock().unwrap() = tail.current_level().cloned();
+            for capture in captures {
                 request_save(&app, capture);
             }
             std::thread::sleep(Duration::from_millis(250));
@@ -66,7 +75,8 @@ pub fn capture_pending() -> bool {
 }
 
 /// Called for every new clip. If it is the replay we asked for, cut it down to
-/// the captured attempt in the background.
+/// the captured attempt in the background. Any other clip saved while a level
+/// is open (Alt+S) is linked to that level.
 pub fn on_clip_added(app: &AppHandle, id: i64) {
     let pending = {
         let mut slot = PENDING.lock().unwrap();
@@ -75,10 +85,21 @@ pub fn on_clip_added(app: &AppHandle, id: i64) {
             _ => None,
         }
     };
-    let Some(pending) = pending else { return };
+    let Some(pending) = pending else {
+        let level = CURRENT_LEVEL.lock().unwrap().clone();
+        // The log can still name a level after GD crashed or was closed from
+        // inside one, so only trust it while the game is running.
+        if let Some(level) = level.filter(|_| clipdeck_core::games::process_running(GAME_EXE)) {
+            link_to_level(app, id, level);
+        }
+        return;
+    };
     let app = app.clone();
     std::thread::spawn(move || {
         if let Err(e) = trim_to_attempt(&app, id, &pending) {
+            // Keep the run with the uncut clip, so it still shows the attempt.
+            let library = app.state::<AppState>().library.clone();
+            let _ = library.set_gd_run(id, &pending.capture.to_run(), pending.capture.end_ms);
             toast::show(&app, Kind::Warning, SoundEvent::Stopped, "Couldn't cut the attempt", &e);
         }
     });
@@ -101,9 +122,42 @@ fn trim_to_attempt(app: &AppHandle, id: i64, pending: &Pending) -> Result<(), St
     if !c.level_name.is_empty() {
         let _ = library.set_title(new_id, &format!("{} {run}", c.level_name));
     }
+    if let Err(e) = library.set_gd_run(new_id, &c.to_run(), c.end_ms) {
+        eprintln!("could not save the run for clip {new_id}: {e}");
+    }
+    if clip.game.is_none() {
+        let _ = library.set_game(new_id, Some(GAME_NAME));
+    }
     toast::show(app, Kind::Good, SoundEvent::Saved, &c.level_name, &run);
     if let Ok(Some(clip)) = library.get(new_id) {
         let _ = app.emit("live-event", LiveEvent::Added { id: new_id, path: clip.path, game: clip.game });
     }
     Ok(())
+}
+
+/// Link a clip saved with Alt+S to the level open at the time (no run details).
+fn link_to_level(app: &AppHandle, id: i64, level: GdLevel) {
+    let library = app.state::<AppState>().library.clone();
+    let Ok(Some(clip)) = library.get(id) else { return };
+    // Never replace a full run, and leave clips of other games alone.
+    if clip.run.is_some() || clip.game.as_deref().is_some_and(|g| g != GAME_NAME) {
+        return;
+    }
+    let run = GdRun {
+        level,
+        attempt: None,
+        start_percent: None,
+        end_percent: None,
+        practice: false,
+        start_pos: false,
+        result: None,
+        new_best: false,
+    };
+    if let Err(e) = library.set_gd_run(id, &run, now_ms()) {
+        eprintln!("could not link clip {id} to its level: {e}");
+        return;
+    }
+    if clip.game.is_none() {
+        let _ = library.set_game(id, Some(GAME_NAME));
+    }
 }

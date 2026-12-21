@@ -7,6 +7,7 @@ import {
   formatDateTime,
   formatDuration,
   formatFps,
+  formatRun,
 } from "./format";
 
 interface Props {
@@ -83,7 +84,16 @@ export function ClipPreview({ clip, reason, onClose }: Props) {
 
 /** The standard list of facts about a clip. */
 export function ClipFacts({ clip, profile }: { clip: Clip; profile?: string | null }) {
+  const run = clip.run;
+  const runLabel = run && formatRun(run);
   const rows: [string, string][] = [
+    ...(run
+      ? ([
+          ["Level", run.level.creator ? `${run.level.name} by ${run.level.creator}` : run.level.name],
+          ...(runLabel ? [["Run", [runLabel, run.practice && "practice", run.startPos && "start pos", run.newBest && "new best"].filter(Boolean).join(" · ")]] : []),
+          ...(run.attempt !== null ? [["Attempt", String(run.attempt)]] : []),
+        ] as [string, string][])
+      : []),
     ["Recorded", formatDateTime(clip.createdAtMs)],
     ["Duration", formatDuration(clip.durationMs)],
     ["Resolution", `${clip.width}×${clip.height}`],

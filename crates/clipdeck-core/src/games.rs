@@ -230,6 +230,18 @@ pub fn foreground_app() -> Option<ForegroundApp> {
     }
 }
 
+/// Whether a program with this file name (e.g. "obs64.exe") is running.
+pub fn process_running(exe: &str) -> bool {
+    if !cfg!(windows) {
+        return false;
+    }
+    crate::media::tools::command(std::path::Path::new("tasklist"))
+        .args(["/FI", &format!("IMAGENAME eq {exe}"), "/NH", "/FO", "CSV"])
+        .output()
+        .map(|out| String::from_utf8_lossy(&out.stdout).to_lowercase().contains(&exe.to_lowercase()))
+        .unwrap_or(false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

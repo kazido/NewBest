@@ -91,7 +91,17 @@ class $modify(LoggedPlayLayer, PlayLayer) {
 
     bool init(GJGameLevel* level, bool dontCreateObjects) {
         g_lastAttempt.reset();
-        return PlayLayer::init(level, dontCreateObjects);
+        if (!PlayLayer::init(level, dontCreateObjects)) return false;
+        // Lets ClipDeck link clips saved with its own hotkey to this level.
+        appendLine(matjson::makeObject({
+            {"type", "level_enter"},
+            {"level_id", m_level->m_levelID.value()},
+            {"level_name", m_level->m_levelName},
+            {"creator", m_level->m_creatorName},
+            {"stars", m_level->m_stars.value()},
+            {"length", m_level->m_levelLength},
+        }));
+        return true;
     }
 
     void resetLevel() {
@@ -120,6 +130,7 @@ class $modify(LoggedPlayLayer, PlayLayer) {
 
     void onQuit() {
         if (m_fields->open) writeAttempt("quit", this->getCurrentPercentInt());
+        appendLine(matjson::makeObject({{"type", "level_exit"}}));
         PlayLayer::onQuit();
     }
 };

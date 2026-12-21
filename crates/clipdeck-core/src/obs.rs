@@ -552,14 +552,7 @@ pub fn tidy_obs_docks() {}
 
 /// Whether an OBS process exists right now. Always false off Windows.
 pub fn obs_is_running() -> bool {
-    if !cfg!(windows) {
-        return false;
-    }
-    crate::media::tools::command(Path::new("tasklist"))
-        .args(["/FI", "IMAGENAME eq obs64.exe", "/NH", "/FO", "CSV"])
-        .output()
-        .map(|out| String::from_utf8_lossy(&out.stdout).to_lowercase().contains("obs64.exe"))
-        .unwrap_or(false)
+    crate::games::process_running("obs64.exe")
 }
 
 #[cfg(test)]
