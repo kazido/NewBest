@@ -145,6 +145,9 @@ pub struct GdLevel {
     /// GD's length class (0 tiny .. 4 XL, 5 platformer); not returned with clips.
     #[serde(default)]
     pub length: i64,
+    /// As the game shows it: "Insane", "Extreme Demon", "Unrated Hard". Empty if unknown.
+    #[serde(default)]
+    pub difficulty: String,
 }
 
 /// A level and what the library holds of it.
@@ -569,7 +572,7 @@ impl Library {
         let conn = self.conn();
         let live = "c.status != 'missing' AND c.pending_delete = 0";
         let mut stmt = conn.prepare(&format!(
-            "SELECT l.level_id, l.level_name, l.creator, l.stars, l.level_length,
+            "SELECT l.level_id, l.level_name, l.creator, l.stars, l.level_length, l.difficulty,
                     COUNT(c.id),
                     MAX(CASE WHEN r.practice = 0 AND r.start_pos = 0 THEN
                              CASE WHEN r.result = 'completed' THEN 100 ELSE r.end_percent END END),
@@ -593,12 +596,13 @@ impl Library {
                         creator: row.get(2)?,
                         stars: row.get(3)?,
                         length: row.get(4)?,
+                        difficulty: row.get(5)?,
                     },
-                    clips: row.get(5)?,
-                    best_percent: row.get(6)?,
-                    completions: row.get(7)?,
-                    latest_ms: row.get(8)?,
-                    cover: row.get(9)?,
+                    clips: row.get(6)?,
+                    best_percent: row.get(7)?,
+                    completions: row.get(8)?,
+                    latest_ms: row.get(9)?,
+                    cover: row.get(10)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -643,13 +647,14 @@ impl Library {
         let tx = conn.transaction()?;
         let l = &run.level;
         tx.execute(
-            "INSERT INTO gd_levels (level_id, level_name, creator, stars, level_length, last_played_ms)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+            "INSERT INTO gd_levels (level_id, level_name, creator, stars, level_length, last_played_ms, difficulty)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
              ON CONFLICT(level_id) DO UPDATE SET
                 level_name = excluded.level_name, creator = excluded.creator, stars = excluded.stars,
                 level_length = excluded.level_length,
-                last_played_ms = max(last_played_ms, excluded.last_played_ms)",
-            params![l.level_id, l.name, l.creator, l.stars, l.length, played_ms],
+                last_played_ms = max(last_played_ms, excluded.last_played_ms),
+                difficulty = CASE WHEN excluded.difficulty != '' THEN excluded.difficulty ELSE difficulty END",
+            params![l.level_id, l.name, l.creator, l.stars, l.length, played_ms, l.difficulty],
         )?;
         tx.execute(
             "INSERT OR REPLACE INTO gd_runs
@@ -1187,7 +1192,7 @@ const CLIP_COLUMNS: &str = "id, path, file_name, title, size_bytes, created_at_m
      reviewed, notes, \
      gd_runs.level_id, gd_levels.level_name, gd_levels.creator, gd_levels.stars, \
      gd_runs.attempt, gd_runs.start_percent, gd_runs.end_percent, gd_runs.practice, \
-     gd_runs.start_pos, gd_runs.result, gd_runs.new_best";
+     gd_runs.start_pos, gd_runs.result, gd_runs.new_best, COALESCE(gd_levels.difficulty, '')";
 
 /// Clips with their Geometry Dash run, if they have one.
 const CLIP_FROM: &str = "clips \
@@ -1230,6 +1235,7 @@ fn clip_from_row(row: &Row<'_>) -> rusqlite::Result<Clip> {
                     creator: row.get(24)?,
                     stars: row.get(25)?,
                     length: 0,
+                    difficulty: row.get(33)?,
                 },
                 attempt: row.get(26)?,
                 start_percent: row.get(27)?,
@@ -1292,7 +1298,7 @@ mod gd_tests {
 
     fn run(level_id: i64, end: Option<i64>) -> GdRun {
         GdRun {
-            level: GdLevel { level_id, name: "Wave".into(), creator: "M".into(), stars: 2, length: 1 },
+            level: GdLevel { level_id, name: "Wave".into(), creator: "M".into(), stars: 2, length: 1, difficulty: "Easy".into() },
             attempt: end.map(|_| 12),
             start_percent: end.map(|_| 0),
             end_percent: end,

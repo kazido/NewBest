@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "setup-ffmpeg": "node scripts/setup-ffmpeg.mjs",
+    "verify": "npm run build && cd crates/clipdeck-core && cargo test && cd ../../src-tauri && cargo check"
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3.14.26",

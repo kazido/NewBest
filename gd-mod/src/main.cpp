@@ -23,6 +23,33 @@ static int64_t nowMs() {
     return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
 }
 
+// The difficulty as the game shows it: "Insane", "Extreme Demon", "Unrated Hard", ...
+static std::string difficultyName(GJGameLevel* level) {
+    if (level->m_demon.value() > 0) {
+        switch (level->m_demonDifficulty) {
+            case 3: return "Easy Demon";
+            case 4: return "Medium Demon";
+            case 5: return "Insane Demon";
+            case 6: return "Extreme Demon";
+            default: return "Hard Demon";
+        }
+    }
+    if (level->m_autoLevel) return "Auto";
+    switch (level->m_stars.value()) {
+        case 0: break;
+        case 1: return "Auto";
+        case 2: return "Easy";
+        case 3: return "Normal";
+        case 4: case 5: return "Hard";
+        case 6: case 7: return "Harder";
+        default: return "Insane";
+    }
+    // Unrated: the players' vote, like the face the game shows.
+    static char const* voted[] = {"Unrated", "Unrated Easy", "Unrated Normal", "Unrated Hard", "Unrated Harder", "Unrated Insane"};
+    int avg = level->getAverageDifficulty();
+    return voted[(avg >= 0 && avg <= 5) ? avg : 0];
+}
+
 static void appendLine(matjson::Value const& line) {
     char* base = nullptr;
     size_t len = 0;
@@ -58,6 +85,7 @@ class $modify(LoggedPlayLayer, PlayLayer) {
             {"creator", m_level->m_creatorName},
             {"stars", m_level->m_stars.value()},
             {"length", m_level->m_levelLength},
+            {"difficulty", difficultyName(m_level)},
             {"attempt", m_attempts},
             {"practice", practice},
             {"start_pos", startPos},
@@ -100,6 +128,7 @@ class $modify(LoggedPlayLayer, PlayLayer) {
             {"creator", m_level->m_creatorName},
             {"stars", m_level->m_stars.value()},
             {"length", m_level->m_levelLength},
+            {"difficulty", difficultyName(m_level)},
         }));
         return true;
     }

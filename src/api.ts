@@ -67,6 +67,8 @@ export interface GdLevel {
   name: string;
   creator: string;
   stars: number;
+  /** As the game shows it: "Insane", "Extreme Demon", "Unrated Hard". Empty if unknown. */
+  difficulty: string;
 }
 
 /** A level and what the library holds of it. */

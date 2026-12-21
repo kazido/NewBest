@@ -87,6 +87,8 @@ const MIGRATIONS: &[&str] = &[
         new_best      INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX gd_runs_level ON gd_runs(level_id);",
+    // 11: a level's difficulty as the game shows it ("Insane", "Extreme Demon")
+    "ALTER TABLE gd_levels ADD COLUMN difficulty TEXT NOT NULL DEFAULT '';",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

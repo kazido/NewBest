@@ -1,6 +1,7 @@
 /* ===== Geometry Dash section (GdView.tsx) =====
    Uses the theme's colors: --good for progress, --star for 100% and stars,
-   --practice for practice runs. */
+   --practice for practice runs. Difficulty names keep GD's own tier colors
+   (fixed, since every theme is dark). */
 .gd {
   flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden;
   padding: 28px max(32px, calc((100% - 1600px) / 2)) 56px;
@@ -11,6 +12,15 @@
 .gd-empty { max-width: 520px; line-height: 1.6; }
 .gd-level-facts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; }
 .gd-stars { color: var(--star); font-weight: 600; }
+/* Difficulty names in the colors of GD's difficulty faces, softened for dark themes. */
+.gd-difficulty { font-weight: 600; color: var(--text); }
+.gd-difficulty.easy { color: #6fc3ff; }
+.gd-difficulty.normal { color: #7be07b; }
+.gd-difficulty.hard { color: #ffd166; }
+.gd-difficulty.harder { color: #ff9a6b; }
+.gd-difficulty.insane { color: #ff7ad9; }
+.gd-difficulty.demon { color: #ff6b6b; }
+.gd-check { color: var(--good); }
 
 /* Level cards */
 .gd-levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 16px; }

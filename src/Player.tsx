@@ -90,6 +90,7 @@ export function ClipFacts({ clip, profile }: { clip: Clip; profile?: string | nu
     ...(run
       ? ([
           ["Level", run.level.creator ? `${run.level.name} by ${run.level.creator}` : run.level.name],
+          ...(run.level.difficulty ? [["Difficulty", run.level.difficulty]] : []),
           ...(runLabel ? [["Run", [runLabel, run.practice && "practice", run.startPos && "start pos", run.newBest && "new best"].filter(Boolean).join(" · ")]] : []),
           ...(run.attempt !== null ? [["Attempt", String(run.attempt)]] : []),
         ] as [string, string][])

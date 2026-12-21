@@ -108,7 +108,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder }: Props) {
         {level && (
           <div className="gd-level-facts">
             {level.level.creator && <span className="muted">by {level.level.creator}</span>}
-            {level.level.stars > 0 && <span className="gd-stars">★ {level.level.stars}</span>}
+            <Difficulty name={level.level.difficulty} stars={level.level.stars} />
             <BestBar percent={level.bestPercent} />
             <span className="muted small">
               {plural(level.clips, "clip")}
@@ -159,6 +159,18 @@ function Cover({ path }: { path: string | null }) {
   return <span className="gd-cover">{path && <img src={fileUrl(path)} alt="" loading="lazy" />}</span>;
 }
 
+/** "Extreme Demon ★10": the difficulty in its tier color, then the stars. */
+function Difficulty({ name, stars }: { name: string; stars: number }) {
+  if (!name && stars <= 0) return null;
+  const tier = name.includes("Demon") ? "demon" : name.replace("Unrated ", "").toLowerCase();
+  return (
+    <span className={`gd-difficulty ${tier}`}>
+      {name}
+      {stars > 0 && <span className="gd-stars"> ★{stars}</span>}
+    </span>
+  );
+}
+
 function BestBar({ percent }: { percent: number | null }) {
   if (percent === null) return null;
   return (
@@ -166,13 +178,16 @@ function BestBar({ percent }: { percent: number | null }) {
       <span className="gd-best-track">
         <span className={percent === 100 ? "gd-best-fill done" : "gd-best-fill"} style={{ width: `${percent}%` }} />
       </span>
-      <span className="gd-best-label">{percent}%</span>
+      <span className="gd-best-label">
+        {percent === 100 && <span className="gd-check" aria-label="Completed">✓ </span>}
+        {percent}%
+      </span>
     </span>
   );
 }
 
 function LevelCard({ level, onOpen }: { level: GdLevelSummary; onOpen: () => void }) {
-  const { name, creator, stars } = level.level;
+  const { name, creator, stars, difficulty } = level.level;
   return (
     <button className="gd-level" onClick={onOpen}>
       <Cover path={level.cover} />
@@ -180,7 +195,8 @@ function LevelCard({ level, onOpen }: { level: GdLevelSummary; onOpen: () => voi
         <span className="gd-level-name">{name}</span>
         <span className="muted small">
           {creator && `by ${creator}`}
-          {stars > 0 && <span className="gd-stars"> ★ {stars}</span>}
+          {creator && (difficulty || stars > 0) && " · "}
+          <Difficulty name={difficulty} stars={stars} />
         </span>
         <BestBar percent={level.bestPercent} />
         <span className="gd-level-foot muted small">
