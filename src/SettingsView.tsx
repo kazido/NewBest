@@ -5,6 +5,7 @@ import { FONTS, THEMES, THEME_GROUPS, type FxQuality, type ThemeName } from "./u
 import { assignGames, pickProgramFile, suggestGames, type GameSuggestion } from "./api";
 import { useGameIcons } from "./GameIcons";
 import { plural } from "./format";
+import { storedStartPage, storeStartPage, type StartPage } from "./navigation";
 import {
   errorMessage,
   getAppPrefs,
@@ -98,6 +99,8 @@ export function SettingsView(props: Props) {
             ))}
           </ul>
         )}
+
+        <StartPageLine />
 
         <Line
           label="Sort new clips by game"
@@ -597,6 +600,28 @@ function DefaultAudioSetting() {
           } catch {
             /* not saved */
           }
+        }}
+      />
+    </Line>
+  );
+}
+
+const START_OPTIONS: SelectOption<StartPage>[] = [
+  { value: "gd", label: "Geometry Dash" },
+  { value: "library", label: "Clips" },
+];
+
+/** Which section ClipDeck shows when it opens. Takes effect next time it opens. */
+function StartPageLine() {
+  const [page, setPage] = useState(storedStartPage);
+  return (
+    <Line label="Open on" hint="The section ClipDeck shows when it opens.">
+      <Select
+        value={page}
+        options={START_OPTIONS}
+        onChange={(next) => {
+          storeStartPage(next);
+          setPage(next);
         }}
       />
     </Line>

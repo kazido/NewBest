@@ -41,7 +41,8 @@ import { GuideView } from "./GuideView";
 import { Tour } from "./Tour";
 import { ThemeFX } from "./ThemeFX";
 import { SettingsView, SETTINGS_PAGES, type SettingsPage } from "./SettingsView";
-import { HOME, holdTransition, useNavigation } from "./navigation";
+import { GD_HOME, HOME, holdTransition, useNavigation, type GdPage } from "./navigation";
+import { GdView } from "./GdView";
 
 /** How often the grid refreshes while a scan is adding clips. */
 const REFRESH_DURING_SCAN_MS = 800;
@@ -98,6 +99,7 @@ export default function App() {
   const shownOrder = useRef<Clip[]>([]);
   const updateClip = (updated: Clip) => {
     seenClips.current.set(updated.id, updated);
+    shownOrder.current = shownOrder.current.map((c) => (c.id === updated.id ? updated : c));
     setClips((all) => all.map((c) => (c.id === updated.id ? updated : c)));
   };
 
@@ -121,6 +123,9 @@ export default function App() {
   const lastViewed = useRef<number | null>(null);
   if (place.clipId !== null) lastViewed.current = place.clipId;
   const openClip = place.clipId !== null ? (seenClips.current.get(place.clipId) ?? null) : null;
+
+  const openGdPage = useCallback((level: GdPage | null) => go({ ...GD_HOME, level }), [go]);
+  const setShownOrder = useCallback((list: Clip[]) => (shownOrder.current = list), []);
 
   const showClip = (clip: Clip) => {
     seenClips.current.set(clip.id, clip);
@@ -346,12 +351,18 @@ export default function App() {
     <TitleBar onClose={inPlayer ? goUp : undefined} />
     <div className="app">
       <nav className="sidebar">
+        <button className={view === "gd" ? "nav active" : "nav"} onClick={() => go(GD_HOME)}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+            <rect x="4" y="4" width="16" height="16" rx="1" /><rect x="9" y="9" width="6" height="6" />
+          </svg>
+          Geometry Dash
+        </button>
         <button data-tour="nav-library" className={view === "library" ? "nav active" : "nav"} onClick={() => go(HOME)}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
             <rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" />
             <rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" />
           </svg>
-          Library
+          Clips
         </button>
         <button data-tour="nav-cleanup" className={view === "cleanup" ? "nav active" : "nav"} onClick={() => go({ view: "cleanup", folder: place.folder, clipId: null })}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -431,6 +442,7 @@ export default function App() {
               const at = list.findIndex((c) => c.id === gone.id);
               const next = list[at + 1] ?? list[at - 1];
               seenClips.current.delete(gone.id);
+              shownOrder.current = list.filter((c) => c.id !== gone.id);
               refresh();
               if (next && next.id !== gone.id) showClip(next);
               else goUp();
@@ -474,6 +486,15 @@ export default function App() {
             onOpenFolder={(path) =>
               go({ view: "library", folder: path === rootDir ? null : path, clipId: null })
             }
+          />
+        )}
+
+        {!inPlayer && view === "gd" && (
+          <GdView
+            page={place.level ?? null}
+            onOpenPage={openGdPage}
+            onOpenClip={showClip}
+            onOrder={setShownOrder}
           />
         )}
 

@@ -26,7 +26,7 @@ static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
 /// The level open in the game, as the mod's log last said.
 static CURRENT_LEVEL: Mutex<Option<GdLevel>> = Mutex::new(None);
 
-const GAME_NAME: &str = "Geometry Dash";
+use clipdeck_core::gd::GAME_NAME;
 const GAME_EXE: &str = "GeometryDash.exe";
 
 /// A new clip this long after the save request still belongs to it.
@@ -99,7 +99,11 @@ pub fn on_clip_added(app: &AppHandle, id: i64) {
         if let Err(e) = trim_to_attempt(&app, id, &pending) {
             // Keep the run with the uncut clip, so it still shows the attempt.
             let library = app.state::<AppState>().library.clone();
-            let _ = library.set_gd_run(id, &pending.capture.to_run(), pending.capture.end_ms);
+            if library.set_gd_run(id, &pending.capture.to_run(), pending.capture.end_ms).is_ok() {
+                if let Ok(Some(clip)) = library.get(id) {
+                    let _ = app.emit("live-event", LiveEvent::Added { id, path: clip.path, game: clip.game });
+                }
+            }
             toast::show(&app, Kind::Warning, SoundEvent::Stopped, "Couldn't cut the attempt", &e);
         }
     });

@@ -69,6 +69,25 @@ export interface GdLevel {
   stars: number;
 }
 
+/** A level and what the library holds of it. */
+export interface GdLevelSummary {
+  level: GdLevel & { length: number };
+  clips: number;
+  /** Best % among normal-mode runs (100 when completed). Null if no run says. */
+  bestPercent: number | null;
+  completions: number;
+  latestMs: number;
+  cover: string | null;
+}
+
+/** The Geometry Dash section's front page. */
+export interface GdOverview {
+  levels: GdLevelSummary[];
+  /** GD clips not linked to a level. */
+  unlinked: number;
+  unlinkedCover: string | null;
+}
+
 /** A clip saved with Alt+S while in a level only knows the level. */
 export interface GdRun {
   level: GdLevel;
@@ -134,6 +153,9 @@ export interface ScanFinished {
 /** Tell the backend the main window has drawn, so it can be shown. */
 export const mainWindowReady = () => invoke<void>("main_window_ready");
 export const checkTools = () => invoke<ToolStatus>("check_tools");
+export const gdOverview = () => invoke<GdOverview>("gd_overview");
+/** The clips of a level, or with null the GD clips not linked to one. */
+export const gdLevelClips = (levelId: number | null) => invoke<Clip[]>("gd_level_clips", { levelId });
 export const getSettings = () => invoke<Settings>("get_settings");
 export const setSourceDir = (path: string) => invoke<void>("set_source_dir", { path });
 export const setSortByGame = (enabled: boolean) => invoke<void>("set_sort_by_game", { enabled });

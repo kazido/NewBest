@@ -187,6 +187,8 @@ pub fn run() {
             obs::apply_obs_setup,
             commands::app::get_app_prefs,
             commands::app::main_window_ready,
+            commands::library::gd_overview,
+            commands::library::gd_level_clips,
             commands::app::set_hotkey,
             commands::app::pause_hotkey,
             commands::app::set_popups,

@@ -12,6 +12,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::library::{GdLevel, GdRun};
 
+/// The game name ClipDeck uses for Geometry Dash clips.
+pub const GAME_NAME: &str = "Geometry Dash";
+
 /// Lead-in before the attempt when the end of the attempt before it is unknown.
 const LEAD_IN_MS: i64 = 1_500;
 /// How much of the end is kept when the capture time is unknown.

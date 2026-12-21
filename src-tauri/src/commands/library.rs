@@ -721,3 +721,17 @@ pub fn get_clip(state: State<'_, AppState>, id: i64) -> CommandResult<Clip> {
     let e = |e: Error| e.to_string();
     state.library.get(id).map_err(e)?.ok_or_else(|| "Clip not found.".to_string())
 }
+
+/// The Geometry Dash section's front page: levels with clips, and unlinked GD clips.
+#[tauri::command]
+pub async fn gd_overview(state: State<'_, AppState>) -> CommandResult<clipdeck_core::library::GdOverview> {
+    let library = state.library.clone();
+    blocking(move || library.gd_overview()).await
+}
+
+/// The clips of one level, or with no level the GD clips not linked to one.
+#[tauri::command]
+pub async fn gd_level_clips(state: State<'_, AppState>, level_id: Option<i64>) -> CommandResult<Vec<Clip>> {
+    let library = state.library.clone();
+    blocking(move || library.gd_level_clips(level_id)).await
+}

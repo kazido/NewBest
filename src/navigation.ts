@@ -9,7 +9,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-export type View = "library" | "settings" | "cleanup" | "storage" | "guide";
+export type View = "gd" | "library" | "settings" | "cleanup" | "storage" | "guide";
+
+/** In the Geometry Dash section: a level's ID, or "none" for GD clips without a level. */
+export type GdPage = number | "none";
 
 export interface Place {
   view: View;
@@ -17,17 +20,45 @@ export interface Place {
   folder: string | null;
   /** The clip that is open, if any. */
   clipId: number | null;
+  /** The level page open in the Geometry Dash section. Unset is its front page. */
+  level?: GdPage | null;
 }
 
+/** The top of the general clips library. */
 export const HOME: Place = { view: "library", folder: null, clipId: null };
+/** The front page of the Geometry Dash section. */
+export const GD_HOME: Place = { view: "gd", folder: null, clipId: null, level: null };
+
+// ----- The page ClipDeck opens on (Settings > App) -----
+export type StartPage = "gd" | "library";
+const START_KEY = "startPage";
+
+export function storedStartPage(): StartPage {
+  try {
+    return localStorage.getItem(START_KEY) === "library" ? "library" : "gd";
+  } catch {
+    return "gd";
+  }
+}
+
+export function storeStartPage(page: StartPage) {
+  try {
+    localStorage.setItem(START_KEY, page);
+  } catch {
+    // Not saved: ClipDeck opens on the Geometry Dash section.
+  }
+}
+
+export const startPlace = (): Place => (storedStartPage() === "library" ? HOME : GD_HOME);
 
 const same = (a: Place, b: Place) =>
-  a.view === b.view && a.folder === b.folder && a.clipId === b.clipId;
+  a.view === b.view && a.folder === b.folder && a.clipId === b.clipId && (a.level ?? null) === (b.level ?? null);
 
-/** The place one level up from `place`, or null at the top of the library. */
-export function parentOf(place: Place, rootDir: string | null): Place | null {
+/** The place one level up from `place`, or null at the top of the library or GD section. */
+export function parentOf(place: Place, rootDir: string | null, start: Place = HOME): Place | null {
   if (place.clipId !== null) return { ...place, clipId: null };
-  if (place.view !== "library") return { view: "library", folder: place.folder, clipId: null };
+  if (place.view === "gd") return (place.level ?? null) === null ? null : { ...place, level: null };
+  if (place.view !== "library") return start.view === "gd" ? start : { view: "library", folder: place.folder, clipId: null };
   if (place.folder === null) return null;
   const cut = Math.max(place.folder.lastIndexOf("\\"), place.folder.lastIndexOf("/"));
   const parent = cut > 0 ? place.folder.slice(0, cut) : null;
@@ -82,6 +113,7 @@ type Direction = "forward" | "back";
 /** Whether `next` is above `current`: closing a clip, or a parent folder. */
 function isUp(current: Place, next: Place): boolean {
   if (current.clipId !== null && next.clipId === null) return current.view === next.view && current.folder === next.folder;
+  if (current.view === "gd" && next.view === "gd") return (current.level ?? null) !== null && (next.level ?? null) === null;
   if (current.view !== "library" || next.view !== "library" || current.folder === null) return false;
   return next.folder === null || current.folder.startsWith(next.folder + "\\") || current.folder.startsWith(next.folder + "/");
 }
@@ -103,21 +135,22 @@ function transition(update: () => void, direction: Direction) {
 }
 
 export function useNavigation() {
-  const [place, setPlace] = useState<Place>(HOME);
+  const [start] = useState(startPlace);
+  const [place, setPlace] = useState<Place>(start);
   // Our own record of the history steps we created, so "up" can tell whether
   // the previous step is the place it wants (and simply go back to it).
-  const steps = useRef<Place[]>([HOME]);
+  const steps = useRef<Place[]>([start]);
   const position = useRef(0);
 
   useEffect(() => {
-    window.history.replaceState({ position: 0, place: HOME }, "");
+    window.history.replaceState({ position: 0, place: start }, "");
 
     const onPopState = (e: PopStateEvent) => {
       const next: Place | undefined = e.state?.place;
       const nextPosition = next ? (e.state.position ?? 0) : 0;
       const direction: Direction = nextPosition < position.current ? "back" : "forward";
       position.current = nextPosition;
-      transition(() => setPlace(next ?? HOME), direction);
+      transition(() => setPlace(next ?? start), direction);
     };
     // Some setups deliver the mouse side buttons as plain clicks instead.
     const onMouseUp = (e: MouseEvent) => {
@@ -132,30 +165,33 @@ export function useNavigation() {
       window.removeEventListener("popstate", onPopState);
       window.removeEventListener("mouseup", onMouseUp);
     };
-  }, []);
+  }, [start]);
 
   /** Go somewhere new, as a fresh history step. */
   const go = useCallback((next: Place) => {
-    const current = steps.current[position.current] ?? HOME;
+    const current = steps.current[position.current] ?? start;
     if (same(current, next)) return;
     position.current += 1;
     steps.current = [...steps.current.slice(0, position.current), next];
     window.history.pushState({ position: position.current, place: next }, "");
     // Going up a level (Escape, or a parent folder) slides like going back.
     transition(() => setPlace(next), isUp(current, next) ? "back" : "forward");
-  }, []);
+  }, [start]);
 
-  /** Go up one level (Escape). Does nothing at the top of the library. */
+  /** Go up one level (Escape). Does nothing at the top of the library or GD section. */
   const up = useCallback(
     (rootDir: string | null) => {
-      const current = steps.current[position.current] ?? HOME;
-      const target = parentOf(current, rootDir);
+      const current = steps.current[position.current] ?? start;
+      const target = parentOf(current, rootDir, start);
       if (!target) return;
       const previous = steps.current[position.current - 1];
-      if (previous && same(previous, target)) window.history.back();
+      // Leaving Settings, Cleanup, ... goes back to the section you came from.
+      const leavingPage = current.view !== "library" && current.view !== "gd" && current.clipId === null;
+      const backToSection = leavingPage && previous && previous.clipId === null && (previous.view === "library" || previous.view === "gd");
+      if (previous && (same(previous, target) || backToSection)) window.history.back();
       else go(target);
     },
-    [go],
+    [go, start],
   );
 
   /** Forget the history and start again at `next` (e.g. after changing the clips folder). */

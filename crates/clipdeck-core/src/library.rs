@@ -147,6 +147,31 @@ pub struct GdLevel {
     pub length: i64,
 }
 
+/// A level and what the library holds of it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GdLevelSummary {
+    pub level: GdLevel,
+    pub clips: i64,
+    /// Best % among normal-mode runs (100 when completed). None if no run says.
+    pub best_percent: Option<i64>,
+    pub completions: i64,
+    /// When the newest clip of the level was recorded.
+    pub latest_ms: i64,
+    /// Thumbnail of the newest clip.
+    pub cover: Option<String>,
+}
+
+/// The Geometry Dash section's front page.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GdOverview {
+    pub levels: Vec<GdLevelSummary>,
+    /// GD clips not linked to a level (older clips, one-off clips).
+    pub unlinked: i64,
+    pub unlinked_cover: Option<String>,
+}
+
 /// The run a clip shows. A clip saved with Alt+S while in a level knows only
 /// the level, so the run details are optional.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -537,6 +562,80 @@ impl Library {
     }
 
     // --- Geometry Dash ---------------------------------------------------------
+
+    /// Every level with clips, newest played first, plus the GD clips that are
+    /// not linked to a level yet.
+    pub fn gd_overview(&self) -> Result<GdOverview> {
+        let conn = self.conn();
+        let live = "c.status != 'missing' AND c.pending_delete = 0";
+        let mut stmt = conn.prepare(&format!(
+            "SELECT l.level_id, l.level_name, l.creator, l.stars, l.level_length,
+                    COUNT(c.id),
+                    MAX(CASE WHEN r.practice = 0 AND r.start_pos = 0 THEN
+                             CASE WHEN r.result = 'completed' THEN 100 ELSE r.end_percent END END),
+                    COALESCE(SUM(r.result = 'completed' AND r.practice = 0 AND r.start_pos = 0), 0),
+                    MAX(c.created_at_ms),
+                    (SELECT c2.thumb_path FROM gd_runs r2 JOIN clips c2 ON c2.id = r2.clip_id
+                      WHERE r2.level_id = l.level_id AND c2.status != 'missing' AND c2.pending_delete = 0
+                      ORDER BY c2.created_at_ms DESC LIMIT 1)
+             FROM gd_levels l
+             JOIN gd_runs r ON r.level_id = l.level_id
+             JOIN clips c ON c.id = r.clip_id AND {live}
+             GROUP BY l.level_id
+             ORDER BY MAX(c.created_at_ms) DESC"
+        ))?;
+        let levels = stmt
+            .query_map([], |row| {
+                Ok(GdLevelSummary {
+                    level: GdLevel {
+                        level_id: row.get(0)?,
+                        name: row.get(1)?,
+                        creator: row.get(2)?,
+                        stars: row.get(3)?,
+                        length: row.get(4)?,
+                    },
+                    clips: row.get(5)?,
+                    best_percent: row.get(6)?,
+                    completions: row.get(7)?,
+                    latest_ms: row.get(8)?,
+                    cover: row.get(9)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let (unlinked, unlinked_cover) = conn.query_row(
+            &format!(
+                "SELECT COUNT(*),
+                        (SELECT c2.thumb_path FROM clips c2 LEFT JOIN gd_runs r2 ON r2.clip_id = c2.id
+                          WHERE r2.clip_id IS NULL AND c2.game = ?1 AND c2.status != 'missing' AND c2.pending_delete = 0
+                          ORDER BY c2.created_at_ms DESC LIMIT 1)
+                 FROM clips c LEFT JOIN gd_runs r ON r.clip_id = c.id
+                 WHERE r.clip_id IS NULL AND c.game = ?1 AND {live}"
+            ),
+            [crate::gd::GAME_NAME],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        Ok(GdOverview { levels, unlinked, unlinked_cover })
+    }
+
+    /// The clips of one level, or with None the GD clips not linked to a level.
+    /// Newest first.
+    pub fn gd_level_clips(&self, level_id: Option<i64>) -> Result<Vec<Clip>> {
+        let (filter, value): (&str, rusqlite::types::Value) = match level_id {
+            Some(id) => ("gd_runs.level_id = ?1", id.into()),
+            None => ("gd_runs.clip_id IS NULL AND game = ?1", crate::gd::GAME_NAME.to_string().into()),
+        };
+        let sql = format!(
+            "SELECT {CLIP_COLUMNS} FROM {CLIP_FROM}
+             WHERE status != 'missing' AND pending_delete = 0 AND {filter}
+             ORDER BY created_at_ms DESC, id DESC"
+        );
+        let conn = self.conn();
+        let mut stmt = conn.prepare(&sql)?;
+        let clips = stmt
+            .query_map([value], clip_from_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(clips)
+    }
 
     /// Link a clip to a level (adding or updating the level) and record its run.
     pub fn set_gd_run(&self, clip_id: i64, run: &GdRun, played_ms: i64) -> Result<()> {
@@ -1216,6 +1315,16 @@ mod gd_tests {
         assert_eq!((got.level.level_id, got.end_percent, got.attempt), (7, Some(49), Some(12)));
         assert_eq!(got.level.length, 0, "length is not loaded with clips");
         assert!(library.list(&ClipQuery::default()).unwrap().iter().any(|c| c.run.is_some()));
+
+        // The GD section: one level, best 49%, and one unlinked GD clip.
+        let other = add_clip(&library, "C:\\clips\\b.mp4");
+        library.set_game(other, Some(crate::gd::GAME_NAME)).unwrap();
+        let overview = library.gd_overview().unwrap();
+        assert_eq!(overview.levels.len(), 1);
+        assert_eq!((overview.levels[0].clips, overview.levels[0].best_percent), (1, Some(49)));
+        assert_eq!(overview.unlinked, 1);
+        assert_eq!(library.gd_level_clips(Some(7)).unwrap().len(), 1);
+        assert_eq!(library.gd_level_clips(None).unwrap()[0].id, other);
 
         // Replacing keeps one run per clip.
         library.set_gd_run(id, &run(7, None), 20).unwrap();
