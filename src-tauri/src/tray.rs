@@ -3,6 +3,9 @@
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
 use tauri::{App, AppHandle, Emitter, Manager, Window, WindowEvent};
 
 pub fn create(app: &App) -> tauri::Result<()> {
@@ -36,7 +39,31 @@ pub fn create(app: &App) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Set at an interactive launch: the main window appears once its page has
+/// drawn (it is transparent, so showing it earlier shows an empty frame).
+static SHOW_WHEN_READY: AtomicBool = AtomicBool::new(false);
+/// Show the window anyway if the page never says it is ready.
+const READY_TIMEOUT: Duration = Duration::from_secs(10);
+
+pub fn show_when_ready(app: &AppHandle) {
+    SHOW_WHEN_READY.store(true, Ordering::SeqCst);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(READY_TIMEOUT);
+        page_ready(&app);
+    });
+}
+
+/// The page has drawn: show the window if a launch is waiting for that.
+pub fn page_ready(app: &AppHandle) {
+    if SHOW_WHEN_READY.swap(false, Ordering::SeqCst) {
+        show_main_window(app);
+    }
+}
+
 pub fn show_main_window(app: &AppHandle) {
+    // Any other show (tray, hotkey) settles a pending launch show.
+    SHOW_WHEN_READY.store(false, Ordering::SeqCst);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -45,6 +72,7 @@ pub fn show_main_window(app: &AppHandle) {
 }
 
 fn hide_main_window(app: &AppHandle) {
+    SHOW_WHEN_READY.store(false, Ordering::SeqCst);
     if let Some(window) = app.get_webview_window("main") {
         // Lets the UI stop any clip that is playing.
         let _ = window.emit("window-hidden", ());

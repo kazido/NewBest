@@ -108,6 +108,8 @@ export interface ScanFinished {
   error: string | null;
 }
 
+/** Tell the backend the main window has drawn, so it can be shown. */
+export const mainWindowReady = () => invoke<void>("main_window_ready");
 export const checkTools = () => invoke<ToolStatus>("check_tools");
 export const getSettings = () => invoke<Settings>("get_settings");
 export const setSourceDir = (path: string) => invoke<void>("set_source_dir", { path });

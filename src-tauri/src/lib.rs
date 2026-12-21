@@ -80,6 +80,13 @@ pub fn run() {
             // can call a command before the state above exists.
             // (Skips any window that already exists, in case the app was built
             // with a configuration that still creates them automatically.)
+            // Unless Windows launched us at login, the main window appears once
+            // its page has drawn. Armed before the windows exist so the page
+            // can't report "ready" too early.
+            let interactive = !std::env::args().any(|arg| arg == STARTED_AT_LOGIN);
+            if interactive {
+                tray::show_when_ready(app.handle());
+            }
             for window in &app.config().app.windows {
                 if app.get_webview_window(&window.label).is_none() {
                     tauri::WebviewWindowBuilder::from_config(app.handle(), window)?.build()?;
@@ -91,9 +98,7 @@ pub fn run() {
             obs::connect(app.handle());
             gd::start(app.handle());
 
-            // The window starts hidden; show it unless Windows launched us at login.
-            if !std::env::args().any(|arg| arg == STARTED_AT_LOGIN) {
-                tray::show_main_window(app.handle());
+            if interactive {
                 // The opening sound is only for an interactive launch.
                 let state = app.state::<state::AppState>();
                 if state.library.startup_sound().unwrap_or(true) {
@@ -181,6 +186,7 @@ pub fn run() {
             obs::read_obs_setup,
             obs::apply_obs_setup,
             commands::app::get_app_prefs,
+            commands::app::main_window_ready,
             commands::app::set_hotkey,
             commands::app::pause_hotkey,
             commands::app::set_popups,

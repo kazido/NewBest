@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  mainWindowReady,
   checkTools,
   errorMessage,
   getSettings,
@@ -130,6 +131,13 @@ export default function App() {
   const rootDirRef = useRef(rootDir);
   rootDirRef.current = rootDir;
   const goUp = useCallback(() => up(rootDirRef.current), [up]);
+
+  // The window is transparent, so the backend keeps it hidden until the first
+  // render is on the page. (An effect, not requestAnimationFrame, which a
+  // hidden window may never run.)
+  useEffect(() => {
+    void mainWindowReady();
+  }, []);
 
   // Escape goes up a level from anywhere, until the top of the library.
   useEffect(() => {

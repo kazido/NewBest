@@ -26,6 +26,12 @@ pub struct AppPrefs {
     startup_sound: bool,
 }
 
+/// The main window's page has drawn its first frame.
+#[tauri::command]
+pub fn main_window_ready(app: AppHandle) {
+    crate::tray::page_ready(&app);
+}
+
 #[tauri::command]
 pub fn get_app_prefs(app: AppHandle, state: State<'_, AppState>) -> CommandResult<AppPrefs> {
     Ok(AppPrefs {
