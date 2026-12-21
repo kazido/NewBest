@@ -34,7 +34,7 @@ h2[data-hint] { display: inline-flex; align-items: center; gap: 8px; }
   content: attr(data-hint);
   position: absolute; left: 0; top: calc(100% + 6px); z-index: 20;
   width: max-content; max-width: 340px; padding: 8px 10px;
-  background: #0a0b0e; color: var(--text); border: 1px solid var(--pop-border); border-radius: 6px;
+  background: #0a0b0e; color: var(--text); border: 1px solid var(--pop-border); border-radius: var(--radius);
   font-size: 12px; font-weight: 400; line-height: 1.45; white-space: normal; text-align: left;
   pointer-events: none; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
   animation: hint-in 0.12s ease-out 0.35s both;
@@ -55,7 +55,7 @@ label[data-hint]:hover::after { top: auto; bottom: calc(100% + 6px); }
 .modal { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 18px 20px; width: min(640px, 90vw); }
 .clip-form { display: grid; gap: 8px; }
 .game-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { padding: 3px 10px; border-radius: 12px; font-size: 12px; }
+.chip { padding: 3px 10px; border-radius: var(--radius-lg); font-size: 12px; }
 .chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 
 input[type="checkbox"] { width: 16px; height: 16px; padding: 0; accent-color: var(--accent); flex: none; }
@@ -64,7 +64,7 @@ input[type="checkbox"] { width: 16px; height: 16px; padding: 0; accent-color: va
 * { scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 5px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: var(--radius); border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-thumb:hover { background: var(--scroll-hover); background-clip: padding-box; border: 2px solid transparent; }
 ::-webkit-scrollbar-corner { background: transparent; }
 
@@ -95,4 +95,14 @@ textarea:focus { outline: none; border-color: var(--accent); }
 
 .head-btn { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); }
 .head-btn:hover:not(:disabled) { color: var(--text); }
-kbd { display: inline-block; min-width: 20px; padding: 0 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; background: var(--panel-2); color: var(--text); font-size: 12px; font-weight: 500; line-height: 18px; font-family: inherit; text-align: center; }
+kbd { display: inline-block; min-width: 20px; padding: 0 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: var(--radius); background: var(--panel-2); color: var(--text); font-size: 12px; font-weight: 500; line-height: 18px; font-family: inherit; text-align: center; }
+
+/* Select: ClipDeck's own dropdown (see Select.tsx). */
+.select { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 140px; text-align: left; }
+.select-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-chevron { width: 10px; height: 6px; flex: none; color: var(--muted); }
+.select[aria-expanded="true"] .select-chevron { transform: rotate(180deg); }
+.select-list { overflow-y: auto; }
+.select-list button.active { background: var(--panel-2); }
+.select-list button[aria-selected="true"] { color: var(--accent-text); }
+.select-group { padding: 8px 10px 4px; font-size: 11px; color: var(--muted); }

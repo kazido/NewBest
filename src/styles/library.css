@@ -5,7 +5,7 @@
 .crumb.current { color: var(--text); font-weight: 500; }
 /* Folder cards */
 .folder-art {
-  position: relative; aspect-ratio: 16 / 9; padding: 6px; border-radius: 12px;
+  position: relative; aspect-ratio: 16 / 9; padding: 6px; border-radius: var(--radius-lg);
   background: var(--panel-2); border: 1px solid var(--border);
   overflow: hidden; transition: border-color 0.12s;
 }
@@ -13,7 +13,7 @@
 .card.folder:hover .folder-art { border-color: var(--accent-bright); }
 .folder-clip {
   position: absolute; left: 7%; bottom: 8%; width: 86%; aspect-ratio: 16 / 9; object-fit: cover;
-  border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5); transform-origin: center;
+  border-radius: var(--radius); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5); transform-origin: center;
   transition: transform 0.2s ease, filter 0.2s ease;
 }
 
@@ -26,7 +26,7 @@
 
 .card {
   display: block; text-align: left; padding: 0; background: transparent; border: none;
-  border-radius: 8px; min-width: 0; align-self: start;
+  border-radius: var(--radius-lg); min-width: 0; align-self: start;
 }
 .card-thumb {
   position: relative; aspect-ratio: 16 / 9; background: var(--panel-2); border-radius: var(--radius-lg);
@@ -36,7 +36,7 @@
 .card:where(:hover) .card-thumb { outline-color: var(--border); }
 .card-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .badge {
-  position: absolute; bottom: 6px; padding: 1px 6px; border-radius: 4px;
+  position: absolute; bottom: 6px; padding: 1px 6px; border-radius: var(--radius);
   background: rgba(0, 0, 0, 0.75); color: white; font-size: 12px; font-variant-numeric: tabular-nums;
 }
 .badge.duration { right: 6px; }
@@ -66,7 +66,7 @@
 .filter-pop h4 { margin: 12px 0 4px; font-size: 12px; color: var(--muted); font-weight: 500; }
 .filter-pop h4:first-child { margin-top: 0; }
 .filter-pop label { display: flex; align-items: center; gap: 9px; padding: 4px 2px; cursor: pointer; }
-.filter-count { margin-left: 6px; min-width: 18px; padding: 0 6px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 500; }
+.filter-count { margin-left: 6px; min-width: 18px; padding: 0 6px; border-radius: var(--radius-lg); background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 500; }
 
 .filter-wrap > button { white-space: nowrap; min-width: 84px; display: inline-flex; align-items: center; justify-content: center; }
 
@@ -103,17 +103,17 @@
 .card-title-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; min-height: 20px; min-width: 0; }
 .card-title-row .card-title { margin-top: 0; flex: 1; min-width: 0; }
 .title-game { flex: none; display: grid; place-items: center; }
-.title-game img { width: 20px; height: 20px; border-radius: 5px; object-fit: contain; }
-.title-game i { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 800; color: #0b0d12; }
+.title-game img { width: 20px; height: 20px; border-radius: var(--radius); object-fit: contain; }
+.title-game i { width: 20px; height: 20px; border-radius: var(--radius); display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 800; color: #0b0d12; }
 
 /* Moving clips: the folder list, the "add clips" picker and dragging a clip onto a folder */
 .add-dialog { display: flex; flex-direction: column; gap: 10px; width: min(820px, 92vw); }
 .add-dialog h2 { margin: 0; }
 
 .add-grid { max-height: 56vh; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-.add-item { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 5px; text-align: left; background: var(--panel-2); border: 2px solid transparent; border-radius: 8px; }
+.add-item { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 5px; text-align: left; background: var(--panel-2); border: 2px solid transparent; border-radius: var(--radius-lg); }
 .add-item.on { border-color: var(--accent); }
-.add-thumb { aspect-ratio: 16 / 9; background: #000; border-radius: 5px; overflow: hidden; }
+.add-thumb { aspect-ratio: 16 / 9; background: #000; border-radius: var(--radius); overflow: hidden; }
 .add-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .add-name { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .add-check { position: absolute; top: 9px; right: 9px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; background: rgba(0, 0, 0, 0.5); border: 1px solid rgba(255, 255, 255, 0.5); color: var(--on-accent); }
@@ -121,11 +121,11 @@
 .card img { -webkit-user-drag: none; user-select: none; }
 body.dragging-clips, body.dragging-clips * { cursor: grabbing !important; user-select: none; }
 .drop-target { outline: 2px solid var(--accent); outline-offset: 2px; background-color: rgb(var(--accent-rgb) / 0.08); }
-.crumb.drop-target { border-radius: 6px; }
-.drag-ghost { position: fixed; z-index: 200; pointer-events: none; padding: 5px 11px; border-radius: 12px; font-size: 12px; background: var(--accent); color: var(--on-accent); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }
+.crumb.drop-target { border-radius: var(--radius); }
+.drag-ghost { position: fixed; z-index: 200; pointer-events: none; padding: 5px 11px; border-radius: var(--radius-lg); font-size: 12px; background: var(--accent); color: var(--on-accent); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }
 
 /* Folders / All clips switch in the library toolbar. */
-.layout-toggle { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.layout-toggle { display: flex; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
 .layout-toggle button { display: flex; align-items: center; gap: 6px; border: 0; border-radius: 0; background: transparent; color: var(--muted); padding: 6px 10px; }
 .layout-toggle button + button { border-left: 1px solid var(--border); }
 .layout-toggle button:hover:not(:disabled) { color: var(--text); background: var(--panel-2); }
@@ -154,9 +154,9 @@ body.dragging-clips, body.dragging-clips * { cursor: grabbing !important; user-s
 .lib-hero-crumbs .crumb { padding: 0; font: inherit; color: inherit; }
 .lib-hero-crumbs .crumb:hover:not(:disabled) { color: #fff; text-decoration: underline; }
 .lib-hero-sub { display: flex; align-items: center; gap: 8px; margin: 0; color: rgb(242 242 242 / 0.75); }
-.lib-hero-sub img { width: 18px; height: 18px; border-radius: 4px; }
+.lib-hero-sub img { width: 18px; height: 18px; border-radius: var(--radius); }
 .lib-hero-actions { display: flex; gap: 8px; margin-top: 20px; }
-.lib-hero-actions button { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border-radius: 10px; font-weight: 500; border: none; }
+.lib-hero-actions button { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border-radius: var(--radius-lg); font-weight: 500; border: none; }
 .hero-primary { background: #f2f2f2; color: #111; }
 .hero-primary:hover:not(:disabled) { background: #fff; }
 .hero-secondary { background: rgb(255 255 255 / 0.12); color: #f2f2f2; }
@@ -165,7 +165,7 @@ body.dragging-clips, body.dragging-clips * { cursor: grabbing !important; user-s
 .lib-hero-actions button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 /* Game Shelf tiles: title and length on the picture, game and date underneath. */
-.card-thumb { border-radius: 10px; }
+.card-thumb { border-radius: var(--radius-lg); }
 .card-thumb::before { content: ""; position: absolute; inset: 50% 0 0; z-index: 1; pointer-events: none; background: linear-gradient(0deg, rgb(0 0 0 / 0.78), transparent); }
 .tile-caption { position: absolute; z-index: 2; left: 12px; right: 12px; bottom: 8px; display: flex; align-items: baseline; gap: 8px; color: #f2f2f2; font-size: 13px; }
 .tile-caption .card-title { margin: 0; flex: 0 1 auto; min-width: 0; font-weight: 500; text-shadow: 0 1px 2px rgb(0 0 0 / 0.5); }
@@ -175,7 +175,7 @@ body.dragging-clips, body.dragging-clips * { cursor: grabbing !important; user-s
 .card .star, .card .select-box { z-index: 3; }
 .card-thumb > span.muted { position: relative; z-index: 2; }
 .card > .clip-meta { margin-top: 8px; align-items: center; }
-.clip-meta .title-game img, .clip-meta .title-game i { width: 16px; height: 16px; border-radius: 4px; font-size: 10px; font-weight: 600; }
+.clip-meta .title-game img, .clip-meta .title-game i { width: 16px; height: 16px; border-radius: var(--radius); font-size: 10px; font-weight: 600; }
 
 /* Shelf headings and section titles. */
 .section-title { align-items: baseline; padding: 20px 2px 8px; }
@@ -185,4 +185,4 @@ body.dragging-clips, body.dragging-clips * { cursor: grabbing !important; user-s
 .section-title .muted { font-family: var(--font-body); font-size: 13px; font-weight: 400; letter-spacing: 0; }
 .shelf-all { margin-left: auto; padding: 4px 8px; border: none; background: none; font-size: 13px; color: var(--muted); }
 .shelf-all:hover:not(:disabled) { color: var(--text); }
-.shelf-head.drop-target { border-radius: 8px; }
+.shelf-head.drop-target { border-radius: var(--radius-lg); }

@@ -1,13 +1,14 @@
 import { useCallback, useState } from "react";
 
 export type ThemeName =
-  | "midnight" | "black" | "nord" | "dracula" | "obsidian" | "mocha"
+  | "midnight" | "dash" | "black" | "nord" | "dracula" | "obsidian" | "mocha"
  ;
 
 export const THEME_GROUPS = ["Dark", "Premium"] as const;
 
 export const THEMES: { key: ThemeName; label: string; group: (typeof THEME_GROUPS)[number] }[] = [
   { key: "midnight", label: "Midnight (blue)", group: "Dark" },
+  { key: "dash", label: "Dash (Geometry Dash blue)", group: "Dark" },
   { key: "black", label: "Black (black and white)", group: "Dark" },
   { key: "nord", label: "Nord (cool frost)", group: "Dark" },
   { key: "dracula", label: "Dracula (purple)", group: "Dark" },

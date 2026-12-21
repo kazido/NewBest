@@ -15,7 +15,7 @@
 .settings p { margin: 6px 0; }
 .setting-row { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
 .setting-row input:where(:not([type="checkbox"])) { width: 240px; }
-.setting-row code { min-width: 0; flex: 1; background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; overflow-wrap: anywhere; }
+.setting-row code { min-width: 0; flex: 1; background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; overflow-wrap: anywhere; }
 .failed { margin: 8px 0 0; padding-left: 18px; font-size: 12px; }
 .check { display: flex; align-items: flex-start; gap: 10px; margin: 10px 0; cursor: pointer; }
 .check input { margin-top: 3px; accent-color: var(--accent); }
@@ -53,8 +53,8 @@
 .bars { display: grid; gap: 2px; padding-top: 8px; }
 .bar-row { display: grid; grid-template-columns: 190px 1fr 150px; gap: 16px; align-items: center; padding: 6px 0; }
 .bar-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bar-track { height: 10px; background: var(--panel-2); border-radius: 5px; overflow: hidden; }
-.bar-fill { display: block; height: 100%; border-radius: 5px; animation: bar-grow 0.7s ease-out both; transform-origin: left; }
+.bar-track { height: 10px; background: var(--panel-2); border-radius: var(--radius); overflow: hidden; }
+.bar-fill { display: block; height: 100%; border-radius: var(--radius); animation: bar-grow 0.7s ease-out both; transform-origin: left; }
 @keyframes bar-grow { from { transform: scaleX(0); } }
 .bar-value { text-align: right; font-variant-numeric: tabular-nums; }
 .largest { list-style: none; padding: 0; margin: 0; }
@@ -73,11 +73,11 @@
 .switch input { accent-color: var(--accent); width: 18px; height: 18px; }
 
 .game-row { gap: 14px; }
-.game-icon { width: 34px; height: 34px; border-radius: 8px; object-fit: contain; flex: none; background: var(--panel-2); padding: 3px; }
+.game-icon { width: 34px; height: 34px; border-radius: var(--radius-lg); object-fit: contain; flex: none; background: var(--panel-2); padding: 3px; }
 .game-icon.placeholder { display: grid; place-items: center; font-weight: 500; color: var(--muted); padding: 0; }
 .game-name { display: grid; gap: 1px; font-weight: 600; }
 
-.game-dot-icon { width: 16px; height: 16px; border-radius: 3px; flex: none; }
+.game-dot-icon { width: 16px; height: 16px; border-radius: var(--radius); flex: none; }
 /* A hover hint near the right edge opens towards the left, and can never make the page scroll sideways */
 .settings, .storage { overflow-x: hidden; }
 .game-row [data-hint]:hover::after, .setting-row > button[data-hint]:hover::after { left: auto; right: 0; }
