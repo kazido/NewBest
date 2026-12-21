@@ -11,8 +11,9 @@ import { flushSync } from "react-dom";
 
 export type View = "gd" | "library" | "settings" | "cleanup" | "storage" | "guide";
 
-/** In the Geometry Dash section: a level's ID, or "none" for GD clips without a level. */
-export type GdPage = number | "none";
+/** In the Geometry Dash section: a level's ID, "none" for GD clips without a
+ *  level, or "import" for linking those clips to levels. */
+export type GdPage = number | "none" | "import";
 
 export interface Place {
   view: View;

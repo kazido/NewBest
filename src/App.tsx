@@ -43,6 +43,7 @@ import { ThemeFX } from "./ThemeFX";
 import { SettingsView, SETTINGS_PAGES, type SettingsPage } from "./SettingsView";
 import { GD_HOME, HOME, holdTransition, useNavigation, type GdPage } from "./navigation";
 import { GdView } from "./GdView";
+import { GdImport } from "./GdImport";
 
 /** How often the grid refreshes while a scan is adding clips. */
 const REFRESH_DURING_SCAN_MS = 800;
@@ -489,7 +490,8 @@ export default function App() {
           />
         )}
 
-        {!inPlayer && view === "gd" && (
+        {!inPlayer && view === "gd" && place.level === "import" && <GdImport onDone={() => openGdPage(null)} />}
+        {!inPlayer && view === "gd" && place.level !== "import" && (
           <GdView
             page={place.level ?? null}
             onOpenPage={openGdPage}

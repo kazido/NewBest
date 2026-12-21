@@ -735,3 +735,40 @@ pub async fn gd_level_clips(state: State<'_, AppState>, level_id: Option<i64>) -
     let library = state.library.clone();
     blocking(move || library.gd_level_clips(level_id)).await
 }
+
+/// What the importer shows: unlinked GD clips with suggestions, and the levels
+/// to choose from (the library's, then the named levels in GD's save).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GdImport {
+    rows: Vec<clipdeck_core::gd_import::ImportRow>,
+    levels: Vec<clipdeck_core::library::GdLevel>,
+}
+
+#[tauri::command]
+pub async fn gd_import(state: State<'_, AppState>) -> CommandResult<GdImport> {
+    use clipdeck_core::gd_import::{save_path, saved_levels, suggest};
+    let library = state.library.clone();
+    blocking(move || {
+        let mut levels = library.gd_levels()?;
+        let saved = save_path().map(|p| saved_levels(&p)).unwrap_or_default();
+        for level in saved {
+            // A saved level replaces a name-only one of the same name (its real ID).
+            match levels.iter().position(|l| l.level_id == level.level_id || (l.level_id < 0 && l.name.eq_ignore_ascii_case(&level.name))) {
+                Some(i) if levels[i].level_id < 0 => levels[i] = level,
+                Some(_) => {}
+                None => levels.push(level),
+            }
+        }
+        let rows = suggest(library.gd_level_clips(None)?, &levels);
+        Ok(GdImport { rows, levels })
+    })
+    .await
+}
+
+/// Link the clips chosen in the importer.
+#[tauri::command]
+pub async fn gd_link_clips(state: State<'_, AppState>, links: Vec<clipdeck_core::gd_import::GdLink>) -> CommandResult<usize> {
+    let library = state.library.clone();
+    blocking(move || library.link_gd_clips(&links)).await
+}

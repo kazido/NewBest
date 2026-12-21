@@ -63,3 +63,27 @@
 .gd-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 .gd-tag { font-size: 11px; padding: 1px 6px; border-radius: var(--radius); background: var(--panel-2); color: var(--muted); }
 .gd-run.practice .gd-tag { color: var(--practice); }
+
+/* Importer (GdImport.tsx) */
+.gd-import-session { margin: 0 0 24px; max-width: 1200px; }
+.gd-import-session-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 8px; }
+.gd-import-session-head h2 { font-size: 15px; font-weight: 600; margin: 0; display: flex; align-items: baseline; gap: 8px; }
+.gd-import-all { width: 260px; }
+.gd-import-row {
+  display: grid; grid-template-columns: auto 96px minmax(120px, 1fr) minmax(160px, 260px) auto;
+  align-items: center; gap: 12px; padding: 6px 8px; border-radius: var(--radius);
+}
+.gd-import-row:hover { background: var(--panel); }
+.gd-import-row.skipped > :not(input[type="checkbox"]) { opacity: 0.45; }
+.gd-import-thumb { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--radius); background: var(--panel-2); }
+.gd-import-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gd-import-thumb .gd-duration { right: 3px; bottom: 3px; font-size: 11px; padding: 0 4px; }
+.gd-import-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gd-import-run { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.gd-import-run input { width: 52px; text-align: center; font-variant-numeric: tabular-nums; }
+.gd-import-run input.invalid { border-color: var(--danger); }
+.gd-check.hidden { visibility: hidden; }
+.gd-import-foot {
+  position: sticky; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 16px;
+  max-width: 1200px; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--border);
+}

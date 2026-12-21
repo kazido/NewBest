@@ -7,6 +7,7 @@ pub mod db;
 pub mod error;
 pub mod games;
 pub mod gd;
+pub mod gd_import;
 pub mod library;
 pub mod live;
 pub mod media;

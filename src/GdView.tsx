@@ -14,7 +14,7 @@ import { holdTransition, type GdPage } from "./navigation";
 
 interface Props {
   /** The level page open, or null for the section's front page. */
-  page: GdPage | null;
+  page: Exclude<GdPage, "import"> | null;
   onOpenPage: (page: GdPage | null) => void;
   onOpenClip: (clip: Clip) => void;
   /** The clips in the order shown, for the player's previous/next. */
@@ -116,7 +116,16 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder }: Props) {
             </span>
           </div>
         )}
-        {page === "none" && <p className="muted">Geometry Dash clips that aren't linked to a level yet.</p>}
+        {page === "none" && (
+          <div className="gd-level-facts">
+            <span className="muted">Geometry Dash clips that aren't linked to a level yet.</span>
+            {groups.length > 0 && (
+              <button className="primary" onClick={() => onOpenPage("import")}>
+                Link to levels
+              </button>
+            )}
+          </div>
+        )}
       </header>
       {groups.length === 0 && <p className="gd-empty muted">No clips here anymore.</p>}
       {groups.map((g) => (

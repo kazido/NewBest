@@ -641,30 +641,100 @@ impl Library {
         Ok(clips)
     }
 
+    /// Every level in the library (name-only levels from the importer included).
+    pub fn gd_levels(&self) -> Result<Vec<GdLevel>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(
+            "SELECT level_id, level_name, creator, stars, level_length, difficulty FROM gd_levels ORDER BY level_name COLLATE NOCASE",
+        )?;
+        let levels = stmt
+            .query_map([], |row| {
+                Ok(GdLevel {
+                    level_id: row.get(0)?,
+                    name: row.get(1)?,
+                    creator: row.get(2)?,
+                    stars: row.get(3)?,
+                    length: row.get(4)?,
+                    difficulty: row.get(5)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(levels)
+    }
+
+    /// Link clips chosen in the importer, all at once. A level with an ID of 0
+    /// or less is linked by name: to the library's level of that name (a real
+    /// one first), else to a new name-only level (negative ID) that becomes
+    /// the real level once it is played with the mod. Clips that are gone or
+    /// already linked are skipped.
+    pub fn link_gd_clips(&self, links: &[crate::gd_import::GdLink]) -> Result<usize> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let mut linked = 0;
+        for link in links {
+            let created: Option<i64> = tx
+                .query_row(
+                    "SELECT created_at_ms FROM clips LEFT JOIN gd_runs ON gd_runs.clip_id = clips.id
+                     WHERE clips.id = ?1 AND gd_runs.clip_id IS NULL",
+                    [link.clip_id],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            let Some(created) = created else { continue };
+            let level = if link.level.level_id > 0 {
+                link.level.clone()
+            } else {
+                let existing = tx
+                    .query_row(
+                        "SELECT level_id, level_name, creator, stars, level_length, difficulty FROM gd_levels
+                         WHERE level_name = ?1 COLLATE NOCASE ORDER BY level_id > 0 DESC LIMIT 1",
+                        [&link.level.name],
+                        |row| {
+                            Ok(GdLevel {
+                                level_id: row.get(0)?,
+                                name: row.get(1)?,
+                                creator: row.get(2)?,
+                                stars: row.get(3)?,
+                                length: row.get(4)?,
+                                difficulty: row.get(5)?,
+                            })
+                        },
+                    )
+                    .optional()?;
+                match existing {
+                    Some(level) => level,
+                    None => GdLevel {
+                        level_id: tx.query_row(
+                            "SELECT MIN(COALESCE(MIN(level_id), 0), 0) - 1 FROM gd_levels",
+                            [],
+                            |row| row.get(0),
+                        )?,
+                        ..link.level.clone()
+                    },
+                }
+            };
+            let run = GdRun {
+                level,
+                attempt: None,
+                start_percent: link.start_percent,
+                end_percent: link.end_percent,
+                practice: false,
+                start_pos: link.start_percent.is_some_and(|s| s > 0),
+                result: (link.end_percent == Some(100)).then(|| "completed".to_string()),
+                new_best: false,
+            };
+            write_gd_run(&tx, link.clip_id, &run, created)?;
+            linked += 1;
+        }
+        tx.commit()?;
+        Ok(linked)
+    }
+
     /// Link a clip to a level (adding or updating the level) and record its run.
     pub fn set_gd_run(&self, clip_id: i64, run: &GdRun, played_ms: i64) -> Result<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
-        let l = &run.level;
-        tx.execute(
-            "INSERT INTO gd_levels (level_id, level_name, creator, stars, level_length, last_played_ms, difficulty)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-             ON CONFLICT(level_id) DO UPDATE SET
-                level_name = excluded.level_name, creator = excluded.creator, stars = excluded.stars,
-                level_length = excluded.level_length,
-                last_played_ms = max(last_played_ms, excluded.last_played_ms),
-                difficulty = CASE WHEN excluded.difficulty != '' THEN excluded.difficulty ELSE difficulty END",
-            params![l.level_id, l.name, l.creator, l.stars, l.length, played_ms, l.difficulty],
-        )?;
-        tx.execute(
-            "INSERT OR REPLACE INTO gd_runs
-                (clip_id, level_id, attempt, start_percent, end_percent, practice, start_pos, result, new_best)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-            params![
-                clip_id, l.level_id, run.attempt, run.start_percent, run.end_percent,
-                run.practice, run.start_pos, run.result, run.new_best
-            ],
-        )?;
+        write_gd_run(&tx, clip_id, run, played_ms)?;
         tx.commit()?;
         Ok(())
     }
@@ -1280,6 +1350,40 @@ pub(crate) fn system_time_ms(t: SystemTime) -> i64 {
         .unwrap_or(0)
 }
 
+/// Add or update the run's level, then store the run (one transaction is the caller's).
+fn write_gd_run(tx: &rusqlite::Transaction, clip_id: i64, run: &GdRun, played_ms: i64) -> Result<()> {
+    let l = &run.level;
+    tx.execute(
+        "INSERT INTO gd_levels (level_id, level_name, creator, stars, level_length, last_played_ms, difficulty)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         ON CONFLICT(level_id) DO UPDATE SET
+            level_name = excluded.level_name, creator = excluded.creator, stars = excluded.stars,
+            level_length = excluded.level_length,
+            last_played_ms = max(last_played_ms, excluded.last_played_ms),
+            difficulty = CASE WHEN excluded.difficulty != '' THEN excluded.difficulty ELSE difficulty END",
+        params![l.level_id, l.name, l.creator, l.stars, l.length, played_ms, l.difficulty],
+    )?;
+    if l.level_id > 0 {
+        // Clips linked by name only (importer) before the level was played with the mod.
+        tx.execute(
+            "UPDATE gd_runs SET level_id = ?1 WHERE level_id IN
+                (SELECT level_id FROM gd_levels WHERE level_id < 0 AND level_name = ?2 COLLATE NOCASE)",
+            params![l.level_id, l.name],
+        )?;
+        tx.execute("DELETE FROM gd_levels WHERE level_id < 0 AND level_name = ?1 COLLATE NOCASE", [&l.name])?;
+    }
+    tx.execute(
+        "INSERT OR REPLACE INTO gd_runs
+            (clip_id, level_id, attempt, start_percent, end_percent, practice, start_pos, result, new_best)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![
+            clip_id, l.level_id, run.attempt, run.start_percent, run.end_percent,
+            run.practice, run.start_pos, run.result, run.new_best
+        ],
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod gd_tests {
     use super::*;
@@ -1332,13 +1436,31 @@ mod gd_tests {
         assert_eq!(library.gd_level_clips(Some(7)).unwrap().len(), 1);
         assert_eq!(library.gd_level_clips(None).unwrap()[0].id, other);
 
+        // Importer: a name-only level, merged into the real one when it is played.
+        let by_name = |name: &str| GdLevel { level_id: 0, name: name.into(), creator: String::new(), stars: 0, length: 0, difficulty: String::new() };
+        let link = |clip_id, level| crate::gd_import::GdLink { clip_id, level, start_percent: Some(56), end_percent: Some(72) };
+        let (c1, c2, c3) = (add_clip(&library, "C:\\c\\1.mp4"), add_clip(&library, "C:\\c\\2.mp4"), add_clip(&library, "C:\\c\\3.mp4"));
+        let level_of = |id| library.get(id).unwrap().unwrap().run.unwrap().level;
+        assert_eq!(library.link_gd_clips(&[link(c1, by_name("Aerial Gleam")), link(c1, by_name("Again"))]).unwrap(), 1);
+        assert!(level_of(c1).level_id < 0 && library.get(c1).unwrap().unwrap().run.unwrap().start_pos);
+        // By name to a real level keeps its data and casing.
+        library.link_gd_clips(&[link(c2, by_name("WAVE"))]).unwrap();
+        assert_eq!((level_of(c2).level_id, level_of(c2).name.as_str(), level_of(c2).creator.as_str()), (7, "Wave", "M"));
+        library.link_gd_clips(&[link(c3, by_name("aerial gleam"))]).unwrap();
+        assert_eq!(level_of(c3).level_id, level_of(c1).level_id);
+        let mut real = run(99, Some(10));
+        real.level.name = "Aerial Gleam".into();
+        library.set_gd_run(other, &real, 30).unwrap();
+        assert_eq!((level_of(c1).level_id, level_of(c3).level_id), (99, 99));
+        assert!(library.gd_levels().unwrap().iter().all(|l| l.level_id > 0));
+
         // Replacing keeps one run per clip.
         library.set_gd_run(id, &run(7, None), 20).unwrap();
         assert_eq!(library.get(id).unwrap().unwrap().run.unwrap().end_percent, None);
 
         // Deleting the clip deletes its run.
         library.delete(id).unwrap();
-        let runs: i64 = library.conn().query_row("SELECT COUNT(*) FROM gd_runs", [], |r| r.get(0)).unwrap();
+        let runs: i64 = library.conn().query_row("SELECT COUNT(*) FROM gd_runs WHERE clip_id = ?1", [id], |r| r.get(0)).unwrap();
         assert_eq!(runs, 0);
         drop(library);
         let _ = std::fs::remove_dir_all(&root);

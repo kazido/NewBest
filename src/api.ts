@@ -71,6 +71,26 @@ export interface GdLevel {
   difficulty: string;
 }
 
+/** An unlinked GD clip with the importer's guess (level ID 0 = a name only). */
+export interface ImportRow {
+  clip: Clip;
+  level: GdLevel | null;
+  startPercent: number | null;
+  endPercent: number | null;
+  /** Clips with the same number were recorded in one sitting. */
+  session: number;
+  /** The level comes from the session, not the clip's own title: left unticked. */
+  fromSession: boolean;
+}
+
+/** A clip to link, from the importer. Level ID 0 links by name. */
+export interface GdLink {
+  clipId: number;
+  level: GdLevel;
+  startPercent: number | null;
+  endPercent: number | null;
+}
+
 /** A level and what the library holds of it. */
 export interface GdLevelSummary {
   level: GdLevel & { length: number };
@@ -158,6 +178,8 @@ export const checkTools = () => invoke<ToolStatus>("check_tools");
 export const gdOverview = () => invoke<GdOverview>("gd_overview");
 /** The clips of a level, or with null the GD clips not linked to one. */
 export const gdLevelClips = (levelId: number | null) => invoke<Clip[]>("gd_level_clips", { levelId });
+export const gdImport = () => invoke<{ rows: ImportRow[]; levels: GdLevel[] }>("gd_import");
+export const gdLinkClips = (links: GdLink[]) => invoke<number>("gd_link_clips", { links });
 export const getSettings = () => invoke<Settings>("get_settings");
 export const setSourceDir = (path: string) => invoke<void>("set_source_dir", { path });
 export const setSortByGame = (enabled: boolean) => invoke<void>("set_sort_by_game", { enabled });

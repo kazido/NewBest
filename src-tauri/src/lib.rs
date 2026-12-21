@@ -189,6 +189,8 @@ pub fn run() {
             commands::app::main_window_ready,
             commands::library::gd_overview,
             commands::library::gd_level_clips,
+            commands::library::gd_import,
+            commands::library::gd_link_clips,
             commands::app::set_hotkey,
             commands::app::pause_hotkey,
             commands::app::set_popups,
