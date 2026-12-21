@@ -97,6 +97,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
     setStrip(null);
     stripAsked.current = null;
     // A new clip starts playing by itself; forget anything left over from a drag.
+    cancelScrub();
     scrubbing.current = false;
     resumeAfter.current = false;
     setDragging(false);
@@ -251,6 +252,29 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   // so quick back-to-back drags can't lose it.
   const resumeAfter = useRef(false);
   const settleTimer = useRef<number | undefined>(undefined);
+  // Delayed steps of a drag. Switching clips bumps the generation, so steps
+  // still waiting from the old clip do nothing.
+  const scrubGen = useRef(0);
+  const scrubTimers = useRef(new Set<number>());
+  function later(fn: () => void, ms: number) {
+    const gen = scrubGen.current;
+    const id = window.setTimeout(() => {
+      scrubTimers.current.delete(id);
+      if (gen === scrubGen.current) fn();
+    }, ms);
+    scrubTimers.current.add(id);
+    return id;
+  }
+  function clearScrubTimers() {
+    scrubTimers.current.forEach((id) => window.clearTimeout(id));
+    scrubTimers.current.clear();
+    window.clearTimeout(settleTimer.current);
+  }
+  function cancelScrub() {
+    scrubGen.current++;
+    clearScrubTimers();
+    seekNext.current = null;
+  }
   const lastScrub = useRef(0);
   const latest = useRef(state);
   latest.current = state;
@@ -266,13 +290,14 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
       return;
     }
     seekBusy.current = true;
+    const gen = scrubGen.current;
     // A seek that never answers (for example while the clip is still loading)
     // must not block the ones after it.
     Promise.race([mpv.seekTo(t, fast), new Promise((resolve) => setTimeout(resolve, 2000))])
       .catch(() => {})
       .finally(() => {
         seekBusy.current = false;
-        done?.();
+        if (gen === scrubGen.current) done?.();
         const next = seekNext.current;
         seekNext.current = null;
         if (next) {
@@ -291,8 +316,9 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
     run(
       mpv.setPaused(false).then(async () => {
         // Make sure it really is playing; if something paused it again, resume once more.
+        const gen = scrubGen.current;
         await new Promise((r) => setTimeout(r, 400));
-        if (!scrubbing.current && (await mpv.isPausedNow())) await mpv.setPaused(false);
+        if (gen === scrubGen.current && !scrubbing.current && (await mpv.isPausedNow())) await mpv.setPaused(false);
       }),
     );
   }
@@ -306,6 +332,8 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
       setDragTime(seconds);
       if (!scrubbing.current) {
         scrubbing.current = true;
+        // Leftover steps from the previous drag must not end this one.
+        clearScrubTimers();
         setDragging(true);
         askForStrip();
         const s = latest.current;
@@ -317,24 +345,26 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
         }
       }
       seekSmooth(seconds, true);
-      settleTimer.current = window.setTimeout(() => seekSmooth(seconds, false), 90);
+      settleTimer.current = later(() => seekSmooth(seconds, false), 90);
       return;
     }
     setDragTime(seconds);
     scrubbing.current = false;
     seekSmooth(seconds, false, () => {
       // The player is on the exact frame now: swap the stand-in picture away.
-      window.setTimeout(() => setDragging(false), 80);
+      later(() => setDragging(false), 80);
       resumePlayback();
     });
     // Even if that seek is slow or lost, playback must not stay paused.
-    window.setTimeout(() => {
+    later(() => {
       if (!scrubbing.current) {
         setDragging(false);
         resumePlayback();
       }
     }, 3000);
   }
+
+  useEffect(() => () => cancelScrub(), []);
 
   // A drag that ends outside the slider (or is interrupted) must still end.
   useEffect(() => {
