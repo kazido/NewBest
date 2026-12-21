@@ -59,6 +59,7 @@ pub enum ObsEvent {
 
 enum Command {
     SetReplayBuffer(bool),
+    SaveReplay,
 }
 
 /// A background connection to OBS that reconnects by itself. Drop it to stop.
@@ -97,6 +98,11 @@ impl ObsClient {
     /// status event (or a `Problem` if OBS refuses).
     pub fn set_replay_buffer(&self, on: bool) {
         let _ = self.commands.send(Command::SetReplayBuffer(on));
+    }
+
+    /// Ask OBS to save the replay buffer now. The file arrives as `ReplaySaved`.
+    pub fn save_replay(&self) {
+        let _ = self.commands.send(Command::SaveReplay);
     }
 }
 
@@ -174,8 +180,11 @@ impl Connection {
 
         while !self.stopped() {
             for command in commands.try_iter() {
-                let Command::SetReplayBuffer(on) = command;
-                let request = if on { "StartReplayBuffer" } else { "StopReplayBuffer" };
+                let request = match command {
+                    Command::SetReplayBuffer(true) => "StartReplayBuffer",
+                    Command::SetReplayBuffer(false) => "StopReplayBuffer",
+                    Command::SaveReplay => "SaveReplayBuffer",
+                };
                 send_request(&mut socket, request, "set")?;
             }
 

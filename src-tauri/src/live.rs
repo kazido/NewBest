@@ -37,7 +37,8 @@ pub fn start(app: &AppHandle) {
     let started = LiveIngest::start(state.library.clone(), tools, dir.clone(), detect, move |event| {
         // With OBS connected, its own "replay saved" message already showed a
         // popup. Without it, this is the first we hear of the clip.
-        if let LiveEvent::Added { path, .. } = &event {
+        if let LiveEvent::Added { id, path, .. } = &event {
+            crate::gd::on_clip_added(&emitter, *id);
             if !crate::obs::is_connected(&emitter) {
                 let name = std::path::Path::new(path)
                     .file_name()

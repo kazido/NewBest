@@ -1,0 +1,109 @@
+//! Geometry Dash captures: the Geode mod writes a "capture" line when the player
+//! presses Capture, we ask OBS to save the replay, and when the new clip arrives
+//! we cut it down to that attempt.
+
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use clipdeck_core::gd::{self, Capture, LogTail};
+use clipdeck_core::live::LiveEvent;
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::state::AppState;
+use crate::toast::{self, Kind, SoundEvent};
+
+/// A save we asked OBS for, waiting for its clip to show up.
+struct Pending {
+    capture: Capture,
+    /// When OBS was asked to save: the moment the replay ends.
+    saved_at_ms: i64,
+}
+
+static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
+
+/// A new clip this long after the save request still belongs to it.
+const MATCH_WITHIN_MS: i64 = 60_000;
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+/// Watch the mod's log for captures for as long as the app runs.
+pub fn start(app: &AppHandle) {
+    let Some(path) = gd::log_path() else { return };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut tail = LogTail::new(path);
+        loop {
+            for capture in tail.poll() {
+                request_save(&app, capture);
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    });
+}
+
+fn request_save(app: &AppHandle, capture: Capture) {
+    if !crate::obs::is_connected(app) {
+        toast::show(app, Kind::Warning, SoundEvent::Stopped, "Can't capture", "ClipDeck isn't connected to OBS");
+        return;
+    }
+    // Let the padding after the attempt be recorded before saving.
+    let wait = capture.end_ms + (gd::PAD_AFTER_S * 1000.0) as i64 - now_ms();
+    if wait > 0 {
+        std::thread::sleep(Duration::from_millis(wait.min(5_000) as u64));
+    }
+    let state = app.state::<AppState>();
+    let obs = state.obs.lock().unwrap();
+    let Some(obs) = obs.as_ref() else { return };
+    *PENDING.lock().unwrap() = Some(Pending { capture, saved_at_ms: now_ms() });
+    obs.save_replay();
+}
+
+/// Called for every new clip. If it is the replay we asked for, cut it down to
+/// the captured attempt in the background.
+pub fn on_clip_added(app: &AppHandle, id: i64) {
+    let pending = {
+        let mut slot = PENDING.lock().unwrap();
+        match slot.as_ref() {
+            Some(p) if now_ms() - p.saved_at_ms < MATCH_WITHIN_MS => slot.take(),
+            _ => None,
+        }
+    };
+    let Some(pending) = pending else { return };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Err(e) = trim_to_attempt(&app, id, &pending) {
+            toast::show(&app, Kind::Warning, SoundEvent::Stopped, "Couldn't cut the attempt", &e);
+        }
+    });
+}
+
+fn trim_to_attempt(app: &AppHandle, id: i64, pending: &Pending) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let tools = state.tools(app).map_err(|e| e.to_string())?;
+    let library = state.library.clone();
+    let clip = library.get(id).map_err(|e| e.to_string())?.ok_or("the clip is gone")?;
+    let c = &pending.capture;
+    let (from, to) = gd::trim_window(c, pending.saved_at_ms, clip.duration_ms)
+        .ok_or("the attempt is older than the replay buffer")?;
+
+    let to_bin = |path: &Path| crate::commands::library::move_to_bin(path);
+    let new_id = clipdeck_core::scan::export_trim(&library, &tools, id, from, to, false, Some(&to_bin))
+        .map_err(|e| e.to_string())?;
+
+    let what = if c.result == "completed" {
+        format!("Completed · attempt {}", c.attempt)
+    } else {
+        format!("Attempt {} · {}% → {}%", c.attempt, c.start_percent, c.end_percent)
+    };
+    toast::show(app, Kind::Good, SoundEvent::Saved, &c.level_name, &what);
+    if let Ok(Some(clip)) = library.get(new_id) {
+        let _ = app.emit("live-event", LiveEvent::Added { id: new_id, path: clip.path, game: clip.game });
+    }
+    Ok(())
+}

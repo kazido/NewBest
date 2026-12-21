@@ -1,6 +1,7 @@
 //! The Tauri shell: wires the UI to `clipdeck-core`. Keep logic out of here.
 
 mod commands;
+mod gd;
 mod hotkey;
 mod live;
 mod obs;
@@ -88,6 +89,7 @@ pub fn run() {
             tray::create(app)?;
             toast::prepare(app.handle());
             obs::connect(app.handle());
+            gd::start(app.handle());
 
             // The window starts hidden; show it unless Windows launched us at login.
             if !std::env::args().any(|arg| arg == STARTED_AT_LOGIN) {

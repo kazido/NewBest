@@ -1,26 +1,42 @@
 // Local test mod for ClipDeck. Not for publishing (Geode does not accept AI-written mods).
-// Appends one JSON line per attempt to %LOCALAPPDATA%\ClipDeck\gd-attempts.jsonl.
+// Appends JSON lines to %LOCALAPPDATA%\ClipDeck\gd-attempts.jsonl:
+//   {"type":"attempt", ...}  one per finished attempt
+//   {"type":"capture", ...}  the attempt the player asked to clip (Capture button)
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
+#include <Geode/modify/PauseLayer.hpp>
+#include <Geode/modify/EndLevelLayer.hpp>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 
 using namespace geode::prelude;
+
+// An attempt shorter than this when the pause menu opens counts as an accidental
+// new start, so Capture takes the attempt before it.
+constexpr int64_t SHORT_ATTEMPT_MS = 3000;
 
 static int64_t nowMs() {
     using namespace std::chrono;
     return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
 }
 
-static std::filesystem::path logPath() {
-    char const* base = std::getenv("LOCALAPPDATA");
+static void appendLine(matjson::Value const& line) {
+    char* base = nullptr;
+    size_t len = 0;
+    _dupenv_s(&base, &len, "LOCALAPPDATA");
     auto dir = std::filesystem::path(base ? base : ".") / "ClipDeck";
+    free(base);
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
-    return dir / "gd-attempts.jsonl";
+    std::ofstream out(dir / "gd-attempts.jsonl", std::ios::app);
+    out << line.dump(matjson::NO_INDENTATION) << "\n";
 }
+
+static std::optional<matjson::Value> g_lastAttempt; // last finished attempt
+static int64_t g_pauseOpenedMs = 0;
 
 class $modify(LoggedPlayLayer, PlayLayer) {
     struct Fields {
@@ -30,18 +46,13 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         bool open = false;
     };
 
-    void writeAttempt(char const* result, int endPercent) {
+    matjson::Value describe(char const* result, int endPercent, int64_t endMs) {
         auto f = m_fields.self();
-        if (!f->open || !m_level) return;
-        f->open = false;
-
         bool practice = m_isPracticeMode;
         bool startPos = m_startPosObject != nullptr || m_isTestMode;
-        bool newBest = !practice && !startPos && endPercent > f->bestAtStart;
-
-        auto line = matjson::makeObject({
+        return matjson::makeObject({
             {"start_ms", f->start},
-            {"end_ms", nowMs()},
+            {"end_ms", endMs},
             {"level_id", m_level->m_levelID.value()},
             {"level_name", m_level->m_levelName},
             {"creator", m_level->m_creatorName},
@@ -54,10 +65,33 @@ class $modify(LoggedPlayLayer, PlayLayer) {
             {"end_percent", endPercent},
             {"best_before", f->bestAtStart},
             {"result", result},
-            {"new_best", newBest},
+            {"new_best", !practice && !startPos && endPercent > f->bestAtStart},
         });
-        std::ofstream out(logPath(), std::ios::app);
-        out << line.dump(matjson::NO_INDENTATION) << "\n";
+    }
+
+    void writeAttempt(char const* result, int endPercent) {
+        auto f = m_fields.self();
+        if (!f->open || !m_level) return;
+        f->open = false;
+        auto line = describe(result, endPercent, nowMs());
+        g_lastAttempt = line;
+        line["type"] = "attempt";
+        appendLine(line);
+    }
+
+    // The attempt Capture should clip: the one in progress, unless it only just
+    // started when the pause menu opened, then the one before it.
+    std::optional<matjson::Value> attemptToCapture() {
+        auto f = m_fields.self();
+        if (!f->open || !m_level) return g_lastAttempt;
+        int64_t pausedAt = g_pauseOpenedMs ? g_pauseOpenedMs : nowMs();
+        if (pausedAt - f->start < SHORT_ATTEMPT_MS && g_lastAttempt) return g_lastAttempt;
+        return describe("in_progress", this->getCurrentPercentInt(), pausedAt);
+    }
+
+    bool init(GJGameLevel* level, bool dontCreateObjects) {
+        g_lastAttempt.reset();
+        return PlayLayer::init(level, dontCreateObjects);
     }
 
     void resetLevel() {
@@ -88,4 +122,55 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         if (m_fields->open) writeAttempt("quit", this->getCurrentPercentInt());
         PlayLayer::onQuit();
     }
+};
+
+static void sendCapture() {
+    auto pl = static_cast<LoggedPlayLayer*>(PlayLayer::get());
+    auto attempt = pl ? pl->attemptToCapture() : g_lastAttempt;
+    if (!attempt) {
+        Notification::create("No attempt to capture yet", NotificationIcon::Warning)->show();
+        return;
+    }
+    auto line = *attempt;
+    line["type"] = "capture";
+    line["captured_ms"] = nowMs();
+    appendLine(line);
+    Notification::create("Sent to ClipDeck", NotificationIcon::Success)->show();
+}
+
+static CCMenu* makeCaptureMenu(CCObject* target, SEL_MenuHandler handler, CCPoint pos) {
+    auto sprite = ButtonSprite::create("Capture", "goldFont.fnt", "GJ_button_01.png", .8f);
+    sprite->setScale(.7f);
+    auto button = CCMenuItemSpriteExtra::create(sprite, target, handler);
+    auto menu = CCMenu::create();
+    menu->addChild(button);
+    menu->setPosition(pos);
+    menu->setID("clipdeck-capture-menu");
+    return menu;
+}
+
+class $modify(CapturePauseLayer, PauseLayer) {
+    void customSetup() {
+        g_pauseOpenedMs = nowMs();
+        PauseLayer::customSetup();
+        auto size = CCDirector::get()->getWinSize();
+        this->addChild(makeCaptureMenu(this, menu_selector(CapturePauseLayer::onCapture),
+                                       {size.width - 55.f, 30.f}));
+        handleTouchPriority(this);
+    }
+
+    void onCapture(CCObject*) { sendCapture(); }
+};
+
+class $modify(CaptureEndLevelLayer, EndLevelLayer) {
+    void customSetup() {
+        EndLevelLayer::customSetup();
+        g_pauseOpenedMs = 0;
+        auto size = CCDirector::get()->getWinSize();
+        m_mainLayer->addChild(makeCaptureMenu(this, menu_selector(CaptureEndLevelLayer::onCapture),
+                                              {size.width / 2.f, size.height / 2.f + 115.f}));
+        handleTouchPriority(this);
+    }
+
+    void onCapture(CCObject*) { sendCapture(); }
 };
