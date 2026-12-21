@@ -64,6 +64,12 @@ fn request_save(app: &AppHandle, capture: Capture) {
     obs.save_replay();
 }
 
+/// True while a capture's replay is on its way, so the plain "Clip saved"
+/// popup can stay quiet (the capture shows its own).
+pub fn capture_pending() -> bool {
+    PENDING.lock().unwrap().as_ref().is_some_and(|p| now_ms() - p.saved_at_ms < MATCH_WITHIN_MS)
+}
+
 /// Called for every new clip. If it is the replay we asked for, cut it down to
 /// the captured attempt in the background.
 pub fn on_clip_added(app: &AppHandle, id: i64) {
@@ -98,9 +104,14 @@ fn trim_to_attempt(app: &AppHandle, id: i64, pending: &Pending) -> Result<(), St
 
     let what = if c.result == "completed" {
         format!("Completed · attempt {}", c.attempt)
-    } else {
+    } else if c.start_percent > 0 {
         format!("Attempt {} · {}% → {}%", c.attempt, c.start_percent, c.end_percent)
+    } else {
+        format!("Attempt {} · {}%", c.attempt, c.end_percent)
     };
+    if !c.level_name.is_empty() {
+        let _ = library.set_title(new_id, &format!("{} · {what}", c.level_name));
+    }
     toast::show(app, Kind::Good, SoundEvent::Saved, &c.level_name, &what);
     if let Ok(Some(clip)) = library.get(new_id) {
         let _ = app.emit("live-event", LiveEvent::Added { id: new_id, path: clip.path, game: clip.game });
