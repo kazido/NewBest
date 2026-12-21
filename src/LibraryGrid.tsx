@@ -57,7 +57,11 @@ export function Grid({
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setWidth(el.clientWidth - GAP * 2));
+    const measure = () => setWidth(el.clientWidth - GAP * 2);
+    // Measure now, before the first paint (and before a page transition takes
+    // its picture), not only when the observer first reports a frame later.
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
   }, []);

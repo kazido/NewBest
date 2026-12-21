@@ -6,10 +6,13 @@
   padding: 24px max(32px, calc((100% - 880px) / 2)) 56px;
 }
 .settings h1, .storage h1 { font-size: 20px; line-height: 1.3; font-weight: 600; margin: 0 0 16px; }
-/* Storage uses wide windows: up to three panels side by side. */
-.storage { padding-inline: max(32px, calc((100% - 1440px) / 2)); }
-.storage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); gap: 16px; align-items: start; }
+/* Storage on wide windows: By game and By month side by side at the same
+   height, Largest clips across the full width under them. */
+.storage { padding-inline: max(32px, calc((100% - 1280px) / 2)); }
+.storage-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .storage-grid section { margin: 0; }
+.storage-grid section:last-child { grid-column: 1 / -1; }
+@media (max-width: 1100px) { .storage-grid { grid-template-columns: minmax(0, 1fr); } }
 .page-sub { color: var(--muted); margin: 0 0 26px; font-size: 14px; }
 .settings section, .storage section {
   background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg);
@@ -24,12 +27,17 @@
 .setting-line + .setting-line { border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent); }
 .line-label { flex: none; }
 .line-label[data-hint] { cursor: help; }
-.line-control { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+/* Controls sit in a column of one width, so dropdowns, sliders and buttons line
+   up from row to row: they stretch to fill it, small extras (a test button,
+   "seconds") keep their size. */
+.line-control { display: flex; align-items: center; justify-content: flex-start; gap: 8px; min-width: 280px; }
+.line-control > .select, .line-control > input[type="range"], .line-control > button:not(.frame-btn) { flex: 1 1 0; }
+.line-control > .select, .line-control > input[type="range"] { min-width: 0; }
+.line-control > button:not(.frame-btn) { min-width: max-content; }
 .line-control input:where(:not([type="checkbox"], [type="range"])) { width: 240px; }
-.line-control .select { width: 240px; }
 .line-control input.narrow { width: 80px; }
 .line-control input.tiny { width: 70px; }
-.line-control input[type="range"] { padding: 0; border: none; background: transparent; accent-color: var(--accent); width: 160px; }
+.line-control input[type="range"] { padding: 0; border: none; background: transparent; accent-color: var(--accent); }
 /* Hints inside the controls sit near the right edge, so they open towards the left */
 .line-control [data-hint]:hover::after { left: auto; right: 0; }
 .path { min-width: 0; background: var(--panel-2); border-radius: var(--radius); padding: 7px 10px; overflow-wrap: anywhere; }
@@ -94,7 +102,7 @@
 /* Narrow windows: a setting's controls go under its name */
 @media (max-width: 720px) {
   .setting-line { flex-wrap: wrap; gap: 8px 24px; }
-  .line-control { flex-wrap: wrap; justify-content: flex-start; }
-  .line-control input:where(:not([type="checkbox"], [type="range"])), .line-control .select { width: 100%; max-width: 240px; }
+  .line-control { flex-wrap: wrap; justify-content: flex-start; min-width: 0; width: 100%; max-width: 320px; }
+  .line-control input:where(:not([type="checkbox"], [type="range"])) { width: 100%; max-width: 240px; }
   .bar-row { grid-template-columns: 90px 1fr auto; gap: 10px; }
 }
