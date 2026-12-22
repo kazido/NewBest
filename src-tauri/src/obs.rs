@@ -1,6 +1,9 @@
 //! Keeps a connection to OBS open and exposes it to the UI.
 
-use std::path::PathBuf;
+use std::net::{SocketAddr, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use clipdeck_core::library::ObsSettings;
 use clipdeck_core::obs::{self, ObsClient, ObsConfig, ObsEvent, ObsStatus};
@@ -221,14 +224,54 @@ pub fn launch_obs(app: AppHandle) -> CommandResult<()> {
 /// Show OBS's window (it normally runs hidden in the tray), starting OBS first if needed.
 #[tauri::command]
 pub fn show_obs(app: AppHandle) -> CommandResult<()> {
+    // A start under way will show the window itself.
+    if OPENING.load(Ordering::SeqCst) {
+        return Ok(());
+    }
     let target = target(&app).ok_or("Could not read the OBS settings")?;
-    if obs::show_obs_window(target.own.as_ref().map(|o| o.0.as_path())) {
+    let folder = target.own.as_ref().map(|o| o.0.clone());
+    if obs::show_obs_window(folder.as_deref()) {
         return Ok(());
     }
     if target.running(&app.state::<AppState>().own_obs) {
         return Err("OBS is running but its window didn't open. Try again in a moment.".into());
     }
-    target.launch()
+    target.launch()?;
+    OPENING.store(true, Ordering::SeqCst);
+    let port = target.port;
+    std::thread::spawn(move || {
+        show_when_started(port, folder.as_deref());
+        OPENING.store(false, Ordering::SeqCst);
+    });
+    Ok(())
+}
+
+/// Set while a just-started OBS is waiting to be shown.
+static OPENING: AtomicBool = AtomicBool::new(false);
+
+/// OBS starts hidden: show it once it has loaded, so one click is enough.
+fn show_when_started(port: u16, folder: Option<&Path>) {
+    let second = Duration::from_secs(1);
+    // Its WebSocket answers when it has about finished loading; clicks sent
+    // earlier would queue up and toggle it. (It may be turned off, so give up
+    // waiting after a while and try anyway.)
+    let address = SocketAddr::from(([127, 0, 0, 1], port));
+    for _ in 0..15 {
+        std::thread::sleep(second);
+        if TcpStream::connect_timeout(&address, Duration::from_millis(300)).is_ok() {
+            break;
+        }
+    }
+    let mut shown = false;
+    for _ in 0..15 {
+        std::thread::sleep(second);
+        // Twice in a row, in case a late click hid it again.
+        let visible = obs::show_obs_window(folder);
+        if visible && shown {
+            break;
+        }
+        shown = visible;
+    }
 }
 
 /// Whether ClipDeck's own OBS is set up, and the version it sets up.
