@@ -1,6 +1,8 @@
-import { useEffect, useId, useMemo, useState } from "react";
-import { errorMessage, fileUrl, gdImport, gdLinkClips, type GdLevel, type GdLink, type ImportRow } from "./api";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { errorMessage, fileUrl, gdFaces, gdImport, gdLinkClips, type GdLevel, type GdLink, type ImportRow } from "./api";
 import { formatDate, formatDuration, plural } from "./format";
+import { GdLevelSearch } from "./GdLevelSearch";
+import { Difficulty, type Faces } from "./GdView";
 import { holdTransition } from "./navigation";
 import { useNotice } from "./Notice";
 
@@ -9,8 +11,23 @@ interface Draft {
   row: ImportRow;
   include: boolean;
   levelName: string;
+  /** The level chosen in the online search; counts while the name still matches. */
+  picked: GdLevel | null;
   start: string;
   end: string;
+}
+
+const sameName = (level: GdLevel, name: string) => level.name.toLowerCase() === name.trim().toLowerCase();
+
+function SearchButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button className="gd-find" onClick={onClick} aria-label="Search all levels" title="Search every level online">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+        <circle cx="10.5" cy="10.5" r="6.5" />
+        <path d="M15.5 15.5L20 20" />
+      </svg>
+    </button>
+  );
 }
 
 const percentText = (p: number | null) => (p === null ? "" : String(p));
@@ -33,9 +50,19 @@ export function GdImport({ onDone }: { onDone: () => void }) {
   const [levels, setLevels] = useState<GdLevel[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [faces, setFaces] = useState<Faces | null>(null);
+  /** The "level for all" boxes, by session. */
+  const [groupNames, setGroupNames] = useState<Record<number, string>>({});
+  /** What each box last gave its clips, so leaving it again doesn't undo later per-clip edits. */
+  const applied = useRef<Record<number, string>>({});
+  /** The open level search: which clips the chosen level goes to. */
+  const [search, setSearch] = useState<{ indexes: number[]; name: string; session?: number } | null>(null);
 
   useEffect(() => {
     let current = true;
+    gdFaces()
+      .then((f) => current && setFaces(f))
+      .catch(() => current && setFaces({})); // names are shown instead
     const release = holdTransition();
     gdImport()
       .then(({ rows, levels }) => {
@@ -46,6 +73,7 @@ export function GdImport({ onDone }: { onDone: () => void }) {
             row,
             include: row.level !== null && !row.fromSession,
             levelName: row.level?.name ?? "",
+            picked: null,
             start: row.startPercent ? String(row.startPercent) : "",
             end: percentText(row.endPercent),
           })),
@@ -69,15 +97,32 @@ export function GdImport({ onDone }: { onDone: () => void }) {
     setDrafts((all) => all && all.map((d, i) => (indexes.includes(i) ? { ...d, ...change } : d)));
 
   /** "Level for all": applied when you press Enter or leave the box; empty does nothing. */
-  const setForAll = (indexes: number[], name: string) => {
-    if (name.trim() !== "") edit(indexes, { levelName: name.trim(), include: true });
+  const setForAll = (session: number, indexes: number[], name: string) => {
+    if (name.trim() === "") return;
+    applied.current[session] = name.trim();
+    edit(indexes, { levelName: name.trim(), include: true });
   };
 
-  /** The level a typed name means: a known level of that name, or a new one by name. */
-  const levelFor = (name: string): GdLevel => {
-    const known = levels.find((l) => l.name.toLowerCase() === name.trim().toLowerCase());
-    return known ?? { levelId: 0, name: name.trim(), creator: "", stars: 0, difficulty: "" };
+  /** The level a row means: the one picked for it, else a known one of that name, else a new one by name. */
+  const levelFor = (d: Draft): GdLevel => {
+    const name = d.levelName.trim();
+    if (d.picked && sameName(d.picked, name)) return d.picked;
+    return levels.find((l) => sameName(l, name)) ?? { levelId: 0, name, creator: "", stars: 0, difficulty: "" };
   };
+
+  function pick(level: GdLevel) {
+    if (!search) return;
+    edit(search.indexes, { levelName: level.name, picked: level, include: true });
+    // A newly found name is offered when typing elsewhere too; a level already
+    // known by this name keeps it, so other clips don't change level.
+    setLevels((all) => (all.some((l) => sameName(l, level.name)) ? all : [...all, level]));
+    const { session } = search;
+    if (session !== undefined) {
+      applied.current[session] = level.name.trim();
+      setGroupNames((names) => ({ ...names, [session]: level.name }));
+    }
+    setSearch(null);
+  }
 
   const ready = (drafts ?? []).filter((d) => d.include && d.levelName.trim() !== "");
   const invalid = ready.filter((d) => parsePercent(d.start) === undefined || parsePercent(d.end) === undefined);
@@ -85,7 +130,7 @@ export function GdImport({ onDone }: { onDone: () => void }) {
   async function link() {
     const links: GdLink[] = ready.map((d) => ({
       clipId: d.row.clip.id,
-      level: levelFor(d.levelName),
+      level: levelFor(d),
       startPercent: parsePercent(d.start) ?? null,
       endPercent: parsePercent(d.end) ?? null,
     }));
@@ -108,8 +153,8 @@ export function GdImport({ onDone }: { onDone: () => void }) {
       <header className="gd-head">
         <h1>Link clips to levels</h1>
         <p className="muted">
-          Guessed from each clip's name. Check the level and run, untick clips to skip them. Files are not renamed or
-          moved.
+          Guessed from each clip's name. Check the level and run, untick clips to skip them. Use the magnifier to find
+          any level. Files are not renamed or moved.
         </p>
       </header>
       <datalist id={listId}>
@@ -123,26 +168,37 @@ export function GdImport({ onDone }: { onDone: () => void }) {
       {drafts.length === 0 && <p className="gd-empty muted">Every Geometry Dash clip is linked to a level.</p>}
 
       {sessions.map((indexes) => {
-        const first = drafts[indexes[0]].row.clip;
+        const { session, clip: first } = drafts[indexes[0]].row;
+        const groupName = groupNames[session] ?? "";
         return (
           <section key={indexes[0]} className="gd-import-session">
             <div className="gd-import-session-head">
               <h2>
                 {formatDate(first.createdAtMs)} <span className="muted small">{plural(indexes.length, "clip")}</span>
               </h2>
+              <span className="gd-import-find">
               <input
                 className="gd-import-all"
+                value={groupName}
+                onChange={(e) => setGroupNames((names) => ({ ...names, [session]: e.target.value }))}
                 list={listId}
                 placeholder="Level for all of these"
                 aria-label={`Level for all clips from ${formatDate(first.createdAtMs)}`}
                 title="Type a level, then press Enter to use it for every clip in this group"
-                onBlur={(e) => setForAll(indexes, e.currentTarget.value)}
-                onKeyDown={(e) => e.key === "Enter" && setForAll(indexes, e.currentTarget.value)}
+                onBlur={(e) => {
+                  // Leaving for the magnifier is a search for this text, not a choice of it.
+                  if (e.relatedTarget?.classList.contains("gd-find")) return;
+                  if (e.currentTarget.value.trim() !== applied.current[session]) setForAll(session, indexes, e.currentTarget.value);
+                }}
+                onKeyDown={(e) => e.key === "Enter" && setForAll(session, indexes, e.currentTarget.value)}
               />
+                <SearchButton onClick={() => setSearch({ indexes, name: groupName, session })} />
+              </span>
             </div>
             {indexes.map((i) => {
               const d = drafts[i];
               const done = parsePercent(d.end) === 100;
+              const level = d.levelName.trim() === "" ? null : levelFor(d);
               return (
                 <div key={d.row.clip.id} className={d.include ? "gd-import-row" : "gd-import-row skipped"}>
                   <input
@@ -158,13 +214,18 @@ export function GdImport({ onDone }: { onDone: () => void }) {
                   <span className="gd-import-title" title={d.row.clip.fileName}>
                     {d.row.clip.title}
                   </span>
-                  <input
-                    list={listId}
-                    value={d.levelName}
-                    placeholder="Level"
-                    aria-label="Level"
-                    onChange={(e) => edit([i], { levelName: e.target.value, include: e.target.value.trim() !== "" })}
-                  />
+                  <span className="gd-import-find">
+                    <input
+                      list={listId}
+                      value={d.levelName}
+                      placeholder="Level"
+                      aria-label="Level"
+                      title={level?.creator ? `by ${level.creator}` : undefined}
+                      onChange={(e) => edit([i], { levelName: e.target.value, include: e.target.value.trim() !== "" })}
+                    />
+                    <SearchButton onClick={() => setSearch({ indexes: [i], name: d.levelName })} />
+                    <span className="gd-import-face">{level && <Difficulty name={level.difficulty} faces={faces} />}</span>
+                  </span>
                   <span className="gd-import-run">
                     <input
                       inputMode="numeric"
@@ -195,6 +256,8 @@ export function GdImport({ onDone }: { onDone: () => void }) {
           </section>
         );
       })}
+
+      {search && <GdLevelSearch name={search.name} faces={faces} onPick={pick} onClose={() => setSearch(null)} />}
 
       {drafts.length > 0 && (
         <footer className="gd-import-foot">

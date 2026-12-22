@@ -14,7 +14,7 @@ import { formatDate, formatDuration, formatRun, plural } from "./format";
 import { holdTransition, type GdPage } from "./navigation";
 
 /** Pictures of the difficulty faces by difficulty name. */
-type Faces = Record<string, string>;
+export type Faces = Record<string, string>;
 
 interface Props {
   /** The level page open, or null for the section's front page. */
@@ -182,7 +182,7 @@ function Cover({ path }: { path: string | null }) {
 }
 
 /** The game's own face for a difficulty, or its name when there is no picture. */
-function Difficulty({ name, faces }: { name: string; faces: Faces | null }) {
+export function Difficulty({ name, faces }: { name: string; faces: Faces | null }) {
   if (!name || !faces) return null; // faces: still loading
   // "Unrated Hard" has the same face as "Hard".
   const face = faces[name.replace("Unrated ", "")];

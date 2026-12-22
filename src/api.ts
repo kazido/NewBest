@@ -69,6 +69,8 @@ export interface GdLevel {
   stars: number;
   /** As the game shows it: "Insane", "Extreme Demon", "Unrated Hard". Empty if unknown. */
   difficulty: string;
+  /** GD's length class; passed back when linking a level found online. */
+  length?: number;
 }
 
 /** An unlinked GD clip with the importer's guess (level ID 0 = a name only). */
@@ -181,6 +183,8 @@ export const gdFaces = () => invoke<Record<string, string>>("gd_faces");
 /** The clips of a level, or with null the GD clips not linked to one. */
 export const gdLevelClips = (levelId: number | null) => invoke<Clip[]>("gd_level_clips", { levelId });
 export const gdImport = () => invoke<{ rows: ImportRow[]; levels: GdLevel[] }>("gd_import");
+/** Levels found online by name or ID. `archive` means they came from GDHistory. */
+export const gdSearch = (query: string) => invoke<{ levels: GdLevel[]; archive: boolean }>("gd_search", { query });
 export const gdLinkClips = (links: GdLink[]) => invoke<number>("gd_link_clips", { links });
 export const getSettings = () => invoke<Settings>("get_settings");
 export const setSourceDir = (path: string) => invoke<void>("set_source_dir", { path });
