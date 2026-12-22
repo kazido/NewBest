@@ -18,6 +18,10 @@ button:active:not(:disabled) { transform: scale(0.97); }
 /* Moving between pages, folders and clips (navigation.ts): only the content
    area moves; the title bar and side bar stay still. */
 main.content { view-transition-name: page; }
+/* Both pictures of the page are half see-through mid-fade and the window itself
+   is transparent, so they need a solid backing or the desktop shows through.
+   Effect themes are left alone: their page background already sits behind. */
+:root:not([data-fx="on"])::view-transition-group(page) { background: var(--bg); }
 ::view-transition-old(root) { display: none; }
 ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 ::view-transition-old(page) { animation: page-out-forward 0.14s ease-in both; }
