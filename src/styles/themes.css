@@ -100,7 +100,6 @@
 }
 
 /* Black theme extras */
-:root[data-theme="black"] .folder-art { background: #000; border-color: #3a3a3a; }
 :root[data-theme="black"] .badge { background: rgb(0 0 0 / 0.8); border: 1px solid #2c2c2c; }
 :root[data-theme="black"] { --keep: #fff; --keep-hover: #d8d8d8; --on-keep: #000; }
 :root[data-theme="black"] .trim-range { background: rgb(255 255 255 / 0.18); }

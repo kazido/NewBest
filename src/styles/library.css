@@ -3,19 +3,32 @@
 .crumb { background: transparent; border: none; padding: 2px 4px; font-weight: 400; color: var(--muted); }
 .crumb:hover:not(:disabled) { color: var(--text); }
 .crumb.current { color: var(--text); font-weight: 500; }
-/* Folder cards */
-.folder-art {
-  position: relative; aspect-ratio: 16 / 9; padding: 6px; border-radius: var(--radius-lg);
-  background: var(--panel-2); border: 1px solid var(--border);
-  overflow: hidden; transition: border-color 0.12s;
+/* Folder cards: a back with a tab, clips peeking out, and a front pocket with the name. */
+.folder-art { position: relative; aspect-ratio: 16 / 10; border-radius: var(--radius-lg); perspective: 600px; }
+.folder-back, .folder-front { position: absolute; left: 0; right: 0; bottom: 0; border: 1px solid var(--folder-border); transition: border-color 0.12s, transform 0.2s ease; }
+.folder-back { top: 12%; border-radius: 0 var(--radius-lg) var(--radius-lg) var(--radius-lg); background: var(--folder-b); }
+.folder-back::before {
+  content: ""; position: absolute; left: -1px; bottom: 100%; width: 40%; height: 13%;
+  border: inherit; border-bottom: none; border-radius: var(--radius-lg) var(--radius-lg) 0 0; background: inherit;
 }
-.folder-empty { position: absolute; inset: 0; margin: auto; width: 30%; height: 30%; color: var(--muted); opacity: 0.6; }
-.card.folder:hover .folder-art { border-color: var(--accent-bright); }
-.folder-clip {
-  position: absolute; left: 7%; bottom: 8%; width: 86%; aspect-ratio: 16 / 9; object-fit: cover;
-  border-radius: var(--radius); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5); transform-origin: center;
-  transition: transform 0.2s ease, filter 0.2s ease;
+.folder-front {
+  z-index: 4; height: 60%; transform-origin: bottom; border-radius: var(--radius-lg);
+  background: linear-gradient(var(--folder-a), var(--folder-b)); box-shadow: 0 -3px 10px rgba(0, 0, 0, 0.35);
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; padding: 10px 14px; text-align: left;
 }
+.folder-peek {
+  position: absolute; z-index: 1; left: 22%; top: 16%; width: 56%; aspect-ratio: 16 / 9; object-fit: cover;
+  border-radius: var(--radius); border: 1px solid rgb(255 255 255 / 0.25); transition: transform 0.2s ease;
+}
+/* The first thumbnail is the newest: on top, in the middle. */
+.folder-peek:nth-of-type(1) { z-index: 3; }
+.folder-peek:nth-of-type(2) { z-index: 2; transform: translate(-22%, 4%) rotate(-7deg); }
+.folder-peek:nth-of-type(3) { transform: translate(22%, 4%) rotate(7deg); }
+.card.folder:hover .folder-back, .card.folder:hover .folder-front { border-color: var(--accent-bright); }
+.card.folder:hover .folder-front { transform: rotateX(-16deg); }
+.card.folder:hover .folder-peek:nth-of-type(1) { transform: translateY(-9%); }
+.card.folder:hover .folder-peek:nth-of-type(2) { transform: translate(-28%, -2%) rotate(-11deg); }
+.card.folder:hover .folder-peek:nth-of-type(3) { transform: translate(28%, -2%) rotate(11deg); }
 
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 24px 16px; border-bottom: 1px solid var(--border); position: relative; z-index: 30; }
 .toolbar input[type="search"] { flex: 0 1 320px; width: 320px; min-width: 160px; }
@@ -59,9 +72,8 @@
 .clip-meta span { overflow: hidden; text-overflow: ellipsis; }
 .clip-meta time { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; }
 .card.folder { width: 100%; }
-.folder-meta { display: flex; gap: 8px; margin-top: 8px; }
-.folder-name { color: var(--text); font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
-.folder-meta > span:last-child { margin-left: auto; flex: none; }
+.folder-name { color: var(--text); font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.folder-count { color: var(--muted); font-size: 12px; }
 
 .card-title.editable { cursor: text; }
 .card-title.editable:hover { color: var(--accent-text); }
