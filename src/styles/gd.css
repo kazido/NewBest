@@ -86,6 +86,11 @@
 .gd-find { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; }
 .gd-import-face { display: flex; justify-content: center; align-items: center; flex: none; width: 76px; overflow: hidden; text-align: center; line-height: 1.2; }
 .gd-import-face .gd-face { height: 30px; }
+.gd-import-row .gd-import-find { flex-wrap: wrap; }
+.gd-match { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+.gd-match.ok { color: var(--good); }
+.gd-match.warn { color: var(--warning); }
+button.gd-match { padding: 0; background: transparent; border: none; text-align: left; text-decoration: underline; }
 
 /* Level search (GdLevelSearch.tsx) */
 .gd-search { display: flex; flex-direction: column; gap: 10px; max-height: 80vh; }

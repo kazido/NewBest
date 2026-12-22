@@ -74,7 +74,7 @@ export function GdLevelSearch({
           {problem && <p className="bad">{problem}</p>}
           {found?.levels.length === 0 && (
             <p className="muted small">
-              No level found. The game's built-in levels aren't listed: type their name by hand instead.
+              No level found. Check the spelling, or try the level's ID.
             </p>
           )}
           {found?.levels.map((level) => (

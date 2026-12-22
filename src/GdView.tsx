@@ -10,6 +10,7 @@ import {
   type GdLevelSummary,
   type GdOverview,
 } from "./api";
+import { GdConfirmLevel } from "./GdConfirmLevel";
 import { formatDate, formatDuration, formatRun, plural } from "./format";
 import { SelectionTools } from "./SelectionTools";
 import { useClipActions } from "./useClipActions";
@@ -137,6 +138,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         {level && (
           <div className="gd-level-facts">
             {level.level.creator && <span className="muted">by {level.level.creator}</span>}
+            {level.level.levelId < 0 && <GdConfirmLevel level={level.level} faces={faces} onDone={onOpenPage} />}
             <Difficulty name={level.level.difficulty} faces={faces} />
             <BestBar percent={level.bestPercent} />
             <span className="muted small">
@@ -236,7 +238,7 @@ function LevelCard({ level, faces, onOpen }: { level: GdLevelSummary; faces: Fac
       <span className="gd-level-body">
         <span className="gd-level-title">
           <span className="gd-level-name">{name}</span>
-          <span className="muted small">{creator && `by ${creator}`}</span>
+          <span className="muted small">{level.level.levelId < 0 ? "Not confirmed" : creator && `by ${creator}`}</span>
           <Difficulty name={difficulty} faces={faces} />
         </span>
         <BestBar percent={level.bestPercent} />

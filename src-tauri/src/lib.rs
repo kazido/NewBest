@@ -38,6 +38,8 @@ pub fn run() {
             let source_dir = library.source_dir()?;
             // A cleanup round never finished (e.g. a crash): nothing is deleted without "Finish".
             let _ = library.clear_pending_deletes();
+            // Before Cleanup can offer them: completions linked earlier are kept.
+            let _ = library.tag_old_gd_runs();
 
             // The webview may only load local files from folders we allow.
             let scope = app.asset_protocol_scope();
@@ -193,6 +195,7 @@ pub fn run() {
             commands::library::gd_level_clips,
             commands::library::gd_import,
             commands::library::gd_search,
+            commands::library::gd_confirm_level,
             obs::own_obs_status,
             obs::install_own_obs,
             obs::recording_info,

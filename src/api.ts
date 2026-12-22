@@ -185,6 +185,8 @@ export const gdLevelClips = (levelId: number | null) => invoke<Clip[]>("gd_level
 export const gdImport = () => invoke<{ rows: ImportRow[]; levels: GdLevel[] }>("gd_import");
 /** Levels found online by name or ID. `archive` means they came from GDHistory. */
 export const gdSearch = (query: string) => invoke<{ levels: GdLevel[]; archive: boolean }>("gd_search", { query });
+/** Replace a level known by name only (negative ID) with a real one. */
+export const gdConfirmLevel = (nameOnlyId: number, level: GdLevel) => invoke<void>("gd_confirm_level", { nameOnlyId, level });
 export const gdLinkClips = (links: GdLink[]) => invoke<number>("gd_link_clips", { links });
 export const getSettings = () => invoke<Settings>("get_settings");
 export const setSourceDir = (path: string) => invoke<void>("set_source_dir", { path });
