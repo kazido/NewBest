@@ -5,11 +5,13 @@ import {
   gdFaces,
   gdLevelClips,
   gdOverview,
+  listClips,
   onLiveEvent,
   type Clip,
   type GdLevelSummary,
   type GdOverview,
 } from "./api";
+import { GdConfirmLevel } from "./GdConfirmLevel";
 import { formatDate, formatDuration, formatRun, plural } from "./format";
 import { GdBanner } from "./GdBanner";
 import { GdColumns } from "./GdColumns";
@@ -35,7 +37,7 @@ interface Props {
 export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipChange }: Props) {
   const [overview, setOverview] = useState<GdOverview | null>(null);
   const [clips, setClips] = useState<Clip[] | null>(null);
-  // The front page's banner clip and its neighbours, newest first. Kept while a
+  // The clips the front page's banner picks from, newest first. Kept while a
   // level page is open, so the banner is already there on the way back.
   const [newest, setNewest] = useState<Clip[]>([]);
   const [faces, setFaces] = useState<Faces | null>(null);
@@ -63,7 +65,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const load = async () => {
       const o = await gdOverview();
       if (levelId !== undefined) return { o, c: await gdLevelClips(levelId), front: null };
-      return { o, c: null, front: await newestClips(o) };
+      return { o, c: null, front: await allGdClips() };
     };
     load()
       .then(({ o, c, front }) => {
@@ -103,7 +105,8 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
 
   if (page === null) {
     const latest = newest.length > 0 ? newest[0] : null;
-    // The player's previous/next then walk the list the banner clip came from.
+    const picture = bannerClip(newest);
+    // The player's previous/next then walk these clips.
     const watchLatest = (clip: Clip) => {
       onOrder(newest);
       onOpenClip(clip);
@@ -111,8 +114,8 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const empty = overview.levels.length === 0 && overview.unlinked === 0;
     return (
       <div className={latest ? "gd gd-home" : "gd"}>
-        {latest ? (
-          <GdBanner latest={latest} total={totalClips(overview)} levelCount={overview.levels.length} onWatch={() => watchLatest(latest)} />
+        {latest && picture ? (
+          <GdBanner latest={latest} picture={picture} total={totalClips(overview)} levelCount={overview.levels.length} onWatch={() => watchLatest(latest)} />
         ) : (
           <header className="gd-head">
             <h1>Geometry Dash</h1>
@@ -163,6 +166,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         {level && (
           <div className="gd-level-facts">
             {level.level.creator && <span className="muted">by {level.level.creator}</span>}
+            {level.level.levelId < 0 && <GdConfirmLevel level={level.level} faces={faces} onDone={onOpenPage} />}
             <Difficulty name={level.level.difficulty} faces={faces} />
             <BestBar percent={level.bestPercent} />
             <span className="muted small">
@@ -202,15 +206,19 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
 
 const totalClips = (o: GdOverview) => o.levels.reduce((n, l) => n + l.clips, 0) + o.unlinked;
 
-/** The list holding the newest GD clip, which comes first in it: the latest
- *  level's clips (levels are newest first) or the unlinked ones. */
-async function newestClips({ levels, unlinked }: GdOverview): Promise<Clip[]> {
-  const [level, loose] = await Promise.all([
-    levels.length > 0 ? gdLevelClips(levels[0].level.levelId) : [],
-    unlinked > 0 ? gdLevelClips(null) : [],
-  ]);
-  return (level[0]?.createdAtMs ?? 0) >= (loose[0]?.createdAtMs ?? 0) ? level : loose;
+/** Every GD clip in the library, newest first: the ones the overview counts. */
+async function allGdClips(): Promise<Clip[]> {
+  const all = await listClips({ sort: "date", ascending: false, search: "" }, null, true);
+  return all.filter((c) => c.run !== null || c.game === "Geometry Dash");
 }
+
+/** The banner's picture: the newest sharp clip, 1440p before 1080p, so a small
+ *  or low-bitrate recording is not stretched across the page. */
+function bannerClip(clips: Clip[]): Clip | null {
+  const sharp = (minHeight: number) => clips.find((c) => c.height >= minHeight && (c.bitRate ?? 0) >= BANNER_MIN_BIT_RATE);
+  return sharp(1440) ?? sharp(1080) ?? (clips.length > 0 ? clips[0] : null);
+}
+const BANNER_MIN_BIT_RATE = 20_000_000;
 
 /** Completions first, then runs best first, then clips that only know their level. */
 function groupRuns(clips: Clip[]): { title: string; clips: Clip[] }[] {
@@ -263,7 +271,7 @@ function LevelCard({ level, faces, onOpen }: { level: GdLevelSummary; faces: Fac
       <span className="gd-level-body">
         <span className="gd-level-title">
           <span className="gd-level-name">{name}</span>
-          <span className="muted small">{creator && `by ${creator}`}</span>
+          <span className="muted small">{level.level.levelId < 0 ? "Not confirmed" : creator && `by ${creator}`}</span>
           <Difficulty name={difficulty} faces={faces} />
         </span>
         <BestBar percent={level.bestPercent} />

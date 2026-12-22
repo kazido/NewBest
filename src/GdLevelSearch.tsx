@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { errorMessage, gdSearch, type GdLevel } from "./api";
 import { Difficulty, type Faces } from "./GdDifficulty";
+import { useDialog } from "./useDialog";
 
 /** Find any level online by name or ID, and pick one. */
 export function GdLevelSearch({
@@ -39,25 +40,12 @@ export function GdLevelSearch({
   }
 
   const input = useRef<HTMLInputElement>(null);
-  /** Where focus was, to hand it back on closing. */
-  const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  useDialog(onClose);
   useEffect(() => {
     input.current?.focus();
     search(name);
     // Only on opening; later searches are asked for.
-    return () => opener?.focus();
   }, []);
-
-  // On the window: focus falls outside the dialog when a button is disabled.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.preventDefault();
-      onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -86,7 +74,7 @@ export function GdLevelSearch({
           {problem && <p className="bad">{problem}</p>}
           {found?.levels.length === 0 && (
             <p className="muted small">
-              No level found. The game's built-in levels aren't listed: type their name by hand instead.
+              No level found. Check the spelling, or try the level's ID.
             </p>
           )}
           {found?.levels.map((level) => (

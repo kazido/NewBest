@@ -1,15 +1,25 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { errorMessage, fileUrl, gdFaces, gdImport, gdLinkClips, type GdLevel, type GdLink, type ImportRow } from "./api";
+import { useEffect, useMemo, useState } from "react";
+import { errorMessage, fileUrl, gdFaces, gdImport, gdLinkClips, type GdLevel, type GdLink, type Clip, type ImportRow } from "./api";
 import { formatDate, formatDuration, plural } from "./format";
+import { GdClipPreview } from "./GdClipPreview";
+import { GdLevelInput } from "./GdLevelInput";
 import { GdLevelSearch } from "./GdLevelSearch";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { holdTransition } from "./navigation";
 import { useNotice } from "./Notice";
+import { useLevelMatch, type Match } from "./gdLevelMatch";
+
+/** The clips a level is being chosen for; `session` when it is their "level for all" box. */
+interface Target {
+  indexes: number[];
+  session?: number;
+}
 
 /** One clip as the player is editing it. */
 interface Draft {
   row: ImportRow;
-  include: boolean;
+  /** Ticked or unticked by hand; null leaves it to whether the level is confirmed. */
+  include: boolean | null;
   levelName: string;
   /** The level chosen in the online search; counts while the name still matches. */
   picked: GdLevel | null;
@@ -17,7 +27,30 @@ interface Draft {
   end: string;
 }
 
-const sameName = (level: GdLevel, name: string) => level.name.toLowerCase() === name.trim().toLowerCase();
+/** The line under a level box: who made it, or why it isn't confirmed. */
+function MatchNote({ match, onChoose }: { match: Match; onChoose: () => void }) {
+  const { state, level } = match;
+  if (state === "confirmed") {
+    return (
+      <span className="gd-match ok" title={`Level ID ${level.levelId}`}>
+        ✓ {level.name} by {level.creator || "unknown"}
+      </span>
+    );
+  }
+  if (state === "checking") return <span className="gd-match">Checking…</span>;
+  if (state === "several") {
+    return (
+      <button className="gd-match warn" onClick={onChoose}>
+        Not confirmed: more than one level may have this name. Choose…
+      </button>
+    );
+  }
+  return (
+    <span className="gd-match warn">
+      Not confirmed: {state === "none" ? "no level found with this name" : "couldn't check online"}
+    </span>
+  );
+}
 
 function SearchButton({ onClick }: { onClick: () => void }) {
   return (
@@ -45,18 +78,18 @@ function parsePercent(text: string): number | null | undefined {
  */
 export function GdImport({ onDone }: { onDone: () => void }) {
   const notify = useNotice();
-  const listId = useId();
   const [drafts, setDrafts] = useState<Draft[] | null>(null);
   const [levels, setLevels] = useState<GdLevel[]>([]);
+  /** Levels picked here: offered in the lists, but never used to match another row by name. */
+  const [picks, setPicks] = useState<GdLevel[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [faces, setFaces] = useState<Faces | null>(null);
   /** The "level for all" boxes, by session. */
   const [groupNames, setGroupNames] = useState<Record<number, string>>({});
-  /** What each box last gave its clips, so leaving it again doesn't undo later per-clip edits. */
-  const applied = useRef<Record<number, string>>({});
-  /** The open level search: which clips the chosen level goes to. */
-  const [search, setSearch] = useState<{ indexes: number[]; name: string; session?: number } | null>(null);
+  /** The open level search. */
+  const [search, setSearch] = useState<(Target & { name: string }) | null>(null);
+  const [preview, setPreview] = useState<Clip | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -71,7 +104,7 @@ export function GdImport({ onDone }: { onDone: () => void }) {
         setDrafts(
           rows.map((row) => ({
             row,
-            include: row.level !== null && !row.fromSession,
+            include: row.fromSession || row.level === null ? false : null,
             levelName: row.level?.name ?? "",
             picked: null,
             start: row.startPercent ? String(row.startPercent) : "",
@@ -96,41 +129,41 @@ export function GdImport({ onDone }: { onDone: () => void }) {
   const edit = (indexes: number[], change: Partial<Draft>) =>
     setDrafts((all) => all && all.map((d, i) => (indexes.includes(i) ? { ...d, ...change } : d)));
 
-  /** "Level for all": applied when you press Enter or leave the box; empty does nothing. */
-  const setForAll = (session: number, indexes: number[], name: string) => {
-    if (name.trim() === "") return;
-    applied.current[session] = name.trim();
-    edit(indexes, { levelName: name.trim(), include: true });
+  /** "Level for all": only on Enter or a pick, so clicking away never overwrites clips. */
+  const setForAll = (indexes: number[], name: string) => {
+    if (name.trim() !== "") edit(indexes, { levelName: name.trim(), include: true });
   };
 
-  /** The level a row means: the one picked for it, else a known one of that name, else a new one by name. */
-  const levelFor = (d: Draft): GdLevel => {
-    const name = d.levelName.trim();
-    if (d.picked && sameName(d.picked, name)) return d.picked;
-    return levels.find((l) => sameName(l, name)) ?? { levelId: 0, name, creator: "", stars: 0, difficulty: "" };
-  };
+  const match = useLevelMatch(
+    levels,
+    (drafts ?? []).map((d) => d.levelName),
+  );
+  const matchFor = (d: Draft) => match(d.levelName, d.picked);
+  const ticked = (d: Draft) => d.include ?? matchFor(d).state === "confirmed";
 
-  function pick(level: GdLevel) {
-    if (!search) return;
-    edit(search.indexes, { levelName: level.name, picked: level, include: true });
-    // A newly found name is offered when typing elsewhere too; a level already
-    // known by this name keeps it, so other clips don't change level.
-    setLevels((all) => (all.some((l) => sameName(l, level.name)) ? all : [...all, level]));
-    const { session } = search;
-    if (session !== undefined) {
-      applied.current[session] = level.name.trim();
-      setGroupNames((names) => ({ ...names, [session]: level.name }));
-    }
+  function pick({ indexes, session }: Target, level: GdLevel) {
+    setDrafts(
+      (all) =>
+        all &&
+        all.map((d, i) =>
+          indexes.includes(i)
+            ? { ...d, levelName: level.name, picked: level, include: indexes.length > 1 && session === undefined ? d.include : true }
+            : d,
+        ),
+    );
+    setPicks((all) => (all.some((l) => l.levelId === level.levelId) ? all : [...all, level]));
+    if (session !== undefined) setGroupNames((names) => ({ ...names, [session]: level.name }));
     setSearch(null);
   }
 
-  const ready = (drafts ?? []).filter((d) => d.include && d.levelName.trim() !== "");
+  const ready = (drafts ?? []).filter((d) => ticked(d) && d.levelName.trim() !== "");
+  const unconfirmed = ready.filter((d) => matchFor(d).state !== "confirmed");
   const invalid = ready.filter((d) => parsePercent(d.start) === undefined || parsePercent(d.end) === undefined);
 
   async function link() {
     const links: GdLink[] = ready.map((d) => ({
       clipId: d.row.clip.id,
-      level: levelFor(d),
+      level: matchFor(d).level,
       startPercent: parsePercent(d.start) ?? null,
       endPercent: parsePercent(d.end) ?? null,
     }));
@@ -145,6 +178,17 @@ export function GdImport({ onDone }: { onDone: () => void }) {
     }
   }
 
+  /** One choice for every clip still waiting on the same name. */
+  function chooseFor(row: number) {
+    const name = drafts![row].levelName;
+    const indexes = drafts!.flatMap((d, i) =>
+      i === row || (d.levelName.trim().toLowerCase() === name.trim().toLowerCase() && matchFor(d).state !== "confirmed") ? [i] : [],
+    );
+    setSearch({ indexes, name });
+  }
+
+  const offered = [...levels, ...picks.filter((p) => !levels.some((l) => l.levelId === p.levelId))];
+
   if (problem) return <div className="gd"><p className="muted">{problem}</p></div>;
   if (!drafts) return <div className="gd" />;
 
@@ -153,18 +197,10 @@ export function GdImport({ onDone }: { onDone: () => void }) {
       <header className="gd-head">
         <h1>Link clips to levels</h1>
         <p className="muted">
-          Guessed from each clip's name. Check the level and run, untick clips to skip them. Use the magnifier to find
-          any level. Files are not renamed or moved.
+          Guessed from each clip's name; only confirmed levels start ticked. Click a picture to watch the clip. Check the level and run, and untick clips to
+          skip them. Use the magnifier to find any level. Files are not renamed or moved.
         </p>
       </header>
-      <datalist id={listId}>
-        {levels.map((l) => (
-          <option key={l.levelId} value={l.name}>
-            {l.creator ? `by ${l.creator}` : ""}
-          </option>
-        ))}
-      </datalist>
-
       {drafts.length === 0 && <p className="gd-empty muted">Every Geometry Dash clip is linked to a level.</p>}
 
       {sessions.map((indexes) => {
@@ -177,54 +213,61 @@ export function GdImport({ onDone }: { onDone: () => void }) {
                 {formatDate(first.createdAtMs)} <span className="muted small">{plural(indexes.length, "clip")}</span>
               </h2>
               <span className="gd-import-find">
-              <input
+              <GdLevelInput
                 className="gd-import-all"
                 value={groupName}
-                onChange={(e) => setGroupNames((names) => ({ ...names, [session]: e.target.value }))}
-                list={listId}
+                levels={offered}
+                faces={faces}
+                onType={(text) => setGroupNames((names) => ({ ...names, [session]: text }))}
+                onPick={(level) => pick({ indexes, session }, level)}
+                onSearch={() => setSearch({ indexes, session, name: groupName })}
                 placeholder="Level for all of these"
                 aria-label={`Level for all clips from ${formatDate(first.createdAtMs)}`}
-                title="Type a level, then press Enter to use it for every clip in this group"
-                onBlur={(e) => {
-                  // Leaving for the magnifier is a search for this text, not a choice of it.
-                  if (e.relatedTarget?.classList.contains("gd-find")) return;
-                  if (e.currentTarget.value.trim() !== applied.current[session]) setForAll(session, indexes, e.currentTarget.value);
-                }}
-                onKeyDown={(e) => e.key === "Enter" && setForAll(session, indexes, e.currentTarget.value)}
+                title="Choose or type a level, then press Enter to use it for every clip in this group"
+                onKeyDown={(e) => e.key === "Enter" && setForAll(indexes, e.currentTarget.value)}
               />
-                <SearchButton onClick={() => setSearch({ indexes, name: groupName, session })} />
+                <SearchButton onClick={() => setSearch({ indexes, session, name: groupName })} />
               </span>
             </div>
             {indexes.map((i) => {
               const d = drafts[i];
               const done = parsePercent(d.end) === 100;
-              const level = d.levelName.trim() === "" ? null : levelFor(d);
+              const found = d.levelName.trim() === "" ? null : matchFor(d);
+              const level = found?.state === "confirmed" ? found.level : null;
               return (
-                <div key={d.row.clip.id} className={d.include ? "gd-import-row" : "gd-import-row skipped"}>
+                <div key={d.row.clip.id} className={ticked(d) ? "gd-import-row" : "gd-import-row skipped"}>
                   <input
                     type="checkbox"
-                    checked={d.include}
+                    checked={ticked(d)}
                     onChange={(e) => edit([i], { include: e.target.checked })}
                     aria-label={`Link ${d.row.clip.title}`}
                   />
-                  <span className="gd-import-thumb">
+                  <button
+                    className="gd-import-thumb"
+                    onClick={() => setPreview(d.row.clip)}
+                    title="Watch this clip"
+                    aria-label={`Watch ${d.row.clip.title}`}
+                  >
                     {d.row.clip.thumbPath && <img src={fileUrl(d.row.clip.thumbPath)} alt="" loading="lazy" />}
                     <span className="gd-duration">{formatDuration(d.row.clip.durationMs)}</span>
-                  </span>
+                  </button>
                   <span className="gd-import-title" title={d.row.clip.fileName}>
                     {d.row.clip.title}
                   </span>
                   <span className="gd-import-find">
-                    <input
-                      list={listId}
+                    <GdLevelInput
                       value={d.levelName}
+                      levels={offered}
+                      faces={faces}
+                      onType={(text) => edit([i], { levelName: text, include: text.trim() !== "" })}
+                      onPick={(picked) => pick({ indexes: [i] }, picked)}
+                      onSearch={() => setSearch({ indexes: [i], name: d.levelName })}
                       placeholder="Level"
                       aria-label="Level"
-                      title={level?.creator ? `by ${level.creator}` : undefined}
-                      onChange={(e) => edit([i], { levelName: e.target.value, include: e.target.value.trim() !== "" })}
                     />
                     <SearchButton onClick={() => setSearch({ indexes: [i], name: d.levelName })} />
                     <span className="gd-import-face">{level && <Difficulty name={level.difficulty} faces={faces} />}</span>
+                    {found && <MatchNote match={found} onChoose={() => chooseFor(i)} />}
                   </span>
                   <span className="gd-import-run">
                     <input
@@ -257,10 +300,16 @@ export function GdImport({ onDone }: { onDone: () => void }) {
         );
       })}
 
-      {search && <GdLevelSearch name={search.name} faces={faces} onPick={pick} onClose={() => setSearch(null)} />}
+      {search && (
+        <GdLevelSearch name={search.name} faces={faces} onPick={(level) => pick(search, level)} onClose={() => setSearch(null)} />
+      )}
+      {preview && <GdClipPreview clip={preview} onClose={() => setPreview(null)} />}
 
       {drafts.length > 0 && (
         <footer className="gd-import-foot">
+          {unconfirmed.length > 0 && (
+            <span className="muted">{plural(unconfirmed.length, "ticked clip")} will be linked by name only (not confirmed).</span>
+          )}
           {invalid.length > 0 && <span className="muted">Fix the % on {plural(invalid.length, "clip")} (0 to 100).</span>}
           <button className="primary" disabled={saving || ready.length === 0 || invalid.length > 0} onClick={link}>
             Link {plural(ready.length, "clip")}
