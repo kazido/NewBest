@@ -774,7 +774,7 @@ pub struct GdImport {
 
 #[tauri::command]
 pub async fn gd_import(state: State<'_, AppState>) -> CommandResult<GdImport> {
-    use clipdeck_core::gd_import::{save_path, saved_levels, suggest};
+    use clipdeck_core::gd_import::{official_levels, save_path, saved_levels, suggest};
     let library = state.library.clone();
     blocking(move || {
         let mut levels = library.gd_levels()?;
@@ -787,6 +787,11 @@ pub async fn gd_import(state: State<'_, AppState>) -> CommandResult<GdImport> {
                 None => levels.push(level),
             }
         }
+        for level in official_levels() {
+            if !levels.iter().any(|l| l.level_id == level.level_id) {
+                levels.push(level);
+            }
+        }
         let rows = suggest(library.gd_level_clips(None)?, &levels);
         Ok(GdImport { rows, levels })
     })
@@ -797,6 +802,17 @@ pub async fn gd_import(state: State<'_, AppState>) -> CommandResult<GdImport> {
 #[tauri::command]
 pub async fn gd_search(query: String) -> CommandResult<clipdeck_core::gd_search::Found> {
     blocking(move || clipdeck_core::gd_search::search(&query)).await
+}
+
+/// Make a level that is only a name into the real level picked for it.
+#[tauri::command]
+pub async fn gd_confirm_level(
+    state: State<'_, AppState>,
+    name_only_id: i64,
+    level: clipdeck_core::library::GdLevel,
+) -> CommandResult<()> {
+    let library = state.library.clone();
+    blocking(move || library.confirm_gd_level(name_only_id, &level)).await
 }
 
 /// Link the clips chosen in the importer.
