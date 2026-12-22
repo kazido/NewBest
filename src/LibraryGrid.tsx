@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type Clip, type Folder } from "./api";
 import { ClipCard, FolderCard } from "./LibraryCards";
@@ -18,7 +18,6 @@ export interface Section {
   hideGame?: string;
 }
 type Row =
-  | { kind: "hero" }
   | { kind: "header"; title: string; count?: number }
   | { kind: "items"; items: Item[]; hideGame?: string }
   | { kind: "folders"; folders: Folder[] };
@@ -33,10 +32,7 @@ export function Grid({
   selection,
   focusClipId,
   onFocused,
-  hero,
 }: {
-  /** A banner shown edge to edge above the first row, scrolling with the grid. */
-  hero?: { node: ReactNode; height: number };
   focusClipId: number | null;
   onFocused?: () => void;
   sections: Section[];
@@ -65,7 +61,7 @@ export function Grid({
   const rowHeight = Math.round((cardWidth * 9) / 16) + CARD_TEXT_HEIGHT + GAP;
 
   const rows = useMemo(() => {
-    const out: Row[] = hero ? [{ kind: "hero" }] : [];
+    const out: Row[] = [];
     for (const section of sections) {
       if (section.folders) {
         if (section.title) out.push({ kind: "header", title: section.title, count: section.folders.length });
@@ -80,17 +76,16 @@ export function Grid({
       }
     }
     return out;
-  }, [sections, columns, !!hero]);
+  }, [sections, columns]);
 
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
-    // The banner starts in the top padding (it bleeds to the edges), so it takes that much less room.
-    estimateSize: (i) => (rows[i].kind === "hero" ? (hero?.height ?? 0) - GAP + 8 : rows[i].kind === "header" ? HEADER_HEIGHT : rowHeight),
+    estimateSize: (i) => (rows[i].kind === "header" ? HEADER_HEIGHT : rowHeight),
     overscan: 3,
   });
 
-  useEffect(() => virtualizer.measure(), [rowHeight, rows, virtualizer, hero?.height]);
+  useEffect(() => virtualizer.measure(), [rowHeight, rows, virtualizer]);
 
   // Coming back from the player: bring the clip you were just watching into view and focus it.
   useEffect(() => {
@@ -114,11 +109,6 @@ export function Grid({
           {virtualizer.getVirtualItems().map((vrow) => {
             const row = rows[vrow.index];
             if (!row) return null;
-            if (row.kind === "hero") return (
-              <div key={vrow.key} className="grid-hero" style={{ height: hero?.height, transform: `translateY(${vrow.start}px)` }}>
-                {hero?.node}
-              </div>
-            );
             return row.kind === "header" ? (
               <div key={vrow.key} className="grid-row section-title" style={{ transform: `translateY(${vrow.start}px)`, display: "flex" }}>
                 {row.title}
