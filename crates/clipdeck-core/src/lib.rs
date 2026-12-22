@@ -19,5 +19,6 @@ pub mod obs_setup;
 pub mod organize;
 pub mod scan;
 pub mod sounds;
+pub mod stream_share;
 
 pub use error::{Error, Result};

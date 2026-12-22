@@ -62,6 +62,13 @@ pub fn prepare(app: &AppHandle) {
     }
 }
 
+/// Leave the popups out of screen captures, so they don't show on a stream.
+pub fn hide_from_capture(app: &AppHandle, hidden: bool) {
+    if let Some(window) = app.get_webview_window(LABEL) {
+        let _ = window.set_content_protected(hidden);
+    }
+}
+
 /// Show a popup, unless the user has turned popups off.
 pub fn show(app: &AppHandle, kind: Kind, sound: SoundEvent, title: &str, body: &str) {
     let enabled = app
