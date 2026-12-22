@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   errorMessage,
   fileUrl,
+  gdFaces,
   gdLevelClips,
   gdOverview,
   onLiveEvent,
@@ -11,6 +12,9 @@ import {
 } from "./api";
 import { formatDate, formatDuration, formatRun, plural } from "./format";
 import { holdTransition, type GdPage } from "./navigation";
+
+/** Pictures of the difficulty faces by difficulty name. */
+type Faces = Record<string, string>;
 
 interface Props {
   /** The level page open, or null for the section's front page. */
@@ -25,8 +29,14 @@ interface Props {
 export function GdView({ page, onOpenPage, onOpenClip, onOrder }: Props) {
   const [overview, setOverview] = useState<GdOverview | null>(null);
   const [clips, setClips] = useState<Clip[] | null>(null);
+  const [faces, setFaces] = useState<Faces | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
+
+  // On their own, so the first time (when they are made) never holds up the page.
+  useEffect(() => {
+    gdFaces().then(setFaces).catch(() => setFaces({}));
+  }, []);
 
   // New clips (a Capture, Alt+S in a level) show up without leaving the page.
   useEffect(() => {
@@ -41,7 +51,10 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder }: Props) {
     // A page transition waits for this, so the new page slides in already filled.
     const release = holdTransition();
     const levelId = page === null ? undefined : page === "none" ? null : page;
-    Promise.all([gdOverview(), levelId === undefined ? Promise.resolve(null) : gdLevelClips(levelId)])
+    Promise.all([
+      gdOverview(),
+      levelId === undefined ? Promise.resolve(null) : gdLevelClips(levelId),
+    ])
       .then(([o, c]) => {
         if (!current) return;
         setOverview(o);
@@ -83,7 +96,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder }: Props) {
         ) : (
           <div className="gd-levels">
             {overview.levels.map((l) => (
-              <LevelCard key={l.level.levelId} level={l} onOpen={() => onOpenPage(l.level.levelId)} />
+              <LevelCard key={l.level.levelId} level={l} faces={faces} onOpen={() => onOpenPage(l.level.levelId)} />
             ))}
             {overview.unlinked > 0 && (
               <button className="gd-level unlinked" onClick={() => onOpenPage("none")}>
@@ -108,7 +121,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder }: Props) {
         {level && (
           <div className="gd-level-facts">
             {level.level.creator && <span className="muted">by {level.level.creator}</span>}
-            <Difficulty name={level.level.difficulty} stars={level.level.stars} />
+            <Difficulty name={level.level.difficulty} faces={faces} />
             <BestBar percent={level.bestPercent} />
             <span className="muted small">
               {plural(level.clips, "clip")}
@@ -168,44 +181,46 @@ function Cover({ path }: { path: string | null }) {
   return <span className="gd-cover">{path && <img src={fileUrl(path)} alt="" loading="lazy" />}</span>;
 }
 
-/** "Extreme Demon ★10": the difficulty in its tier color, then the stars. */
-function Difficulty({ name, stars }: { name: string; stars: number }) {
-  if (!name && stars <= 0) return null;
-  const tier = name.includes("Demon") ? "demon" : name.replace("Unrated ", "").toLowerCase();
-  return (
-    <span className={`gd-difficulty ${tier}`}>
-      {name}
-      {stars > 0 && <span className="gd-stars"> ★{stars}</span>}
-    </span>
-  );
+/** The game's own face for a difficulty, or its name when there is no picture. */
+function Difficulty({ name, faces }: { name: string; faces: Faces | null }) {
+  if (!name || !faces) return null; // faces: still loading
+  // "Unrated Hard" has the same face as "Hard".
+  const face = faces[name.replace("Unrated ", "")];
+  if (!face) return <span className="muted small">{name}</span>;
+  return <img className="gd-face" src={fileUrl(face)} alt={name} title={name} draggable={false} />;
 }
 
 function BestBar({ percent }: { percent: number | null }) {
   if (percent === null) return null;
+  if (percent === 100) {
+    return (
+      <span className="gd-best gd-complete">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+        Complete
+        <span className="gd-best-label">100%</span>
+      </span>
+    );
+  }
   return (
     <span className="gd-best" title={`Best: ${percent}%`}>
       <span className="gd-best-track">
-        <span className={percent === 100 ? "gd-best-fill done" : "gd-best-fill"} style={{ width: `${percent}%` }} />
+        <span className="gd-best-fill" style={{ width: `${percent}%` }} />
       </span>
-      <span className="gd-best-label">
-        {percent === 100 && <span className="gd-check" aria-label="Completed">✓ </span>}
-        {percent}%
-      </span>
+      <span className="gd-best-label">{percent}%</span>
     </span>
   );
 }
 
-function LevelCard({ level, onOpen }: { level: GdLevelSummary; onOpen: () => void }) {
-  const { name, creator, stars, difficulty } = level.level;
+function LevelCard({ level, faces, onOpen }: { level: GdLevelSummary; faces: Faces | null; onOpen: () => void }) {
+  const { name, creator, difficulty } = level.level;
   return (
     <button className="gd-level" onClick={onOpen}>
       <Cover path={level.cover} />
       <span className="gd-level-body">
-        <span className="gd-level-name">{name}</span>
-        <span className="muted small">
-          {creator && `by ${creator}`}
-          {creator && (difficulty || stars > 0) && " · "}
-          <Difficulty name={difficulty} stars={stars} />
+        <span className="gd-level-title">
+          <span className="gd-level-name">{name}</span>
+          <span className="muted small">{creator && `by ${creator}`}</span>
+          <Difficulty name={difficulty} faces={faces} />
         </span>
         <BestBar percent={level.bestPercent} />
         <span className="gd-level-foot muted small">

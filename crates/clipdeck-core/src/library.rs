@@ -573,6 +573,27 @@ impl Library {
 
     // --- Geometry Dash ---------------------------------------------------------
 
+    /// Fill in the difficulty of levels saved without one, by level ID (so not
+    /// the name-only levels, whose IDs are negative). `known`
+    /// is only asked for when there is something to fill in.
+    pub fn fill_gd_difficulties(&self, known: impl FnOnce() -> Vec<GdLevel>) -> Result<()> {
+        let blank = |conn: &Connection| {
+            conn.query_row("SELECT EXISTS(SELECT 1 FROM gd_levels WHERE difficulty = '' AND level_id > 0)", [], |row| row.get::<_, bool>(0))
+        };
+        if !blank(&self.conn())? {
+            return Ok(());
+        }
+        let known = known();
+        let conn = self.conn();
+        for level in known.iter().filter(|l| !l.difficulty.is_empty()) {
+            conn.execute(
+                "UPDATE gd_levels SET difficulty = ?2 WHERE level_id = ?1 AND difficulty = ''",
+                params![level.level_id, level.difficulty],
+            )?;
+        }
+        Ok(())
+    }
+
     /// Every level with clips, newest played first, plus the GD clips that are
     /// not linked to a level yet.
     pub fn gd_overview(&self) -> Result<GdOverview> {
@@ -1442,6 +1463,13 @@ mod gd_tests {
         assert_eq!(overview.unlinked, 1);
         assert_eq!(library.gd_level_clips(Some(7)).unwrap().len(), 1);
         assert_eq!(library.gd_level_clips(None).unwrap()[0].id, other);
+
+        // A level saved without a difficulty gets it from GD's save; a known one is kept.
+        library.conn().execute("UPDATE gd_levels SET difficulty = ''", []).unwrap();
+        let known = |difficulty: &str| vec![GdLevel { difficulty: difficulty.into(), ..run(7, None).level }];
+        library.fill_gd_difficulties(|| known("Hard")).unwrap();
+        library.fill_gd_difficulties(|| unreachable!("nothing left to fill in")).unwrap();
+        assert_eq!(library.gd_levels().unwrap()[0].difficulty, "Hard");
 
         // Importer: a name-only level, merged into the real one when it is played.
         let by_name = |name: &str| GdLevel { level_id: 0, name: name.into(), creator: String::new(), stars: 0, length: 0, difficulty: String::new() };

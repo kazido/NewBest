@@ -27,7 +27,7 @@ static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
 static CURRENT_LEVEL: Mutex<Option<GdLevel>> = Mutex::new(None);
 
 use clipdeck_core::gd::GAME_NAME;
-const GAME_EXE: &str = "GeometryDash.exe";
+pub const GAME_EXE: &str = "GeometryDash.exe";
 
 /// A new clip this long after the save request still belongs to it.
 const MATCH_WITHIN_MS: i64 = 60_000;

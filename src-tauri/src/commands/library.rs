@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
@@ -605,12 +606,13 @@ pub struct ProgramInfo {
     icon_path: Option<String>,
 }
 
+/// Where icons taken from games are kept.
+fn icons_dir(library: &clipdeck_core::library::Library) -> PathBuf {
+    library.thumbs_dir().with_file_name("game-icons")
+}
+
 fn program_infos(library: &clipdeck_core::library::Library) -> clipdeck_core::Result<Vec<ProgramInfo>> {
-    let folder = library
-        .thumbs_dir()
-        .parent()
-        .map(|p| p.join("game-icons"))
-        .unwrap_or_else(|| PathBuf::from("game-icons"));
+    let folder = icons_dir(library);
     let mut out = Vec::new();
     for program in library.game_programs()? {
         let mut icon_path = None;
@@ -726,7 +728,32 @@ pub fn get_clip(state: State<'_, AppState>, id: i64) -> CommandResult<Clip> {
 #[tauri::command]
 pub async fn gd_overview(state: State<'_, AppState>) -> CommandResult<clipdeck_core::library::GdOverview> {
     let library = state.library.clone();
-    blocking(move || library.gd_overview()).await
+    blocking(move || {
+        // Once per run is enough: levels played from here on arrive with their difficulty.
+        static FILL: std::sync::Once = std::sync::Once::new();
+        FILL.call_once(|| {
+            use clipdeck_core::gd_import::{save_path, saved_levels};
+            let _ = library.fill_gd_difficulties(|| save_path().map(|p| saved_levels(&p)).unwrap_or_default());
+        });
+        library.gd_overview()
+    })
+    .await
+}
+
+/// Pictures of GD's difficulty faces by difficulty name, from the installed
+/// game. Empty when ClipDeck doesn't know where the game is.
+#[tauri::command]
+pub async fn gd_faces(app: AppHandle, state: State<'_, AppState>) -> CommandResult<HashMap<&'static str, PathBuf>> {
+    let tools = state.tools(&app).map_err(|e| e.to_string())?;
+    let library = state.library.clone();
+    blocking(move || {
+        let game = library.game_programs()?.into_iter().find(|p| p.exe.eq_ignore_ascii_case(crate::gd::GAME_EXE));
+        match game.and_then(|g| g.path) {
+            Some(exe) => clipdeck_core::gd_faces::faces(&tools, Path::new(&exe), &icons_dir(&library).join("gd-faces")),
+            None => Ok(HashMap::new()),
+        }
+    })
+    .await
 }
 
 /// The clips of one level, or with no level the GD clips not linked to one.

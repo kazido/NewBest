@@ -176,6 +176,8 @@ export interface ScanFinished {
 export const mainWindowReady = () => invoke<void>("main_window_ready");
 export const checkTools = () => invoke<ToolStatus>("check_tools");
 export const gdOverview = () => invoke<GdOverview>("gd_overview");
+/** GD's difficulty faces: picture paths by difficulty name. Empty if the game isn't found. */
+export const gdFaces = () => invoke<Record<string, string>>("gd_faces");
 /** The clips of a level, or with null the GD clips not linked to one. */
 export const gdLevelClips = (levelId: number | null) => invoke<Clip[]>("gd_level_clips", { levelId });
 export const gdImport = () => invoke<{ rows: ImportRow[]; levels: GdLevel[] }>("gd_import");

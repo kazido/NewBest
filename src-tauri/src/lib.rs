@@ -189,6 +189,7 @@ pub fn run() {
             commands::app::get_app_prefs,
             commands::app::main_window_ready,
             commands::library::gd_overview,
+            commands::library::gd_faces,
             commands::library::gd_level_clips,
             commands::library::gd_import,
             obs::own_obs_status,
