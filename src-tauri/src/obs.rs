@@ -104,10 +104,7 @@ pub fn connect(app: &AppHandle) {
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                // A Geometry Dash capture shows its own popup once it is cut.
-                if !crate::gd::capture_pending() {
-                    toast::show(&emitter, Kind::Good, SoundEvent::Saved, "Clip saved", &name);
-                }
+                toast::show(&emitter, Kind::Good, SoundEvent::Saved, "Clip saved", &name);
                 emitter.emit("replay-saved", ReplaySaved { path })
             }
             ObsEvent::Problem { message } => emitter.emit("obs-problem", message),
