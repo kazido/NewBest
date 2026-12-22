@@ -8,16 +8,20 @@ import {
   onObsStatus,
   readObsSetup,
   setObsSettings,
+  setStreamShare,
+  streamingInfo,
   type ObsSetup,
   type ObsSetupReport,
   type ObsStatus,
+  type StreamingInfo,
 } from "./api";
 import { Select } from "./Select";
 
-type Tab = "tour" | "obs";
+type Tab = "tour" | "obs" | "stream";
 const TABS: { key: Tab; label: string }[] = [
   { key: "obs", label: "Set up OBS" },
   { key: "tour", label: "Take the tour" },
+  { key: "stream", label: "Streaming" },
 ];
 
 /** The welcome tour and the guided OBS setup. */
@@ -38,7 +42,9 @@ export function GuideView({ onStartTour }: { onStartTour: () => void }) {
           </Fragment>
         ))}
       </div>
-      {tab === "tour" ? <TourIntro onStart={onStartTour} /> : <ObsGuide onNext={() => setTab("tour")} />}
+      {tab === "tour" && <TourIntro onStart={onStartTour} />}
+      {tab === "obs" && <ObsGuide onNext={() => setTab("tour")} />}
+      {tab === "stream" && <StreamGuide />}
     </div>
   );
 }
@@ -83,6 +89,76 @@ function LibrarySketch() {
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+function StreamGuide() {
+  const [info, setInfo] = useState<StreamingInfo | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  // Asked again every two seconds: the page reports when the streaming OBS opens.
+  useEffect(() => {
+    const look = () =>
+      void streamingInfo()
+        .then((i) => {
+          setInfo(i);
+          setProblem(null);
+        })
+        .catch((e) => setProblem(errorMessage(e)));
+    look();
+    const timer = setInterval(look, 2000);
+    return () => clearInterval(timer);
+  }, []);
+
+  function share(on: boolean) {
+    setStreamShare(on)
+      .then(() => setInfo((i) => i && { ...i, share: on }))
+      .catch((e) => setProblem(errorMessage(e)));
+  }
+
+  if (!info) return problem ? <p className="bad">{problem}</p> : null;
+
+  if (!info.ownObs) {
+    return (
+      <div className="guide-body">
+        <p>
+          ClipDeck clips with your installed OBS, so there is nothing extra to set up: press <strong>Start Streaming</strong> in OBS and keep clipping. Your clips have the same picture size and overlays as your
+          stream.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="guide-body">
+      <p>You can stream and clip at the same time. ClipDeck keeps clipping with its own OBS, and you stream with a second one.</p>
+      <ol className="steps">
+        <li>
+          <h3>Open your streaming OBS</h3>
+          <p>
+            Open OBS from the Start menu (install it from <strong>obsproject.com</strong> if you don't have it). If it says OBS is already running, choose <strong>Launch Anyway</strong>.
+          </p>
+          {info.otherObsOpen ? <p className="good small">ClipDeck can see your streaming OBS is open.</p> : <p className="muted small">Not open yet.</p>}
+        </li>
+        <li>
+          <h3>Check the picture and go live</h3>
+          <p>
+            Use your usual streaming scene and check the preview. If your game is black, restart the game. Then press <strong>Start Streaming</strong>.
+          </p>
+          <p className="muted small">Leave this OBS's replay buffer off. Your save key keeps saving clips to ClipDeck.</p>
+        </li>
+      </ol>
+      <label className="guide-row">
+        <input type="checkbox" checked={info.share} onChange={(e) => share(e.target.checked)} />
+        <span>Let my streaming OBS capture the game (recommended)</span>
+      </label>
+      <p className="muted small">
+        Two OBS can't both use Game Capture on one game. While your streaming OBS is open, your clips record your main screen instead, then switch back when you close it. The picture is the same when the game
+        fills that screen, but anything on top of the game shows in the clip. If you untick this, use Window Capture for the game in your streaming OBS.
+      </p>
+      {info.gameHidden && <p className="good small">Your clips are recording the screen right now.</p>}
+      {problem && <p className="bad">{problem}</p>}
     </div>
   );
 }

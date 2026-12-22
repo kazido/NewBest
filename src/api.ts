@@ -394,6 +394,18 @@ export const setObsSettings = (settings: ObsSettings) =>
   invoke<void>("set_obs_settings", { settings });
 export const launchObs = () => invoke<void>("launch_obs");
 export const showObs = () => invoke<void>("show_obs");
+/** Streaming beside ClipDeck (see the Guide's Streaming page). */
+export interface StreamingInfo {
+  /** ClipDeck clips with its own OBS, not the person's installed one. */
+  ownObs: boolean;
+  /** A streaming OBS gets the Game Capture while it is open. */
+  share: boolean;
+  otherObsOpen: boolean;
+  /** ClipDeck's OBS is recording the screen only right now. */
+  gameHidden: boolean;
+}
+export const streamingInfo = () => invoke<StreamingInfo>("streaming_info");
+export const setStreamShare = (on: boolean) => invoke<void>("set_stream_share", { on });
 export const ownObsStatus = () => invoke<OwnObsStatus>("own_obs_status");
 
 export type Quality = "standard" | "high" | "max";

@@ -47,7 +47,7 @@ pub struct Report {
     pub notes: Vec<String>,
 }
 
-fn request(socket: &mut Socket, kind: &str, data: Value) -> Result<Value, String> {
+pub(crate) fn request(socket: &mut Socket, kind: &str, data: Value) -> Result<Value, String> {
     let id = format!("setup-{kind}");
     let message = json!({ "op": 6, "d": { "requestType": kind, "requestId": id, "requestData": data } });
     socket
