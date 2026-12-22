@@ -37,17 +37,18 @@ export function Backdrop() {
   useMouseReaction(root);
   return (
     <div ref={root} className="backdrop" aria-hidden="true">
-      <div className="backdrop-shapes">
-        <Shapes className="backdrop-base" />
-        <Shapes className="backdrop-lit" />
+      <Shapes />
+      {/* The light stays put and covers the page; only the shapes inside it move. */}
+      <div className="backdrop-light">
+        <Shapes />
       </div>
     </div>
   );
 }
 
-function Shapes({ className }: { className: string }) {
+function Shapes() {
   return (
-    <svg className={className}>
+    <svg className="backdrop-shapes">
       {SHAPES.map((s, i) => (
         <svg key={i} x={`${s.x}%`} y={`${s.y}%`} overflow="visible">
           <g transform={`rotate(${s.turn})`} opacity={s.opacity}>
@@ -86,13 +87,10 @@ function useMouseReaction(root: RefObject<HTMLDivElement | null>) {
         still ? 0 : -DRIFT * Math.max(-1, Math.min(1, (at / size) * 2 - 1));
       const left = x - box.left;
       const top = y - box.top;
-      const dx = drift(left, box.width);
-      const dy = drift(top, box.height);
-      el.style.setProperty("--drift-x", `${dx}px`);
-      el.style.setProperty("--drift-y", `${dy}px`);
-      // The light is measured on the shapes, which have just moved.
-      el.style.setProperty("--light-x", `${left - dx}px`);
-      el.style.setProperty("--light-y", `${top - dy}px`);
+      el.style.setProperty("--drift-x", `${drift(left, box.width)}px`);
+      el.style.setProperty("--drift-y", `${drift(top, box.height)}px`);
+      el.style.setProperty("--light-x", `${left}px`);
+      el.style.setProperty("--light-y", `${top}px`);
       el.classList.add("lit");
     };
     const move = (e: PointerEvent) => {

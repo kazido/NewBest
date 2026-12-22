@@ -8,21 +8,24 @@
     radial-gradient(35% 60% at 0% 55%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 75%),
     radial-gradient(35% 60% at 100% 65%, color-mix(in srgb, var(--accent-bright) 9%, transparent), transparent 75%);
 }
-.backdrop-shapes { position: absolute; inset: 0; translate: var(--drift-x, 0) var(--drift-y, 0); transition: translate 0.2s ease; }
-.backdrop-shapes > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: var(--accent-bright); stroke-width: 2; }
+/* Drawn past the box's edges (overflow), so drifting never uncovers a cut edge. */
+.backdrop-shapes {
+  position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: var(--accent-bright); stroke-width: 2;
+  translate: var(--drift-x, 0) var(--drift-y, 0); transition: translate 0.2s ease;
+}
 /* A second, brighter copy of the shapes, seen only around the mouse. */
-.backdrop-lit {
+.backdrop-light {
+  position: absolute; inset: 0;
   opacity: 0; transition: opacity 0.4s ease; filter: brightness(1.3) drop-shadow(0 0 6px var(--accent-bright));
-  mask-clip: no-clip; /* or the copy is cut off where it has drifted */
   mask-image: radial-gradient(circle 220px at var(--light-x, 0) var(--light-y, 0), #000 30%, transparent);
 }
-.backdrop.lit .backdrop-lit { opacity: 1; }
+.backdrop.lit .backdrop-light { opacity: 1; }
 /* Each shape's own opacity is faint; the copy is made stronger. */
-.backdrop-lit g { opacity: 0.6; }
+.backdrop-light g { opacity: 0.6; }
 @media (prefers-reduced-motion: reduce) {
-  .backdrop-shapes, .backdrop-lit { transition: none; }
+  .backdrop-shapes, .backdrop-light { transition: none; }
 }
-:root[data-motion="off"] :is(.backdrop-shapes, .backdrop-lit) { transition: none; }
+:root[data-motion="off"] :is(.backdrop-shapes, .backdrop-light) { transition: none; }
 /* The Cleanup start and done screens are plain by default. */
 .cleanup-start { background: transparent; }
 
