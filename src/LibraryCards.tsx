@@ -1,9 +1,7 @@
-import { useState } from "react";
 import type { Folder } from "./api";
-import { useMenu } from "./ContextMenu";
-import { useCopyClips, useNotice } from "./Notice";
+import { useClipActions } from "./useClipActions";
 import { useGameIcons } from "./GameIcons";
-import { errorMessage, fileUrl, renameClip, revealInFolder, setFavorite, type Clip } from "./api";
+import { fileUrl, type Clip } from "./api";
 import { gameColor, formatDuration, formatDateTime, formatClipTime, plural } from "./format";
 import type { Selection } from "./useClipSelection";
 
@@ -21,28 +19,9 @@ export function ClipCard({
   /** The game the surrounding folder or group is already named after: its icon would only repeat. */
   hideGame?: string;
 }) {
-  const notify = useNotice();
-  const copyClips = useCopyClips();
   const gameIcons = useGameIcons();
-  const isSelected = selection.ids.has(clip.id);
-  const showMenu = useMenu();
-  const [renaming, setRenaming] = useState(false);
-  const [name, setName] = useState(clip.title);
-
-  function startRename() {
-    setName(clip.title);
-    setRenaming(true);
-  }
-
-  async function saveName() {
-    setRenaming(false);
-    if (!name.trim() || name.trim() === clip.title) return;
-    try {
-      onChange(await renameClip(clip.id, name));
-    } catch (e) {
-      notify(errorMessage(e), "bad");
-    }
-  }
+  const { isSelected, renaming, startRename, renameInput, toggleFavorite, onContextMenu, onKeyDown } =
+    useClipActions(clip, onOpen, onChange, selection);
 
   return (
     <div
@@ -53,35 +32,8 @@ export function ClipCard({
       onClick={(e) => selection.click(clip, e)}
       onMouseDown={(e) => selection.startDrag(clip, e)}
       onDragStart={(e) => e.preventDefault()}
-      onKeyDown={(e) => {
-        if (e.target !== e.currentTarget) return;
-        if (e.key === "Enter") onOpen(clip);
-        else if (e.key === "F2") { e.preventDefault(); startRename(); }
-        // With a selection, the library's own Delete key handler covers it.
-        else if (e.key === "Delete" && selection.ids.size === 0) { e.preventDefault(); selection.askDelete(clip); }
-      }}
-      onContextMenu={(e) =>
-        showMenu(e, [
-          { label: "Open", onClick: () => onOpen(clip), hint: "Enter" },
-          { label: "Copy clip", onClick: () => copyClips([clip.id]) },
-          {
-            label: clip.favorite ? "Remove favorite" : "Favorite",
-            onClick: () => setFavorite(clip.id, !clip.favorite).then(onChange).catch((err) => notify(errorMessage(err), "bad")),
-            divider: true,
-          },
-          { label: "Rename", onClick: startRename, hint: "F2" },
-          { label: isSelected ? "Deselect" : "Select", onClick: () => selection.toggle(clip) },
-          { label: "Move to…", onClick: () => selection.askMove(clip) },
-          { label: "Show in folder", onClick: () => revealInFolder(clip.path).catch((err) => notify(errorMessage(err), "bad")) },
-          {
-            label: isSelected && selection.ids.size > 1 ? `Delete ${selection.ids.size} selected…` : "Delete…",
-            onClick: () => selection.askDelete(clip),
-            divider: true,
-            danger: true,
-            hint: "Del",
-          },
-        ])
-      }
+      onKeyDown={onKeyDown}
+      onContextMenu={onContextMenu}
       title={clip.fileName}
     >
       <div className="card-thumb">
@@ -111,7 +63,7 @@ export function ClipCard({
           aria-label="Favorite"
           onClick={(e) => {
             e.stopPropagation();
-            setFavorite(clip.id, !clip.favorite).then(onChange).catch((err) => notify(errorMessage(err), "bad"));
+            toggleFavorite();
           }}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill={clip.favorite ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
@@ -120,20 +72,7 @@ export function ClipCard({
         </button>
         <div className="tile-caption">
           {renaming ? (
-            <input
-              className="card-title-input"
-              value={name}
-              autoFocus
-              onFocus={(e) => e.target.select()}
-              onChange={(e) => setName(e.target.value)}
-              onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => {
-                e.stopPropagation();
-                if (e.key === "Enter") saveName();
-                if (e.key === "Escape") setRenaming(false);
-              }}
-              onBlur={saveName}
-            />
+            <input {...renameInput} />
           ) : (
             <span
               className="card-title editable"

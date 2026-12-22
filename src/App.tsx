@@ -157,6 +157,8 @@ export default function App() {
         focused.blur();
         return;
       }
+      // A selection is cleared before leaving the page.
+      if (document.querySelector(".sel-bar")) return;
       goUp();
     };
     window.addEventListener("keydown", onKey);
@@ -497,6 +499,8 @@ export default function App() {
             onOpenPage={openGdPage}
             onOpenClip={showClip}
             onOrder={setShownOrder}
+            rootDir={rootDir ?? ""}
+            onClipChange={updateClip}
           />
         )}
 

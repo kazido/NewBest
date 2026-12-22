@@ -34,6 +34,8 @@ export function useClipSelection(shownClips: Clip[], rootDir: string, currentDir
       const next = new Set([...old].filter((id) => here.has(id)));
       return next.size === old.size ? old : next;
     });
+    // Nor does a delete question outlive its clips (leaving the page with it open).
+    setToDelete((old) => (old?.every((c) => shownClips.some((s) => s.id === c.id)) ? old : null));
   }, [shownClips]);
 
   const toggle = (clip: Clip) => {
@@ -69,7 +71,8 @@ export function useClipSelection(shownClips: Clip[], rootDir: string, currentDir
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLSelectElement;
-      if (typing || selected.size === 0) return;
+      // defaultPrevented: that Escape already closed a menu or dialog.
+      if (e.defaultPrevented || typing || selected.size === 0) return;
       if (e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "c" && !window.getSelection()?.toString()) {
         e.preventDefault();
         copyClips(chosen.map((c) => c.id));

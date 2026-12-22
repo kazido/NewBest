@@ -11,6 +11,9 @@ import {
   type GdOverview,
 } from "./api";
 import { formatDate, formatDuration, formatRun, plural } from "./format";
+import { SelectionTools } from "./SelectionTools";
+import { useClipActions } from "./useClipActions";
+import { useClipSelection, type Selection } from "./useClipSelection";
 import { holdTransition, type GdPage } from "./navigation";
 
 /** Pictures of the difficulty faces by difficulty name. */
@@ -23,10 +26,13 @@ interface Props {
   onOpenClip: (clip: Clip) => void;
   /** The clips in the order shown, for the player's previous/next. */
   onOrder: (clips: Clip[]) => void;
+  /** The clips folder, for "Move to…". */
+  rootDir: string;
+  onClipChange: (clip: Clip) => void;
 }
 
 /** The Geometry Dash section: a card per level, and a page per level with its runs. */
-export function GdView({ page, onOpenPage, onOpenClip, onOrder }: Props) {
+export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipChange }: Props) {
   const [overview, setOverview] = useState<GdOverview | null>(null);
   const [clips, setClips] = useState<Clip[] | null>(null);
   const [faces, setFaces] = useState<Faces | null>(null);
@@ -72,9 +78,19 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder }: Props) {
   const level = typeof page === "number" ? overview?.levels.find((l) => l.level.levelId === page) : undefined;
   const groups = useMemo(() => groupRuns(clips ?? []), [clips]);
 
+  const shownClips = useMemo(() => (page === null ? [] : groups.flatMap((g) => g.clips)), [groups, page]);
   useEffect(() => {
-    onOrder(page === null ? [] : groups.flatMap((g) => g.clips));
-  }, [groups, page, onOrder]);
+    onOrder(shownClips);
+  }, [shownClips, onOrder]);
+
+  const changeClip = (updated: Clip) => {
+    setClips((all) => all && all.map((c) => (c.id === updated.id ? updated : c)));
+    onClipChange(updated);
+    // "No level" lists by game, so a clip given another game has to drop off.
+    if (page === "none") reload();
+  };
+  const reload = () => setReloads((n) => n + 1);
+  const selectionTools = useClipSelection(shownClips, rootDir, rootDir, onOpenClip, changeClip, reload);
 
   if (problem) return <div className="gd"><p className="muted">{problem}</p></div>;
   if (!overview) return <div className="gd" />;
@@ -148,11 +164,12 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder }: Props) {
           </h2>
           <div className="gd-clips">
             {g.clips.map((c) => (
-              <RunCard key={c.id} clip={c} onOpen={() => onOpenClip(c)} />
+              <RunCard key={c.id} clip={c} onOpen={onOpenClip} onChange={changeClip} selection={selectionTools.selection} />
             ))}
           </div>
         </section>
       ))}
+      <SelectionTools tools={selectionTools} onClipChange={changeClip} onRefresh={reload} />
     </div>
   );
 }
@@ -232,18 +249,42 @@ function LevelCard({ level, faces, onOpen }: { level: GdLevelSummary; faces: Fac
   );
 }
 
-function RunCard({ clip, onOpen }: { clip: Clip; onOpen: () => void }) {
+function RunCard({
+  clip,
+  onOpen,
+  onChange,
+  selection,
+}: {
+  clip: Clip;
+  onOpen: (clip: Clip) => void;
+  onChange: (clip: Clip) => void;
+  selection: Selection;
+}) {
+  const { isSelected, renaming, renameInput, onContextMenu, onKeyDown } = useClipActions(clip, onOpen, onChange, selection);
   const run = clip.run;
   const label = run ? formatRun(run) : null;
   const tags = [run?.newBest && "New best", run?.practice && "Practice", run?.startPos && "Start pos"].filter(Boolean);
   return (
-    <button className={run?.practice ? "gd-run practice" : "gd-run"} onClick={onOpen} title={clip.title}>
+    <div
+      className={["gd-run", run?.practice && "practice", isSelected && "selected"].filter(Boolean).join(" ")}
+      role="button"
+      tabIndex={0}
+      onClick={(e) => selection.click(clip, e)}
+      onKeyDown={onKeyDown}
+      onContextMenu={onContextMenu}
+      title={clip.title}
+    >
       <span className="gd-thumb">
         {clip.thumbPath && <img src={fileUrl(clip.thumbPath)} alt="" loading="lazy" />}
         <span className="gd-duration">{formatDuration(clip.durationMs)}</span>
+        {clip.favorite && <span className="gd-favorite" title="Favorite">{"\u2605"}</span>}
       </span>
       <span className="gd-run-body">
-        <span className={run?.result === "completed" ? "gd-run-label done" : "gd-run-label"}>{label ?? clip.title}</span>
+        {renaming ? (
+          <input {...renameInput} />
+        ) : (
+          <span className={run?.result === "completed" ? "gd-run-label done" : "gd-run-label"}>{label ?? clip.title}</span>
+        )}
         <span className="muted small">
           {run?.attempt != null && `Attempt ${run.attempt} · `}
           {formatDate(clip.createdAtMs)}
@@ -258,6 +299,6 @@ function RunCard({ clip, onOpen }: { clip: Clip; onOpen: () => void }) {
           </span>
         )}
       </span>
-    </button>
+    </div>
   );
 }

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMenu } from "./ContextMenu";
 import { useNotice } from "./Notice";
-import * as mpv from "./mpv";
-import { ConfirmDelete, GameDialog, NewFolderDialog, SelectionBar, TagDialog } from "./BulkActions";
+import { NewFolderDialog } from "./BulkActions";
+import { SelectionTools } from "./SelectionTools";
 import { AddClipsDialog } from "./MoveDialogs";
 import { FilterMenu } from "./FilterMenu";
-import { errorMessage, createFolder, deleteClips, listGames, listTagInfos, setClipGame, setClipTags, type Clip, type ClipQuery, type Folder } from "./api";
+import { createFolder, listGames, listTagInfos, type Clip, type ClipQuery, type Folder } from "./api";
 import { Grid, type Item, type Section } from "./LibraryGrid";
 import { useClipSelection } from "./useClipSelection";
 import { BANNER_HEIGHT, LibraryBanner, useLatestClip } from "./LibraryBanner";
@@ -135,14 +135,12 @@ export function Library(props: Props) {
   const empty = sections.length === 0;
   const filtered = filters.games.length > 0 || filters.tags.length > 0 || filters.favoritesOnly;
 
-  const [pickingGame, setPickingGame] = useState(false);
-  const [pickingTags, setPickingTags] = useState(false);
   const [adding, setAdding] = useState(false);
   const [newFolder, setNewFolder] = useState(false);
   const showBackMenu = useMenu();
   const notify = useNotice();
-  const { selected, setSelected, chosen, selection, drag, chooseAndMove, moveInto,
-    toDelete, setToDelete, favoriteSelected } = useClipSelection(shownClips, rootDir, currentDir, onOpen, onClipChange, props.onRefresh);
+  const selectionTools = useClipSelection(shownClips, rootDir, currentDir, onOpen, onClipChange, props.onRefresh);
+  const { selection, moveInto } = selectionTools;
 
   // The newest clip in this folder (and its subfolders), in Folders view while not searching:
   // a big banner at the top of the library, a "Watch latest" button inside a folder.
@@ -276,39 +274,6 @@ export function Library(props: Props) {
           }}
         />
       )}
-      {selected.size > 0 && (
-        <SelectionBar
-          count={selected.size}
-          allFavorite={chosen.every((c) => c.favorite)}
-          onFavorite={() => favoriteSelected().catch((e) => notify(errorMessage(e), "bad"))}
-          onGame={() => setPickingGame(true)}
-          onMove={() => chooseAndMove(chosen)}
-          onTags={() => setPickingTags(true)}
-          onDelete={() => setToDelete(chosen)}
-          onClear={() => setSelected(new Set())}
-        />
-      )}
-      {toDelete && (
-        <ConfirmDelete
-          clips={toDelete}
-          onCancel={() => setToDelete(null)}
-          onConfirm={async () => {
-            // The player may still have the file open, which would block the delete.
-            await mpv.stop().catch(() => {});
-            await deleteClips(toDelete.map((c) => c.id));
-            setToDelete(null);
-            setSelected(new Set());
-            props.onRefresh();
-          }}
-          onForce={async () => {
-            await mpv.stop().catch(() => {});
-            await deleteClips(toDelete.map((c) => c.id), true);
-            setToDelete(null);
-            setSelected(new Set());
-            props.onRefresh();
-          }}
-        />
-      )}
       {adding && (
         <AddClipsDialog
           folder={currentDir}
@@ -319,35 +284,7 @@ export function Library(props: Props) {
           }}
         />
       )}
-      {drag && (
-        <div className="drag-ghost" style={{ left: drag.x + 14, top: drag.y + 14 }}>
-          {drag.count === 1 ? "Move 1 clip" : `Move ${drag.count} clips`}
-        </div>
-      )}
-      {pickingTags && (
-        <TagDialog
-          count={chosen.length}
-          onCancel={() => setPickingTags(false)}
-          onSave={async (added) => {
-            for (const clip of chosen) {
-              const merged = [...clip.tags];
-              for (const t of added) if (!merged.some((x) => x.toLowerCase() === t.toLowerCase())) merged.push(t);
-              if (merged.length !== clip.tags.length) onClipChange(await setClipTags(clip.id, merged));
-            }
-            setPickingTags(false);
-          }}
-        />
-      )}
-      {pickingGame && (
-        <GameDialog
-          count={chosen.length}
-          onCancel={() => setPickingGame(false)}
-          onSave={async (game) => {
-            for (const clip of chosen) onClipChange(await setClipGame(clip.id, game));
-            setPickingGame(false);
-          }}
-        />
-      )}
+      <SelectionTools tools={selectionTools} onClipChange={onClipChange} onRefresh={props.onRefresh} />
     </>
   );
 }
