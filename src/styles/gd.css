@@ -11,14 +11,17 @@
 .gd-home-body { padding: 0 var(--gd-gutter); }
 
 /* Front page banner: the newest clip, the section name and "Watch latest". */
-.gd-hero { position: relative; height: 320px; margin-bottom: 8px; overflow: hidden; background: var(--panel); }
+.gd-hero { position: relative; height: 320px; margin-bottom: 8px; overflow: hidden; }
 .gd-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; user-select: none; }
-/* Neutral scrims only: dark on the left for the text (white in every theme), then a fade into the page. */
+/* A neutral scrim, dark on the left for the text (white in every theme). */
 .gd-hero::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
-  background:
-    linear-gradient(90deg, rgb(10 10 12 / 0.92) 0%, rgb(10 10 12 / 0.6) 40%, rgb(10 10 12 / 0) 70%),
-    linear-gradient(0deg, var(--bg) 0%, transparent 36%);
+  background: linear-gradient(90deg, rgb(10 10 12 / 0.92) 0%, rgb(10 10 12 / 0.6) 40%, rgb(10 10 12 / 0) 70%);
+}
+/* Picture and scrim turn transparent towards the bottom, so the page's own
+   background and shapes carry on behind them with no edge. */
+.gd-hero-img, .gd-hero::after {
+  mask-image: linear-gradient(#000 45%, rgb(0 0 0 / 0.7) 65%, rgb(0 0 0 / 0.25) 84%, transparent);
 }
 .gd-hero-text { position: absolute; z-index: 1; left: var(--gd-gutter); bottom: 40px; max-width: 560px; color: #f2f2f2; }
 .gd-hero h1 { margin: 4px 0 8px; font-size: 56px; line-height: 1.02; font-weight: 600; letter-spacing: -0.03em; font-size-adjust: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
