@@ -435,6 +435,50 @@ unsafe fn obs_main_window_exe(window: windows_sys::Win32::Foundation::HWND) -> O
     (ok != 0 && exe.ends_with("obs64.exe")).then_some(exe)
 }
 
+/// The OBS programs that are open (found by their main window, hidden or not).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OpenObs {
+    /// Process ID of ClipDeck's own OBS.
+    pub own: Option<u32>,
+    /// Another OBS is open too, e.g. the one the person streams with.
+    pub other: bool,
+}
+
+/// `own` is the folder of ClipDeck's OBS.
+#[cfg(windows)]
+pub fn open_obs(own: &Path) -> OpenObs {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId};
+
+    struct Search {
+        own: String,
+        open: OpenObs,
+    }
+    unsafe extern "system" fn visit(window: HWND, search: LPARAM) -> i32 {
+        let search = &mut *(search as *mut Search);
+        match obs_main_window_exe(window) {
+            Some(exe) if exe.starts_with(&search.own) => {
+                let mut pid = 0;
+                GetWindowThreadProcessId(window, &mut pid);
+                search.open.own = Some(pid);
+            }
+            Some(_) => search.open.other = true,
+            None => {}
+        }
+        1
+    }
+
+    let mut search = Search { own: own.to_string_lossy().to_lowercase(), open: OpenObs::default() };
+    // SAFETY: `search` outlives the enumeration, and the callback only touches it.
+    unsafe { EnumWindows(Some(visit), &mut search as *mut Search as LPARAM) };
+    search.open
+}
+
+#[cfg(not(windows))]
+pub fn open_obs(_own: &Path) -> OpenObs {
+    OpenObs::default()
+}
+
 /// Bring OBS's main window to the front, even when it is hidden in the tray.
 /// With `only_in`, only an OBS run from that folder (ClipDeck's own OBS).
 /// Returns false when no OBS window was found.
@@ -534,14 +578,14 @@ pub fn tidy_obs_docks() {
     };
 
     struct Scan {
+        mains: Vec<HWND>,
         main: HWND,
         owned_visible: Vec<HWND>,
     }
-    unsafe extern "system" fn find_main(window: HWND, scan: LPARAM) -> i32 {
+    unsafe extern "system" fn find_mains(window: HWND, scan: LPARAM) -> i32 {
         let scan = &mut *(scan as *mut Scan);
         if obs_main_window_exe(window).is_some() {
-            scan.main = window;
-            return 0;
+            scan.mains.push(window);
         }
         1
     }
@@ -564,27 +608,33 @@ pub fn tidy_obs_docks() {
     }
 
     let mut hidden = HIDDEN_DOCKS.lock().unwrap_or_else(|e| e.into_inner());
-    // SAFETY: `scan` outlives both enumerations; the callbacks only touch it.
+    // SAFETY: `scan` outlives the enumerations; the callbacks only touch it.
     unsafe {
-        let mut scan = Scan { main: std::ptr::null_mut(), owned_visible: Vec::new() };
-        EnumWindows(Some(find_main), &mut scan as *mut Scan as LPARAM);
-        if scan.main.is_null() {
+        let mut scan = Scan { mains: Vec::new(), main: std::ptr::null_mut(), owned_visible: Vec::new() };
+        EnumWindows(Some(find_mains), &mut scan as *mut Scan as LPARAM);
+        if scan.mains.is_empty() {
             hidden.clear(); // OBS is closed
             return;
         }
-        if IsWindowVisible(scan.main) != 0 {
-            for window in hidden.drain(..) {
-                let window = window as HWND;
-                if is_dock(window, scan.main) {
-                    ShowWindowAsync(window, SW_SHOWNOACTIVATE);
-                }
+        // Two can be open (ClipDeck's and a streaming one), each with its own docks.
+        for main in std::mem::take(&mut scan.mains) {
+            if IsWindowVisible(main) != 0 {
+                hidden.retain(|&dock| {
+                    let theirs = is_dock(dock as HWND, main);
+                    if theirs {
+                        ShowWindowAsync(dock as HWND, SW_SHOWNOACTIVATE);
+                    }
+                    !theirs
+                });
+                continue;
             }
-            return;
-        }
-        EnumWindows(Some(find_owned), &mut scan as *mut Scan as LPARAM);
-        for window in scan.owned_visible {
-            if ShowWindowAsync(window, SW_HIDE) != 0 && !hidden.contains(&(window as usize)) {
-                hidden.push(window as usize);
+            scan.main = main;
+            scan.owned_visible.clear();
+            EnumWindows(Some(find_owned), &mut scan as *mut Scan as LPARAM);
+            for &window in &scan.owned_visible {
+                if ShowWindowAsync(window, SW_HIDE) != 0 && !hidden.contains(&(window as usize)) {
+                    hidden.push(window as usize);
+                }
             }
         }
     }

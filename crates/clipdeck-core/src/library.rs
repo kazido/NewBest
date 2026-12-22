@@ -16,6 +16,8 @@ const SORT_BY_GAME_KEY: &str = "sort_by_game";
 const HOTKEY_KEY: &str = "toggle_hotkey";
 const POPUPS_KEY: &str = "popups";
 const STARTUP_SOUND_KEY: &str = "startup_sound";
+const STREAM_SHARE_KEY: &str = "stream_share";
+const STREAM_HIDDEN_KEY: &str = "stream_hidden";
 const POPUP_OPTIONS_KEY: &str = "popup_options";
 
 /// How the on-screen popups look and sound.
@@ -427,6 +429,25 @@ impl Library {
 
     pub fn set_startup_sound(&self, enabled: bool) -> Result<()> {
         self.set_setting(STARTUP_SOUND_KEY, if enabled { "true" } else { "false" })
+    }
+
+    /// Whether a streaming OBS gets the Game Capture while it is open. On unless turned off.
+    pub fn stream_share(&self) -> Result<bool> {
+        Ok(self.setting(STREAM_SHARE_KEY)?.as_deref() != Some("false"))
+    }
+
+    pub fn set_stream_share(&self, enabled: bool) -> Result<()> {
+        self.set_setting(STREAM_SHARE_KEY, if enabled { "true" } else { "false" })
+    }
+
+    /// The sources switched off for a stream, still to be switched back on.
+    pub fn stream_hidden(&self) -> Result<Option<crate::stream_share::Hidden>> {
+        Ok(self.setting(STREAM_HIDDEN_KEY)?.and_then(|text| serde_json::from_str(&text).ok()))
+    }
+
+    pub fn set_stream_hidden(&self, hidden: Option<&crate::stream_share::Hidden>) -> Result<()> {
+        // Nothing hidden is stored as text that reads back as None.
+        self.set_setting(STREAM_HIDDEN_KEY, &serde_json::to_string(&hidden).unwrap_or_default())
     }
 
     pub fn popups_enabled(&self) -> Result<bool> {
