@@ -104,10 +104,7 @@ pub fn connect(app: &AppHandle) {
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                // A Geometry Dash capture shows its own popup once it is cut.
-                if !crate::gd::capture_pending() {
-                    toast::show(&emitter, Kind::Good, SoundEvent::Saved, "Clip saved", &name);
-                }
+                toast::show(&emitter, Kind::Good, SoundEvent::Saved, "Clip saved", &name);
                 emitter.emit("replay-saved", ReplaySaved { path })
             }
             ObsEvent::Problem { message } => emitter.emit("obs-problem", message),
@@ -142,6 +139,13 @@ pub fn is_connected(app: &AppHandle) -> bool {
     let state = app.state::<AppState>();
     let client = state.obs.lock().unwrap();
     matches!(client.as_ref().map(ObsClient::status), Some(ObsStatus::Connected { .. }))
+}
+
+/// True when OBS's replay buffer is running, so a save would make a clip.
+pub fn replay_ready(app: &AppHandle) -> bool {
+    let state = app.state::<AppState>();
+    let client = state.obs.lock().unwrap();
+    matches!(client.as_ref().map(ObsClient::status), Some(ObsStatus::Connected { replay_buffer_active: true }))
 }
 
 #[tauri::command]

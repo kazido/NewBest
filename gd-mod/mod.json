@@ -3,7 +3,16 @@
 	"gd": { "win": "2.2091" },
 	"id": "clipdeck.attempt_log_test",
 	"name": "ClipDeck Attempt Log (test)",
-	"version": "v0.1.0",
+	"version": "v0.2.0",
 	"developer": "clipdeck",
-	"description": "Local test only: logs each attempt so ClipDeck can auto-clip it."
+	"description": "Local test only: logs each attempt so ClipDeck can auto-clip it.",
+	"settings": {
+		"indicator": {
+			"type": "string",
+			"name": "ClipDeck indicator",
+			"description": "The status light in the top right corner. It is part of the game's picture, so it shows in clips and streams whenever it is on screen. <cy>Menus and pause</c> hides it while you play unless something is wrong.",
+			"default": "Menus and pause",
+			"one-of": ["Menus and pause", "Always", "Off"]
+		}
+	}
 }

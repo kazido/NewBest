@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use clipdeck_core::gd::{self, Capture, LogTail};
+use clipdeck_core::gd::{self, Capture, LogTail, PendingSaves};
 use clipdeck_core::library::{GdLevel, GdRun};
 use clipdeck_core::live::LiveEvent;
 use tauri::{AppHandle, Emitter, Manager};
@@ -14,23 +14,14 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::state::AppState;
 use crate::toast::{self, Kind, SoundEvent};
 
-/// A save we asked OBS for, waiting for its clip to show up.
-struct Pending {
-    capture: Capture,
-    /// When OBS was asked to save: the moment the replay ends.
-    saved_at_ms: i64,
-}
-
-static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
+/// Saves we asked OBS for, waiting for their clips to show up.
+static PENDING: Mutex<PendingSaves> = Mutex::new(PendingSaves::new());
 
 /// The level open in the game, as the mod's log last said.
 static CURRENT_LEVEL: Mutex<Option<GdLevel>> = Mutex::new(None);
 
 use clipdeck_core::gd::GAME_NAME;
 pub const GAME_EXE: &str = "GeometryDash.exe";
-
-/// A new clip this long after the save request still belongs to it.
-const MATCH_WITHIN_MS: i64 = 60_000;
 
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
@@ -39,13 +30,32 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// Watch the mod's log for captures for as long as the app runs.
+/// How often the mod is told whether a Capture would work.
+const STATUS_EVERY_MS: i64 = 1_000;
+
+/// Set on exit. Held while writing, so the watch thread can't bring the status
+/// back after it was removed.
+static QUITTING: Mutex<bool> = Mutex::new(false);
+
+/// Watch the mod's log for captures for as long as the app runs, and keep the
+/// status its in-game indicator reads up to date.
 pub fn start(app: &AppHandle) {
     let Some(path) = gd::log_path() else { return };
     let app = app.clone();
     std::thread::spawn(move || {
         let mut tail = LogTail::new(path);
+        let status = gd::status_path();
+        let mut status_written_ms = 0;
         loop {
+            if let Some(status) = status.as_deref().filter(|_| now_ms() - status_written_ms >= STATUS_EVERY_MS) {
+                status_written_ms = now_ms();
+                // A missed write only matters if several in a row fail.
+                let ready = crate::obs::replay_ready(&app);
+                let quitting = QUITTING.lock().unwrap();
+                if !*quitting {
+                    let _ = gd::write_status(status, ready, status_written_ms);
+                }
+            }
             let captures = tail.poll();
             *CURRENT_LEVEL.lock().unwrap() = tail.current_level().cloned();
             for capture in captures {
@@ -56,36 +66,41 @@ pub fn start(app: &AppHandle) {
     });
 }
 
+/// Remove the status on exit, so the game shows ClipDeck as closed at once.
+pub fn clear_status() {
+    let mut quitting = QUITTING.lock().unwrap();
+    *quitting = true;
+    if let Some(path) = gd::status_path() {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
 fn request_save(app: &AppHandle, capture: Capture) {
-    if !crate::obs::is_connected(app) {
-        toast::show(app, Kind::Warning, SoundEvent::Stopped, "Can't capture", "ClipDeck isn't connected to OBS");
+    // Also covers a stopped replay buffer: asking then would leave a pending
+    // capture that the next unrelated clip would be cut by.
+    if !crate::obs::replay_ready(app) {
+        let why = if crate::obs::is_connected(app) { "The replay buffer is off" } else { "ClipDeck isn't connected to OBS" };
+        toast::show(app, Kind::Warning, SoundEvent::Stopped, "Can't capture", why);
         return;
     }
     let state = app.state::<AppState>();
     let obs = state.obs.lock().unwrap();
     let Some(obs) = obs.as_ref() else { return };
-    *PENDING.lock().unwrap() = Some(Pending { capture, saved_at_ms: now_ms() });
+    PENDING.lock().unwrap().push(capture, now_ms());
     obs.save_replay();
-}
-
-/// True while a capture's replay is on its way, so the plain "Clip saved"
-/// popup can stay quiet (the capture shows its own).
-pub fn capture_pending() -> bool {
-    PENDING.lock().unwrap().as_ref().is_some_and(|p| now_ms() - p.saved_at_ms < MATCH_WITHIN_MS)
 }
 
 /// Called for every new clip. If it is the replay we asked for, cut it down to
 /// the captured attempt in the background. Any other clip saved while a level
 /// is open (Alt+S) is linked to that level.
 pub fn on_clip_added(app: &AppHandle, id: i64) {
-    let pending = {
-        let mut slot = PENDING.lock().unwrap();
-        match slot.as_ref() {
-            Some(p) if now_ms() - p.saved_at_ms < MATCH_WITHIN_MS => slot.take(),
-            _ => None,
-        }
-    };
-    let Some(pending) = pending else {
+    let library = app.state::<AppState>().library.clone();
+    let claimed = library
+        .get(id)
+        .ok()
+        .flatten()
+        .and_then(|clip| PENDING.lock().unwrap().claim(clip.created_at_ms));
+    let Some((capture, saved_at_ms)) = claimed else {
         let level = CURRENT_LEVEL.lock().unwrap().clone();
         // The log can still name a level after GD crashed or was closed from
         // inside one, so only trust it while the game is running.
@@ -96,10 +111,10 @@ pub fn on_clip_added(app: &AppHandle, id: i64) {
     };
     let app = app.clone();
     std::thread::spawn(move || {
-        if let Err(e) = trim_to_attempt(&app, id, &pending) {
+        if let Err(e) = trim_to_attempt(&app, id, &capture, saved_at_ms) {
             // Keep the run with the uncut clip, so it still shows the attempt.
             let library = app.state::<AppState>().library.clone();
-            if library.set_gd_run(id, &pending.capture.to_run(), pending.capture.end_ms).is_ok() {
+            if library.set_gd_run(id, &capture.to_run(), capture.end_ms).is_ok() {
                 if let Ok(Some(clip)) = library.get(id) {
                     let _ = app.emit("live-event", LiveEvent::Added { id, path: clip.path, game: clip.game });
                 }
@@ -109,13 +124,12 @@ pub fn on_clip_added(app: &AppHandle, id: i64) {
     });
 }
 
-fn trim_to_attempt(app: &AppHandle, id: i64, pending: &Pending) -> Result<(), String> {
+fn trim_to_attempt(app: &AppHandle, id: i64, c: &Capture, saved_at_ms: i64) -> Result<(), String> {
     let state = app.state::<AppState>();
     let tools = state.tools(app).map_err(|e| e.to_string())?;
     let library = state.library.clone();
     let clip = library.get(id).map_err(|e| e.to_string())?.ok_or("the clip is gone")?;
-    let c = &pending.capture;
-    let (from, to) = gd::trim_window(c, pending.saved_at_ms, clip.duration_ms)
+    let (from, to) = gd::trim_window(c, saved_at_ms, clip.duration_ms)
         .ok_or("the attempt is older than the replay buffer")?;
 
     let to_bin = |path: &Path| crate::commands::library::move_to_bin(path);
@@ -132,7 +146,8 @@ fn trim_to_attempt(app: &AppHandle, id: i64, pending: &Pending) -> Result<(), St
     if clip.game.is_none() {
         let _ = library.set_game(new_id, Some(GAME_NAME));
     }
-    toast::show(app, Kind::Good, SoundEvent::Saved, &c.level_name, &run);
+    // The save already made its sound when OBS reported it.
+    toast::show_silent(app, Kind::Good, SoundEvent::Saved, &c.level_name, &run);
     if let Ok(Some(clip)) = library.get(new_id) {
         let _ = app.emit("live-event", LiveEvent::Added { id: new_id, path: clip.path, game: clip.game });
     }
