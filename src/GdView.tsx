@@ -8,7 +8,6 @@ import {
   listClips,
   onLiveEvent,
   type Clip,
-  type GdLevelSummary,
   type GdOverview,
 } from "./api";
 import { GdConfirmLevel } from "./GdConfirmLevel";
@@ -16,6 +15,7 @@ import { formatDate, formatDuration, formatRun, plural } from "./format";
 import { GdBanner } from "./GdBanner";
 import { GdColumns } from "./GdColumns";
 import { Difficulty, type Faces } from "./GdDifficulty";
+import { GdLevelList } from "./GdLevelList";
 import { SelectionTools } from "./SelectionTools";
 import { useClipActions } from "./useClipActions";
 import { useClipSelection, type Selection } from "./useClipSelection";
@@ -33,7 +33,7 @@ interface Props {
   onClipChange: (clip: Clip) => void;
 }
 
-/** The Geometry Dash section: a card per level, and a page per level with its runs. */
+/** The Geometry Dash section: a list of levels, and a page per level with its runs. */
 export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipChange }: Props) {
   const [overview, setOverview] = useState<GdOverview | null>(null);
   const [clips, setClips] = useState<Clip[] | null>(null);
@@ -138,21 +138,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               onOpenClip(clip);
             }}
           >
-          <div className="gd-levels">
-            {overview.levels.map((l) => (
-              <LevelCard key={l.level.levelId} level={l} faces={faces} onOpen={() => onOpenPage(l.level.levelId)} />
-            ))}
-            {overview.unlinked > 0 && (
-              <button className="gd-level unlinked" onClick={() => onOpenPage("none")}>
-                <Cover path={overview.unlinkedCover} />
-                <span className="gd-level-body">
-                  <span className="gd-level-name">No level</span>
-                  <span className="muted small">GD clips not linked to a level</span>
-                  <span className="gd-level-foot muted small">{plural(overview.unlinked, "clip")}</span>
-                </span>
-              </button>
-            )}
-          </div>
+          <GdLevelList levels={overview.levels} unlinked={overview.unlinked} faces={faces} onOpenLevel={onOpenPage} />
           </GdColumns>
         )}
       </div>
@@ -238,10 +224,6 @@ function groupRuns(clips: Clip[]): { title: string; clips: Clip[] }[] {
 
 const runEnd = (c: Clip) => (c.run?.result === "completed" ? 100 : (c.run?.endPercent ?? 0));
 
-function Cover({ path }: { path: string | null }) {
-  return <span className="gd-cover">{path && <img src={fileUrl(path)} alt="" loading="lazy" />}</span>;
-}
-
 function BestBar({ percent }: { percent: number | null }) {
   if (percent === null) return null;
   if (percent === 100) {
@@ -260,27 +242,6 @@ function BestBar({ percent }: { percent: number | null }) {
       </span>
       <span className="gd-best-label">{percent}%</span>
     </span>
-  );
-}
-
-function LevelCard({ level, faces, onOpen }: { level: GdLevelSummary; faces: Faces | null; onOpen: () => void }) {
-  const { name, creator, difficulty } = level.level;
-  return (
-    <button className="gd-level" onClick={onOpen}>
-      <Cover path={level.cover} />
-      <span className="gd-level-body">
-        <span className="gd-level-title">
-          <span className="gd-level-name">{name}</span>
-          <span className="muted small">{level.level.levelId < 0 ? "Not confirmed" : creator && `by ${creator}`}</span>
-          <Difficulty name={difficulty} faces={faces} />
-        </span>
-        <BestBar percent={level.bestPercent} />
-        <span className="gd-level-foot muted small">
-          {plural(level.clips, "clip")}
-          {level.completions > 0 && ` · ${plural(level.completions, "completion")}`} · {formatDate(level.latestMs)}
-        </span>
-      </span>
-    </button>
   );
 }
 

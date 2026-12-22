@@ -71,6 +71,11 @@ export interface GdLevel {
   difficulty: string;
   /** GD's length class; passed back when linking a level found online. */
   length?: number;
+  /** Place on the AREDL list of extreme demons, 1 the hardest. */
+  aredlRank?: number | null;
+  /** Marked as a challenge (either name, until the backend has settled on one). */
+  challenge?: boolean;
+  isChallenge?: boolean;
 }
 
 /** An unlinked GD clip with the importer's guess (level ID 0 = a name only). */

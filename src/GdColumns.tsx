@@ -14,7 +14,7 @@ interface Props {
   onOpenLevel: (levelId: number) => void;
   /** Open a clip; `list` is what the player's previous/next walk. */
   onOpenClip: (clip: Clip, list: Clip[]) => void;
-  /** The level cards. */
+  /** The level list. */
   children: ReactNode;
 }
 

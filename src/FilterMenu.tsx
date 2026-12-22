@@ -19,7 +19,7 @@ const GROUPS: { key: GroupBy; label: string }[] = [
 ];
 
 /** A one-of choice as a row of buttons, the picked one lit. */
-function Segmented<T extends string>({ label, options, value, onChange }: {
+export function Segmented<T extends string>({ label, options, value, onChange }: {
   label: string;
   options: { key: T; label: string }[];
   value: T;

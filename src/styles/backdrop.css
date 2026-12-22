@@ -30,6 +30,6 @@
 .cleanup-start { background: transparent; }
 
 /* Cards let a little of it through. */
-.settings section, .storage section, .cu-stat, .cu-round, .gd-level, .gd-level:hover:not(:disabled), .gd-side section {
+.settings section, .storage section, .cu-stat, .cu-round, .gd-list, .gd-side section {
   background: color-mix(in srgb, var(--panel) 84%, transparent);
 }
