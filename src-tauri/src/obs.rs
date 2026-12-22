@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use clipdeck_core::library::ObsSettings;
 use clipdeck_core::obs::{self, ObsClient, ObsConfig, ObsEvent, ObsStatus};
 use clipdeck_core::own_obs::{self, OwnObs};
+use clipdeck_core::recording::{self, Hardware, Priority, Quality, Recording};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -48,6 +49,9 @@ impl Target {
 
     fn launch(&self) -> Result<(), String> {
         let exe = self.exe.as_ref().ok_or("Could not find OBS. Is it installed in the default location?")?;
+        if let Some((root, _)) = &self.own {
+            own_obs::prepare_launch(root);
+        }
         obs::launch_obs(exe, self.own.as_ref().map_or(&[], |o| o.1)).map_err(|e| format!("Could not start OBS: {e}"))
     }
 }
@@ -228,18 +232,23 @@ pub async fn install_own_obs(app: AppHandle) -> CommandResult<()> {
             .source_dir()
             .map_err(|e| e.to_string())?
             .ok_or("Choose a clips folder first (Settings > General).")?;
-        let (width, height, encoder) = own_obs::detect_hardware();
+        let hardware = own_obs::detect_hardware();
         let setup = own_obs::Setup {
             clips_folder: clips_folder.to_string_lossy().into_owned(),
-            width,
-            height,
+            width: hardware.width,
+            height: hardware.height,
             fps: 60,
-            encoder,
+            encoder: hardware.encoder,
             monitor_id: own_obs::primary_monitor_id(),
         };
+        let first_time = !state.own_obs.installed();
         state.own_obs.install(&setup, |done| {
             let _ = app.emit("own-obs-progress", done);
         })?;
+        if first_time {
+            // Start with what suits this PC; changeable on the Recording page.
+            state.own_obs.set_recording(&hardware.recommend(Priority::Balanced)).map_err(|e| e.to_string())?;
+        }
         let mut settings = state.library.obs_settings().map_err(|e| e.to_string())?;
         settings.own = true;
         state.library.set_obs_settings(&settings).map_err(|e| e.to_string())?;
@@ -294,4 +303,62 @@ pub async fn apply_obs_setup(state: State<'_, AppState>, replay_seconds: u32) ->
     tauri::async_runtime::spawn_blocking(move || clipdeck_core::obs_setup::apply(&config, &wanted))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// The Recording page: ClipDeck's OBS's settings, this PC, and what suits it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordingInfo {
+    /// None when ClipDeck's OBS isn't set up.
+    current: Option<Recording>,
+    hardware: Hardware,
+    balanced: Recording,
+    smooth: Recording,
+    sharp: Recording,
+}
+
+/// Roughly how many MB a minute takes at each quality, recording `height` at
+/// `fps` from a screen of `screen_width` x `screen_height`.
+#[tauri::command]
+pub fn recording_sizes(screen_width: u32, screen_height: u32, height: u32, fps: u32) -> Vec<(Quality, u32)> {
+    let width = recording::width_for(height, screen_width, screen_height);
+    Quality::ALL.into_iter().map(|q| (q, recording::mb_per_minute(width, height, fps, q))).collect()
+}
+
+#[tauri::command]
+pub async fn recording_info(app: AppHandle) -> CommandResult<RecordingInfo> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let hardware = own_obs::detect_hardware();
+        RecordingInfo {
+            current: app.state::<AppState>().own_obs.recording(),
+            balanced: hardware.recommend(Priority::Balanced),
+            smooth: hardware.recommend(Priority::Smooth),
+            sharp: hardware.recommend(Priority::Sharp),
+            hardware,
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Change ClipDeck's OBS's recording settings: closes it, writes them, starts it again.
+#[tauri::command]
+pub async fn set_recording(app: AppHandle, recording: Recording) -> CommandResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        if !state.own_obs.installed() {
+            return Err("Set up ClipDeck's OBS first (Settings > Recording > OBS).".into());
+        }
+        let settings = state.library.obs_settings().map_err(|e| e.to_string())?;
+        let was_running = state.own_obs.running();
+        state.own_obs.close()?;
+        let saved = state.own_obs.set_recording(&recording).map_err(|e| format!("Could not save the settings: {e}"));
+        // Started again even if saving failed, so recording doesn't stop.
+        if was_running || settings.autostart {
+            Target::of(&state.own_obs, &settings).launch()?;
+        }
+        saved
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

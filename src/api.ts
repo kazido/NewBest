@@ -389,6 +389,37 @@ export const setObsSettings = (settings: ObsSettings) =>
 export const launchObs = () => invoke<void>("launch_obs");
 export const showObs = () => invoke<void>("show_obs");
 export const ownObsStatus = () => invoke<OwnObsStatus>("own_obs_status");
+
+export type Quality = "standard" | "high" | "max";
+export type Priority = "balanced" | "smooth" | "sharp";
+/** Recording settings of ClipDeck's OBS, in plain terms. */
+export interface Recording {
+  /** Height of the recorded picture; the width follows the screen's shape. */
+  height: number;
+  fps: number;
+  quality: Quality;
+  replaySeconds: number;
+}
+export interface Hardware {
+  gpu: string;
+  tier: "high" | "mid" | "low";
+  width: number;
+  height: number;
+  refresh: number;
+}
+export interface RecordingInfo {
+  current: Recording | null;
+  hardware: Hardware;
+  balanced: Recording;
+  smooth: Recording;
+  sharp: Recording;
+}
+export const recordingInfo = () => invoke<RecordingInfo>("recording_info");
+/** Roughly how many MB a minute takes at each quality. */
+export const recordingSizes = (screen: Hardware, height: number, fps: number) =>
+  invoke<[Quality, number][]>("recording_sizes", { screenWidth: screen.width, screenHeight: screen.height, height, fps });
+/** Closes ClipDeck's OBS, saves the settings and starts it again. */
+export const setRecording = (recording: Recording) => invoke<void>("set_recording", { recording });
 /** Downloads and sets up ClipDeck's own OBS, switches to it and starts it. */
 export const installOwnObs = () => invoke<void>("install_own_obs");
 export const onOwnObsProgress = (handler: (bytes: number) => void): Promise<UnlistenFn> =>

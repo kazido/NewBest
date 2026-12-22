@@ -14,6 +14,9 @@ import {
   launchObs,
   onOwnObsProgress,
   ownObsStatus,
+  recordingInfo,
+  recordingSizes,
+  setRecording,
   showObs,
   listGames,
   renameGame,
@@ -32,6 +35,10 @@ import {
   type AppPrefs,
   type ObsSettings,
   type OwnObsStatus,
+  type Priority,
+  type Quality,
+  type Recording,
+  type RecordingInfo,
   type PopupOptions,
   type PopupSize,
 } from "./api";
@@ -457,7 +464,7 @@ function ObsSettingsForm() {
         </Line>
       )}
       {usingOwn && (
-        <Line label="Its settings" hint="Opens ClipDeck's OBS, to change its picture size, frame rate, audio or anything else.">
+        <Line label="Overlays and more" hint="Opens ClipDeck's OBS itself, for things ClipDeck doesn't set, such as text or images on screen.">
           <button onClick={() => showObs().catch((e) => setProblem(errorMessage(e)))}>Open ClipDeck's OBS</button>
         </Line>
       )}
@@ -497,6 +504,135 @@ function ObsSettingsForm() {
             save({ ...saved, autostart });
           }}
         />
+      </Line>
+      {problem && <p className="bad">{problem}</p>}
+      {usingOwn && <RecordingForm />}
+    </>
+  );
+}
+
+const PRIORITY_OPTIONS: SelectOption<Priority>[] = [
+  { value: "balanced", label: "Balanced" },
+  { value: "smooth", label: "Smoother (more frames)" },
+  { value: "sharp", label: "Sharper (more detail)" },
+];
+const FPS_OPTIONS: SelectOption<string>[] = [
+  { value: "30", label: "30 fps" },
+  { value: "60", label: "60 fps" },
+  { value: "120", label: "120 fps (smooth)" },
+  { value: "144", label: "144 fps" },
+  { value: "240", label: "240 fps (needs a strong PC)" },
+];
+const REPLAY_OPTIONS: SelectOption<string>[] = [
+  { value: "30", label: "30 seconds" },
+  { value: "60", label: "1 minute" },
+  { value: "120", label: "2 minutes" },
+  { value: "180", label: "3 minutes" },
+  { value: "300", label: "5 minutes" },
+];
+const QUALITY_LABEL: Record<Quality, string> = { standard: "Standard", high: "High", max: "Very high" };
+const TIER_LABEL = { high: "great for recording", mid: "good for recording", low: "basic for recording" };
+
+/** The options, plus the current value if it isn't one of them (set in OBS itself). */
+function withCurrent(options: SelectOption<string>[], value: number, label: (v: number) => string) {
+  if (options.some((o) => o.value === String(value))) return options;
+  return [...options, { value: String(value), label: label(value) }].sort((a, b) => Number(a.value) - Number(b.value));
+}
+
+const summary = (r: Recording) => `${r.height}p · ${r.fps} fps · ${QUALITY_LABEL[r.quality]}`;
+
+/** Picture size, frame rate, quality and replay length of ClipDeck's OBS. */
+function RecordingForm() {
+  const [info, setInfo] = useState<RecordingInfo | null>(null);
+  const [draft, setDraft] = useState<Recording | null>(null);
+  const [priority, setPriority] = useState<Priority>("balanced");
+  const [applying, setApplying] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [mbPerMinute, setMbPerMinute] = useState<Partial<Record<Quality, number>>>({});
+
+  const load = () =>
+    recordingInfo()
+      .then((i) => {
+        setInfo(i);
+        setDraft(i.current);
+      })
+      .catch((e) => setProblem(errorMessage(e)));
+  useEffect(() => {
+    load();
+  }, []);
+  useEffect(() => {
+    if (!info || !draft) return;
+    recordingSizes(info.hardware, draft.height, draft.fps)
+      .then((list) => setMbPerMinute(Object.fromEntries(list)))
+      .catch(() => setMbPerMinute({}));
+  }, [info, draft?.height, draft?.fps]);
+
+  if (!info || !draft) return problem ? <p className="bad">{problem}</p> : null;
+  const { hardware } = info;
+  const recommended = info[priority];
+  const changed = JSON.stringify(draft) !== JSON.stringify(info.current);
+  const sizes = [...new Set([hardware.height, 2160, 1440, 1080, 720].filter((h) => h <= hardware.height))];
+  const sizeOptions: SelectOption<string>[] = sizes.map((h) => ({
+    value: String(h),
+    label: h === hardware.height ? `${h}p (your screen)` : `${h}p`,
+  }));
+  const qualityOptions: SelectOption<Quality>[] = (["standard", "high", "max"] as Quality[]).map((q) => ({
+    value: q,
+    label: mbPerMinute[q] ? `${QUALITY_LABEL[q]} (about ${mbPerMinute[q]} MB per minute)` : QUALITY_LABEL[q],
+  }));
+
+  function apply() {
+    if (!draft) return;
+    setApplying(true);
+    setProblem(null);
+    setRecording(draft)
+      .then(load) // shows what was really saved (e.g. a size capped to the screen)
+      .catch((e) => setProblem(errorMessage(e)))
+      .finally(() => setApplying(false));
+  }
+
+  return (
+    <>
+      <Heading hint="How ClipDeck's OBS records. Applying restarts it, which takes a few seconds and starts the replay buffer over.">
+        Recording quality
+      </Heading>
+      <Line label="Your PC" hint="Recording is done by the graphics card, so it decides what your PC can record smoothly.">
+        <span>
+          {hardware.gpu} <span className="muted">({TIER_LABEL[hardware.tier]})</span>
+          <span className="muted"> · screen {hardware.width}×{hardware.height} at {hardware.refresh} Hz</span>
+        </span>
+      </Line>
+      <Line label="Recommended" hint={`For your PC: ${summary(recommended)}. Smoother favours frames per second, sharper favours picture detail.`}>
+        <Select value={priority} options={PRIORITY_OPTIONS} onChange={setPriority} />
+        <button onClick={() => setDraft({ ...recommended, replaySeconds: draft.replaySeconds })} disabled={applying}>
+          Use {summary(recommended)}
+        </button>
+      </Line>
+      <Line label="Picture size" hint="How many pixels clips have. Smaller than your screen means smaller files and an easier job for your PC.">
+        <Select value={String(draft.height)} options={sizeOptions} onChange={(h) => setDraft({ ...draft, height: Number(h) })} />
+      </Line>
+      <Line label="Frame rate" hint="Frames per second. Higher looks smoother, especially in fast games, but makes bigger files and needs a stronger PC.">
+        <Select value={String(draft.fps)} options={withCurrent(FPS_OPTIONS, draft.fps, (f) => `${f} fps`)} onChange={(f) => setDraft({ ...draft, fps: Number(f) })} />
+      </Line>
+      <Line label="Quality" hint="How much detail is kept. Higher means fewer blocky patches in fast motion, and bigger files.">
+        <Select value={draft.quality} options={qualityOptions} onChange={(quality) => setDraft({ ...draft, quality })} />
+      </Line>
+      <Line label="Replay length" hint="How far back a saved clip can go. Longer uses more memory while OBS runs.">
+        <Select
+          value={String(draft.replaySeconds)}
+          options={withCurrent(REPLAY_OPTIONS, draft.replaySeconds, (s) => `${s} seconds`)}
+          onChange={(s) => setDraft({ ...draft, replaySeconds: Number(s) })}
+        />
+      </Line>
+      <Line label="" hint="Restarts ClipDeck's OBS with these settings (a few seconds).">
+        <button className="primary" onClick={apply} disabled={!changed || applying}>
+          {applying ? "Applying…" : "Apply"}
+        </button>
+        {changed && !applying && (
+          <button className="text-btn" onClick={() => setDraft(info.current)}>
+            Undo changes
+          </button>
+        )}
       </Line>
       {problem && <p className="bad">{problem}</p>}
     </>

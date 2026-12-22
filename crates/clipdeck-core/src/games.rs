@@ -230,17 +230,61 @@ pub fn foreground_app() -> Option<ForegroundApp> {
     }
 }
 
-/// The full paths of running programs with this file name, lowercase.
-pub fn process_paths(exe: &str) -> Vec<PathBuf> {
+/// Running programs with this file name: process ID and full path (lowercase).
+pub fn processes(exe: &str) -> Vec<(u32, PathBuf)> {
     if !cfg!(windows) {
         return Vec::new();
     }
     let name = exe.trim_end_matches(".exe");
     crate::media::tools::command(std::path::Path::new("powershell"))
-        .args(["-NoProfile", "-Command", &format!("Get-Process -Name '{name}' -ErrorAction SilentlyContinue | ForEach-Object {{ $_.Path }}")])
+        .args([
+            "-NoProfile",
+            "-Command",
+            &format!("Get-Process -Name '{name}' -ErrorAction SilentlyContinue | ForEach-Object {{ \"$($_.Id)|$($_.Path)\" }}"),
+        ])
         .output()
-        .map(|out| String::from_utf8_lossy(&out.stdout).lines().filter(|l| !l.trim().is_empty()).map(|l| PathBuf::from(l.trim().to_lowercase())).collect())
+        .map(|out| {
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .filter_map(|l| {
+                    let (id, path) = l.trim().split_once('|')?;
+                    Some((id.parse().ok()?, PathBuf::from(path.to_lowercase())))
+                })
+                .collect()
+        })
         .unwrap_or_default()
+}
+
+/// The IDs of running `exe` processes started from inside `folder`.
+pub fn processes_in(exe: &str, folder: &Path) -> Vec<u32> {
+    let folder = PathBuf::from(folder.to_string_lossy().to_lowercase());
+    processes(exe).into_iter().filter(|(_, path)| path.starts_with(&folder)).map(|(id, _)| id).collect()
+}
+
+/// Wait up to `timeout` for all these processes to end. True if they did.
+#[cfg(windows)]
+pub fn wait_for_exit(ids: &[u32], timeout: std::time::Duration) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
+    let deadline = std::time::Instant::now() + timeout;
+    ids.iter().all(|&id| {
+        // SAFETY: the handle is checked and closed; waiting has no other effect.
+        unsafe {
+            let process = OpenProcess(PROCESS_SYNCHRONIZE, 0, id);
+            if process.is_null() {
+                return true; // already gone
+            }
+            let left = deadline.saturating_duration_since(std::time::Instant::now()).as_millis() as u32;
+            let ended = WaitForSingleObject(process, left) == WAIT_OBJECT_0;
+            CloseHandle(process);
+            ended
+        }
+    })
+}
+
+#[cfg(not(windows))]
+pub fn wait_for_exit(_ids: &[u32], _timeout: std::time::Duration) -> bool {
+    true
 }
 
 /// Whether a program with this file name (e.g. "obs64.exe") is running.

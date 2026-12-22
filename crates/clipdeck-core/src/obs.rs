@@ -479,6 +479,36 @@ pub fn show_obs_window(only_in: Option<&Path>) -> bool {
     }
 }
 
+/// Ask the OBS run from `folder` to quit (like closing its window).
+#[cfg(windows)]
+pub fn close_obs_window(folder: &Path) {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, PostMessageW, WM_CLOSE};
+    struct Search {
+        folder: String,
+        found: HWND,
+    }
+    unsafe extern "system" fn visit(window: HWND, search: LPARAM) -> i32 {
+        let search = &mut *(search as *mut Search);
+        if obs_main_window_exe(window).is_some_and(|exe| exe.starts_with(search.folder.as_str())) {
+            search.found = window;
+            return 0;
+        }
+        1
+    }
+    // SAFETY: `search` outlives the enumeration, and the callback only touches it.
+    unsafe {
+        let mut search = Search { folder: folder.to_string_lossy().to_lowercase(), found: std::ptr::null_mut() };
+        EnumWindows(Some(visit), &mut search as *mut Search as LPARAM);
+        if !search.found.is_null() {
+            PostMessageW(search.found, WM_CLOSE, 0, 0);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn close_obs_window(_folder: &Path) {}
+
 #[cfg(not(windows))]
 pub fn show_obs_window(_only_in: Option<&Path>) -> bool {
     false

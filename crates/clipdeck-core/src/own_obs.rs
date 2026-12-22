@@ -83,10 +83,7 @@ impl OwnObs {
     /// starting) an obs64.exe from its folder is running.
     pub fn running(&self) -> bool {
         TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], PORT)), Duration::from_millis(300)).is_ok()
-            || {
-                let root = PathBuf::from(self.root.to_string_lossy().to_lowercase());
-                crate::games::process_paths("obs64.exe").iter().any(|p| p.starts_with(&root))
-            }
+            || !crate::games::processes_in("obs64.exe", &self.root).is_empty()
     }
 
     /// Download OBS, check it, unpack it and write the ClipDeck setup.
@@ -187,10 +184,58 @@ impl OwnObs {
     pub fn root(&self) -> &Path {
         &self.root
     }
+
+    fn profile_dir(&self) -> PathBuf {
+        self.config_dir().join("basic").join("profiles").join(NAME)
+    }
+
+    /// Its recording settings, in ClipDeck's terms.
+    pub fn recording(&self) -> Option<crate::recording::Recording> {
+        crate::recording::read(&self.profile_dir())
+    }
+
+    /// Change its recording settings. OBS must be closed (see `close`).
+    pub fn set_recording(&self, wanted: &crate::recording::Recording) -> std::io::Result<()> {
+        crate::recording::write(&self.profile_dir(), wanted)
+    }
+
+    /// Close it (politely first) and wait until it has quit.
+    pub fn close(&self) -> Result<(), String> {
+        let ids = crate::games::processes_in("obs64.exe", &self.root);
+        if ids.is_empty() {
+            return Ok(());
+        }
+        crate::obs::close_obs_window(&self.root);
+        if crate::games::wait_for_exit(&ids, Duration::from_secs(5)) {
+            return Ok(());
+        }
+        // Still open (e.g. a question on screen): end it. Its settings are saved on disk.
+        for id in &ids {
+            let _ = command(Path::new("taskkill")).args(["/PID", &id.to_string(), "/F"]).status();
+        }
+        if crate::games::wait_for_exit(&ids, Duration::from_secs(3)) {
+            Ok(())
+        } else {
+            Err("Could not close ClipDeck's OBS. Close it from its tray icon and try again.".into())
+        }
+    }
 }
 
 /// The command-line options ClipDeck starts its OBS with. --portable: settings
 /// live next to it. --multi: runs beside an installed OBS.
+/// Call before starting ClipDeck's OBS (in `root`): it should never ask "are
+/// you sure?" when ClipDeck closes it. (OBS keeps these files in memory while
+/// it runs and saves them on exit, so they are only edited while it is closed.)
+pub fn prepare_launch(root: &Path) {
+    let config = root.join("config").join("obs-studio");
+    for file in ["global.ini", "user.ini"] {
+        let path = config.join(file);
+        if let Ok(ini) = std::fs::read_to_string(&path) {
+            let _ = std::fs::write(&path, crate::recording::ini_set(&ini, "General", "ConfirmOnExit", "false"));
+        }
+    }
+}
+
 pub const LAUNCH_ARGS: [&str; 6] = ["--portable", "--multi", "--profile", NAME, "--collection", NAME];
 
 /// Write `text` to `path` unless the file exists (so changes made in OBS stay).
@@ -230,17 +275,10 @@ fn new_password() -> String {
 /// Its app settings: no first-run wizard, no update prompts, lives in the tray.
 fn app_ini() -> String {
     format!(
-        "[General]\r\nFirstRun=true\r\nEnableAutoUpdates=false\r\n\
+        "[General]\r\nFirstRun=true\r\nEnableAutoUpdates=false\r\nConfirmOnExit=false\r\n\
          [Basic]\r\nProfile={NAME}\r\nProfileDir={NAME}\r\nSceneCollection={NAME}\r\nSceneCollectionFile={NAME}\r\n\
          [BasicWindow]\r\nSysTrayEnabled=true\r\nSysTrayWhenStarted=true\r\nSysTrayMinimizeToTray=true\r\n"
     )
-}
-
-/// Recording bitrate in kbit/s: about 30 Mbit/s for 1080p60, more for bigger
-/// or faster pictures.
-pub fn bitrate_kbps(width: u32, height: u32, fps: u32) -> u32 {
-    let scale = f64::from(width * height) * f64::from(fps) / (1920.0 * 1080.0 * 60.0);
-    ((30_000.0 * scale) as u32).clamp(15_000, 100_000) / 1000 * 1000
 }
 
 /// OBS reads `\` in its settings files as the start of an escape.
@@ -271,7 +309,7 @@ fn profile_ini(s: &Setup) -> String {
 
 /// Keyframes every second, so lossless cuts start close to where they should.
 fn encoder_settings(s: &Setup) -> Value {
-    let bitrate = bitrate_kbps(s.width, s.height, s.fps);
+    let bitrate = crate::recording::bitrate_kbps(s.width, s.height, s.fps, crate::recording::Quality::High);
     match s.encoder {
         "obs_x264" => json!({ "rate_control": "CBR", "bitrate": bitrate, "keyint_sec": 1, "preset": "veryfast" }),
         e if e.starts_with("obs_nvenc") => {
@@ -360,33 +398,33 @@ pub fn primary_monitor_id() -> String {
     String::new()
 }
 
-/// The main screen's size and the best recording encoder, from Windows.
-pub fn detect_hardware() -> (u32, u32, &'static str) {
+/// The graphics card(s), main screen and best recording encoder, from Windows.
+pub fn detect_hardware() -> crate::recording::Hardware {
     let gpus = command(Path::new("powershell"))
         .args(["-NoProfile", "-Command", "(Get-CimInstance Win32_VideoController).Name"])
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
-    let (width, height) = screen_size().unwrap_or((1920, 1080));
-    (width, height, pick_encoder(&gpus))
+    let (width, height, refresh) = screen_mode().unwrap_or((1920, 1080, 60));
+    crate::recording::Hardware::new(&gpus, width, height, refresh, pick_encoder(&gpus))
 }
 
-/// The main screen's real size in pixels (Windows' own display mode, not
-/// scaled by the display's zoom setting).
+/// The main screen's real size in pixels and refresh rate (Windows' own
+/// display mode, not scaled by the display's zoom setting).
 #[cfg(windows)]
-fn screen_size() -> Option<(u32, u32)> {
+fn screen_mode() -> Option<(u32, u32, u32)> {
     use windows_sys::Win32::Graphics::Gdi::{EnumDisplaySettingsW, DEVMODEW, ENUM_CURRENT_SETTINGS};
     // SAFETY: DEVMODEW is plain data; dmSize tells Windows how big it is.
     unsafe {
         let mut mode: DEVMODEW = std::mem::zeroed();
         mode.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
         (EnumDisplaySettingsW(std::ptr::null(), ENUM_CURRENT_SETTINGS, &mut mode) != 0 && mode.dmPelsWidth > 0)
-            .then_some((mode.dmPelsWidth, mode.dmPelsHeight))
+            .then_some((mode.dmPelsWidth, mode.dmPelsHeight, mode.dmDisplayFrequency.max(1)))
     }
 }
 
 #[cfg(not(windows))]
-fn screen_size() -> Option<(u32, u32)> {
+fn screen_mode() -> Option<(u32, u32, u32)> {
     None
 }
 
@@ -413,14 +451,6 @@ mod tests {
         assert_eq!(pick_encoder("AMD Radeon(TM) Graphics\r\nNVIDIA GeForce RTX 5080\r\n"), "obs_nvenc_h264_tex");
         assert_eq!(pick_encoder("AMD Radeon RX 7800 XT"), "h264_texture_amf");
         assert_eq!(pick_encoder(""), "obs_x264");
-    }
-
-    #[test]
-    fn bitrate_grows_with_picture() {
-        assert_eq!(bitrate_kbps(1920, 1080, 60), 30_000);
-        assert_eq!(bitrate_kbps(2560, 1440, 60), 53_000);
-        assert_eq!(bitrate_kbps(2560, 1440, 120), 100_000);
-        assert_eq!(bitrate_kbps(1280, 720, 30), 15_000);
     }
 
     #[test]
@@ -456,8 +486,9 @@ mod tests {
     fn real_install_and_start() {
         let root = PathBuf::from(std::env::var_os("APPDATA").unwrap()).join("com.bryson.clipdeck").join("obs");
         let obs = OwnObs::new(root);
-        let (width, height, encoder) = detect_hardware();
-        println!("screen {width}x{height}, encoder {encoder}");
+        let hw = detect_hardware();
+        println!("{hw:?}");
+        let (width, height, encoder) = (hw.width, hw.height, hw.encoder);
         let setup = Setup {
             clips_folder: "C:\\Users\\Bryson\\Videos".into(),
             width,
