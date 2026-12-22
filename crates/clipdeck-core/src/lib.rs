@@ -9,6 +9,7 @@ pub mod games;
 pub mod gd;
 pub mod gd_faces;
 pub mod gd_import;
+pub mod gd_search;
 pub mod library;
 pub mod live;
 pub mod media;

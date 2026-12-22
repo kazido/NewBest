@@ -66,8 +66,22 @@
 .gd-import-session-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 8px; }
 .gd-import-session-head h2 { font-size: 15px; font-weight: 600; margin: 0; display: flex; align-items: baseline; gap: 8px; }
 .gd-import-all { width: 260px; }
+.gd-import-find { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.gd-import-row .gd-import-find input { flex: 1; min-width: 0; }
+.gd-find { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; }
+.gd-import-face { display: flex; justify-content: center; align-items: center; flex: none; width: 76px; overflow: hidden; text-align: center; line-height: 1.2; }
+.gd-import-face .gd-face { height: 30px; }
+
+/* Level search (GdLevelSearch.tsx) */
+.gd-search { display: flex; flex-direction: column; gap: 10px; max-height: 80vh; }
+.gd-search h2 { margin: 0; }
+.gd-search form { display: flex; gap: 8px; }
+.gd-search form input { flex: 1; min-width: 0; }
+.gd-search-results { display: grid; gap: 4px; overflow-y: auto; min-height: 0; }
+.gd-search-result { display: grid; grid-template-columns: 76px 1fr auto; align-items: center; gap: 12px; text-align: left; padding: 6px 10px; }
+.gd-search-result > span:first-child { display: flex; justify-content: center; text-align: center; }
 .gd-import-row {
-  display: grid; grid-template-columns: auto 96px minmax(120px, 1fr) minmax(160px, 260px) auto;
+  display: grid; grid-template-columns: auto 96px minmax(120px, 1fr) minmax(260px, 380px) auto;
   align-items: center; gap: 12px; padding: 6px 8px; border-radius: var(--radius);
 }
 .gd-import-row:hover { background: var(--panel); }

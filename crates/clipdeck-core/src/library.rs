@@ -1385,8 +1385,10 @@ fn write_gd_run(tx: &rusqlite::Transaction, clip_id: i64, run: &GdRun, played_ms
         "INSERT INTO gd_levels (level_id, level_name, creator, stars, level_length, last_played_ms, difficulty)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
          ON CONFLICT(level_id) DO UPDATE SET
-            level_name = excluded.level_name, creator = excluded.creator, stars = excluded.stars,
-            level_length = excluded.level_length,
+            level_name = excluded.level_name,
+            creator = CASE WHEN excluded.creator != '' THEN excluded.creator ELSE creator END,
+            stars = CASE WHEN excluded.stars > 0 THEN excluded.stars ELSE stars END,
+            level_length = CASE WHEN excluded.level_length > 0 THEN excluded.level_length ELSE level_length END,
             last_played_ms = max(last_played_ms, excluded.last_played_ms),
             difficulty = CASE WHEN excluded.difficulty != '' THEN excluded.difficulty ELSE difficulty END",
         params![l.level_id, l.name, l.creator, l.stars, l.length, played_ms, l.difficulty],

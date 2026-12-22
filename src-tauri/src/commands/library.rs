@@ -793,6 +793,12 @@ pub async fn gd_import(state: State<'_, AppState>) -> CommandResult<GdImport> {
     .await
 }
 
+/// Any level online, by name or ID, for the importer.
+#[tauri::command]
+pub async fn gd_search(query: String) -> CommandResult<clipdeck_core::gd_search::Found> {
+    blocking(move || clipdeck_core::gd_search::search(&query)).await
+}
+
 /// Link the clips chosen in the importer.
 #[tauri::command]
 pub async fn gd_link_clips(state: State<'_, AppState>, links: Vec<clipdeck_core::gd_import::GdLink>) -> CommandResult<usize> {

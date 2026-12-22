@@ -22,6 +22,10 @@ pub enum Error {
     #[error("not a folder: {0}")]
     NotADirectory(PathBuf),
 
+    /// An online lookup failed; the message is written for the player.
+    #[error("{0}")]
+    Online(String),
+
     #[error("database error: {0}")]
     Db(#[from] rusqlite::Error),
 

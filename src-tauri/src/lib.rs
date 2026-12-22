@@ -192,6 +192,7 @@ pub fn run() {
             commands::library::gd_faces,
             commands::library::gd_level_clips,
             commands::library::gd_import,
+            commands::library::gd_search,
             obs::own_obs_status,
             obs::install_own_obs,
             obs::recording_info,
