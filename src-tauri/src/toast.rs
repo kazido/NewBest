@@ -71,23 +71,33 @@ pub fn hide_from_capture(app: &AppHandle, hidden: bool) {
 
 /// Show a popup, unless the user has turned popups off.
 pub fn show(app: &AppHandle, kind: Kind, sound: SoundEvent, title: &str, body: &str) {
-    let enabled = app
-        .state::<AppState>()
-        .library
-        .popups_enabled()
-        .unwrap_or(true);
-    if enabled {
-        show_always(app, kind, sound, title, body);
+    if enabled(app) {
+        present(app, kind, sound, title, body, true);
     }
+}
+
+/// Like `show`, for news that has already had its sound.
+pub fn show_silent(app: &AppHandle, kind: Kind, event: SoundEvent, title: &str, body: &str) {
+    if enabled(app) {
+        present(app, kind, event, title, body, false);
+    }
+}
+
+fn enabled(app: &AppHandle) -> bool {
+    app.state::<AppState>().library.popups_enabled().unwrap_or(true)
 }
 
 /// Show a popup regardless of the setting (used by the "Test popup" button).
 pub fn show_always(app: &AppHandle, kind: Kind, sound: SoundEvent, title: &str, body: &str) {
+    present(app, kind, sound, title, body, true);
+}
+
+fn present(app: &AppHandle, kind: Kind, sound: SoundEvent, title: &str, body: &str, audible: bool) {
     let state = app.state::<AppState>();
     let options: PopupOptions = state.library.popup_options().unwrap_or_default();
 
     // The sound plays even where the popup can't be seen (exclusive fullscreen).
-    if options.volume > 0 {
+    if audible && options.volume > 0 {
         let chosen = match sound {
             SoundEvent::Saved => &options.sound,
             SoundEvent::Ready => &options.sound_ready,

@@ -252,12 +252,80 @@ pub fn trim_window(capture: &Capture, clip_end_ms: i64, clip_duration_ms: u64) -
     (to - from >= 1.0).then_some((from, to))
 }
 
+/// OBS creates a replay's file within this long of being asked to save.
+const FILE_WITHIN_MS: i64 = 10_000;
+/// How far a file's time may read before the request that made it.
+const CLOCK_SLACK_MS: i64 = 100;
+/// How long a request is kept: longer than the folder watcher keeps trying a file.
+const FORGET_AFTER_MS: i64 = 180_000;
+
+/// Captures whose replay OBS was asked to save, waiting for the file.
+#[derive(Default)]
+pub struct PendingSaves(Vec<(Capture, i64)>);
+
+impl PendingSaves {
+    pub const fn new() -> Self {
+        Self(Vec::new())
+    }
+
+    pub fn push(&mut self, capture: Capture, asked_at_ms: i64) {
+        self.0.retain(|&(_, earlier)| asked_at_ms - earlier < FORGET_AFTER_MS);
+        self.0.push((capture, asked_at_ms));
+    }
+
+    /// The capture a new clip was saved for, with when OBS was asked. Goes by
+    /// when the clip's file was created, so a replay saved just before the
+    /// request (Alt+S) is never taken for it, however late it shows up.
+    /// Clips can arrive out of order, so other requests are left waiting.
+    pub fn claim(&mut self, file_created_ms: i64) -> Option<(Capture, i64)> {
+        let index = self.0.iter().rposition(|&(_, asked_at_ms)| {
+            (-CLOCK_SLACK_MS..=FILE_WITHIN_MS).contains(&(file_created_ms - asked_at_ms))
+        })?;
+        Some(self.0.remove(index))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn capture(start_ms: i64, end_ms: i64) -> Capture {
         serde_json::from_str(&format!(r#"{{"start_ms":{start_ms},"end_ms":{end_ms},"level_name":"X"}}"#)).unwrap()
+    }
+
+    #[test]
+    fn a_replay_saved_before_the_capture_is_not_claimed_by_it() {
+        // Alt+S, then Capture 2.4 s later; the Alt+S file is indexed first.
+        let mut pending = PendingSaves::new();
+        pending.push(capture(1_000, 2_000), 12_464);
+        assert!(pending.claim(10_222).is_none());
+        assert_eq!(pending.claim(12_600).map(|(_, asked)| asked), Some(12_464));
+        assert!(pending.claim(12_600).is_none());
+    }
+
+    #[test]
+    fn each_of_two_quick_captures_gets_its_own_replay() {
+        let mut pending = PendingSaves::new();
+        pending.push(capture(1_000, 2_000), 10_000);
+        pending.push(capture(3_000, 4_000), 13_000);
+        assert_eq!(pending.claim(10_500).unwrap().0.start_ms, 1_000);
+        assert_eq!(pending.claim(13_500).unwrap().0.start_ms, 3_000);
+    }
+
+    #[test]
+    fn captures_whose_clips_arrive_out_of_order_are_both_claimed() {
+        let mut pending = PendingSaves::new();
+        pending.push(capture(1_000, 2_000), 10_000);
+        pending.push(capture(3_000, 4_000), 13_000);
+        assert_eq!(pending.claim(13_500).unwrap().0.start_ms, 3_000);
+        assert_eq!(pending.claim(10_500).unwrap().0.start_ms, 1_000);
+    }
+
+    #[test]
+    fn a_save_that_never_produced_a_file_does_not_claim_a_later_clip() {
+        let mut pending = PendingSaves::new();
+        pending.push(capture(1_000, 2_000), 10_000);
+        assert!(pending.claim(40_000).is_none());
     }
 
     fn tail_with(dir_name: &str, text: &str) -> (LogTail, PathBuf, PathBuf) {
