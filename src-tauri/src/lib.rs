@@ -6,6 +6,7 @@ mod hotkey;
 mod live;
 mod obs;
 mod state;
+mod stream_share;
 mod toast;
 mod tray;
 
@@ -100,6 +101,7 @@ pub fn run() {
             toast::prepare(app.handle());
             obs::connect(app.handle());
             gd::start(app.handle());
+            stream_share::start(app.handle());
 
             if interactive {
                 // The opening sound is only for an interactive launch.
@@ -197,6 +199,8 @@ pub fn run() {
             commands::library::gd_search,
             commands::library::gd_confirm_level,
             obs::own_obs_status,
+            stream_share::streaming_info,
+            stream_share::set_stream_share,
             obs::install_own_obs,
             obs::recording_info,
             obs::set_recording,
