@@ -12,6 +12,7 @@ import {
 } from "./api";
 import { GdConfirmLevel } from "./GdConfirmLevel";
 import { formatDate, formatDuration, formatRun, plural } from "./format";
+import { GdBanner } from "./GdBanner";
 import { SelectionTools } from "./SelectionTools";
 import { useClipActions } from "./useClipActions";
 import { useClipSelection, type Selection } from "./useClipSelection";
@@ -36,6 +37,9 @@ interface Props {
 export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipChange }: Props) {
   const [overview, setOverview] = useState<GdOverview | null>(null);
   const [clips, setClips] = useState<Clip[] | null>(null);
+  // The front page's banner clip and its neighbours, newest first. Kept while a
+  // level page is open, so the banner is already there on the way back.
+  const [newest, setNewest] = useState<Clip[]>([]);
   const [faces, setFaces] = useState<Faces | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
@@ -58,14 +62,17 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     // A page transition waits for this, so the new page slides in already filled.
     const release = holdTransition();
     const levelId = page === null ? undefined : page === "none" ? null : page;
-    Promise.all([
-      gdOverview(),
-      levelId === undefined ? Promise.resolve(null) : gdLevelClips(levelId),
-    ])
-      .then(([o, c]) => {
+    const load = async () => {
+      const o = await gdOverview();
+      if (levelId !== undefined) return { o, c: await gdLevelClips(levelId), front: null };
+      return { o, c: null, front: await newestClips(o) };
+    };
+    load()
+      .then(({ o, c, front }) => {
         if (!current) return;
         setOverview(o);
         setClips(c);
+        if (front) setNewest(front);
         setProblem(null);
       })
       .catch((e) => current && setProblem(errorMessage(e)))
@@ -97,21 +104,29 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   if (!overview) return <div className="gd" />;
 
   if (page === null) {
+    const latest = newest.length > 0 ? newest[0] : null;
+    // The player's previous/next then walk the list the banner clip came from.
+    const watchLatest = (clip: Clip) => {
+      onOrder(newest);
+      onOpenClip(clip);
+    };
+    const empty = overview.levels.length === 0 && overview.unlinked === 0;
     return (
-      <div className="gd">
-        <header className="gd-head">
-          <h1>Geometry Dash</h1>
-          <p className="muted">
-            {plural(overview.levels.length, "level")} · {plural(totalClips(overview), "clip")}
-          </p>
-        </header>
-        {overview.levels.length === 0 && overview.unlinked === 0 ? (
+      <div className={latest ? "gd gd-home" : "gd"}>
+        {latest ? (
+          <GdBanner latest={latest} total={totalClips(overview)} levelCount={overview.levels.length} onWatch={() => watchLatest(latest)} />
+        ) : (
+          <header className="gd-head">
+            <h1>Geometry Dash</h1>
+          </header>
+        )}
+        {empty ? (
           <p className="gd-empty muted">
             No Geometry Dash clips yet. Pause after a good run and press <strong>Capture</strong>, or press your
             clip hotkey while you play a level.
           </p>
         ) : (
-          <div className="gd-levels">
+          <div className={latest ? "gd-levels gd-home-body" : "gd-levels"}>
             {overview.levels.map((l) => (
               <LevelCard key={l.level.levelId} level={l} faces={faces} onOpen={() => onOpenPage(l.level.levelId)} />
             ))}
@@ -177,6 +192,16 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
 }
 
 const totalClips = (o: GdOverview) => o.levels.reduce((n, l) => n + l.clips, 0) + o.unlinked;
+
+/** The list holding the newest GD clip, which comes first in it: the latest
+ *  level's clips (levels are newest first) or the unlinked ones. */
+async function newestClips({ levels, unlinked }: GdOverview): Promise<Clip[]> {
+  const [level, loose] = await Promise.all([
+    levels.length > 0 ? gdLevelClips(levels[0].level.levelId) : [],
+    unlinked > 0 ? gdLevelClips(null) : [],
+  ]);
+  return (level[0]?.createdAtMs ?? 0) >= (loose[0]?.createdAtMs ?? 0) ? level : loose;
+}
 
 /** Completions first, then runs best first, then clips that only know their level. */
 function groupRuns(clips: Clip[]): { title: string; clips: Clip[] }[] {

@@ -5,10 +5,9 @@ import { NewFolderDialog } from "./BulkActions";
 import { SelectionTools } from "./SelectionTools";
 import { AddClipsDialog } from "./MoveDialogs";
 import { FilterMenu } from "./FilterMenu";
-import { createFolder, listGames, listTagInfos, type Clip, type ClipQuery, type Folder } from "./api";
+import { createFolder, listClips, listGames, listTagInfos, type Clip, type ClipQuery, type Folder } from "./api";
 import { Grid, type Item, type Section } from "./LibraryGrid";
 import { useClipSelection } from "./useClipSelection";
-import { BANNER_HEIGHT, LibraryBanner, useLatestClip } from "./LibraryBanner";
 import { plural } from "./format";
 
 interface Props {
@@ -109,6 +108,20 @@ function buildSections(folders: Folder[], clips: Clip[], filters: Filters, folde
   return sections;
 }
 
+/** The newest clip in `dir` and everything below it. */
+function useLatestClip(dir: string, enabled: boolean, refresh: unknown) {
+  const [found, setFound] = useState<{ dir: string; latest: Clip | null } | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    listClips({ sort: "date", ascending: false, search: "" }, dir, true)
+      .then((all) => live && setFound({ dir, latest: all[0] ?? null }))
+      .catch(() => live && setFound({ dir, latest: null }));
+    return () => { live = false; };
+  }, [dir, enabled, refresh]);
+  return enabled && found?.dir === dir ? found.latest : null;
+}
+
 export function Library(props: Props) {
   const { clips, rootDir, currentDir, query, onQueryChange, onOpen, onOpenFolder, onClipChange } = props;
   const { filters, onFiltersChange, onOrder } = props;
@@ -142,24 +155,8 @@ export function Library(props: Props) {
   const selectionTools = useClipSelection(shownClips, rootDir, currentDir, onOpen, onClipChange, props.onRefresh);
   const { selection, moveInto } = selectionTools;
 
-  // The newest clip in this folder (and its subfolders), in Folders view while not searching:
-  // a big banner at the top of the library, a "Watch latest" button inside a folder.
-  const latest = useLatestClip(currentDir, props.layout === "folders", clips);
-  const newest = latest?.latest ?? null;
-  const hero = latest && newest && !inFolder && !filtered && !searching
-    ? {
-        height: BANNER_HEIGHT,
-        node: (
-          <LibraryBanner
-            latest={newest}
-            name={lastPart(currentDir)}
-            total={latest.total}
-            folderCount={folders.length}
-            onWatch={() => onOpen(newest)}
-          />
-        ),
-      }
-    : undefined;
+  // Inside a folder, "Watch latest" plays its newest clip (subfolders included).
+  const newest = useLatestClip(currentDir, inFolder, clips);
 
   return (
     <>
@@ -179,7 +176,7 @@ export function Library(props: Props) {
           </div>
         </header>
       ) : (
-        props.layout === "folders" && !hero && <Breadcrumbs rootDir={rootDir} currentDir={currentDir} onOpenFolder={onOpenFolder} />
+        props.layout === "folders" && <Breadcrumbs rootDir={rootDir} currentDir={currentDir} onOpenFolder={onOpenFolder} />
       )}
       <div className="toolbar">
         <input
@@ -258,7 +255,6 @@ export function Library(props: Props) {
           selection={selection}
           focusClipId={props.focusClipId ?? null}
           onFocused={props.onFocused}
-          hero={hero}
         />
       )}
       </div>

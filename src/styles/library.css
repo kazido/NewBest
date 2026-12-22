@@ -170,28 +170,6 @@ body.dragging-clips, body.dragging-clips * { cursor: grabbing !important; user-s
 :root[data-motion="off"] .loading-hint { opacity: 1; }
 @keyframes appear { to { opacity: 1; } }
 
-/* Game Shelf banner: the newest clip, edge to edge, at the top of the library. */
-.grid-hero { position: absolute; top: -24px; left: -24px; width: calc(100% + 48px); }
-.lib-hero { position: relative; height: 100%; overflow: hidden; background: var(--panel); }
-.lib-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; user-select: none; }
-/* Neutral scrims only: dark on the left for the text (white in every theme), then a fade into the page. */
-.lib-hero::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  background:
-    linear-gradient(90deg, rgb(10 10 12 / 0.92) 0%, rgb(10 10 12 / 0.6) 40%, rgb(10 10 12 / 0) 70%),
-    linear-gradient(0deg, var(--bg) 0%, transparent 36%);
-}
-.lib-hero-text { position: absolute; z-index: 1; left: 40px; bottom: 48px; max-width: 560px; color: #f2f2f2; }
-.lib-hero h1 { margin: 4px 0 8px; font-size: 56px; line-height: 1.02; font-weight: 600; letter-spacing: -0.03em; font-size-adjust: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lib-hero-sub { display: flex; align-items: center; gap: 8px; margin: 0; color: rgb(242 242 242 / 0.75); }
-.lib-hero-sub img { width: 18px; height: 18px; border-radius: var(--radius); }
-.lib-hero-actions { display: flex; gap: 8px; margin-top: 20px; }
-.lib-hero-actions button { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border-radius: var(--radius-lg); font-weight: 500; border: none; }
-.hero-primary { background: #f2f2f2; color: #111; }
-.hero-primary:hover:not(:disabled) { background: #fff; }
-.lib-hero-actions button:active:not(:disabled) { transform: scale(0.98); }
-.lib-hero-actions button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-
 /* Game Shelf tiles: title and length on the picture, game and date underneath. */
 .card-thumb { border-radius: var(--radius-lg); }
 .card-thumb::before { content: ""; position: absolute; inset: 50% 0 0; z-index: 1; pointer-events: none; background: linear-gradient(0deg, rgb(0 0 0 / 0.78), transparent); }
