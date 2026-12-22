@@ -3,14 +3,17 @@ import { clipBanner, fileUrl, type Clip } from "./api";
 import { useGameIcons } from "./GameIcons";
 import { plural, timeAgo } from "./format";
 
-/** The big picture at the top of the Geometry Dash page: its newest clip and "Watch latest". */
+/** The big picture at the top of the Geometry Dash page: its newest sharp clip and "Watch latest". */
 export function GdBanner({
   latest,
+  picture: source,
   total,
   levelCount,
   onWatch,
 }: {
   latest: Clip;
+  /** The clip the picture is taken from, which may be older than `latest`. */
+  picture: Clip;
   total: number;
   levelCount: number;
   onWatch: () => void;
@@ -21,21 +24,21 @@ export function GdBanner({
   const [sharp, setSharp] = useState<{ id: number; url: string } | null>(null);
   useEffect(() => {
     let live = true;
-    clipBanner(latest.id)
+    clipBanner(source.id)
       .then((path) => {
         const url = fileUrl(path);
         const img = new Image();
-        img.onload = () => live && setSharp({ id: latest.id, url });
+        img.onload = () => live && setSharp({ id: source.id, url });
         img.src = url;
       })
       .catch(() => {});
     return () => { live = false; };
-  }, [latest.id, latest.sizeBytes]);
-  const picture = sharp?.id === latest.id ? sharp.url : latest.thumbPath ? fileUrl(latest.thumbPath) : null;
+  }, [source.id, source.sizeBytes]);
+  const image = sharp?.id === source.id ? sharp.url : source.thumbPath ? fileUrl(source.thumbPath) : null;
 
   return (
     <section className="gd-hero" aria-label="Geometry Dash">
-      {picture && <img className="gd-hero-img" src={picture} alt="" draggable={false} />}
+      {image && <img className="gd-hero-img" src={image} alt="" draggable={false} />}
       <div className="gd-hero-text">
         <h1>Geometry Dash</h1>
         <p className="gd-hero-sub">

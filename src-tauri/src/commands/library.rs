@@ -287,7 +287,7 @@ pub fn list_tags(state: State<'_, AppState>) -> CommandResult<Vec<String>> {
     state.library.tags().map_err(|e| e.to_string())
 }
 
-/// The large frame shown in the Library banner (made on first use).
+/// The large frame shown in the Geometry Dash banner (made on first use).
 #[tauri::command]
 pub async fn clip_banner(app: AppHandle, state: State<'_, AppState>, id: i64) -> CommandResult<String> {
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
