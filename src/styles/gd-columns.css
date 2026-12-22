@@ -1,4 +1,4 @@
-/* Geometry Dash front page: level cards and the side column (GdColumns.tsx). */
+/* Geometry Dash front page: level list and the side column (GdColumns.tsx). */
 .gd-columns-box { container-type: inline-size; }
 .gd-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
 @container (min-width: 960px) {

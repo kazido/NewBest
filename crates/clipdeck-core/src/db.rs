@@ -89,7 +89,14 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX gd_runs_level ON gd_runs(level_id);",
     // 11: a level's difficulty as the game shows it ("Insane", "Extreme Demon")
     "ALTER TABLE gd_levels ADD COLUMN difficulty TEXT NOT NULL DEFAULT '';",
-    // 12: challenge levels; copies the player pointed at another level; local
+    // 12: the saved All Rated Extreme Demons List (see aredl.rs)
+    "CREATE TABLE aredl_ranks (
+        level_id   INTEGER NOT NULL,
+        two_player INTEGER NOT NULL,
+        rank       INTEGER,
+        PRIMARY KEY (level_id, two_player)
+    );",
+    // 13: challenge levels; copies the player pointed at another level; local
     // copies (which the game gives ID 0) become their own name-only level; and
     // a start position run is never a completion
     "ALTER TABLE gd_levels ADD COLUMN challenge INTEGER NOT NULL DEFAULT 0;

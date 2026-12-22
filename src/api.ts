@@ -71,6 +71,8 @@ export interface GdLevel {
   difficulty: string;
   /** GD's length class; passed back when linking a level found online. */
   length?: number;
+  /** Place on the All Rated Extreme Demons List, 1 the hardest; missing if unranked or unknown. */
+  aredlRank?: number;
   /** Marked by the player, e.g. an unrated wave challenge. */
   challenge?: boolean;
 }

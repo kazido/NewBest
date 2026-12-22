@@ -141,6 +141,17 @@ pub struct Clip {
     pub run: Option<GdRun>,
 }
 
+/// Setting: when the demon list was last saved.
+const AREDL_FETCHED_MS: &str = "aredl_fetched_ms";
+
+/// SQL for a level's demon-list rank. The list can hold a solo and a two-player
+/// entry for one level ID; clips don't say which, so solo wins.
+macro_rules! aredl_rank_of {
+    ($level_id:literal) => {
+        concat!("(SELECT a.rank FROM aredl_ranks a WHERE a.level_id = ", $level_id, " ORDER BY a.two_player LIMIT 1)")
+    };
+}
+
 /// A Geometry Dash level, known by its ID (names are not unique).
 #[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -158,6 +169,9 @@ pub struct GdLevel {
     /// Marked by the player, e.g. an unrated wave challenge.
     #[serde(default)]
     pub challenge: bool,
+    /// Place on the All Rated Extreme Demons List; None if unranked or unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aredl_rank: Option<i64>,
 }
 
 /// A level and what the library holds of it.
@@ -621,6 +635,36 @@ impl Library {
         Ok(())
     }
 
+    /// Whether the demon list should be fetched: there is a level it could rank,
+    /// and the saved list is older than `max_age_ms` (or there is none).
+    pub(crate) fn aredl_is_stale(&self, now_ms: i64, max_age_ms: i64) -> Result<bool> {
+        let has_levels: bool =
+            self.conn().query_row("SELECT EXISTS(SELECT 1 FROM gd_levels WHERE level_id > 0)", [], |row| row.get(0))?;
+        if !has_levels {
+            return Ok(false);
+        }
+        let fetched_ms = self.setting(AREDL_FETCHED_MS)?.and_then(|v| v.parse::<i64>().ok());
+        // A time in the future means the clock moved: fetch again.
+        Ok(fetched_ms.is_none_or(|at| !(0..max_age_ms).contains(&(now_ms - at))))
+    }
+
+    /// Replace the saved demon list.
+    pub(crate) fn set_aredl_ranks(&self, entries: &[crate::aredl::Entry], now_ms: i64) -> Result<()> {
+        {
+            let mut conn = self.conn();
+            let tx = conn.transaction()?;
+            tx.execute("DELETE FROM aredl_ranks", [])?;
+            for e in entries {
+                tx.execute(
+                    "INSERT OR REPLACE INTO aredl_ranks (level_id, two_player, rank) VALUES (?1, ?2, ?3)",
+                    params![e.level_id, e.two_player, e.rank],
+                )?;
+            }
+            tx.commit()?;
+        }
+        self.set_setting(AREDL_FETCHED_MS, &now_ms.to_string())
+    }
+
     /// Every level with clips, newest played first, plus the GD clips that are
     /// not linked to a level yet.
     pub fn gd_overview(&self) -> Result<GdOverview> {
@@ -637,12 +681,14 @@ impl Library {
                     (SELECT c2.thumb_path FROM gd_runs r2 JOIN clips c2 ON c2.id = r2.clip_id
                       WHERE r2.level_id = l.level_id AND c2.status != 'missing' AND c2.pending_delete = 0
                       ORDER BY c2.created_at_ms DESC LIMIT 1),
-                    l.challenge
+                    l.challenge,
+                    {}
              FROM gd_levels l
              JOIN gd_runs r ON r.level_id = l.level_id
              JOIN clips c ON c.id = r.clip_id AND {live}
              GROUP BY l.level_id
-             ORDER BY MAX(c.created_at_ms) DESC"
+             ORDER BY MAX(c.created_at_ms) DESC",
+            aredl_rank_of!("l.level_id")
         ))?;
         let levels = stmt
             .query_map([], |row| {
@@ -655,6 +701,7 @@ impl Library {
                         length: row.get(4)?,
                         difficulty: row.get(5)?,
                         challenge: row.get(11)?,
+                        aredl_rank: row.get(12)?,
                     },
                     clips: row.get(6)?,
                     best_percent: row.get(7)?,
@@ -713,7 +760,11 @@ impl Library {
     pub fn gd_levels(&self) -> Result<Vec<GdLevel>> {
         let conn = self.conn();
         let mut stmt = conn.prepare(
-            "SELECT level_id, level_name, creator, stars, level_length, difficulty, challenge FROM gd_levels ORDER BY level_name COLLATE NOCASE",
+            concat!(
+                "SELECT level_id, level_name, creator, stars, level_length, difficulty, challenge, ",
+                aredl_rank_of!("gd_levels.level_id"),
+                " FROM gd_levels ORDER BY level_name COLLATE NOCASE"
+            ),
         )?;
         let levels = stmt
             .query_map([], |row| {
@@ -725,6 +776,7 @@ impl Library {
                     length: row.get(4)?,
                     difficulty: row.get(5)?,
                     challenge: row.get(6)?,
+                    aredl_rank: row.get(7)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -1370,7 +1422,7 @@ impl Library {
     }
 }
 
-const CLIP_COLUMNS: &str = "id, path, file_name, title, size_bytes, created_at_ms, duration_ms, \
+const CLIP_COLUMNS: &str = concat!("id, path, file_name, title, size_bytes, created_at_ms, duration_ms, \
      width, height, fps_num, fps_den, video_codec, container, bit_rate, audio_tracks, \
      thumb_path, status, game, favorite, \
      (SELECT group_concat(name, char(31)) FROM (
@@ -1380,7 +1432,10 @@ const CLIP_COLUMNS: &str = "id, path, file_name, title, size_bytes, created_at_m
      gd_runs.level_id, gd_levels.level_name, gd_levels.creator, gd_levels.stars, \
      gd_runs.attempt, gd_runs.start_percent, gd_runs.end_percent, gd_runs.practice, \
      gd_runs.start_pos, gd_runs.result, gd_runs.new_best, COALESCE(gd_levels.difficulty, ''), \
-     COALESCE(gd_levels.challenge, 0)";
+     COALESCE(gd_levels.challenge, 0), \
+     ",
+    aredl_rank_of!("gd_levels.level_id")
+);
 
 /// Clips with their Geometry Dash run, if they have one.
 const CLIP_FROM: &str = "clips \
@@ -1425,6 +1480,7 @@ fn clip_from_row(row: &Row<'_>) -> rusqlite::Result<Clip> {
                     length: 0,
                     difficulty: row.get(33)?,
                     challenge: row.get(34)?,
+                    aredl_rank: row.get(35)?,
                 },
                 attempt: row.get(26)?,
                 start_percent: row.get(27)?,
@@ -1484,6 +1540,8 @@ fn level_from_row(row: &rusqlite::Row) -> rusqlite::Result<GdLevel> {
         length: row.get(4)?,
         difficulty: row.get(5)?,
         challenge: row.get(6)?,
+        // Not read here: nothing that uses these rows shows a rank.
+        aredl_rank: None,
     })
 }
 
@@ -1740,7 +1798,7 @@ mod gd_tests {
         // Only the run is still up for cleanup.
         assert_eq!(library.cleanup_remaining().unwrap(), 1);
 
-        let real = GdLevel { level_id: 5, name: "Wave X".into(), creator: "Z".into(), stars: 0, length: 0, difficulty: String::new(), challenge: false };
+        let real = GdLevel { level_id: 5, name: "Wave X".into(), creator: "Z".into(), stars: 0, length: 0, difficulty: String::new(), challenge: false, aredl_rank: None };
         library.confirm_gd_level(-1, &real).unwrap();
         assert_eq!(library.get(a).unwrap().unwrap().run.unwrap().level.level_id, 5);
         // The copy keeps its row, so it can be chosen again.
@@ -1783,7 +1841,7 @@ mod gd_tests {
 
     fn run(level_id: i64, end: Option<i64>) -> GdRun {
         GdRun {
-            level: GdLevel { level_id, name: "Wave".into(), creator: "M".into(), stars: 2, length: 1, difficulty: "Easy".into(), challenge: false },
+            level: GdLevel { level_id, name: "Wave".into(), creator: "M".into(), stars: 2, length: 1, difficulty: "Easy".into(), challenge: false, aredl_rank: None },
             attempt: end.map(|_| 12),
             start_percent: end.map(|_| 0),
             end_percent: end,
@@ -1792,6 +1850,32 @@ mod gd_tests {
             result: end.map(|_| "died".into()),
             new_best: true,
         }
+    }
+
+    #[test]
+    fn demon_ranks_match_by_level_id() {
+        let root = std::env::temp_dir().join(format!("clipdeck-aredl-{}", std::process::id()));
+        let library = Library::open(&root.join("t.db"), &root.join("thumbs")).unwrap();
+        let day = 24 * 60 * 60 * 1000;
+        assert!(!library.aredl_is_stale(day, day).unwrap(), "no levels, nothing to fetch");
+        let id = add_clip(&library, "C:\\clips\\a.mp4");
+        library.set_gd_run(id, &run(7, Some(49)), 10).unwrap();
+        assert!(library.aredl_is_stale(day, day).unwrap(), "never fetched");
+        let rank = || library.get(id).unwrap().unwrap().run.unwrap().level.aredl_rank;
+        assert_eq!(rank(), None);
+
+        let entry = |two_player, rank| crate::aredl::Entry { level_id: 7, two_player, rank };
+        library.set_aredl_ranks(&[entry(true, Some(900)), entry(false, Some(85))], day).unwrap();
+        assert_eq!(rank(), Some(85), "solo, not two-player");
+        assert_eq!(library.gd_overview().unwrap().levels[0].level.aredl_rank, Some(85));
+        assert_eq!(library.gd_levels().unwrap()[0].aredl_rank, Some(85));
+        assert!(!library.aredl_is_stale(day + 1, day).unwrap());
+        assert!(library.aredl_is_stale(2 * day, day).unwrap());
+
+        // Solo moved to the legacy list: no rank, rather than the two-player one.
+        library.set_aredl_ranks(&[entry(true, Some(900)), entry(false, None)], day).unwrap();
+        assert_eq!(rank(), None);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -1826,7 +1910,7 @@ mod gd_tests {
         assert_eq!(library.gd_levels().unwrap()[0].difficulty, "Hard");
 
         // Importer: a name-only level, merged into the real one when it is played.
-        let by_name = |name: &str| GdLevel { level_id: 0, name: name.into(), creator: String::new(), stars: 0, length: 0, difficulty: String::new(), challenge: false };
+        let by_name = |name: &str| GdLevel { level_id: 0, name: name.into(), creator: String::new(), stars: 0, length: 0, difficulty: String::new(), challenge: false, aredl_rank: None };
         let link = |clip_id, level| crate::gd_import::GdLink { clip_id, level, start_percent: Some(56), end_percent: Some(72) };
         let (c1, c2, c3) = (add_clip(&library, "C:\\c\\1.mp4"), add_clip(&library, "C:\\c\\2.mp4"), add_clip(&library, "C:\\c\\3.mp4"));
         let level_of = |id| library.get(id).unwrap().unwrap().run.unwrap().level;

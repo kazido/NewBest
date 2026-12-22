@@ -40,6 +40,7 @@ static QUITTING: Mutex<bool> = Mutex::new(false);
 /// Watch the mod's log for captures for as long as the app runs, and keep the
 /// status its in-game indicator reads up to date.
 pub fn start(app: &AppHandle) {
+    keep_demon_ranks(app);
     let Some(path) = gd::log_path() else { return };
     let app = app.clone();
     std::thread::spawn(move || {
@@ -63,6 +64,27 @@ pub fn start(app: &AppHandle) {
             }
             std::thread::sleep(Duration::from_millis(250));
         }
+    });
+}
+
+/// How often the saved demon list is checked for being out of date (a local
+/// query; it is fetched at most daily), and how long to wait after a failure.
+const AREDL_CHECK: Duration = Duration::from_secs(60);
+const AREDL_RETRY: Duration = Duration::from_secs(60 * 60);
+
+/// Keep the extreme demon ranks up to date, on a thread of its own so a slow
+/// connection delays nothing.
+fn keep_demon_ranks(app: &AppHandle) {
+    let library = app.state::<AppState>().library.clone();
+    std::thread::spawn(move || loop {
+        let wait = match clipdeck_core::aredl::refresh_if_stale(&library, now_ms()) {
+            Ok(()) => AREDL_CHECK,
+            Err(e) => {
+                eprintln!("{e}");
+                AREDL_RETRY
+            }
+        };
+        std::thread::sleep(wait);
     });
 }
 

@@ -88,6 +88,7 @@ impl Capture {
                 length: self.length,
                 difficulty: self.difficulty.clone(),
                 challenge: false,
+                aredl_rank: None,
             },
             attempt: Some(self.attempt),
             start_percent: Some(self.start_percent),
@@ -146,6 +147,7 @@ impl From<LevelLine> for GdLevel {
             length: l.length,
             difficulty: l.difficulty,
             challenge: false,
+            aredl_rank: None,
         }
     }
 }
