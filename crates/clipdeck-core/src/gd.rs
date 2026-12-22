@@ -103,6 +103,21 @@ pub fn log_path() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("ClipDeck").join("gd-attempts.jsonl"))
 }
 
+/// Where ClipDeck tells the mod whether a Capture would work.
+pub fn status_path() -> Option<PathBuf> {
+    log_path().map(|p| p.with_file_name("gd-status.json"))
+}
+
+/// Write the status the mod's indicator shows. `ready` means OBS's replay
+/// buffer is running. Written again every second: the mod takes a stale file to
+/// mean ClipDeck is closed (or crashed).
+pub fn write_status(path: &std::path::Path, ready: bool, now_ms: i64) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(path, serde_json::json!({ "ready": ready, "at_ms": now_ms }).to_string())
+}
+
 /// A level as the mod writes it on entering.
 #[derive(Deserialize)]
 struct LevelLine {
@@ -266,6 +281,16 @@ mod tests {
         let path = dir.join("log.jsonl");
         std::fs::write(&path, text).unwrap();
         (LogTail::new(path.clone()), path, dir)
+    }
+
+    #[test]
+    fn status_is_written_for_the_mod() {
+        let dir = std::env::temp_dir().join(format!("clipdeck-gd-status-{}", std::process::id()));
+        let path = dir.join("new").join("gd-status.json");
+        write_status(&path, true, 5).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(value, serde_json::json!({ "ready": true, "at_ms": 5 }));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

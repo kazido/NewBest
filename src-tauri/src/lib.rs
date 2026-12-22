@@ -220,6 +220,7 @@ pub fn run() {
         .run(|app, event| {
             // A cleanup round left open when the app closes deletes nothing.
             if let tauri::RunEvent::Exit = event {
+                gd::clear_status();
                 if let Some(state) = app.try_state::<state::AppState>() {
                     let _ = state.library.clear_pending_deletes();
                 }

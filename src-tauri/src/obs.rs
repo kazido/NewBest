@@ -144,6 +144,13 @@ pub fn is_connected(app: &AppHandle) -> bool {
     matches!(client.as_ref().map(ObsClient::status), Some(ObsStatus::Connected { .. }))
 }
 
+/// True when OBS's replay buffer is running, so a save would make a clip.
+pub fn replay_ready(app: &AppHandle) -> bool {
+    let state = app.state::<AppState>();
+    let client = state.obs.lock().unwrap();
+    matches!(client.as_ref().map(ObsClient::status), Some(ObsStatus::Connected { replay_buffer_active: true }))
+}
+
 #[tauri::command]
 pub fn get_obs_status(state: State<'_, AppState>) -> ObsStatus {
     match state.obs.lock().unwrap().as_ref() {

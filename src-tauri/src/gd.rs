@@ -39,13 +39,32 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// Watch the mod's log for captures for as long as the app runs.
+/// How often the mod is told whether a Capture would work.
+const STATUS_EVERY_MS: i64 = 1_000;
+
+/// Set on exit. Held while writing, so the watch thread can't bring the status
+/// back after it was removed.
+static QUITTING: Mutex<bool> = Mutex::new(false);
+
+/// Watch the mod's log for captures for as long as the app runs, and keep the
+/// status its in-game indicator reads up to date.
 pub fn start(app: &AppHandle) {
     let Some(path) = gd::log_path() else { return };
     let app = app.clone();
     std::thread::spawn(move || {
         let mut tail = LogTail::new(path);
+        let status = gd::status_path();
+        let mut status_written_ms = 0;
         loop {
+            if let Some(status) = status.as_deref().filter(|_| now_ms() - status_written_ms >= STATUS_EVERY_MS) {
+                status_written_ms = now_ms();
+                // A missed write only matters if several in a row fail.
+                let ready = crate::obs::replay_ready(&app);
+                let quitting = QUITTING.lock().unwrap();
+                if !*quitting {
+                    let _ = gd::write_status(status, ready, status_written_ms);
+                }
+            }
             let captures = tail.poll();
             *CURRENT_LEVEL.lock().unwrap() = tail.current_level().cloned();
             for capture in captures {
@@ -56,9 +75,21 @@ pub fn start(app: &AppHandle) {
     });
 }
 
+/// Remove the status on exit, so the game shows ClipDeck as closed at once.
+pub fn clear_status() {
+    let mut quitting = QUITTING.lock().unwrap();
+    *quitting = true;
+    if let Some(path) = gd::status_path() {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
 fn request_save(app: &AppHandle, capture: Capture) {
-    if !crate::obs::is_connected(app) {
-        toast::show(app, Kind::Warning, SoundEvent::Stopped, "Can't capture", "ClipDeck isn't connected to OBS");
+    // Also covers a stopped replay buffer: asking then would leave a pending
+    // capture that the next unrelated clip would be cut by.
+    if !crate::obs::replay_ready(app) {
+        let why = if crate::obs::is_connected(app) { "The replay buffer is off" } else { "ClipDeck isn't connected to OBS" };
+        toast::show(app, Kind::Warning, SoundEvent::Stopped, "Can't capture", why);
         return;
     }
     let state = app.state::<AppState>();

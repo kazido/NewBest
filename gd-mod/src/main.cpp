@@ -2,15 +2,20 @@
 // Appends JSON lines to %LOCALAPPDATA%\ClipDeck\gd-attempts.jsonl:
 //   {"type":"attempt", ...}  one per finished attempt
 //   {"type":"capture", ...}  the attempt the player asked to clip (Capture button)
+// Reads gd-status.json from the same folder, which ClipDeck rewrites every
+// second, to show whether a capture would work.
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/EndLevelLayer.hpp>
+#include <Geode/ui/OverlayManager.hpp>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <thread>
 
 using namespace geode::prelude;
 
@@ -50,16 +55,136 @@ static std::string difficultyName(GJGameLevel* level) {
     return voted[(avg >= 0 && avg <= 5) ? avg : 0];
 }
 
-static void appendLine(matjson::Value const& line) {
-    char* base = nullptr;
+// The folder shared with ClipDeck.
+static std::filesystem::path sharedDir() {
+    wchar_t* base = nullptr;
     size_t len = 0;
-    _dupenv_s(&base, &len, "LOCALAPPDATA");
-    auto dir = std::filesystem::path(base ? base : ".") / "ClipDeck";
+    _wdupenv_s(&base, &len, L"LOCALAPPDATA");
+    auto dir = std::filesystem::path(base ? base : L".") / "ClipDeck";
     free(base);
+    return dir;
+}
+
+static void appendLine(matjson::Value const& line) {
+    auto dir = sharedDir();
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     std::ofstream out(dir / "gd-attempts.jsonl", std::ios::app);
     out << line.dump(matjson::NO_INDENTATION) << "\n";
+}
+
+enum class ClipStatus { Closed, NotRecording, Ready };
+
+// Written by the status thread, read by the game thread.
+static std::atomic<ClipStatus> g_status = ClipStatus::Closed;
+
+// A status older than this means ClipDeck is closed.
+constexpr int64_t STATUS_STALE_MS = 4000;
+
+// Reads the status off the game thread, so a slow disk never costs a frame.
+static void watchStatus() {
+    auto path = sharedDir() / "gd-status.json";
+    int64_t seenAt = 0;
+    bool ready = false;
+    while (true) {
+        std::ifstream in(path);
+        std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        // A half-written file doesn't parse; the last good read stands.
+        if (auto parsed = matjson::parse(text)) {
+            auto value = parsed.unwrap();
+            seenAt = value["at_ms"].asInt().unwrapOr(0);
+            ready = value["ready"].asBool().unwrapOr(false);
+        } else if (!in.is_open()) {
+            seenAt = 0;
+        }
+        bool alive = nowMs() - seenAt < STATUS_STALE_MS;
+        g_status = !alive ? ClipStatus::Closed : ready ? ClipStatus::Ready : ClipStatus::NotRecording;
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    }
+}
+
+// The dot and word in the top right corner, on every screen.
+class StatusIndicator : public CCNode {
+    CCDrawNode* m_dot = nullptr;
+    CCLabelBMFont* m_label = nullptr;
+    std::optional<ClipStatus> m_shown;
+
+    bool init() override {
+        if (!CCNode::init()) return false;
+        this->setContentSize({70.f, 10.f});
+        this->setAnchorPoint({1.f, 1.f});
+        m_dot = CCDrawNode::create();
+        this->addChild(m_dot);
+        m_label = CCLabelBMFont::create("", "bigFont.fnt");
+        m_label->setScale(.22f);
+        m_label->setAnchorPoint({1.f, .5f});
+        m_label->setPosition({70.f, 5.f});
+        this->addChild(m_label);
+        this->schedule(schedule_selector(StatusIndicator::refresh), .25f);
+        this->refresh(0.f);
+        return true;
+    }
+
+    void refresh(float) {
+        auto status = g_status.load();
+        auto mode = Mod::get()->getSettingValue<std::string>("indicator");
+        auto play = PlayLayer::get();
+        auto editor = LevelEditorLayer::get();
+        bool playing = (play && !play->m_isPaused && !play->m_hasCompletedLevel)
+            || (editor && editor->m_playbackMode == PlaybackMode::Playing);
+        this->setVisible(mode != "Off" && (mode == "Always" || !playing || status != ClipStatus::Ready));
+        if (m_shown == status) return;
+        m_shown = status;
+
+        char const* text = "ClipDeck closed";
+        ccColor3B color = {255, 80, 80};
+        if (status == ClipStatus::Ready) {
+            text = "Ready";
+            color = {90, 230, 110};
+        } else if (status == ClipStatus::NotRecording) {
+            text = "Not recording";
+            color = {255, 165, 50};
+        }
+        m_label->setString(text);
+        m_label->setColor(color);
+        m_dot->clear();
+        float textWidth = m_label->getContentSize().width * m_label->getScale();
+        m_dot->drawDot({70.f - textWidth - 5.f, 5.f}, 2.5f, ccc4FFromccc3B(color));
+    }
+
+public:
+    static StatusIndicator* create() {
+        auto node = new StatusIndicator();
+        if (node->init()) {
+            node->autorelease();
+            return node;
+        }
+        delete node;
+        return nullptr;
+    }
+};
+
+$on_mod(Loaded) {
+    std::thread(watchStatus).detach();
+}
+
+static void addIndicator() {
+    auto overlay = OverlayManager::get();
+    if (overlay->getChildByID("clipdeck-status"_spr)) return;
+    auto indicator = StatusIndicator::create();
+    indicator->setID("clipdeck-status"_spr);
+    indicator->setLayoutOptions(AnchorLayoutOptions::create()->setAnchor(Anchor::TopRight)->setOffset({-3.f, -3.f}));
+    overlay->addChild(indicator);
+    overlay->updateLayout();
+}
+
+$on_game(Loaded) {
+    addIndicator();
+}
+
+// A texture reload empties the overlay, and "Loaded" only fires once.
+$on_game(TexturesLoaded) {
+    addIndicator();
 }
 
 static std::optional<matjson::Value> g_lastAttempt; // last finished attempt
@@ -165,6 +290,12 @@ class $modify(LoggedPlayLayer, PlayLayer) {
 };
 
 static void sendCapture() {
+    auto status = g_status.load();
+    if (status != ClipStatus::Ready) {
+        auto why = status == ClipStatus::Closed ? "Not clipped: ClipDeck isn't running" : "Not clipped: ClipDeck isn't recording";
+        Notification::create(why, NotificationIcon::Error)->show();
+        return;
+    }
     auto pl = static_cast<LoggedPlayLayer*>(PlayLayer::get());
     auto attempt = pl ? pl->attemptToCapture() : g_lastAttempt;
     if (!attempt) {
