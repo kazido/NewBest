@@ -14,6 +14,7 @@ pub mod library;
 pub mod live;
 pub mod media;
 pub mod obs;
+pub mod obs_mark;
 pub mod own_obs;
 pub mod recording;
 pub mod obs_setup;

@@ -410,29 +410,38 @@ pub fn launch_obs(exe: &Path, extra: &[&str]) -> std::io::Result<()> {
 // SAFETY: valid buffers with their true lengths; handles are closed.
 #[cfg(windows)]
 unsafe fn obs_main_window_exe(window: windows_sys::Win32::Foundation::HWND) -> Option<String> {
-    use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Threading::{
-        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
-    };
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowTextW, GetWindowThreadProcessId};
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowTextW;
     let mut title = [0u16; 512];
     let len = GetWindowTextW(window, title.as_mut_ptr(), title.len() as i32);
     // The main window is titled like "OBS 31.0.2 - Profile: … - Scenes: …".
     if !String::from_utf16_lossy(&title[..len.max(0) as usize]).starts_with("OBS ") {
         return None;
     }
+    window_exe(window).filter(|exe| exe.ends_with("obs64.exe"))
+}
+
+/// The path of the program that owns `window`, lowercase.
+#[cfg(windows)]
+pub(crate) fn window_exe(window: windows_sys::Win32::Foundation::HWND) -> Option<String> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
     let mut process_id = 0u32;
-    GetWindowThreadProcessId(window, &mut process_id);
-    let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process_id);
-    if process.is_null() {
-        return None;
+    // SAFETY: valid buffers with their true lengths; the handle is closed.
+    unsafe {
+        GetWindowThreadProcessId(window, &mut process_id);
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process_id);
+        if process.is_null() {
+            return None;
+        }
+        let mut path = [0u16; 1024];
+        let mut path_len = path.len() as u32;
+        let ok = QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut path_len);
+        CloseHandle(process);
+        (ok != 0).then(|| String::from_utf16_lossy(&path[..path_len as usize]).to_lowercase())
     }
-    let mut path = [0u16; 1024];
-    let mut path_len = path.len() as u32;
-    let ok = QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut path_len);
-    CloseHandle(process);
-    let exe = String::from_utf16_lossy(&path[..path_len as usize]).to_lowercase();
-    (ok != 0 && exe.ends_with("obs64.exe")).then_some(exe)
 }
 
 /// The OBS programs that are open (found by their main window, hidden or not).
