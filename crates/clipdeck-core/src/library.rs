@@ -1743,7 +1743,8 @@ mod gd_tests {
         let real = GdLevel { level_id: 5, name: "Wave X".into(), creator: "Z".into(), stars: 0, length: 0, difficulty: String::new(), challenge: false };
         library.confirm_gd_level(-1, &real).unwrap();
         assert_eq!(library.get(a).unwrap().unwrap().run.unwrap().level.level_id, 5);
-        assert_eq!(library.gd_levels().unwrap().len(), 1);
+        // The copy keeps its row, so it can be chosen again.
+        assert_eq!(library.gd_levels().unwrap().len(), 2);
         let _ = std::fs::remove_dir_all(&root);
     }
 
