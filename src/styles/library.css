@@ -193,12 +193,7 @@ body.dragging-clips, body.dragging-clips * { cursor: grabbing !important; user-s
 .card > .clip-meta { margin-top: 8px; align-items: center; }
 .clip-meta .title-game img, .clip-meta .title-game i { width: 16px; height: 16px; border-radius: var(--radius); font-size: 10px; font-weight: 600; }
 
-/* Shelf headings and section titles. */
+/* Section titles. */
 .section-title { align-items: baseline; padding: 20px 2px 8px; }
-.section-title, .shelf-name { font-family: var(--font-heading); font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
-.shelf-name { padding: 0; border: none; background: none; color: var(--text); }
-.shelf-name:hover:not(:disabled) { color: var(--accent-text); }
+.section-title { font-family: var(--font-heading); font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 .section-title .muted { font-family: var(--font-body); font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
-.shelf-all { margin-left: 4px; padding: 4px 8px; border: none; background: none; font-size: 13px; color: var(--muted); }
-.shelf-all:hover:not(:disabled) { color: var(--text); }
-.shelf-head.drop-target { border-radius: var(--radius-lg); }

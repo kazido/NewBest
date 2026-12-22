@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMenu } from "./ContextMenu";
 import { useNotice } from "./Notice";
 import * as mpv from "./mpv";
 import { ConfirmDelete, GameDialog, NewFolderDialog, SelectionBar, TagDialog } from "./BulkActions";
 import { AddClipsDialog } from "./MoveDialogs";
 import { FilterMenu } from "./FilterMenu";
-import { errorMessage, createFolder, deleteClips, listClips, listGames, listTagInfos, setClipGame, setClipTags, type Clip, type ClipQuery, type Folder } from "./api";
+import { errorMessage, createFolder, deleteClips, listGames, listTagInfos, setClipGame, setClipTags, type Clip, type ClipQuery, type Folder } from "./api";
 import { Grid, type Item, type Section } from "./LibraryGrid";
 import { useClipSelection } from "./useClipSelection";
 import { BANNER_HEIGHT, LibraryBanner, useLatestClip } from "./LibraryBanner";
@@ -62,11 +62,9 @@ function lastPart(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 }
 
-/** Folders first (small ones as tiles, ones that fill a row as shelves), then favourites,
- *  then the rest (grouped if asked). `folderName` is the open folder's name, if any. */
-function buildSections(
-  folders: Folder[], clips: Clip[], filters: Filters, shelves: Map<string, Clip[]>, columns: number, folderName?: string,
-): Section[] {
+/** Every subfolder as the same kind of card under "Folders", then favourites,
+ *  then this folder's own clips (grouped if asked). `folderName` is the open folder's name, if any. */
+function buildSections(folders: Folder[], clips: Clip[], filters: Filters, folderName?: string): Section[] {
   const { groupBy, games, favoritesOnly } = filters;
   const wantedTags = filters.tags ?? [];
   const filtering = games.length > 0 || wantedTags.length > 0 || favoritesOnly;
@@ -78,16 +76,8 @@ function buildSections(
   );
   const sections: Section[] = [];
   const asItems = (list: Clip[]) => list.map((clip): Item => ({ kind: "clip", clip }));
-  const shelved = folders.length > 0 && !filtering;
-  if (shelved) {
-    const small = folders.filter((f) => f.clipCount < columns);
-    if (small.length > 0) sections.push({ title: "Folders", folders: small, items: [] });
-    for (const folder of folders) {
-      if (folder.clipCount < columns) continue;
-      const items = asItems((shelves.get(folder.path) ?? []).slice(0, columns));
-      sections.push({ folder, items, hideGame: folder.name });
-    }
-  }
+  const showFolders = folders.length > 0 && !filtering;
+  if (showFolders) sections.push({ title: "Folders", folders, items: [] });
   const favorites = shown.filter((c) => c.favorite);
   const rest = shown.filter((c) => !c.favorite);
   if (favorites.length > 0) {
@@ -96,7 +86,8 @@ function buildSections(
 
   if (groupBy === "none") {
     if (rest.length > 0) {
-      const title = favorites.length > 0 ? "All clips" : shelved ? "Clips in this folder" : undefined;
+      const here = folderName !== undefined || showFolders;
+      const title = favorites.length > 0 ? (here ? "Other clips in this folder" : "Other clips") : showFolders ? "Clips in this folder" : undefined;
       sections.push({ title, count: rest.length, items: asItems(rest), hideGame: folderName });
     }
     return sections;
@@ -130,32 +121,14 @@ export function Library(props: Props) {
     listGames().then(setGames).catch(() => {});
     listTagInfos().then((all) => setTags(all.filter((t) => t.clips > 0).map((t) => t.name))).catch(() => {});
   }, [clips]);
-  // Each subfolder's clips, newest first (or in the chosen sort), for its shelf.
-  const [shelves, setShelves] = useState<Map<string, Clip[]>>(new Map());
-  useEffect(() => {
-    if (props.layout !== "folders" || folders.length === 0) return;
-    let live = true;
-    Promise.all(
-      folders.map((f) =>
-        listClips({ ...query, search: "" }, f.path, true)
-          .then((list) => [f.path, list] as const)
-          .catch(() => [f.path, [] as Clip[]] as const),
-      ),
-    ).then((entries) => live && setShelves(new Map(entries)));
-    return () => { live = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [folders, query.sort, query.ascending, clips, props.layout]);
-  // How many cards fit in a row: a folder with fewer clips than that is a tile, not a shelf.
-  const [columns, setColumns] = useState(1);
-  const onColumns = useCallback((n: number) => setColumns(n), []);
   const inFolder = props.layout === "folders" && currentDir !== rootDir;
   const sections = useMemo(
-    () => buildSections(folders, clips, filters, shelves, columns, inFolder ? lastPart(currentDir) : undefined),
-    [folders, clips, filters, shelves, columns, inFolder, currentDir],
+    () => buildSections(folders, clips, filters, inFolder ? lastPart(currentDir) : undefined),
+    [folders, clips, filters, inFolder, currentDir],
   );
-  // Every clip on the page (shelves first), for selection and the player's arrows.
+  // Every clip on the page, for selection and the player's arrows.
   const shownClips = useMemo(() => sections.flatMap((s) => s.items.map((i) => i.clip)), [sections]);
-  const looseCount = useMemo(() => sections.filter((s) => !s.folder && !s.folders).reduce((n, s) => n + s.items.length, 0), [sections]);
+  const looseCount = useMemo(() => sections.filter((s) => !s.folders).reduce((n, s) => n + s.items.length, 0), [sections]);
   useEffect(() => {
     onOrder(shownClips);
   });
@@ -288,7 +261,6 @@ export function Library(props: Props) {
           focusClipId={props.focusClipId ?? null}
           onFocused={props.onFocused}
           hero={hero}
-          onColumns={onColumns}
         />
       )}
       </div>

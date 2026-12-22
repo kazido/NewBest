@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type Clip, type Folder } from "./api";
 import { ClipCard, FolderCard } from "./LibraryCards";
-import { plural } from "./format";
 import type { Selection } from "./useClipSelection";
 
 const MIN_CARD_WIDTH = 190;
@@ -13,16 +12,14 @@ export interface Section {
   title?: string;
   count?: number;
   items: Item[];
-  /** A shelf: one row of this folder's newest clips under its name. */
-  folder?: Folder;
-  /** Folder tiles, side by side, for folders too small for a shelf. */
+  /** Folder cards, side by side (a section has either folders or clips). */
   folders?: Folder[];
   /** The game this section is named after, so its clips leave out the game icon. */
   hideGame?: string;
 }
 type Row =
   | { kind: "hero" }
-  | { kind: "header"; title: string; count?: number; folder?: Folder; more?: boolean }
+  | { kind: "header"; title: string; count?: number }
   | { kind: "items"; items: Item[]; hideGame?: string }
   | { kind: "folders"; folders: Folder[] };
 const HEADER_HEIGHT = 56;
@@ -37,10 +34,7 @@ export function Grid({
   focusClipId,
   onFocused,
   hero,
-  onColumns,
 }: {
-  /** Told how many cards fit in a row, so the library can decide which folders get a shelf. */
-  onColumns?: (columns: number) => void;
   /** A banner shown edge to edge above the first row, scrolling with the grid. */
   hero?: { node: ReactNode; height: number };
   focusClipId: number | null;
@@ -69,10 +63,6 @@ export function Grid({
   const columns = Math.max(1, Math.floor((width + GAP) / (MIN_CARD_WIDTH + GAP)));
   const cardWidth = (width - GAP * (columns - 1)) / columns;
   const rowHeight = Math.round((cardWidth * 9) / 16) + CARD_TEXT_HEIGHT + GAP;
-  // Before paint, so the library re-sorts folders into tiles and shelves without a visible jump.
-  useLayoutEffect(() => {
-    if (width > 0) onColumns?.(columns);
-  }, [columns, width, onColumns]);
 
   const rows = useMemo(() => {
     const out: Row[] = hero ? [{ kind: "hero" }] : [];
@@ -82,13 +72,6 @@ export function Grid({
         for (let at = 0; at < section.folders.length; at += columns) {
           out.push({ kind: "folders", folders: section.folders.slice(at, at + columns) });
         }
-        continue;
-      }
-      if (section.folder) {
-        // A shelf shows one row; "See all" opens the folder for the rest.
-        const folder = section.folder;
-        out.push({ kind: "header", title: folder.name, count: folder.clipCount, folder, more: folder.clipCount > columns });
-        if (section.items.length > 0) out.push({ kind: "items", items: section.items, hideGame: section.hideGame });
         continue;
       }
       if (section.title) out.push({ kind: "header", title: section.title, count: section.count });
@@ -136,17 +119,6 @@ export function Grid({
                 {hero?.node}
               </div>
             );
-            if (row.kind === "header" && row.folder) {
-              const folder = row.folder;
-              return (
-                <div key={vrow.key} className="grid-row section-title shelf-head" data-drop-dir={folder.path} title={folder.path}
-                  style={{ transform: `translateY(${vrow.start}px)`, display: "flex" }}>
-                  <button className="shelf-name" onClick={() => onOpenFolder(folder.path)}>{folder.name}</button>
-                  <span className="muted">{plural(folder.clipCount, "clip")}</span>
-                  {row.more && <button className="shelf-all" onClick={() => onOpenFolder(folder.path)}>See all</button>}
-                </div>
-              );
-            }
             return row.kind === "header" ? (
               <div key={vrow.key} className="grid-row section-title" style={{ transform: `translateY(${vrow.start}px)`, display: "flex" }}>
                 {row.title}
