@@ -104,53 +104,20 @@ export function ClipCard({
   );
 }
 
-/** A folder as one tile: its newest clips stacked like a carousel. The one under the mouse
- *  (left to right across the tile) slides to the front and the others fan out behind it. */
+/** A folder as one tile, drawn as a real folder: its newest clips only peek out
+ *  of the top, so it never reads as a clip, at rest or on hover. */
 export function FolderCard({ folder, onOpen }: { folder: Folder; onOpen: (path: string) => void }) {
-  const [active, setActive] = useState(0);
-  const n = folder.thumbs.length;
-  const pick = (e: React.MouseEvent<HTMLElement>) => {
-    if (n < 2) return;
-    const r = e.currentTarget.getBoundingClientRect();
-    setActive(Math.min(n - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * n))));
-  };
   return (
-    <button
-      className="card folder"
-      data-drop-dir={folder.path}
-      onClick={() => onOpen(folder.path)}
-      onMouseMove={pick}
-      onMouseLeave={() => setActive(0)}
-      title={folder.path}
-    >
+    <button className="card folder" data-drop-dir={folder.path} onClick={() => onOpen(folder.path)} title={folder.path}>
       <div className="folder-art">
-        {folder.thumbs.map((thumb, i) => {
-          const away = Math.abs(i - active);
-          return (
-            <img
-              key={thumb}
-              className="folder-clip"
-              style={{
-                zIndex: 10 - away,
-                transform: `translateX(${(i - active) * 24}%) scale(${1 - away * 0.1})`,
-                filter: `brightness(${1 - away * 0.28})`,
-              }}
-              src={fileUrl(thumb)}
-              alt=""
-              loading="lazy"
-              decoding="async"
-            />
-          );
-        })}
-        {n === 0 && (
-          <svg className="folder-empty" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
-            <path d="M3 6a1 1 0 011-1h5l2 2h9a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1z" />
-          </svg>
-        )}
-      </div>
-      <div className="card-meta folder-meta">
-        <span className="folder-name">{folder.name}</span>
-        <span>{folder.clipCount === 0 ? "Empty" : plural(folder.clipCount, "clip")}</span>
+        <div className="folder-back" />
+        {folder.thumbs.slice(0, 3).map((thumb) => (
+          <img key={thumb} className="folder-peek" src={fileUrl(thumb)} alt="" loading="lazy" decoding="async" />
+        ))}
+        <div className="folder-front">
+          <span className="folder-name">{folder.name}</span>
+          <span className="folder-count">{folder.clipCount === 0 ? "Empty" : plural(folder.clipCount, "clip")}</span>
+        </div>
       </div>
     </button>
   );
