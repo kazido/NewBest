@@ -36,15 +36,38 @@ pub fn search(query: &str) -> Result<Found> {
     if query.is_empty() {
         return Ok(Found { levels: Vec::new(), archive: false });
     }
+    let mut found = online(&query);
+    let builtin = builtin(&query);
+    match &mut found {
+        Ok(found) => {
+            found.levels.splice(0..0, builtin);
+        }
+        Err(_) if !builtin.is_empty() => return Ok(Found { levels: builtin, archive: false }),
+        Err(_) => {}
+    }
+    found
+}
+
+/// The game's own levels matching a name; the servers don't have them.
+fn builtin(query: &str) -> Vec<GdLevel> {
+    let plain = |s: &str| s.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_lowercase();
+    let query = plain(query);
+    if query.len() < 3 {
+        return Vec::new();
+    }
+    crate::gd_import::official_levels().into_iter().filter(|l| plain(&l.name).contains(&query)).collect()
+}
+
+fn online(query: &str) -> Result<Found> {
     wait_turn();
     // An empty User-Agent: the official server turns away the usual ones.
     let agent: Agent = Agent::config_builder().timeout_global(Some(TIMEOUT)).user_agent("").build().into();
 
-    let official = official(&agent, &query);
+    let official = official(&agent, query);
     if let Ok(Some(levels)) = &official {
         return Ok(Found { levels: levels.clone(), archive: false });
     }
-    match archive(&agent, &query) {
+    match archive(&agent, query) {
         Ok(levels) if !levels.is_empty() => Ok(Found { levels, archive: true }),
         // The official server answering "nothing" still counts as an answer.
         _ if official.is_ok() => Ok(Found { levels: Vec::new(), archive: false }),
@@ -236,6 +259,13 @@ mod tests {
         let by_id = parse_archive(body, "10565740").unwrap();
         assert_eq!(by_id.len(), 1);
         assert_eq!(by_id[0].difficulty, "Extreme Demon");
+    }
+
+    #[test]
+    fn finds_built_in_levels() {
+        assert_eq!(builtin("stereo mad")[0].level_id, 1);
+        assert_eq!(builtin("Can't Let Go")[0].level_id, 6);
+        assert!(builtin("da").is_empty());
     }
 
     /// Goes online: `cargo test real_search -- --ignored --nocapture`.

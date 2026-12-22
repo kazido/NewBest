@@ -101,6 +101,45 @@ pub struct ImportRow {
     pub from_session: bool,
 }
 
+/// The levels that come with the game (IDs 1-22). The level servers don't list them.
+pub fn official_levels() -> Vec<GdLevel> {
+    const LEVELS: [(&str, &str); 22] = [
+        ("Stereo Madness", "Easy"),
+        ("Back On Track", "Easy"),
+        ("Polargeist", "Normal"),
+        ("Dry Out", "Normal"),
+        ("Base After Base", "Hard"),
+        ("Cant Let Go", "Hard"),
+        ("Jumper", "Harder"),
+        ("Time Machine", "Harder"),
+        ("Cycles", "Harder"),
+        ("xStep", "Insane"),
+        ("Clutterfunk", "Insane"),
+        ("Theory of Everything", "Insane"),
+        ("Electroman Adventures", "Insane"),
+        ("Clubstep", "Hard Demon"),
+        ("Electrodynamix", "Insane"),
+        ("Hexagon Force", "Insane"),
+        ("Blast Processing", "Harder"),
+        ("Theory of Everything 2", "Hard Demon"),
+        ("Geometrical Dominator", "Harder"),
+        ("Deadlocked", "Hard Demon"),
+        ("Fingerdash", "Insane"),
+        ("Dash", "Insane"),
+    ];
+    (1..)
+        .zip(LEVELS)
+        .map(|(level_id, (name, difficulty))| GdLevel {
+            level_id,
+            name: name.to_string(),
+            creator: "RobTop".to_string(),
+            stars: 0,
+            length: 0,
+            difficulty: difficulty.to_string(),
+        })
+        .collect()
+}
+
 /// Suggestions for unlinked clips, oldest first. A title naming a known level
 /// gets that level; a clip with no level name gets the level of its session
 /// when the session names exactly one.
@@ -153,6 +192,11 @@ pub fn suggest(mut clips: Vec<Clip>, known: &[GdLevel]) -> Vec<ImportRow> {
 /// The known level whose whole name appears in the title (the longest, if
 /// several), and the title without it.
 fn find_known<'a>(title: &str, known: &'a [GdLevel]) -> Option<(&'a GdLevel, String)> {
+    // Clips named after the game would otherwise all match the level "Dash".
+    let title = title.to_ascii_lowercase().find("geometry dash").map_or_else(
+        || title.to_string(),
+        |at| format!("{}{}", title.get(..at).unwrap_or_default(), title.get(at + "geometry dash".len()..).unwrap_or_default()),
+    );
     let words: Vec<&str> = title.split_whitespace().collect();
     let lower: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
     let mut best: Option<(&GdLevel, usize, usize)> = None; // level, first word, word count
