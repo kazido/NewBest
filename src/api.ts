@@ -71,6 +71,8 @@ export interface GdLevel {
   difficulty: string;
   /** GD's length class; passed back when linking a level found online. */
   length?: number;
+  /** Marked by the player, e.g. an unrated wave challenge. */
+  challenge?: boolean;
 }
 
 /** An unlinked GD clip with the importer's guess (level ID 0 = a name only). */
@@ -189,6 +191,10 @@ export const gdImport = () => invoke<{ rows: ImportRow[]; levels: GdLevel[] }>("
 export const gdSearch = (query: string) => invoke<{ levels: GdLevel[]; archive: boolean }>("gd_search", { query });
 /** Replace a level known by name only (negative ID) with a real one. */
 export const gdConfirmLevel = (nameOnlyId: number, level: GdLevel) => invoke<void>("gd_confirm_level", { nameOnlyId, level });
+/** Put clips under another level. `remember` when theirs is a copy of it, so it keeps going there. */
+export const gdSetLevel = (clipIds: number[], level: GdLevel, remember: boolean) =>
+  invoke<void>("gd_set_level", { clipIds, level, remember });
+export const gdSetChallenge = (levelId: number, on: boolean) => invoke<void>("gd_set_challenge", { levelId, on });
 export const gdLinkClips = (links: GdLink[]) => invoke<number>("gd_link_clips", { links });
 export const getSettings = () => invoke<Settings>("get_settings");
 export const setSourceDir = (path: string) => invoke<void>("set_source_dir", { path });

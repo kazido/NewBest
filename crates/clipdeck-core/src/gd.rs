@@ -67,10 +67,11 @@ impl Capture {
     /// The run as players say it: "100%" for a completion, "34-87%" for a run
     /// from a start position, "49%" otherwise.
     pub fn run_label(&self) -> String {
-        if self.result == "completed" {
+        if self.result == "completed" && self.start_percent == 0 {
             "100%".to_string()
         } else if self.start_percent > 0 {
-            format!("{}-{}%", self.start_percent, self.end_percent)
+            let end = if self.result == "completed" { 100 } else { self.end_percent };
+            format!("{}-{end}%", self.start_percent)
         } else {
             format!("{}%", self.end_percent)
         }
@@ -86,6 +87,7 @@ impl Capture {
                 stars: self.stars,
                 length: self.length,
                 difficulty: self.difficulty.clone(),
+                challenge: false,
             },
             attempt: Some(self.attempt),
             start_percent: Some(self.start_percent),
@@ -143,6 +145,7 @@ impl From<LevelLine> for GdLevel {
             stars: l.stars,
             length: l.length,
             difficulty: l.difficulty,
+            challenge: false,
         }
     }
 }

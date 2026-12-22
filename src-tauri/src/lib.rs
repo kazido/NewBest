@@ -200,6 +200,8 @@ pub fn run() {
             commands::library::gd_import,
             commands::library::gd_search,
             commands::library::gd_confirm_level,
+            commands::library::gd_set_level,
+            commands::library::gd_set_challenge,
             obs::own_obs_status,
             stream_share::streaming_info,
             stream_share::set_stream_share,

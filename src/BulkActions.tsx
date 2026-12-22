@@ -7,6 +7,7 @@ export function SelectionBar({
   allFavorite,
   onFavorite,
   onGame,
+  onLevel,
   onMove,
   onTags,
   onDelete,
@@ -16,6 +17,8 @@ export function SelectionBar({
   allFavorite: boolean;
   onFavorite: () => void;
   onGame: () => void;
+  /** Only when every selected clip is a Geometry Dash one. */
+  onLevel?: () => void;
   onMove: () => void;
   onTags: () => void;
   onDelete: () => void;
@@ -26,6 +29,7 @@ export function SelectionBar({
       <strong>{count} selected</strong>
       <button onClick={onFavorite}>{allFavorite ? "Remove favorites" : "Favorite"}</button>
       <button onClick={onGame}>Set game…</button>
+      {onLevel && <button onClick={onLevel}>Set level…</button>}
       <button onClick={onMove}>Move to…</button>
       <button onClick={onTags}>Add tags…</button>
       <button className="sel-delete" onClick={onDelete}>

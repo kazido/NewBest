@@ -89,6 +89,30 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX gd_runs_level ON gd_runs(level_id);",
     // 11: a level's difficulty as the game shows it ("Insane", "Extreme Demon")
     "ALTER TABLE gd_levels ADD COLUMN difficulty TEXT NOT NULL DEFAULT '';",
+    // 12: challenge levels; copies the player pointed at another level; local
+    // copies (which the game gives ID 0) become their own name-only level; and
+    // a start position run is never a completion
+    "ALTER TABLE gd_levels ADD COLUMN challenge INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE gd_aliases (
+        source_id INTEGER NOT NULL,
+        name      TEXT NOT NULL COLLATE NOCASE DEFAULT '',
+        creator   TEXT NOT NULL COLLATE NOCASE DEFAULT '',
+        target_id INTEGER NOT NULL,
+        PRIMARY KEY (source_id, name, creator)
+    );
+    INSERT INTO gd_levels (level_id, level_name, creator, stars, level_length, last_played_ms, difficulty)
+        SELECT (SELECT MIN(COALESCE(MIN(level_id), 0), 0) - 1 FROM gd_levels),
+               level_name, creator, stars, level_length, last_played_ms, difficulty
+        FROM gd_levels WHERE level_id = 0;
+    UPDATE gd_runs SET level_id = (SELECT MIN(level_id) FROM gd_levels) WHERE level_id = 0;
+    DELETE FROM gd_levels WHERE level_id = 0;
+    DELETE FROM clip_tags
+        WHERE tag_id IN (SELECT id FROM tags WHERE name = 'Completion')
+          AND clip_id IN (SELECT clip_id FROM gd_runs WHERE practice = 1 OR start_pos = 1 OR start_percent > 0);
+    UPDATE clips SET title = substr(title, 1, length(title) - 4)
+            || (SELECT start_percent FROM gd_runs WHERE clip_id = clips.id) || '-100%'
+        WHERE title LIKE '% 100#%' ESCAPE '#'
+          AND id IN (SELECT clip_id FROM gd_runs WHERE start_percent > 0 AND end_percent = 100);",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
@@ -98,8 +122,26 @@ pub fn open(path: &Path) -> Result<Connection> {
     let mut conn = Connection::open(path)?;
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "foreign_keys", "ON")?;
+    backup_before_migrating(&conn, path)?;
     migrate(&mut conn)?;
     Ok(conn)
+}
+
+/// Keeps a copy of an existing library as it was before a schema change.
+fn backup_before_migrating(conn: &Connection, path: &Path) -> Result<()> {
+    let done: usize = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if done == 0 || done >= MIGRATIONS.len() {
+        return Ok(());
+    }
+    let backup = path.with_file_name(format!("clipdeck-before-v{}.db", MIGRATIONS.len()));
+    if !backup.exists() {
+        // Written aside first, so a half-written copy is never taken for a backup.
+        let partial = backup.with_extension("partial");
+        let _ = std::fs::remove_file(&partial);
+        conn.execute("VACUUM INTO ?1", [partial.to_string_lossy()])?;
+        std::fs::rename(&partial, &backup)?;
+    }
+    Ok(())
 }
 
 fn migrate(conn: &mut Connection) -> Result<()> {

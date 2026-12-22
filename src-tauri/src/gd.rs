@@ -140,8 +140,13 @@ fn trim_to_attempt(app: &AppHandle, id: i64, c: &Capture, saved_at_ms: i64) -> R
     if !c.level_name.is_empty() {
         let _ = library.set_title(new_id, &format!("{} {run}", c.level_name));
     }
-    if let Err(e) = library.set_gd_run(new_id, &c.to_run(), c.end_ms) {
-        eprintln!("could not save the run for clip {new_id}: {e}");
+    match library.set_gd_run(new_id, &c.to_run(), c.end_ms) {
+        // A copy pointed at another level is named after that one.
+        Ok(level) if level.name != c.level_name => {
+            let _ = library.set_title(new_id, &format!("{} {run}", level.name));
+        }
+        Ok(_) => {}
+        Err(e) => eprintln!("could not save the run for clip {new_id}: {e}"),
     }
     if clip.game.is_none() {
         let _ = library.set_game(new_id, Some(GAME_NAME));

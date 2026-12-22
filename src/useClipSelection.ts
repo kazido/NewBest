@@ -11,6 +11,8 @@ export interface Selection {
   askDelete: (clip: Clip) => void;
   /** Ask where to move this clip (or the whole selection, if it is part of it). */
   askMove: (clip: Clip) => void;
+  /** Ask which Geometry Dash level this clip (or the selection) belongs to. */
+  askLevel: (clip: Clip) => void;
   /** Begin dragging this clip (or the whole selection) towards a folder. */
   startDrag: (clip: Clip, e: React.MouseEvent) => void;
 }
@@ -20,6 +22,7 @@ export function useClipSelection(shownClips: Clip[], rootDir: string, currentDir
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const anchor = useRef<number | null>(null);
   const [toDelete, setToDelete] = useState<Clip[] | null>(null);
+  const [toLevel, setToLevel] = useState<Clip[] | null>(null);
   const chosen = shownClips.filter((c) => selected.has(c.id));
   const copyClips = useCopyClips();
   const { drag, startDrag, chooseAndMove, moveInto } = useClipMoves(rootDir, currentDir, selected, () => {
@@ -65,6 +68,7 @@ export function useClipSelection(shownClips: Clip[], rootDir: string, currentDir
     toggle,
     askDelete: (clip) => setToDelete(selected.has(clip.id) ? chosen : [clip]),
     askMove: (clip) => chooseAndMove(selected.has(clip.id) ? chosen : [clip]),
+    askLevel: (clip) => setToLevel(selected.has(clip.id) ? chosen : [clip]),
     startDrag,
   };
 
@@ -98,5 +102,5 @@ export function useClipSelection(shownClips: Clip[], rootDir: string, currentDir
   }
 
   return { selected, setSelected, chosen, selection, drag, chooseAndMove, moveInto,
-    toDelete, setToDelete, favoriteSelected };
+    toDelete, setToDelete, toLevel, setToLevel, favoriteSelected };
 }

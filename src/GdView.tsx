@@ -5,6 +5,7 @@ import {
   gdFaces,
   gdLevelClips,
   gdOverview,
+  gdSetChallenge,
   listClips,
   onLiveEvent,
   type Clip,
@@ -12,7 +13,7 @@ import {
   type GdOverview,
 } from "./api";
 import { GdConfirmLevel } from "./GdConfirmLevel";
-import { formatDate, formatDuration, formatRun, plural } from "./format";
+import { formatDate, formatDuration, formatRun, isCompletion, plural } from "./format";
 import { GdBanner } from "./GdBanner";
 import { GdColumns } from "./GdColumns";
 import { Difficulty, type Faces } from "./GdDifficulty";
@@ -168,6 +169,18 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             {level.level.creator && <span className="muted">by {level.level.creator}</span>}
             {level.level.levelId < 0 && <GdConfirmLevel level={level.level} faces={faces} onDone={onOpenPage} />}
             <Difficulty name={level.level.difficulty} faces={faces} />
+            <label className="gd-challenge">
+              <input
+                type="checkbox"
+                checked={level.level.challenge ?? false}
+                onChange={(e) =>
+                  gdSetChallenge(level.level.levelId, e.target.checked)
+                    .then(reload)
+                    .catch((err) => setProblem(errorMessage(err)))
+                }
+              />
+              Challenge
+            </label>
             <BestBar percent={level.bestPercent} />
             <span className="muted small">
               {plural(level.clips, "clip")}
@@ -223,7 +236,7 @@ const BANNER_MIN_BIT_RATE = 20_000_000;
 /** Completions first, then runs best first, then clips that only know their level. */
 function groupRuns(clips: Clip[]): { title: string; clips: Clip[] }[] {
   // Practice and start-position completions are runs, not completions of the level.
-  const completions = clips.filter((c) => c.run?.result === "completed" && !c.run.practice && !c.run.startPos);
+  const completions = clips.filter((c) => c.run && isCompletion(c.run));
   const runs = clips
     .filter((c) => c.run && !completions.includes(c) && (c.run.endPercent !== null || c.run.result === "completed"))
     .sort((a, b) => runEnd(b) - runEnd(a) || b.createdAtMs - a.createdAtMs);
@@ -318,7 +331,7 @@ function RunCard({
         {renaming ? (
           <input {...renameInput} />
         ) : (
-          <span className={run?.result === "completed" ? "gd-run-label done" : "gd-run-label"}>{label ?? clip.title}</span>
+          <span className={run && isCompletion(run) ? "gd-run-label done" : "gd-run-label"}>{label ?? clip.title}</span>
         )}
         <span className="muted small">
           {run?.attempt != null && `Attempt ${run.attempt} · `}

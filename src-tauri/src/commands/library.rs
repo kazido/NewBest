@@ -815,6 +815,24 @@ pub async fn gd_confirm_level(
     blocking(move || library.confirm_gd_level(name_only_id, &level)).await
 }
 
+/// Put clips under another level. See `Library::set_gd_level`.
+#[tauri::command]
+pub async fn gd_set_level(
+    state: State<'_, AppState>,
+    clip_ids: Vec<i64>,
+    level: clipdeck_core::library::GdLevel,
+    remember: bool,
+) -> CommandResult<()> {
+    let library = state.library.clone();
+    blocking(move || library.set_gd_level(&clip_ids, &level, remember)).await
+}
+
+#[tauri::command]
+pub async fn gd_set_challenge(state: State<'_, AppState>, level_id: i64, on: bool) -> CommandResult<()> {
+    let library = state.library.clone();
+    blocking(move || library.set_gd_challenge(level_id, on)).await
+}
+
 /// Link the clips chosen in the importer.
 #[tauri::command]
 pub async fn gd_link_clips(state: State<'_, AppState>, links: Vec<clipdeck_core::gd_import::GdLink>) -> CommandResult<usize> {

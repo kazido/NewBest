@@ -136,6 +136,7 @@ pub fn official_levels() -> Vec<GdLevel> {
             stars: 0,
             length: 0,
             difficulty: difficulty.to_string(),
+            challenge: false,
         })
         .collect()
 }
@@ -163,6 +164,7 @@ pub fn suggest(mut clips: Vec<Clip>, known: &[GdLevel]) -> Vec<ImportRow> {
                     stars: 0,
                     length: 0,
                     difficulty: String::new(),
+                    challenge: false,
                 });
                 (level, guess)
             }
@@ -270,6 +272,7 @@ fn levels_in_save(xml: &str) -> Vec<GdLevel> {
                 stars,
                 length: value(level, "k23").and_then(|v| v.parse().ok()).unwrap_or(0),
                 difficulty: difficulty(demon, value(level, "k76").and_then(|v| v.parse().ok()).unwrap_or(0), stars),
+                challenge: false,
             })
         })
         .collect()
@@ -339,7 +342,7 @@ mod tests {
 
     #[test]
     fn known_names_win_and_sessions_fill_unticked() {
-        let level = |id, name: &str| GdLevel { level_id: id, name: name.into(), creator: String::new(), stars: 0, length: 0, difficulty: String::new() };
+        let level = |id, name: &str| GdLevel { level_id: id, name: name.into(), creator: String::new(), stars: 0, length: 0, difficulty: String::new(), challenge: false };
         let known = [level(1, "Level 2"), level(2, "The End"), level(3, "1")];
         let (l, rest) = find_known("level 2 34-87", &known).unwrap();
         assert_eq!((l.level_id, parse_title(&rest).end_percent), (1, Some(87)));

@@ -105,7 +105,12 @@ export function timeAgo(ms: number, now = Date.now()): string {
 
 /** A run as players say it: "100%", "34-87%" from a start position, "49%". Null if unknown. */
 export function formatRun(run: { result: string | null; startPercent: number | null; endPercent: number | null }): string | null {
-  if (run.result === "completed") return "100%";
-  if (run.endPercent === null) return null;
-  return run.startPercent ? `${run.startPercent}-${run.endPercent}%` : `${run.endPercent}%`;
+  const end = run.result === "completed" ? 100 : run.endPercent;
+  if (end === null) return null;
+  return run.startPercent ? `${run.startPercent}-${end}%` : `${end}%`;
+}
+
+/** The whole level beaten: not from a start position, and not in practice. */
+export function isCompletion(run: { result: string | null; startPercent: number | null; practice: boolean; startPos: boolean }) {
+  return run.result === "completed" && !run.practice && !run.startPos && !run.startPercent;
 }

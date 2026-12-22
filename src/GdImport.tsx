@@ -23,6 +23,8 @@ interface Draft {
   levelName: string;
   /** The level chosen in the online search; counts while the name still matches. */
   picked: GdLevel | null;
+  /** The Challenge box; null keeps what the level already says. */
+  challenge: boolean | null;
   start: string;
   end: string;
 }
@@ -107,6 +109,7 @@ export function GdImport({ onDone }: { onDone: () => void }) {
             include: row.fromSession || row.level === null ? false : null,
             levelName: row.level?.name ?? "",
             picked: null,
+            challenge: null,
             start: row.startPercent ? String(row.startPercent) : "",
             end: percentText(row.endPercent),
           })),
@@ -163,7 +166,7 @@ export function GdImport({ onDone }: { onDone: () => void }) {
   async function link() {
     const links: GdLink[] = ready.map((d) => ({
       clipId: d.row.clip.id,
-      level: matchFor(d).level,
+      level: { ...matchFor(d).level, challenge: isChallenge(d) },
       startPercent: parsePercent(d.start) ?? null,
       endPercent: parsePercent(d.end) ?? null,
     }));
@@ -186,6 +189,8 @@ export function GdImport({ onDone }: { onDone: () => void }) {
     );
     setSearch({ indexes, name });
   }
+
+  const isChallenge = (d: Draft) => d.challenge ?? matchFor(d).level.challenge ?? false;
 
   const offered = [...levels, ...picks.filter((p) => !levels.some((l) => l.levelId === p.levelId))];
 
@@ -268,6 +273,16 @@ export function GdImport({ onDone }: { onDone: () => void }) {
                     <SearchButton onClick={() => setSearch({ indexes: [i], name: d.levelName })} />
                     <span className="gd-import-face">{level && <Difficulty name={level.difficulty} faces={faces} />}</span>
                     {found && <MatchNote match={found} onChoose={() => chooseFor(i)} />}
+                    {found && (
+                      <label className="gd-challenge">
+                        <input
+                          type="checkbox"
+                          checked={isChallenge(d)}
+                          onChange={(e) => edit([i], { challenge: e.target.checked, include: e.target.checked || d.include })}
+                        />
+                        Challenge
+                      </label>
+                    )}
                   </span>
                   <span className="gd-import-run">
                     <input

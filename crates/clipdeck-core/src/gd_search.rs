@@ -157,6 +157,7 @@ fn parse_official(body: &str) -> Vec<GdLevel> {
                 stars,
                 length: number("15"),
                 difficulty: difficulty(face, stars),
+                challenge: false,
             })
         })
         .collect()
@@ -223,6 +224,7 @@ fn parse_archive(body: &str, query: &str) -> serde_json::Result<Vec<GdLevel>> {
                 stars,
                 length: h.cache_length.unwrap_or(0),
                 difficulty: difficulty(face, stars),
+                challenge: false,
             })
         })
         .collect())

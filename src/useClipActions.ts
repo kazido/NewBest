@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMenu } from "./ContextMenu";
 import { useCopyClips, useNotice } from "./Notice";
+import { isGdClip } from "./gdLevelMatch";
 import { errorMessage, renameClip, revealInFolder, setFavorite, type Clip } from "./api";
 import type { Selection } from "./useClipSelection";
 
@@ -44,6 +45,7 @@ export function useClipActions(
       { label: "Rename", onClick: startRename, hint: "F2" },
       { label: isSelected ? "Deselect" : "Select", onClick: () => selection.toggle(clip) },
       { label: "Move to…", onClick: () => selection.askMove(clip) },
+      ...(isGdClip(clip) ? [{ label: "Set level…", onClick: () => selection.askLevel(clip) }] : []),
       { label: "Show in folder", onClick: () => revealInFolder(clip.path).catch((err) => notify(errorMessage(err), "bad")) },
       {
         label: isSelected && selection.ids.size > 1 ? `Delete ${selection.ids.size} selected…` : "Delete…",

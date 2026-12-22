@@ -3,6 +3,8 @@ import { useNotice } from "./Notice";
 import * as mpv from "./mpv";
 import { ConfirmDelete, GameDialog, SelectionBar, TagDialog } from "./BulkActions";
 import { deleteClips, errorMessage, setClipGame, setClipTags, type Clip } from "./api";
+import { GdSetLevelDialog } from "./GdSetLevelDialog";
+import { isGdClip } from "./gdLevelMatch";
 import type { useClipSelection } from "./useClipSelection";
 
 /** What appears around a page of clips while selecting: the bar, its dialogs, the
@@ -17,7 +19,7 @@ export function SelectionTools({
   /** Reload the lists after clips were removed. */
   onRefresh: () => void;
 }) {
-  const { selected, setSelected, chosen, drag, chooseAndMove, toDelete, setToDelete, favoriteSelected } = tools;
+  const { selected, setSelected, chosen, drag, chooseAndMove, toDelete, setToDelete, toLevel, setToLevel, favoriteSelected } = tools;
   const [pickingGame, setPickingGame] = useState(false);
   const [pickingTags, setPickingTags] = useState(false);
   const notify = useNotice();
@@ -39,10 +41,22 @@ export function SelectionTools({
           allFavorite={chosen.every((c) => c.favorite)}
           onFavorite={() => favoriteSelected().catch((e) => notify(errorMessage(e), "bad"))}
           onGame={() => setPickingGame(true)}
+          onLevel={chosen.every(isGdClip) ? () => setToLevel(chosen) : undefined}
           onMove={() => chooseAndMove(chosen)}
           onTags={() => setPickingTags(true)}
           onDelete={() => setToDelete(chosen)}
           onClear={() => setSelected(new Set())}
+        />
+      )}
+      {toLevel && (
+        <GdSetLevelDialog
+          clips={toLevel}
+          onClose={() => setToLevel(null)}
+          onDone={() => {
+            setToLevel(null);
+            setSelected(new Set());
+            onRefresh();
+          }}
         />
       )}
       {toDelete && (

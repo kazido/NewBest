@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { gdSearch, type GdLevel } from "./api";
+import { gdSearch, type Clip, type GdLevel } from "./api";
+
+export const isGdClip = (clip: Clip) => clip.run !== null || clip.game === "Geometry Dash";
 
 /** Level names compare without case, spaces or punctuation ("Cant Let Go" is "Can't let go"). */
 const plain = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "") || name.trim().toLowerCase();
