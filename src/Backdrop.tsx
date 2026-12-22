@@ -1,5 +1,8 @@
-/** Faint outline shapes and a soft glow behind every page. Still on purpose.
- *  Colors come from the theme; see styles/backdrop.css. */
+import { useEffect, useRef, type RefObject } from "react";
+
+/** Faint outline shapes and a soft glow behind every page. Near the mouse the
+ *  shapes light up, and they drift a little against it. Nothing runs while the
+ *  mouse is still. Colors come from the theme; see styles/backdrop.css. */
 
 interface Shape {
   kind: "squares" | "triangle" | "square";
@@ -26,20 +29,93 @@ const SHAPES: Shape[] = [
   { kind: "squares", x: 94, y: 72, size: 170, turn: 20, opacity: 0.2 },
 ];
 
+/** How far the shapes drift, in pixels, with the mouse at the page's edge. */
+const DRIFT = 14;
+
 export function Backdrop() {
+  const root = useRef<HTMLDivElement>(null);
+  useMouseReaction(root);
   return (
-    <div className="backdrop" aria-hidden="true">
-      <svg>
-        {SHAPES.map((s, i) => (
-          <svg key={i} x={`${s.x}%`} y={`${s.y}%`} overflow="visible">
-            <g transform={`rotate(${s.turn})`} opacity={s.opacity}>
-              <Outline kind={s.kind} size={s.size} />
-            </g>
-          </svg>
-        ))}
-      </svg>
+    <div ref={root} className="backdrop" aria-hidden="true">
+      <div className="backdrop-shapes">
+        <Shapes className="backdrop-base" />
+        <Shapes className="backdrop-lit" />
+      </div>
     </div>
   );
+}
+
+function Shapes({ className }: { className: string }) {
+  return (
+    <svg className={className}>
+      {SHAPES.map((s, i) => (
+        <svg key={i} x={`${s.x}%`} y={`${s.y}%`} overflow="visible">
+          <g transform={`rotate(${s.turn})`} opacity={s.opacity}>
+            <Outline kind={s.kind} size={s.size} />
+          </g>
+        </svg>
+      ))}
+    </svg>
+  );
+}
+
+/** Hands the mouse position to the style sheet, at most 60 times a second
+ *  (fast screens would repaint far more often) and without re-rendering. */
+function useMouseReaction(root: RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let frame = 0;
+    let x = 0;
+    let y = 0;
+    let drawn = 0;
+
+    const draw = (now: number) => {
+      if (now - drawn < 15) {
+        frame = requestAnimationFrame(draw);
+        return;
+      }
+      drawn = now;
+      frame = 0;
+      const box = el.getBoundingClientRect();
+      if (box.width === 0 || !document.hasFocus()) return; // hidden, or in the background
+      const still = reduced.matches || document.documentElement.dataset.motion === "off";
+      // -1 at one edge of the page, 1 at the other.
+      const drift = (at: number, size: number) =>
+        still ? 0 : -DRIFT * Math.max(-1, Math.min(1, (at / size) * 2 - 1));
+      const left = x - box.left;
+      const top = y - box.top;
+      const dx = drift(left, box.width);
+      const dy = drift(top, box.height);
+      el.style.setProperty("--drift-x", `${dx}px`);
+      el.style.setProperty("--drift-y", `${dy}px`);
+      // The light is measured on the shapes, which have just moved.
+      el.style.setProperty("--light-x", `${left - dx}px`);
+      el.style.setProperty("--light-y", `${top - dy}px`);
+      el.classList.add("lit");
+    };
+    const move = (e: PointerEvent) => {
+      x = e.clientX;
+      y = e.clientY;
+      frame ||= requestAnimationFrame(draw);
+    };
+    const leave = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      el.classList.remove("lit");
+    };
+
+    window.addEventListener("pointermove", move);
+    document.documentElement.addEventListener("pointerleave", leave);
+    window.addEventListener("blur", leave);
+    return () => {
+      leave();
+      window.removeEventListener("pointermove", move);
+      document.documentElement.removeEventListener("pointerleave", leave);
+      window.removeEventListener("blur", leave);
+    };
+  }, [root]);
 }
 
 /** One shape, centred on the origin. */
