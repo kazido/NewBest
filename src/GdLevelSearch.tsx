@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { errorMessage, gdSearch, type GdLevel } from "./api";
-import { Difficulty, type Faces } from "./GdView";
+import { Difficulty, type Faces } from "./GdDifficulty";
 
 /** Find any level online by name or ID, and pick one. */
 export function GdLevelSearch({

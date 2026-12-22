@@ -36,6 +36,7 @@ import { CleanupView } from "./CleanupView";
 import { PlayerView } from "./PlayerView";
 import { TitleBar } from "./TitleBar";
 import { useUiScale } from "./useUiScale";
+import { Backdrop } from "./Backdrop";
 import { useFont, useFxQuality, useMotion, useTheme } from "./useTheme";
 import { GuideView } from "./GuideView";
 import { Tour } from "./Tour";
@@ -320,6 +321,8 @@ export default function App() {
   useEffect(() => setMpvProblem(null), [openClipId]);
 
   const inPlayer = openClip !== null && mpvProblem === null;
+  // The page is see-through where mpv draws behind it.
+  const showingVideo = inPlayer || (view === "cleanup" && cleanupPlaying && mpvProblem === null);
 
   if (obs.starting && settings?.sourceDir !== null && !error) {
     const connected = obs.status?.state === "connected";
@@ -427,7 +430,8 @@ export default function App() {
         </div>
       </nav>
 
-      <main className={inPlayer || (view === "cleanup" && cleanupPlaying && mpvProblem === null) ? "content player-open" : "content"}>
+      <main className={showingVideo ? "content player-open" : "content"}>
+        {!showingVideo && <Backdrop />}
         {error && (
           <div className="banner">
             <span>{error}</span>

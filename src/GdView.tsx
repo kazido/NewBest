@@ -12,13 +12,12 @@ import {
 } from "./api";
 import { formatDate, formatDuration, formatRun, plural } from "./format";
 import { GdBanner } from "./GdBanner";
+import { GdColumns } from "./GdColumns";
+import { Difficulty, type Faces } from "./GdDifficulty";
 import { SelectionTools } from "./SelectionTools";
 import { useClipActions } from "./useClipActions";
 import { useClipSelection, type Selection } from "./useClipSelection";
 import { holdTransition, type GdPage } from "./navigation";
-
-/** Pictures of the difficulty faces by difficulty name. */
-export type Faces = Record<string, string>;
 
 interface Props {
   /** The level page open, or null for the section's front page. */
@@ -125,7 +124,18 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             clip hotkey while you play a level.
           </p>
         ) : (
-          <div className={latest ? "gd-levels gd-home-body" : "gd-levels"}>
+          <GdColumns
+            className={latest ? "gd-home-body" : undefined}
+            levels={overview.levels}
+            completions={overview.latestCompletions}
+            faces={faces}
+            onOpenLevel={onOpenPage}
+            onOpenClip={(clip, list) => {
+              onOrder(list);
+              onOpenClip(clip);
+            }}
+          >
+          <div className="gd-levels">
             {overview.levels.map((l) => (
               <LevelCard key={l.level.levelId} level={l} faces={faces} onOpen={() => onOpenPage(l.level.levelId)} />
             ))}
@@ -140,6 +150,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               </button>
             )}
           </div>
+          </GdColumns>
         )}
       </div>
     );
@@ -221,15 +232,6 @@ const runEnd = (c: Clip) => (c.run?.result === "completed" ? 100 : (c.run?.endPe
 
 function Cover({ path }: { path: string | null }) {
   return <span className="gd-cover">{path && <img src={fileUrl(path)} alt="" loading="lazy" />}</span>;
-}
-
-/** The game's own face for a difficulty, or its name when there is no picture. */
-export function Difficulty({ name, faces }: { name: string; faces: Faces | null }) {
-  if (!name || !faces) return null; // faces: still loading
-  // "Unrated Hard" has the same face as "Hard".
-  const face = faces[name.replace("Unrated ", "")];
-  if (!face) return <span className="muted small">{name}</span>;
-  return <img className="gd-face" src={fileUrl(face)} alt={name} title={name} draggable={false} />;
 }
 
 function BestBar({ percent }: { percent: number | null }) {

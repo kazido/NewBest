@@ -178,6 +178,9 @@ pub struct GdOverview {
     /// GD clips not linked to a level (older clips, one-off clips).
     pub unlinked: i64,
     pub unlinked_cover: Option<String>,
+    /// The newest full runs, at most three. Practice and start-position ones
+    /// don't count, as in `GdLevelSummary::completions`.
+    pub latest_completions: Vec<Clip>,
 }
 
 /// The run a clip shows. A clip saved with Alt+S while in a level knows only
@@ -646,7 +649,16 @@ impl Library {
             [crate::gd::GAME_NAME],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
-        Ok(GdOverview { levels, unlinked, unlinked_cover })
+        let latest_completions = conn
+            .prepare(&format!(
+                "SELECT {CLIP_COLUMNS} FROM {CLIP_FROM}
+                 WHERE status != 'missing' AND pending_delete = 0 AND gd_runs.result = 'completed'
+                       AND gd_runs.practice = 0 AND gd_runs.start_pos = 0
+                 ORDER BY created_at_ms DESC, id DESC LIMIT 3"
+            ))?
+            .query_map([], clip_from_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(GdOverview { levels, unlinked, unlinked_cover, latest_completions })
     }
 
     /// The clips of one level, or with None the GD clips not linked to a level.
@@ -1463,6 +1475,7 @@ mod gd_tests {
         assert_eq!(overview.levels.len(), 1);
         assert_eq!((overview.levels[0].clips, overview.levels[0].best_percent), (1, Some(49)));
         assert_eq!(overview.unlinked, 1);
+        assert!(overview.latest_completions.is_empty(), "a 49% run is not a completion");
         assert_eq!(library.gd_level_clips(Some(7)).unwrap().len(), 1);
         assert_eq!(library.gd_level_clips(None).unwrap()[0].id, other);
 

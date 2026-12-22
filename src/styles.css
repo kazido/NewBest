@@ -8,7 +8,9 @@
 @import "./styles/cleanup.css";
 @import "./styles/guide.css";
 @import "./styles/gd.css";
+@import "./styles/gd-columns.css";
 @import "./styles/popups.css";
+@import "./styles/backdrop.css";
 @import "./styles/effects.css";
 @import "./styles/motion.css";
 @import "./styles/fonts.css";

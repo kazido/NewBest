@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { errorMessage, fileUrl, gdFaces, gdImport, gdLinkClips, type GdLevel, type GdLink, type ImportRow } from "./api";
 import { formatDate, formatDuration, plural } from "./format";
 import { GdLevelSearch } from "./GdLevelSearch";
-import { Difficulty, type Faces } from "./GdView";
+import { Difficulty, type Faces } from "./GdDifficulty";
 import { holdTransition } from "./navigation";
 import { useNotice } from "./Notice";
 
