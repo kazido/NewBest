@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use clipdeck_core::library::ObsSettings;
 use clipdeck_core::obs::{self, ObsClient, ObsConfig, ObsEvent, ObsStatus};
+use clipdeck_core::obs_mark;
 use clipdeck_core::own_obs::{self, OwnObs};
 use clipdeck_core::recording::{self, Hardware, Priority, Quality, Recording};
 use serde::Serialize;
@@ -134,6 +135,18 @@ pub fn autostart(app: &AppHandle) {
     });
 }
 
+/// ClipDeck is quitting: close its own OBS too. An installed OBS is left alone.
+pub fn quit(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    // Stop listening first, so closing OBS doesn't announce "Not recording".
+    if let Some(client) = state.obs.lock().unwrap().as_ref() {
+        client.stop();
+    }
+    state.own_obs.quit();
+    // In case it is still open, e.g. with a dialog on screen.
+    obs_mark::unmark(state.own_obs.root());
+}
+
 /// True when ClipDeck is connected to OBS (and so hears about saves directly).
 pub fn is_connected(app: &AppHandle) -> bool {
     let state = app.state::<AppState>();
@@ -177,11 +190,18 @@ pub fn set_obs_settings(
     state: State<'_, AppState>,
     settings: ObsSettings,
 ) -> CommandResult<()> {
+    let was_own = state.library.obs_settings().is_ok_and(|s| s.own);
     state
         .library
         .set_obs_settings(&settings)
         .map_err(|e| e.to_string())?;
     connect(&app);
+    // Switched to the installed OBS: close ClipDeck's, which has no tray icon
+    // of its own to close it from and would go on recording unseen.
+    if was_own && !settings.own {
+        let app = app.clone();
+        std::thread::spawn(move || app.state::<AppState>().own_obs.quit());
+    }
     Ok(())
 }
 

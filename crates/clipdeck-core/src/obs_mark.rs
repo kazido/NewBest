@@ -1,6 +1,7 @@
 //! Makes ClipDeck's own OBS recognisable beside an installed one: its windows
-//! (taskbar, Alt+Tab, title bar) and tray icon get ClipDeck's icon with a
-//! record dot. Set from outside while it runs; OBS's files are not touched.
+//! (taskbar, Alt+Tab, title bar) get ClipDeck's icon with a record dot, and its
+//! tray icon is removed (ClipDeck's opens it). Done from outside while it runs;
+//! OBS's files are not touched.
 
 #[cfg(not(windows))]
 use std::path::Path;
@@ -11,7 +12,7 @@ mod windows {
     use std::sync::{Mutex, OnceLock};
 
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
-    use windows_sys::Win32::UI::Shell::{Shell_NotifyIconW, NIF_ICON, NIF_SHOWTIP, NIF_TIP, NIM_MODIFY, NOTIFYICONDATAW};
+    use windows_sys::Win32::UI::Shell::{Shell_NotifyIconW, NIM_DELETE, NOTIFYICONDATAW};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateIconFromResourceEx, EnumWindows, GetClassNameW, SendMessageTimeoutW, HICON, ICON_BIG,
         ICON_SMALL, LR_DEFAULTCOLOR, SMTO_ABORTIFHUNG, WM_GETICON, WM_SETICON,
@@ -59,27 +60,24 @@ mod windows {
         }
     }
 
-    /// Qt's tray icon: it belongs to Qt's hidden message window, with ID 0.
-    fn set_tray_icon(window: HWND, icon: HICON) -> bool {
+    /// Remove Qt's tray icon (it belongs to Qt's hidden message window, with
+    /// ID 0), leaving ClipDeck's as the only one. Done from outside because
+    /// with OBS's own tray setting off, its window shows at every start. OBS
+    /// still thinks it has the icon, so it starts and minimizes hidden.
+    fn remove_tray_icon(window: HWND) -> bool {
         // SAFETY: an all-zero NOTIFYICONDATAW is valid; the fields used are set below.
         let mut data: NOTIFYICONDATAW = unsafe { std::mem::zeroed() };
         data.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
         data.hWnd = window;
-        // Qt registers a version 4 icon, which hides the tooltip without NIF_SHOWTIP.
-        data.uFlags = NIF_ICON | NIF_TIP | NIF_SHOWTIP;
-        data.hIcon = icon;
-        for (slot, unit) in data.szTip.iter_mut().zip("ClipDeck's OBS".encode_utf16()) {
-            *slot = unit;
-        }
         // SAFETY: a fully initialised structure.
-        unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) != 0 }
+        unsafe { Shell_NotifyIconW(NIM_DELETE, &data) != 0 }
     }
 
     /// What was marked, for checking.
     #[derive(Debug, Default)]
     pub struct Marked {
         pub windows: usize,
-        pub tray: bool,
+        pub tray_removed: bool,
     }
 
     /// True once ClipDeck is quitting. Held while marking, so a round already
@@ -90,8 +88,8 @@ mod windows {
         QUITTING.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Call regularly: OBS puts its own tray icon back when its state changes.
-    /// (The tray icon can't be read back, so it is set every time.)
+    /// Call regularly: OBS can put its tray icon back, e.g. after Explorer
+    /// restarts.
     pub fn mark(root: &Path) -> Marked {
         let done = quitting();
         if *done {
@@ -100,8 +98,8 @@ mod windows {
         apply(root, false)
     }
 
-    /// Call when ClipDeck quits. Its icons vanish with it, so the windows go
-    /// back to OBS's own. (The tray keeps a copy and needs nothing.)
+    /// Call when ClipDeck quits. Its icons vanish with it, so any OBS window
+    /// still open goes back to OBS's own.
     pub fn unmark(root: &Path) {
         let mut done = quitting();
         *done = true;
@@ -131,7 +129,7 @@ mod windows {
                     send(window, WM_SETICON, ICON_BIG as usize, 0);
                 }
             } else if tray {
-                search.marked.tray = set_tray_icon(window, small);
+                search.marked.tray_removed |= remove_tray_icon(window);
             } else {
                 set_window_icon(window, ICON_SMALL, small);
                 set_window_icon(window, ICON_BIG, big);
