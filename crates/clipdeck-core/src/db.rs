@@ -89,6 +89,13 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX gd_runs_level ON gd_runs(level_id);",
     // 11: a level's difficulty as the game shows it ("Insane", "Extreme Demon")
     "ALTER TABLE gd_levels ADD COLUMN difficulty TEXT NOT NULL DEFAULT '';",
+    // 12: the saved All Rated Extreme Demons List (see aredl.rs)
+    "CREATE TABLE aredl_ranks (
+        level_id   INTEGER NOT NULL,
+        two_player INTEGER NOT NULL,
+        rank       INTEGER,
+        PRIMARY KEY (level_id, two_player)
+    );",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
