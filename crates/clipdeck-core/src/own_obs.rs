@@ -234,7 +234,7 @@ impl OwnObs {
         if crate::games::wait_for_exit(&ids, Duration::from_secs(3)) {
             Ok(())
         } else {
-            Err("Could not close ClipDeck's OBS. Close it from its tray icon and try again.".into())
+            Err("Could not close ClipDeck's OBS. Use File > Exit in its window and try again.".into())
         }
     }
 }

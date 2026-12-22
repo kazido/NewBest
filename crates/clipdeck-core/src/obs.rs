@@ -414,7 +414,7 @@ pub fn launch_obs(exe: &Path, extra: &[&str]) -> std::io::Result<()> {
 /// If `window` is an OBS main window: the path of its obs64.exe, lowercase.
 // SAFETY: valid buffers with their true lengths; handles are closed.
 #[cfg(windows)]
-unsafe fn obs_main_window_exe(window: windows_sys::Win32::Foundation::HWND) -> Option<String> {
+pub(crate) unsafe fn obs_main_window_exe(window: windows_sys::Win32::Foundation::HWND) -> Option<String> {
     use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowTextW;
     let mut title = [0u16; 512];
     let len = GetWindowTextW(window, title.as_mut_ptr(), title.len() as i32);

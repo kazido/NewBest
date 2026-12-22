@@ -1,7 +1,8 @@
 //! Makes ClipDeck's own OBS recognisable beside an installed one: its windows
 //! (taskbar, Alt+Tab, title bar) get ClipDeck's icon with a record dot, and its
-//! tray icon is removed (ClipDeck's opens it). Done from outside while it runs;
-//! OBS's files are not touched.
+//! tray icon is removed (ClipDeck's opens it). Its close button is greyed out,
+//! because closing OBS stops clipping; minimizing hides it. All done from
+//! outside while it runs; OBS's files are not touched.
 
 #[cfg(not(windows))]
 use std::path::Path;
@@ -14,8 +15,9 @@ mod windows {
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
     use windows_sys::Win32::UI::Shell::{Shell_NotifyIconW, NIM_DELETE, NOTIFYICONDATAW};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateIconFromResourceEx, EnumWindows, GetClassNameW, SendMessageTimeoutW, HICON, ICON_BIG,
-        ICON_SMALL, LR_DEFAULTCOLOR, SMTO_ABORTIFHUNG, WM_GETICON, WM_SETICON,
+        CreateIconFromResourceEx, EnableMenuItem, EnumWindows, GetClassNameW, GetSystemMenu,
+        SendMessageTimeoutW, HICON, ICON_BIG, ICON_SMALL, LR_DEFAULTCOLOR, MF_BYCOMMAND, MF_ENABLED,
+        MF_GRAYED, SC_CLOSE, SMTO_ABORTIFHUNG, WM_GETICON, WM_SETICON,
     };
 
     static SMALL: &[u8] = include_bytes!("../assets/obs-mark-32.png");
@@ -57,6 +59,20 @@ mod windows {
         // Only when it differs, so nothing redraws every second.
         if send(window, WM_GETICON, which as usize, 0).is_some_and(|now| now != icon as usize) {
             send(window, WM_SETICON, which as usize, icon as isize);
+        }
+    }
+
+    /// The title bar's X (with Alt+F4 and the taskbar's Close). OBS has no way
+    /// to hide on close, and it can't be made to from outside, so it is greyed.
+    /// ClipDeck can still close OBS: that asks the window directly.
+    fn set_close_button(window: HWND, enabled: bool) {
+        let state = if enabled { MF_ENABLED } else { MF_GRAYED };
+        // SAFETY: the window's own menu handle; a stale window just fails.
+        unsafe {
+            let menu = GetSystemMenu(window, 0);
+            if !menu.is_null() {
+                EnableMenuItem(menu, SC_CLOSE, MF_BYCOMMAND | state);
+            }
         }
     }
 
@@ -123,6 +139,10 @@ mod windows {
                 return 1;
             }
             let (small, big) = icons();
+            // SAFETY: reads the window's title and owner.
+            if normal && unsafe { crate::obs::obs_main_window_exe(window) }.is_some() {
+                set_close_button(window, search.remove);
+            }
             if search.remove {
                 if normal {
                     send(window, WM_SETICON, ICON_SMALL as usize, 0);
