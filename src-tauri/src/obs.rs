@@ -226,7 +226,7 @@ pub fn show_obs(app: AppHandle) -> CommandResult<()> {
         return Ok(());
     }
     if target.running(&app.state::<AppState>().own_obs) {
-        return Err("OBS is running but its window could not be found. Use the OBS icon in the system tray.".into());
+        return Err("OBS is running but its window didn't open. Try again in a moment.".into());
     }
     target.launch()
 }

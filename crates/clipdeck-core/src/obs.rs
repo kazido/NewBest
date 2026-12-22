@@ -495,12 +495,18 @@ pub fn open_obs(_own: &Path) -> OpenObs {
 
 /// Bring OBS's main window to the front, even when it is hidden in the tray.
 /// With `only_in`, only an OBS run from that folder (ClipDeck's own OBS).
-/// Returns false when no OBS window was found.
+/// Returns false when no OBS window was found or it stayed hidden.
+///
+/// A hidden OBS has to show itself: a window shown from outside stays blank,
+/// because OBS still believes it is hidden and never draws it. So this acts as
+/// a click on OBS's tray icon, which works even with the icon removed
+/// (`obs_mark`).
 #[cfg(windows)]
 pub fn show_obs_window(only_in: Option<&Path>) -> bool {
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, IsIconic, SetForegroundWindow, ShowWindowAsync, SW_RESTORE, SW_SHOW,
+        EnumWindows, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetForegroundWindow,
+        ShowWindowAsync, SW_RESTORE,
     };
 
     struct Search {
@@ -529,11 +535,69 @@ pub fn show_obs_window(only_in: Option<&Path>) -> bool {
         if found.is_null() {
             return false;
         }
-        // Let OBS's UI thread process the visibility change just once.
-        let mode = if IsIconic(found) != 0 { SW_RESTORE } else { SW_SHOW };
-        ShowWindowAsync(found, mode);
+        if IsWindowVisible(found) == 0 {
+            let mut process_id = 0;
+            GetWindowThreadProcessId(found, &mut process_id);
+            if click_tray_icon(process_id) {
+                // Wait for it, so a second click cannot hide it again.
+                for _ in 0..40 {
+                    if IsWindowVisible(found) != 0 {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(25));
+                }
+            }
+        }
+        if IsIconic(found) != 0 {
+            ShowWindowAsync(found, SW_RESTORE);
+        }
         SetForegroundWindow(found);
-        true
+        IsWindowVisible(found) != 0
+    }
+}
+
+/// Send Qt's "tray icon was clicked" message to the OBS with this process ID.
+/// False when it has no tray icon window (OBS's tray setting is off, so it
+/// never started hidden).
+#[cfg(windows)]
+fn click_tray_icon(process_id: u32) -> bool {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM};
+    use windows_sys::Win32::UI::Shell::NIN_SELECT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        AllowSetForegroundWindow, EnumWindows, GetClassNameW, GetWindowThreadProcessId, PostMessageW,
+        WM_APP,
+    };
+    /// The message Qt asks Windows to send for its tray icons.
+    const QT_TRAY_MESSAGE: u32 = WM_APP + 101;
+
+    struct Search {
+        process_id: u32,
+        found: HWND,
+    }
+    unsafe extern "system" fn visit(window: HWND, search: LPARAM) -> i32 {
+        let search = &mut *(search as *mut Search);
+        let mut process_id = 0;
+        GetWindowThreadProcessId(window, &mut process_id);
+        if process_id == search.process_id {
+            let mut class = [0u16; 128];
+            let len = GetClassNameW(window, class.as_mut_ptr(), class.len() as i32);
+            if String::from_utf16_lossy(&class[..len.max(0) as usize]).contains("TrayIconMessageWindow") {
+                search.found = window;
+                return 0;
+            }
+        }
+        1
+    }
+
+    // SAFETY: `search` outlives the enumeration; the message carries only numbers.
+    unsafe {
+        let mut search = Search { process_id, found: std::ptr::null_mut() };
+        EnumWindows(Some(visit), &mut search as *mut Search as LPARAM);
+        if search.found.is_null() {
+            return false;
+        }
+        AllowSetForegroundWindow(process_id);
+        PostMessageW(search.found, QT_TRAY_MESSAGE, 0, NIN_SELECT as LPARAM) != 0
     }
 }
 
