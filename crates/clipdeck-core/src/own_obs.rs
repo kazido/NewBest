@@ -199,6 +199,24 @@ impl OwnObs {
         crate::recording::write(&self.profile_dir(), wanted)
     }
 
+    /// Ask it to quit because ClipDeck is quitting, and wait a while for that.
+    /// It is never forced: OBS finishes writing a clip being saved first, and
+    /// carries on doing so if ClipDeck stops waiting.
+    pub fn quit(&self) {
+        let ids = crate::games::processes_in("obs64.exe", &self.root);
+        if ids.is_empty() {
+            return;
+        }
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        // While OBS is still starting it has no window to ask yet.
+        while !crate::obs::close_obs_window(&self.root) && std::time::Instant::now() < deadline {
+            if crate::games::wait_for_exit(&ids, Duration::from_millis(250)) {
+                return; // it quit by itself
+            }
+        }
+        crate::games::wait_for_exit(&ids, deadline.saturating_duration_since(std::time::Instant::now()));
+    }
+
     /// Close it (politely first) and wait until it has quit.
     pub fn close(&self) -> Result<(), String> {
         let ids = crate::games::processes_in("obs64.exe", &self.root);

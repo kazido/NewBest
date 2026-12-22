@@ -225,7 +225,11 @@ pub fn run() {
                 gd::clear_status();
                 if let Some(state) = app.try_state::<state::AppState>() {
                     let _ = state.library.clear_pending_deletes();
-                    clipdeck_core::obs_mark::unmark(state.own_obs.root());
+                    // Closing OBS takes a moment: don't leave frozen windows up.
+                    for window in app.webview_windows().values() {
+                        let _ = window.hide();
+                    }
+                    obs::quit(app);
                 }
             }
         });

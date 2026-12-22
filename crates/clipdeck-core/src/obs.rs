@@ -90,6 +90,11 @@ impl ObsClient {
         Self { commands, status, stop, worker: Some(worker) }
     }
 
+    /// Stop listening without waiting for the worker (used while quitting).
+    pub fn stop(&self) {
+        self.stop.store(true, Ordering::SeqCst);
+    }
+
     pub fn status(&self) -> ObsStatus {
         self.status.lock().unwrap().clone()
     }
@@ -532,9 +537,10 @@ pub fn show_obs_window(only_in: Option<&Path>) -> bool {
     }
 }
 
-/// Ask the OBS run from `folder` to quit (like closing its window).
+/// Ask the OBS run from `folder` to quit (like closing its window). False when
+/// it has no main window (yet).
 #[cfg(windows)]
-pub fn close_obs_window(folder: &Path) {
+pub fn close_obs_window(folder: &Path) -> bool {
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
     use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, PostMessageW, WM_CLOSE};
     struct Search {
@@ -556,11 +562,14 @@ pub fn close_obs_window(folder: &Path) {
         if !search.found.is_null() {
             PostMessageW(search.found, WM_CLOSE, 0, 0);
         }
+        !search.found.is_null()
     }
 }
 
 #[cfg(not(windows))]
-pub fn close_obs_window(_folder: &Path) {}
+pub fn close_obs_window(_folder: &Path) -> bool {
+    false
+}
 
 #[cfg(not(windows))]
 pub fn show_obs_window(_only_in: Option<&Path>) -> bool {
