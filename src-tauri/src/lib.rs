@@ -71,10 +71,12 @@ pub fn run() {
             // Start OBS while WebView2 initializes. Subscribe once the toast
             // window exists so early notifications have a destination.
             obs::autostart(app.handle());
-            std::thread::spawn(|| {
+            let own_obs = app.state::<state::AppState>().own_obs.root().to_path_buf();
+            std::thread::spawn(move || {
                 let start = std::time::Instant::now();
                 loop {
                     clipdeck_core::obs::tidy_obs_docks();
+                    clipdeck_core::obs_mark::mark(&own_obs);
                     let ms = if start.elapsed().as_secs() < 8 { 150 } else { 1000 };
                     std::thread::sleep(std::time::Duration::from_millis(ms));
                 }
@@ -222,6 +224,7 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 if let Some(state) = app.try_state::<state::AppState>() {
                     let _ = state.library.clear_pending_deletes();
+                    clipdeck_core::obs_mark::unmark(state.own_obs.root());
                 }
             }
         });
