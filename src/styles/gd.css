@@ -18,10 +18,17 @@
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(90deg, rgb(10 10 12 / 0.92) 0%, rgb(10 10 12 / 0.6) 40%, rgb(10 10 12 / 0) 70%);
 }
-/* Picture and scrim turn transparent towards the bottom, so the page's own
-   background and shapes carry on behind them with no edge. */
+/* Picture and scrim turn transparent towards the bottom, so the page runs on
+   behind them with no edge. */
 .gd-hero-img, .gd-hero::after {
   mask-image: linear-gradient(#000 45%, rgb(0 0 0 / 0.7) 65%, rgb(0 0 0 / 0.25) 84%, transparent);
+}
+/* Under the picture: the page color, fading out later than the picture does, so
+   the background shapes (Backdrop.tsx) only come in as the banner leaves. It
+   scrolls with the banner. */
+.gd-hero::before {
+  content: ""; position: absolute; inset: 0; background: var(--bg);
+  mask-image: linear-gradient(#000 55%, rgb(0 0 0 / 0.8) 74%, rgb(0 0 0 / 0.4) 89%, transparent);
 }
 .gd-hero-text { position: absolute; z-index: 1; left: var(--gd-gutter); bottom: 40px; max-width: 560px; color: #f2f2f2; }
 .gd-hero h1 { margin: 4px 0 8px; font-size: 56px; line-height: 1.02; font-weight: 600; letter-spacing: -0.03em; font-size-adjust: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
