@@ -3,6 +3,7 @@ import {
   applyObsSetup,
   errorMessage,
   gdFaces,
+  getAppPrefs,
   gdProfile,
   getObsSettings,
   ownObsStatus,
@@ -38,6 +39,10 @@ export function GuideView(props: Props) {
   const [tab, setTab] = useState<Tab>(lastTab);
   const [faces, setFaces] = useState<Faces | null>(null);
   const open = (next: Tab) => setTab((lastTab = next));
+  const [hotkey, setHotkey] = useState("Alt+Z");
+  useEffect(() => {
+    getAppPrefs().then((p) => setHotkey(p.hotkey)).catch(() => {});
+  }, []);
   // The difficulty faces from the person's own game; without them the names show.
   useEffect(() => {
     gdFaces().then(setFaces).catch(() => setFaces({}));
@@ -54,7 +59,7 @@ export function GuideView(props: Props) {
         ))}
       </div>
       {tab === "setup" && <Setup {...props} onNext={() => open("how")} />}
-      {tab === "how" && <GuideTopics faces={faces} {...props} />}
+      {tab === "how" && <GuideTopics faces={faces} hotkey={hotkey} {...props} />}
       {tab === "stream" && <StreamGuide />}
     </div>
   );
@@ -73,11 +78,11 @@ function Check({ done, title, children }: { done: boolean | null; title: string;
 }
 
 /** What has to be in place, and whether it is. */
-function Setup({ obsStatus, folderChosen, onClips, onTracker, onSettings, onNext }: Props & { onNext: () => void }) {
+function Setup({ obsStatus, folderChosen, onClips, onSettings, onNext }: Props & { onNext: () => void }) {
   // Whether the game's mod has been heard from; asked again while this is open.
   const [mod, setMod] = useState<boolean | null>(null);
   const [ownObs, setOwnObs] = useState<boolean | null>(null);
-  const connected = obsStatus?.state === "connected";
+  const ready = obsStatus?.state === "connected" && obsStatus.replayBufferActive;
 
   useEffect(() => {
     const look = () => void gdProfile().then((p) => setMod(p !== null)).catch(() => setMod(false));
@@ -104,23 +109,23 @@ function Setup({ obsStatus, folderChosen, onClips, onTracker, onSettings, onNext
 
       <Check done={mod} title="Connect Geometry Dash">
         <p>
-          {APP_NAME}'s Geode mod adds the <strong>Capture</strong> button to the pause menu and tells the app about your runs. Install it, then open the game once.
+          {APP_NAME}'s Geode mod adds the <strong>Capture</strong> button to the pause menu and tells the app about your runs. It isn't in Geode's mod list yet. Once it is installed, open the game once.
         </p>
         <p className="muted small">Without it you can still add levels by hand and save clips with your save key.</p>
-        <button className="link" onClick={onTracker}>
-          Open the Tracker
-        </button>
       </Check>
 
-      <Check done={obsStatus === null ? null : connected} title="Set up OBS for clips">
-        {ownObs ? (
+      <Check done={obsStatus === null ? null : ready} title="Set up OBS for clips">
+        {ownObs === null ? null : ownObs ? (
           <>
             <p>
               {APP_NAME} records with its own OBS, already set up. <kbd>Alt</kbd>+<kbd>S</kbd> saves a clip.
             </p>
-            <button className="link" onClick={() => onSettings("recording")}>
-              Recording settings
-            </button>
+            <div className="guide-row">
+              {!ready && <button onClick={() => showObs().catch(() => {})}>Open OBS</button>}
+              <button className="link" onClick={() => onSettings("recording")}>
+                Recording settings
+              </button>
+            </div>
           </>
         ) : (
           <p>

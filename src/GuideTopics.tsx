@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { APP_NAME } from "./appName";
-import type { SettingsPage } from "./SettingsView";
+import { prettyHotkey, type SettingsPage } from "./SettingsView";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { TAB_NAMES } from "./gdLevelSort";
 
@@ -35,7 +35,8 @@ const bar = (from: number, to: number) => (
 );
 
 /** Short visual explanations of each part of the app. */
-export function GuideTopics({ faces, onTracker, onClips, onSettings }: GuideLinks & { faces: Faces | null }) {
+export function GuideTopics({ faces, hotkey, onTracker, onClips, onSettings }: GuideLinks & { faces: Faces | null; hotkey: string }) {
+  const shortcut = prettyHotkey(hotkey);
   const tracker = { label: "Open the Tracker", go: onTracker };
   const topics: Topic[] = [
     {
@@ -48,7 +49,7 @@ export function GuideTopics({ faces, onTracker, onClips, onSettings }: GuideLink
       ),
       text: (
         <>
-          Press <strong>Add level</strong>, search for it, then mark it done or enter your best %. They are sorted into {TAB_NAMES.working}, {TAB_NAMES.fun} and {TAB_NAMES.beaten}.
+          Press <strong>Add level</strong>, search for it, then mark it completed or enter your best %. They are sorted into {TAB_NAMES.working}, {TAB_NAMES.fun} and {TAB_NAMES.beaten}.
         </>
       ),
       link: tracker,
@@ -64,7 +65,7 @@ export function GuideTopics({ faces, onTracker, onClips, onSettings }: GuideLink
       ),
       text: (
         <>
-          Pause after a good run and press <strong>Capture</strong> to keep that attempt. Your save key (<span className="keys"><kbd>Alt</kbd>+<kbd>S</kbd></span> in {APP_NAME}'s OBS) keeps the last stretch of play.
+          Pause after a good run and press <strong>Capture</strong> to keep that attempt. Your save key (<span className="keys"><kbd>Alt</kbd>+<kbd>S</kbd></span> unless you changed it) keeps the last stretch of play.
         </>
       ),
     },
@@ -163,21 +164,21 @@ export function GuideTopics({ faces, onTracker, onClips, onSettings }: GuideLink
           ))}
         </span>
       ),
-      text: "Clips holds every recording, other games too, sorted by game. Cleanup clears out old ones and Storage shows what takes space.",
+      text: "Clips holds every recording, other games too, sorted by game. Cleanup goes through them one at a time to keep or delete, and Storage shows what takes space.",
       link: { label: "Open Clips", go: onClips },
     },
     {
       title: "Themes and keys",
       picture: (
         <span className="ex-center">
-          <kbd>Alt</kbd>+<kbd>Z</kbd>
+          <kbd>{shortcut}</kbd>
           <kbd>Ctrl</kbd>+<kbd>+</kbd>
           <kbd>Ctrl</kbd>+<kbd>{"\u2212"}</kbd>
         </span>
       ),
       text: (
         <>
-          The diamond above Guide changes the theme. <kbd>Alt</kbd>+<kbd>Z</kbd> shows or hides {APP_NAME}, and <kbd>Ctrl</kbd> with + or {"\u2212"} changes its size.
+          The diamond above Guide changes the theme. <kbd>{shortcut}</kbd> shows or hides {APP_NAME}, and <kbd>Ctrl</kbd> with + or {"\u2212"} changes its size.
         </>
       ),
       link: { label: "Open Settings", go: () => onSettings("app") },

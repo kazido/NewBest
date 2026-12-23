@@ -912,7 +912,7 @@ function NumberBox(props: {
 const MODIFIER_KEYS = ["Control", "Alt", "Shift", "Meta"];
 
 /** "Alt+KeyZ" -> "Alt + Z" for display. */
-function prettyHotkey(hotkey: string): string {
+export function prettyHotkey(hotkey: string): string {
   if (!hotkey) return "None";
   return hotkey
     .split("+")
