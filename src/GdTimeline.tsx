@@ -53,8 +53,8 @@ export function GdTimeline({ steps, onOpen }: { steps: ProgressStep[]; onOpen: (
   if (end - xs[0] >= gap) labels.push({ x: end, text: format(last) });
 
   return (
-    <section className="gd-graph" aria-label="Progress">
-      <h2>Progress</h2>
+    <section className="gd-graph" aria-label="History">
+      <h2>History</h2>
       <div ref={plot} className="gd-graph-plot" style={{ height: HEIGHT }}>
         {width > 0 && (
           <>
