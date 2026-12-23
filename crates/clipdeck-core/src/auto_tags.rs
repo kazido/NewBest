@@ -43,6 +43,7 @@ pub(crate) const VIEWS: &str = concat!(
      CREATE TEMP VIEW auto_tags AS
      SELECT clip_id, 'Completion' AS tag FROM run_facts WHERE from_zero AND reached = 100
      UNION ALL
+     -- 'Beaten' entered without a date is taken to be about the winning clip.
      -- A completion when the best before it was more than 50% short. It takes an
      -- earlier best that is known, and none of 50% or more that may be earlier.
      SELECT m.clip_id, 'Fluke' FROM ordered_runs m JOIN gd_levels l USING (level_id)
@@ -53,7 +54,8 @@ pub(crate) const VIEWS: &str = concat!(
        AND NOT EXISTS (SELECT 1 FROM run_facts o WHERE o.level_id = m.level_id AND o.clip_id != m.clip_id
                          AND o.from_zero AND o.reached >= 50 AND o.at_ms != m.at_ms AND (NOT o.dated OR o.at_ms < m.at_ms))
        AND NOT COALESCE(l.own_best >= 50
-                        AND (l.own_ms IS NULL OR date(l.own_ms / 1000, 'unixepoch', 'localtime') < m.day), 0)
+                        AND (date(l.own_ms / 1000, 'unixepoch', 'localtime') < m.day
+                             OR l.own_ms IS NULL AND l.own_best < 100), 0)
      UNION ALL
      -- The furthest from zero at the time: nothing that may be earlier got as far.
      SELECT m.clip_id, 'New best' FROM ordered_runs m JOIN gd_levels l USING (level_id)
@@ -61,7 +63,8 @@ pub(crate) const VIEWS: &str = concat!(
        AND NOT EXISTS (SELECT 1 FROM run_facts o WHERE o.level_id = m.level_id AND o.clip_id != m.clip_id
                          AND o.from_zero AND o.reached >= m.reached AND o.at_ms != m.at_ms AND (NOT o.dated OR o.at_ms < m.at_ms))
        AND NOT COALESCE(l.own_best >= m.reached
-                        AND (l.own_ms IS NULL OR date(l.own_ms / 1000, 'unixepoch', 'localtime') < m.day), 0)
+                        AND (date(l.own_ms / 1000, 'unixepoch', 'localtime') < m.day
+                             OR l.own_ms IS NULL AND (l.own_best < 100 OR m.reached < 100)), 0)
      UNION ALL
      SELECT clip_id, 'Choke' FROM run_facts WHERE from_zero AND reached BETWEEN 90 AND 99
      UNION ALL

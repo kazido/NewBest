@@ -237,19 +237,19 @@ export const gdLevelClips = (levelId: number | null) => invoke<Clip[]>("gd_level
 export const gdImport = () => invoke<{ rows: ImportRow[]; levels: GdLevel[] }>("gd_import");
 /** Levels found online by name or ID. `archive` means they came from GDHistory. */
 export const gdSearch = (query: string) => invoke<{ levels: GdLevel[]; archive: boolean }>("gd_search", { query });
-/** Replace a level known by name only (negative ID) with a real one. */
-export const gdConfirmLevel = (nameOnlyId: number, level: GdLevel) => invoke<void>("gd_confirm_level", { nameOnlyId, level });
-/** Put clips under another level. `remember` when theirs is a copy of it, so it keeps going there. */
-export const gdSetLevel = (clipIds: number[], level: GdLevel, remember: boolean) =>
-  retagging(invoke<number>("gd_set_level", { clipIds, level, remember }));
-export const gdSetWorking = (levelId: number, on: boolean) => invoke<void>("gd_set_working", { levelId, on });
-export const gdSetChallenge = (levelId: number, on: boolean) => invoke<void>("gd_set_challenge", { levelId, on });
 /** Changing a run can change the tags of other clips of its level, so the lists reload. */
 const retagging = <T>(change: Promise<T>) =>
   change.then((result) => {
     window.dispatchEvent(new Event("tags-changed"));
     return result;
   });
+/** Replace a level known by name only (negative ID) with a real one. */
+export const gdConfirmLevel = (nameOnlyId: number, level: GdLevel) => retagging(invoke<void>("gd_confirm_level", { nameOnlyId, level }));
+/** Put clips under another level. `remember` when theirs is a copy of it, so it keeps going there. */
+export const gdSetLevel = (clipIds: number[], level: GdLevel, remember: boolean) =>
+  retagging(invoke<number>("gd_set_level", { clipIds, level, remember }));
+export const gdSetWorking = (levelId: number, on: boolean) => invoke<void>("gd_set_working", { levelId, on });
+export const gdSetChallenge = (levelId: number, on: boolean) => invoke<void>("gd_set_challenge", { levelId, on });
 /** `percent` is [from, to]; null goes back to the automatic one. */
 export const gdSetPercent = (clipId: number, percent: [number, number] | null) =>
   retagging(invoke<void>("gd_set_percent", { clipId, percent }));
@@ -264,7 +264,7 @@ export const gdOpenYoutube = (levelId: number) => invoke<void>("gd_open_youtube"
 export const gdClearProgress = (levelId: number) => retagging(invoke<void>("gd_clear_progress", { levelId }));
 export const gdSetBeatenDate = (levelId: number, date: string | null) =>
   retagging(invoke<void>("gd_set_beaten_date", { levelId, date }));
-export const gdAddVideo = (link: GdLink, file: string | null) => invoke<void>("gd_add_video", { link, file });
+export const gdAddVideo = (link: GdLink, file: string | null) => retagging(invoke<void>("gd_add_video", { link, file }));
 export async function pickVideoFile(): Promise<string | null> {
   const picked = await open({
     multiple: false,
@@ -296,7 +296,7 @@ export const gdSetCopy = (levelId: number, copy: GdCopy, linked: boolean) => ret
 export const gdSetAttempts = (levelId: number, total: number | null) => invoke<void>("gd_set_attempts", { levelId, total });
 export const gdSetPractice = (clipIds: number[], on: boolean) => retagging(invoke<void>("gd_set_practice", { clipIds, on }));
 export const gdSetNoclip = (clipIds: number[], on: boolean) => retagging(invoke<void>("gd_set_noclip", { clipIds, on }));
-export const gdLinkClips = (links: GdLink[]) => invoke<number>("gd_link_clips", { links });
+export const gdLinkClips = (links: GdLink[]) => retagging(invoke<number>("gd_link_clips", { links }));
 export const getSettings = () => invoke<Settings>("get_settings");
 export const setSourceDir = (path: string) => invoke<void>("set_source_dir", { path });
 export const setSortByGame = (enabled: boolean) => invoke<void>("set_sort_by_game", { enabled });
