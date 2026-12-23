@@ -15,17 +15,12 @@
 .gd.gd-home { padding: 0 0 56px; }
 .gd-home-body { padding: 0 var(--gd-gutter); }
 
-/* Front page banner: the newest clip, the section name and "Watch latest". */
-.gd-hero { position: relative; height: 320px; margin-bottom: 8px; overflow: hidden; }
+/* Front page banner: a frame from one of the clips. */
+.gd-hero { position: relative; height: 220px; margin-bottom: 8px; overflow: hidden; }
 .gd-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; user-select: none; }
-/* A neutral scrim, dark on the left for the text (white in every theme). */
-.gd-hero::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(90deg, rgb(10 10 12 / 0.92) 0%, rgb(10 10 12 / 0.6) 40%, rgb(10 10 12 / 0) 70%);
-}
-/* Picture and scrim turn transparent towards the bottom, so the page runs on
+/* The picture turns transparent towards the bottom, so the page runs on
    behind them with no edge. */
-.gd-hero-img, .gd-hero::after {
+.gd-hero-img {
   mask-image: linear-gradient(#000 45%, rgb(0 0 0 / 0.7) 65%, rgb(0 0 0 / 0.25) 84%, transparent);
 }
 /* Under the picture: the page color, fading out later than the picture does, so
@@ -35,22 +30,10 @@
   content: ""; position: absolute; inset: 0; background: var(--bg);
   mask-image: linear-gradient(#000 55%, rgb(0 0 0 / 0.8) 74%, rgb(0 0 0 / 0.4) 89%, transparent);
 }
-/* The card sits centred over the level list: the same columns as below it. */
-.gd-hero-columns { position: absolute; z-index: 1; left: var(--gd-gutter); right: var(--gd-gutter); bottom: 24px; }
-.gd-card { justify-self: center; display: grid; grid-template-columns: minmax(0, auto); justify-items: center; gap: 4px; max-width: 100%; box-sizing: border-box; padding: 12px 18px; border-radius: var(--radius-lg); background: rgb(0 0 0 / 0.82); color: #f2f2f2; }
-.gd-card > span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
-.gd-card-stats { display: flex; gap: 18px; font-size: 16px; font-weight: 600; }
-.gd-card-stats > span { display: flex; align-items: center; gap: 2px; }
-/* The pictures carry the faces' clear margin, pulled in here. */
-.gd-card-stats img { height: 50px; margin: -12px -9px; }
-.gd-card > .gd-card-icons { display: flex; justify-content: center; align-items: center; gap: 14px; min-width: 0; box-sizing: border-box; margin: 4px 0; padding: 10px 18px; border-radius: var(--radius-lg); background: rgb(255 255 255 / 0.1); }
-.gd-card-icons img { min-width: 0; max-height: 64px; object-fit: contain; }
-.gd-card-icon { width: 64px; height: 64px; border-radius: var(--radius-lg); }
-.gd-card-name { padding: 0; font-family: var(--font-heading); font-size: 28px; line-height: 1.2; font-weight: 600; color: inherit; }
+.gd-card-name { padding: 0; font-family: var(--font-heading); font-size: 26px; line-height: 1.2; font-weight: 600; color: inherit; }
 .gd-card-name, .gd-card-name:hover:not(:disabled) { background: transparent; border-color: transparent; }
 .gd-card-name:hover:not(:disabled) { text-decoration: underline; }
-.gd-card-input { width: 260px; font-size: 20px; }
-.gd-card-counts { color: rgb(242 242 242 / 0.75); }
+.gd-card-input { width: 220px; font-size: 20px; }
 .gd-hero-img { animation: gd-hero-in 0.35s ease; }
 @keyframes gd-hero-in { from { opacity: 0; } }
 :root[data-motion="off"] .gd-hero-img { animation: none; }

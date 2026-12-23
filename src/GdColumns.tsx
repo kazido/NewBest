@@ -8,8 +8,6 @@ const SHOWN = 3;
 
 const unbeaten = (l: GdLevelSummary) => l.completions === 0 && l.bestPercent !== null && l.bestPercent < 100;
 
-/** Whether there is anything to put beside the list. */
-export const hasSidePanels = (levels: GdLevelSummary[], completions: Clip[]) => completions.length > 0 || levels.some(unbeaten);
 
 interface Props {
   className?: string;

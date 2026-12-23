@@ -383,11 +383,10 @@ export default function App() {
     {tourOn && <Tour onClose={() => setTourOn(false)} onGoTo={(v) => { if (view !== v) go(v === "library" ? HOME : { view: v, folder: place.folder, clipId: null }); }} />}
     <div className="shell">
     <TitleBar onClose={inPlayer ? goBack : undefined} />
+    {!showingVideo && (
     <TopBar
-      progress={view !== "gd" ? null : fromChallenges ? "challenges" : "levels"}
-      onProgress={() => go(GD_HOME)}
-      onChallenges={() => go({ ...GD_HOME, level: "challenges" })}
-    >
+      page={place}
+      notices={<>
       {scanning && (
         <div className="scan">
           <div>Scanning{progress.total > 0 ? ` ${progress.done} / ${progress.total}` : "…"}</div>
@@ -395,13 +394,16 @@ export default function App() {
         </div>
       )}
       {toolError && <div className="bad small">FFmpeg not found</div>}
+      </>}
+    >
       <ObsStatusPanel status={obs.status} problem={obs.problem} onError={setError} onSettings={() => {
         setSettingsPage("recording");
         openView("settings");
       }} />
     </TopBar>
+    )}
     <div className="app">
-      <SideRail view={view} onClips={() => go(HOME)} onOpen={openView} />
+      <SideRail view={view} onProgress={() => go(GD_HOME)} onClips={() => go(HOME)} onOpen={openView} />
 
       <main className={showingVideo ? "content player-open" : "content"}>
         {/* The Geometry Dash front pages have no shapes, so their pictures stand alone. */}
