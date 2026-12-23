@@ -88,6 +88,23 @@
 /* A level's runs */
 .gd-group { margin: 0 0 28px; }
 .gd-group h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; display: flex; align-items: baseline; gap: 8px; }
+.gd-group-toggle { display: flex; align-items: baseline; gap: 8px; margin: 0 -8px; padding: 2px 8px; font: inherit; background: transparent; border-color: transparent; }
+.gd-group-toggle svg { align-self: center; transform: rotate(-90deg); }
+.gd-group-toggle[aria-expanded="true"] svg { transform: none; }
+
+/* New bests in order (GdTimeline.tsx) */
+.gd-timeline { margin: 0 0 28px; }
+.gd-timeline h2 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
+/* One row that scrolls, with equal steps, so the line always meets the next dot. */
+.gd-timeline ol { display: flex; overflow-x: auto; margin: 0; padding: 0; list-style: none; }
+.gd-timeline li { position: relative; flex: 0 0 112px; }
+/* The line from one dot to the next. */
+.gd-timeline li:not(:last-child)::after { content: ""; position: absolute; left: calc(50% + 9px); width: calc(100% - 18px); top: 33px; height: 2px; background: var(--border); }
+.gd-timeline button { display: grid; justify-items: center; gap: 4px; width: 100%; padding: 4px 8px; background: transparent; border-color: transparent; }
+.gd-timeline button:hover { background: var(--panel-2); }
+.gd-step-percent { font-family: var(--font-heading); font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; line-height: 20px; }
+.gd-step-percent.done { color: var(--good); }
+.gd-step-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--good); }
 .gd-clips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 14px; }
 .gd-run { display: flex; flex-direction: column; cursor: pointer; border-radius: var(--radius-lg); }
 .gd-thumb {
@@ -105,10 +122,6 @@
 .gd-duration { position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; font-size: 12px; border-radius: var(--radius); background: rgb(0 0 0 / 0.7); color: #fff; font-variant-numeric: tabular-nums; }
 .gd-run-body { display: grid; gap: 3px; padding: 8px 2px 0; min-width: 0; }
 .gd-run-label { font-family: var(--font-heading); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gd-run-cell { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-/* An opened run and what was under it share a tint, so they read as one set. */
-.gd-run-cell:is(.open, .tucked) { background: rgb(var(--accent-rgb) / 0.14); box-shadow: 0 0 0 6px rgb(var(--accent-rgb) / 0.14); border-radius: var(--radius-lg); }
-.gd-more { align-self: flex-start; padding: 2px 10px; font-size: 12px; }
 .gd-filter-face { display: inline-flex; justify-content: center; width: 24px; }
 .gd-filter-face .gd-face { height: 22px; }
 .gd-filter-face > span { display: none; }

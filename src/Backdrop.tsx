@@ -37,10 +37,13 @@ export function Backdrop() {
   useMouseReaction(root);
   return (
     <div ref={root} className="backdrop" aria-hidden="true">
-      <Shapes />
-      {/* The light stays put and covers the page; only the shapes inside it move. */}
-      <div className="backdrop-light">
+      {/* Keeps both copies out of the top left, where page titles and controls are. */}
+      <div className="backdrop-field">
         <Shapes />
+        {/* The light stays put and covers the page; only the shapes inside it move. */}
+        <div className="backdrop-light">
+          <Shapes />
+        </div>
       </div>
     </div>
   );

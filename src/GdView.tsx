@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   errorMessage,
   fileUrl,
@@ -16,16 +16,17 @@ import { formatDate, formatDuration, clipNameInLevel, formatRun, isCompletion, p
 import { GdBanner } from "./GdBanner";
 import { GdColumns } from "./GdColumns";
 import { Difficulty, type Faces } from "./GdDifficulty";
-import { groupRuns, isOpen, visibleClips, type RunStack } from "./gdRunGroups";
+import { GdTimeline } from "./GdTimeline";
+import { groupRuns, progressTimeline, type RunGroup } from "./gdRunGroups";
 import { GdLevelList } from "./GdLevelList";
 import { SelectionTools } from "./SelectionTools";
 import { useClipActions } from "./useClipActions";
 import { useClipSelection, type Selection } from "./useClipSelection";
 import { holdTransition, type GdPage } from "./navigation";
 
-// The runs whose tucked-away clips are open. Kept while the app runs, so
-// watching one and coming back does not close them.
-let rememberedOpen: ReadonlySet<number> = new Set();
+// The level page sections that are open. Kept while the app runs, so watching a
+// clip and coming back does not close them.
+let rememberedOpen: ReadonlySet<string> = new Set();
 
 interface Props {
   /** The level page open, "challenges", or null for the section's front page. */
@@ -95,7 +96,11 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const level = typeof page === "number" ? overview?.levels.find((l) => l.level.levelId === page) : undefined;
   const groups = useMemo(() => groupRuns(clips ?? []), [clips]);
 
-  const shownClips = useMemo(() => (front ? [] : visibleClips(groups, opened)), [groups, front, opened]);
+  const timeline = useMemo(() => (typeof page === "number" ? progressTimeline(clips ?? []) : []), [clips, page]);
+
+  const sectionKey = (g: RunGroup) => `${page}:${g.title}`;
+  const shownIn = (g: RunGroup) => (opened.has(sectionKey(g)) ? g.all : g.best);
+  const shownClips = useMemo(() => (front ? [] : groups.flatMap(shownIn)), [groups, front, opened]);
   useEffect(() => {
     onOrder(shownClips);
   }, [shownClips, onOrder]);
@@ -107,10 +112,9 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     if (page === "none") reload();
   };
   const reload = () => setReloads((n) => n + 1);
-  const toggleOpen = (stack: RunStack) => {
+  const toggleSection = (g: RunGroup) => {
     const next = new Set(opened);
-    if (isOpen(stack, opened)) for (const c of [stack.best, ...stack.rest]) next.delete(c.id);
-    else next.add(stack.best.id);
+    if (!next.delete(sectionKey(g))) next.add(sectionKey(g));
     rememberedOpen = next;
     setOpened(next);
   };
@@ -232,40 +236,50 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         )}
       </header>
       {groups.length === 0 && <p className="gd-empty muted">No clips here anymore.</p>}
-      {groups.map((g) => (
-        <section key={g.title} className="gd-group">
-          <h2>
-            {g.title} <span className="muted small">{g.stacks.reduce((n, s) => n + 1 + s.rest.length, 0)}</span>
-          </h2>
-          <div className="gd-clips">
-            {g.stacks.map((stack) => {
-              const { best, rest } = stack;
-              const open = rest.length > 0 && isOpen(stack, opened);
-              const card = (c: Clip) => (
-                <RunCard clip={c} onOpen={onOpenClip} onChange={changeClip} selection={selectionTools.selection} />
-              );
-              return (
-                <Fragment key={best.id}>
-                  <div className={open ? "gd-run-cell open" : "gd-run-cell"}>
-                    {card(best)}
-                    {rest.length > 0 && (
-                      <button className="gd-more" onClick={() => toggleOpen(stack)} aria-expanded={open}>
-                        {open ? "Hide" : "Show"} {rest.length} more
-                      </button>
-                    )}
-                  </div>
-                  {open &&
-                    rest.map((c) => (
-                      <div key={c.id} className="gd-run-cell tucked">
-                        {card(c)}
-                      </div>
-                    ))}
-                </Fragment>
-              );
-            })}
-          </div>
-        </section>
-      ))}
+      {timeline.length > 1 && (
+        <GdTimeline
+          steps={timeline}
+          onOpen={(clip) => {
+            // The player's previous/next then walk the timeline.
+            onOrder(timeline.map((s) => s.clip));
+            onOpenClip(clip);
+          }}
+        />
+      )}
+      {groups.map((g) => {
+        const open = opened.has(sectionKey(g));
+        const heading = (
+          <>
+            {g.title} <span className="muted small">{g.all.length}</span>
+          </>
+        );
+        return (
+          <section key={g.title} className="gd-group">
+            <h2>
+              {g.best.length < g.all.length ? (
+                <button
+                  className="gd-group-toggle"
+                  onClick={() => toggleSection(g)}
+                  aria-expanded={open}
+                  title={open ? "Show only the best" : "Show every clip"}
+                >
+                  {heading}
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
+              ) : (
+                heading
+              )}
+            </h2>
+            <div className="gd-clips">
+              {shownIn(g).map((c) => (
+                <RunCard key={c.id} clip={c} onOpen={onOpenClip} onChange={changeClip} selection={selectionTools.selection} />
+              ))}
+            </div>
+          </section>
+        );
+      })}
       <SelectionTools
         tools={selectionTools}
         onClipChange={changeClip}
