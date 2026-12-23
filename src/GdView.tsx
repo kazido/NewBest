@@ -19,12 +19,11 @@ import {
   gdTodoRemove,
 } from "./api";
 import { GdAddLevel, GdProgress } from "./GdAddLevel";
-import { GdStats } from "./GdStats";
+import { GdAttempts, GdStatsDialog, useLevelStats } from "./GdStats";
 import { GdConfirmLevel } from "./GdConfirmLevel";
 import { formatDate, formatDuration, formatRoughDate, clipNameInLevel, formatRun, isCompletion, plural } from "./format";
 import { GdAddVideo } from "./GdAddVideo";
 import { GdBanner } from "./GdBanner";
-import { Segmented } from "./FilterMenu";
 import { GdBeatenDate } from "./GdDate";
 import { GdPlayerBar } from "./GdPlayerBar";
 import { knownLevelColor, prepareLevelColors, useLevelAccent, type Color } from "./gdBannerPick";
@@ -37,9 +36,10 @@ import { GdTimeline } from "./GdTimeline";
 import { groupRuns, progressTimeline, type RunGroup } from "./gdRunGroups";
 import { GdLevelList } from "./GdLevelList";
 import { GdLevelMenu } from "./GdLevelMenu";
-import { JoinRunsButton } from "./JoinRuns";
+import type { MenuItem, MenuSwitch } from "./ContextMenu";
+import { JoinRunsDialog } from "./JoinRuns";
 import { GdSection } from "./GdSection";
-import { GdLevelExtras } from "./GdLevelExtras";
+import { GdEnjoyment, GdYoutubeButton, GdYoutubeDialog } from "./GdLevelExtras";
 import { GdLevelSearch } from "./GdLevelSearch";
 import { GdTodoList } from "./GdTodoList";
 import { useNotice } from "./Notice";
@@ -82,9 +82,9 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   // Fades the new list in, but only after the switch itself.
   const [switched, setSwitched] = useState(false);
   const [accent, setAccent] = useState<{ page: number; color: Color | null } | null>(null);
-  // The dialog open: adding a level (listed, or to beat), or the progress, date
-  // or video of the one on the page.
-  const [entering, setEntering] = useState<"add" | "progress" | "todo" | "date" | "video" | null>(null);
+  // The dialog open: adding a level (listed, or to beat), or one about the level
+  // on the page.
+  const [entering, setEntering] = useState<"add" | "progress" | "todo" | "date" | "video" | "join" | "youtube" | "attempts" | null>(null);
 
   // The known levels offered when adding one to beat.
   const [choices, setChoices] = useState<GdLevel[]>([]);
@@ -154,6 +154,9 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   // A level without progress (only listed to beat, rated…) has a page too.
   const level =
     typeof page === "number" ? [...(overview?.levels ?? []), ...(overview?.others ?? [])].find((l) => l.level.levelId === page) : undefined;
+  const stats = useLevelStats(level ? level.level.levelId : null, level?.clips ?? 0);
+  // A new copy to check is pointed out on the settings, once copies are linked.
+  const newCopies = !!stats.stats && stats.stats.copies.length > 0 && stats.stats.suggestions.length > 0;
   const onTodo = !!level && !!overview?.todo.some((l) => l.level.levelId === level.level.levelId);
   const parts = useMemo(() => (typeof page === "number" ? coveredParts(clips ?? []) : []), [clips, page]);
   const groups = useMemo(() => groupRuns(clips ?? []), [clips]);
@@ -330,63 +333,80 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     );
   }
 
+  // A level known only by name has no online facts to hang these on.
+  const known = !!level && level.level.levelId > 0;
+  const beaten = !!level && isBeaten(level);
+  const switches: MenuSwitch[] = [];
+  const actions: MenuItem[] = [];
+  if (level) {
+    if (!beaten && (level.clips > 0 || level.ownBest != null))
+      switches.push({
+        label: "Working on",
+        hint: "Off lists it under For fun",
+        on: level.working,
+        onChange: (on) => setWorking(level.level.levelId, on),
+      });
+    switches.push({
+      label: "Challenge",
+      hint: "Challenges are listed under the Challenges button",
+      on: level.level.challenge ?? false,
+      onChange: (on) =>
+        gdSetChallenge(level.level.levelId, on)
+          .then(reload)
+          .catch((err) => setProblem(errorMessage(err))),
+    });
+    if (known && !beaten)
+      switches.push({
+        label: "To beat",
+        hint: "In the To beat list on the front page",
+        on: onTodo,
+        onChange: async (on) => (on ? changeTodo(gdTodoAdd(level.level)) : unlist(level)),
+      });
+    if (stats.stats) actions.push({ label: "Attempts and copies…", dot: newCopies, onClick: () => setEntering("attempts") });
+    if (known) {
+      actions.push({ label: "YouTube link…", onClick: () => setEntering("youtube") });
+      actions.push({ label: "Progress…", onClick: () => setEntering("progress") });
+    }
+    if (clips && clips.length > 0) {
+      actions.push({ label: "Make level video…", onClick: () => setEntering("join") });
+      actions.push({ label: "Change level…", divider: true, onClick: () => selectionTools.setToLevel(clips) });
+    }
+  }
+
   return (
     <div className="gd">
       <header className="gd-head">
-        <h1>{page === "none" ? "No level" : (level?.level.name ?? clips?.[0]?.run?.level.name ?? "Level")}</h1>
+        <div className="gd-title">
+          <h1>{page === "none" ? "No level" : (level?.level.name ?? clips?.[0]?.run?.level.name ?? "Level")}</h1>
+          {level?.youtube && <GdYoutubeButton summary={level} />}
+        </div>
         {level && (
-          <div className="gd-level-facts">
-            {level.level.creator && <span className="muted">by {level.level.creator}</span>}
-            {level.level.levelId < 0 && <GdConfirmLevel level={level.level} faces={faces} onDone={onOpenPage} />}
-            <Difficulty name={level.level.difficulty} faces={faces} />
-            <BestBar percent={level.bestPercent} />
-            <GdStats key={page} levelId={level.level.levelId} clips={level.clips} onLinked={reload} />
-            <span className="muted small">
-              {[
-                level.clips > 0 && plural(level.clips, "clip"),
-                level.completions > 0 && plural(level.completions, "completion"),
-                level.ownMs != null && level.ownBest !== 100 && `${level.ownBest}% ${formatDate(level.ownMs)}`,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-            {isBeaten(level) && (
-              <button className="gd-beaten" onClick={() => setEntering("date")} title="Change the date">
-                {level.beatenDate ? `Beaten ${formatRoughDate(level.beatenDate)}` : "Add beaten date"}
-              </button>
+          <>
+            <div className="gd-level-facts">
+              {level.level.creator && <span className="muted">by {level.level.creator}</span>}
+              {level.level.levelId < 0 && <GdConfirmLevel level={level.level} faces={faces} onDone={onOpenPage} />}
+              <Difficulty name={level.level.difficulty} faces={faces} />
+              <BestBar percent={level.bestPercent} />
+            </div>
+            <div className="gd-level-counts">
+              {stats.stats && <GdAttempts stats={stats.stats} onOpen={() => setEntering("attempts")} />}
+              {level.clips > 0 && <span>{plural(level.clips, "clip")}</span>}
+              {level.completions > 0 && <span>{plural(level.completions, "completion")}</span>}
+              {level.ownMs != null && level.ownBest !== 100 && <span>{`${level.ownBest}% ${formatDate(level.ownMs)}`}</span>}
+            </div>
+            {beaten && (
+              <div className="gd-level-beaten">
+                <button className="gd-beaten" onClick={() => setEntering("date")} title="Change the date">
+                  {level.beatenDate ? `Beaten ${formatRoughDate(level.beatenDate)}` : "Add beaten date"}
+                </button>
+                {known && <GdEnjoyment key={page} summary={level} onChange={reload} />}
+              </div>
             )}
-          </div>
-        )}
-        {level && level.level.levelId > 0 && <GdLevelExtras key={`extras-${page}`} summary={level} onChange={reload} />}
-        {level && !isBeaten(level) && (level.clips > 0 || level.ownBest != null) && (
-          <Segmented
-            label="Working on or for fun"
-            options={[{ key: "working", label: "Working on" }, { key: "fun", label: "For fun" }]}
-            value={level.working ? "working" : "fun"}
-            onChange={(v) => setWorking(level.level.levelId, v === "working")}
-          />
+          </>
         )}
         <div className="gd-actions">
           {level && <button className="gd-tool" onClick={() => setEntering("video")}>Add video</button>}
-          {level && <JoinRunsButton key={`join-${page}`} clips={clips ?? []} levelName={level.level.name} />}
-          {level && (
-            <GdLevelMenu
-              key={page}
-              challenge={level.level.challenge ?? false}
-              onChallenge={(on) =>
-                gdSetChallenge(level.level.levelId, on)
-                  .then(reload)
-                  .catch((err) => setProblem(errorMessage(err)))
-              }
-              onChangeLevel={clips && clips.length > 0 ? () => selectionTools.setToLevel(clips) : undefined}
-              onProgress={level.level.levelId > 0 ? () => setEntering("progress") : undefined}
-              onTodo={
-                level.level.levelId > 0 && !isBeaten(level)
-                  ? { listed: onTodo, set: (on: boolean) => (on ? void changeTodo(gdTodoAdd(level.level)) : unlist(level)) }
-                  : undefined
-              }
-            />
-          )}
+          {level && <GdLevelMenu switches={switches} items={actions} dot={newCopies} />}
         </div>
         {page === "none" && (
           <div className="gd-level-facts">
@@ -410,6 +430,31 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             setEntering(null);
             // Removing the progress of a level without clips removes the level.
             gdOverview().then((o) => ([...o.levels, ...o.others].some((l) => l.level.levelId === page) ? reload() : onOpenPage(null)));
+          }}
+        />
+      )}
+      {level && entering === "attempts" && stats.stats && (
+        <GdStatsDialog
+          key={page}
+          levelId={level.level.levelId}
+          stats={stats.stats}
+          onClose={() => setEntering(null)}
+          onChanged={() => {
+            stats.load();
+            reload();
+          }}
+        />
+      )}
+      {level && entering === "join" && (
+        <JoinRunsDialog key={page} clips={clips ?? []} levelName={level.level.name} onClose={() => setEntering(null)} />
+      )}
+      {level && entering === "youtube" && (
+        <GdYoutubeDialog
+          summary={level}
+          onClose={() => setEntering(null)}
+          onDone={() => {
+            setEntering(null);
+            reload();
           }}
         />
       )}

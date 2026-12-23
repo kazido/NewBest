@@ -1,7 +1,6 @@
 // "Make level video": pick a level's clips, put them in order, and make one video.
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { createPortal } from "react-dom";
 import { cancelJoin, errorMessage, fileUrl, joinClips, onJoinProgress, revealInFolder, type Clip, type JoinItem } from "./api";
 import { clipNameInLevel, formatDate, formatDuration } from "./format";
 import { progressTimeline } from "./gdRunGroups";
@@ -23,20 +22,8 @@ const ABOUT: Record<Mode, string> = {
   splice: "The whole level from 0 to 100, stitched together from as few runs as possible.",
 };
 
-/** The button on a level page that opens the dialog. */
-export function JoinRunsButton({ clips, levelName }: { clips: Clip[]; levelName: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button className="join-open" onClick={() => setOpen(true)} disabled={clips.length === 0} title="Make one video out of this level's runs">
-        Make level video…
-      </button>
-      {open && createPortal(<JoinDialog clips={clips} levelName={levelName} onClose={() => setOpen(false)} />, document.body)}
-    </>
-  );
-}
-
-function JoinDialog({ clips, levelName, onClose }: { clips: Clip[]; levelName: string; onClose: () => void }) {
+/** "Make level video", opened from a level's settings. */
+export function JoinRunsDialog({ clips, levelName, onClose }: { clips: Clip[]; levelName: string; onClose: () => void }) {
   // Each new best from 0, lowest first.
   const [picked, setPicked] = useState(() => progressTimeline(clips).flatMap((s) => s.clip?.id ?? []));
   const [mode, setMode] = useState<Mode>("bests");
