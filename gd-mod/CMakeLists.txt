@@ -13,6 +13,7 @@ project(ClipDeckAttemptTest VERSION 0.1.0)
 # Set up the mod binary
 add_library(${PROJECT_NAME} SHARED
     src/main.cpp
+    src/player.cpp
     # Add any extra C++ source files here
 )
 

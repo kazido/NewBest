@@ -5,7 +5,7 @@
 	"name": "ClipDeck Attempt Log (test)",
 	"version": "v0.5.0",
 	"developer": "clipdeck",
-	"description": "Local test only: logs each attempt so ClipDeck can auto-clip it.",
+	"description": "Local test only: logs each attempt so ClipDeck can auto-clip it, and saves your player card for ClipDeck.",
 	"settings": {
 		"show-status": {
 			"type": "bool",

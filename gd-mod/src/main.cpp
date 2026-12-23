@@ -3,7 +3,8 @@
 //   {"type":"attempt", ...}  one per finished attempt
 //   {"type":"capture", ...}  the attempt the player asked to clip (Capture button)
 // Reads gd-status.json from the same folder, which ClipDeck rewrites every
-// second, to show whether a capture would work.
+// second, to show whether a capture would work. player.cpp saves the player card.
+#include "shared.hpp"
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
@@ -11,8 +12,6 @@
 #include <Geode/ui/OverlayManager.hpp>
 #include <atomic>
 #include <chrono>
-#include <cstdlib>
-#include <filesystem>
 #include <fstream>
 #include <optional>
 #include <thread>
@@ -29,7 +28,7 @@ static int64_t nowMs() {
 }
 
 // The difficulty as the game shows it: "Insane", "Extreme Demon", "Unrated Hard", ...
-static std::string difficultyName(GJGameLevel* level) {
+std::string difficultyName(GJGameLevel* level) {
     if (level->m_demon.value() > 0) {
         switch (level->m_demonDifficulty) {
             case 3: return "Easy Demon";
@@ -53,16 +52,6 @@ static std::string difficultyName(GJGameLevel* level) {
     static char const* voted[] = {"Unrated", "Unrated Easy", "Unrated Normal", "Unrated Hard", "Unrated Harder", "Unrated Insane"};
     int avg = level->getAverageDifficulty();
     return voted[(avg >= 0 && avg <= 5) ? avg : 0];
-}
-
-// The folder shared with ClipDeck.
-static std::filesystem::path sharedDir() {
-    wchar_t* base = nullptr;
-    size_t len = 0;
-    _wdupenv_s(&base, &len, L"LOCALAPPDATA");
-    auto dir = std::filesystem::path(base ? base : L".") / "ClipDeck";
-    free(base);
-    return dir;
 }
 
 static void appendLine(matjson::Value const& line) {
@@ -297,6 +286,8 @@ class $modify(LoggedPlayLayer, PlayLayer) {
     void onQuit() {
         if (m_fields->open) writeAttempt("quit", this->getCurrentPercentInt());
         appendLine(matjson::makeObject({{"type", "level_exit"}}));
+        // A first completion can change the hardest beaten.
+        savePlayerCard();
         PlayLayer::onQuit();
     }
 };
