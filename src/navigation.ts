@@ -24,6 +24,8 @@ export interface Place {
   clipId: number | null;
   /** The level page open in the Geometry Dash section. Unset is its front page. */
   level?: GdPage | null;
+  /** Set on a level page reached from the challenges list, so Escape returns there. */
+  from?: "challenges";
 }
 
 /** The top of the general clips library. */
@@ -59,7 +61,7 @@ const same = (a: Place, b: Place) =>
 /** The place one level up from `place`, or null at the top of the library or GD section. */
 export function parentOf(place: Place, rootDir: string | null, start: Place = HOME): Place | null {
   if (place.clipId !== null) return { ...place, clipId: null };
-  if (place.view === "gd") return (place.level ?? null) === null ? null : { ...place, level: null };
+  if (place.view === "gd") return (place.level ?? null) === null ? null : { ...place, level: place.from ?? null, from: undefined };
   if (place.view !== "library") return start.view === "gd" ? start : { view: "library", folder: place.folder, clipId: null };
   if (place.folder === null) return null;
   const cut = Math.max(place.folder.lastIndexOf("\\"), place.folder.lastIndexOf("/"));
@@ -115,7 +117,9 @@ type Direction = "forward" | "back";
 /** Whether `next` is above `current`: closing a clip, or a parent folder. */
 function isUp(current: Place, next: Place): boolean {
   if (current.clipId !== null && next.clipId === null) return current.view === next.view && current.folder === next.folder;
-  if (current.view === "gd" && next.view === "gd") return (current.level ?? null) !== null && (next.level ?? null) === null;
+  if (current.view === "gd" && next.view === "gd") {
+    return (current.level ?? null) !== null && ((next.level ?? null) === null || next.level === current.from);
+  }
   if (current.view !== "library" || next.view !== "library" || current.folder === null) return false;
   return next.folder === null || current.folder.startsWith(next.folder + "\\") || current.folder.startsWith(next.folder + "/");
 }
@@ -190,10 +194,7 @@ export function useNavigation() {
       // Leaving Settings, Cleanup, ... goes back to the section you came from.
       const leavingPage = current.view !== "library" && current.view !== "gd" && current.clipId === null;
       const backToSection = leavingPage && previous && previous.clipId === null && (previous.view === "library" || previous.view === "gd");
-      // A challenge level was opened from the challenges list: go back there.
-      const backToChallenges =
-        typeof current.level === "number" && current.clipId === null && previous?.level === "challenges" && previous.clipId === null;
-      if (previous && (same(previous, target) || backToSection || backToChallenges)) window.history.back();
+      if (previous && (same(previous, target) || backToSection)) window.history.back();
       else go(target);
     },
     [go, start],

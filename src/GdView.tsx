@@ -16,7 +16,7 @@ import { formatDate, formatDuration, formatRun, isCompletion, plural } from "./f
 import { GdBanner } from "./GdBanner";
 import { GdColumns } from "./GdColumns";
 import { Difficulty, type Faces } from "./GdDifficulty";
-import { groupRuns, visibleClips } from "./gdRunGroups";
+import { groupRuns, isOpen, visibleClips, type RunStack } from "./gdRunGroups";
 import { GdLevelList } from "./GdLevelList";
 import { SelectionTools } from "./SelectionTools";
 import { useClipActions } from "./useClipActions";
@@ -107,9 +107,10 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     if (page === "none") reload();
   };
   const reload = () => setReloads((n) => n + 1);
-  const toggleOpen = (id: number) => {
+  const toggleOpen = (stack: RunStack) => {
     const next = new Set(opened);
-    if (!next.delete(id)) next.add(id);
+    if (isOpen(stack, opened)) for (const c of [stack.best, ...stack.rest]) next.delete(c.id);
+    else next.add(stack.best.id);
     rememberedOpen = next;
     setOpened(next);
   };
@@ -134,7 +135,8 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
       onOrder(mine);
       onOpenClip(clip);
     };
-    const empty = levels.length === 0 && unlinked === 0;
+    // With only challenges, the main list stays, as it holds the way to them.
+    const empty = challenges ? levels.length === 0 : overview.levels.length === 0 && unlinked === 0;
     const total = levels.reduce((n, l) => n + l.clips, 0) + unlinked;
     return (
       <div className={latest ? "gd gd-home" : "gd"}>
@@ -231,17 +233,18 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             {g.title} <span className="muted small">{g.stacks.reduce((n, s) => n + 1 + s.rest.length, 0)}</span>
           </h2>
           <div className="gd-clips">
-            {g.stacks.map(({ best, rest }) => {
-              const open = opened.has(best.id);
+            {g.stacks.map((stack) => {
+              const { best, rest } = stack;
+              const open = rest.length > 0 && isOpen(stack, opened);
               const card = (c: Clip) => (
                 <RunCard clip={c} onOpen={onOpenClip} onChange={changeClip} selection={selectionTools.selection} />
               );
               return (
                 <Fragment key={best.id}>
-                  <div className={open && rest.length > 0 ? "gd-run-cell open" : "gd-run-cell"}>
+                  <div className={open ? "gd-run-cell open" : "gd-run-cell"}>
                     {card(best)}
                     {rest.length > 0 && (
-                      <button className="gd-more" onClick={() => toggleOpen(best.id)} aria-expanded={open}>
+                      <button className="gd-more" onClick={() => toggleOpen(stack)} aria-expanded={open}>
                         {open ? "Hide" : "Show"} {rest.length} more
                       </button>
                     )}

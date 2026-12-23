@@ -22,6 +22,8 @@ interface Run {
   practice: boolean;
 }
 
+const newestFirst = (a: Run, b: Run) => b.clip.createdAtMs - a.clip.createdAtMs;
+
 export function groupRuns(clips: Clip[]): RunGroup[] {
   const fromZero: Run[] = [];
   const partial: Run[] = [];
@@ -40,14 +42,13 @@ export function groupRuns(clips: Clip[]): RunGroup[] {
     (run.noclip ? noclip : whole ? fromZero : partial).push({ clip, from, to, practice: run.practice });
   }
 
-  const newestFirst = (a: Run, b: Run) => b.clip.createdAtMs - a.clip.createdAtMs;
   const furthestFirst = (a: Run, b: Run) => b.to - a.to || newestFirst(a, b);
   fromZero.sort(furthestFirst);
   noclip.sort(furthestFirst);
   const alone = (best: Clip): RunStack => ({ best, rest: [] });
   const groups: RunGroup[] = [
     { title: "Progress from 0", stacks: fromZero.length ? [{ best: fromZero[0].clip, rest: fromZero.slice(1).map((r) => r.clip) }] : [] },
-    { title: "Start positions and practice", stacks: stackByRange(partial, newestFirst) },
+    { title: "Start positions and practice", stacks: stackByRange(partial) },
     { title: "Noclip", stacks: noclip.map((r) => alone(r.clip)) },
     { title: fromZero.length + partial.length + noclip.length > 0 ? "Other clips" : "Clips", stacks: other.map(alone) },
   ];
@@ -56,7 +57,7 @@ export function groupRuns(clips: Clip[]): RunGroup[] {
 
 /** Tucks a run under another when its range fits inside the other's. A practice
  *  run never hides a real one. */
-function stackByRange(runs: Run[], newestFirst: (a: Run, b: Run) => number): RunStack[] {
+function stackByRange(runs: Run[]): RunStack[] {
   const span = (r: Run) => (r.from === null ? 0 : r.to - r.from);
   // Widest first, so whatever can hold a run is placed before it.
   const widest = [...runs].sort((a, b) => span(b) - span(a) || Number(a.practice) - Number(b.practice) || newestFirst(a, b));
@@ -73,7 +74,11 @@ function stackByRange(runs: Run[], newestFirst: (a: Run, b: Run) => number): Run
     .map((s) => ({ best: s.top.clip, rest: s.rest.map((r) => r.clip) }));
 }
 
+/** Open if any of its clips was the one opened, so a new best or a deleted one
+ *  does not close it. */
+export const isOpen = (s: RunStack, opened: ReadonlySet<number>) => opened.has(s.best.id) || s.rest.some((c) => opened.has(c.id));
+
 /** The clips on screen, in order: each shown run, then what is opened under it. */
 export function visibleClips(groups: RunGroup[], opened: ReadonlySet<number>): Clip[] {
-  return groups.flatMap((g) => g.stacks.flatMap((s) => (opened.has(s.best.id) ? [s.best, ...s.rest] : [s.best])));
+  return groups.flatMap((g) => g.stacks.flatMap((s) => (isOpen(s, opened) ? [s.best, ...s.rest] : [s.best])));
 }
