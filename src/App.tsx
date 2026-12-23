@@ -130,13 +130,7 @@ export default function App() {
   if (place.clipId !== null) lastViewed.current = place.clipId;
   const openClip = place.clipId !== null ? (seenClips.current.get(place.clipId) ?? null) : null;
 
-  // A level opened from the challenges list, or from such a level, remembers it.
-  const fromChallenges = place.level === "challenges" || place.from === "challenges";
-  const openGdPage = useCallback(
-    (level: GdPage | null) =>
-      go({ ...GD_HOME, level, from: fromChallenges && typeof level === "number" ? "challenges" : undefined }),
-    [go, fromChallenges],
-  );
+  const openGdPage = useCallback((level: GdPage | null) => go({ ...GD_HOME, level }), [go]);
   const openView = (next: View) => go({ view: next, folder: place.folder, clipId: null });
   const setShownOrder = useCallback((list: Clip[]) => (shownOrder.current = list), []);
 
@@ -346,7 +340,7 @@ export default function App() {
   const inPlayer = openClip !== null && mpvProblem === null;
   // The page is see-through where mpv draws behind it.
   const showingVideo = inPlayer || (view === "cleanup" && cleanupPlaying && mpvProblem === null);
-  const gdFront = view === "gd" && (place.level == null || place.level === "challenges");
+  const gdFront = view === "gd" && place.level == null;
   useEffect(() => {
     if (gdFront) forgetBackdrop();
   }, [gdFront]);

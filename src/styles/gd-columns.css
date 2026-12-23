@@ -35,3 +35,7 @@
 .gd-todo-add { justify-self: start; margin: 4px 6px 2px; color: var(--muted); }
 .gd-level-extras { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
 .gd-level-extras .select { min-width: 72px; }
+/* Switching between levels and challenges. */
+.gd-switched :is(.gd-row-box, .gd-row.unlinked, .gd-list-none, .gd-side) { animation: gd-hero-in 0.2s ease; }
+:root[data-motion="off"] .gd-switched * { animation: none; }
+.gd-tool.gd-switch.on { border-color: transparent; background: rgb(var(--accent-rgb) / 0.18); color: var(--text); }

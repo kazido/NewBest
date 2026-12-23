@@ -32,7 +32,7 @@ export function GdLevelMenu({
           <div className="filter-back" onMouseDown={() => setOpen(false)} />
           <div className="filter-pop">
             <h4>Level settings</h4>
-            <label title="Challenges are listed on their own page">
+            <label title="Challenges are listed under the Challenges button">
               <input type="checkbox" checked={challenge} onChange={(e) => onChallenge(e.target.checked)} />
               Challenge
             </label>
