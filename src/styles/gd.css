@@ -30,13 +30,7 @@
   content: ""; position: absolute; inset: 0; background: var(--bg);
   mask-image: linear-gradient(#000 55%, rgb(0 0 0 / 0.8) 74%, rgb(0 0 0 / 0.4) 89%, transparent);
 }
-/* The picture is one big button; the player's card sits on it. */
-.gd-hero-play { position: absolute; inset: 0; width: 100%; padding: 0; border: none; border-radius: 0; background: transparent; }
-.gd-hero-play:hover:not(:disabled) { background: transparent; }
-.gd-hero-play:focus-visible { outline: none; }
 /* Drawn on the card, which the picture's shading does not cover. */
-.gd-hero-play:focus-visible ~ .gd-card { outline: 2px solid #fff; outline-offset: 2px; }
-.gd-hero::after { pointer-events: none; }
 .gd-card { position: absolute; z-index: 1; left: var(--gd-gutter); bottom: 24px; display: grid; grid-template-columns: minmax(0, auto); justify-items: center; gap: 4px; max-width: calc(100% - 2 * var(--gd-gutter)); padding: 12px 18px; border-radius: var(--radius-lg); background: rgb(0 0 0 / 0.6); color: #f2f2f2; }
 .gd-card > span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
 .gd-card-stats { display: flex; gap: 18px; font-size: 16px; font-weight: 600; }
@@ -133,8 +127,8 @@
 .gd-cover-groove { flex: 1; padding: 3px; border: 2px solid #000; border-radius: 999px; background: #fff; box-shadow: 0 4px 16px rgb(0 0 0 / 0.6); }
 .gd-cover-track { position: relative; height: 14px; border: 2px solid #000; border-radius: 999px; background: #262626; overflow: hidden; }
 .gd-cover-track button { pointer-events: auto; position: absolute; top: 0; bottom: 0; min-width: 6px; padding: 0; border: none; border-radius: 0; }
-.gd-cover-track button, .gd-cover-track button:hover:not(:disabled) { background: #7dff6b; }
-.gd-cover-track button:hover:not(:disabled) { background: #c4ffbb; }
+.gd-cover-track button, .gd-cover-track button:hover:not(:disabled) { background: var(--good); }
+.gd-cover-track button:hover:not(:disabled) { background: color-mix(in srgb, var(--good), #fff 45%); }
 .gd-cover-track button:focus-visible { outline: 3px solid var(--accent-bright); outline-offset: -3px; }
 /* With the game installed, its own groove is laid over the fill. The picture is
    drawn at half size: the pill is 21px of its 32, the opening 10px. */

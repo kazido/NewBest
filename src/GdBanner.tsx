@@ -8,14 +8,13 @@ import { hardestBeaten } from "./gdLevelSort";
 import { useGdProfile, useTypedName } from "./gdProfile";
 
 /** The big picture at the top of the Geometry Dash pages: the player's card over
- *  a frame from one of the clips. Clicking the picture plays that clip. */
+ *  a frame from one of the clips. The picture is decoration only. */
 export function GdBanner({
   page,
   clips,
   levels,
   total,
   faces,
-  onWatch,
 }: {
   page: "levels" | "challenges";
   /** The page's clips, newest first. */
@@ -24,7 +23,6 @@ export function GdBanner({
   total: number;
   /** The game's pictures, for the totals. */
   faces: Faces | null;
-  onWatch: (clip: Clip) => void;
 }) {
   const { icon } = useGameIcons();
   const picture = useBannerPick(clips, page);
@@ -39,16 +37,7 @@ export function GdBanner({
 
   return (
     <section className="gd-hero" aria-label="Your Geometry Dash">
-      {picture && (
-        <button
-          className="gd-hero-play"
-          onClick={() => onWatch(picture.clip)}
-          title={`Play “${picture.clip.title}”`}
-          aria-label={`Play the clip in the picture: ${picture.clip.title}`}
-        >
-          <img key={picture.url} className="gd-hero-img" src={picture.url} alt="" draggable={false} />
-        </button>
-      )}
+      {picture && <img key={picture.url} className="gd-hero-img" src={picture.url} alt="" draggable={false} />}
       <div className="gd-card">
         {profile?.name ? <span className="gd-card-name">{profile.name}</span> : <PlayerName />}
         {profile && (profile.stars !== null || profile.moons !== null) && (

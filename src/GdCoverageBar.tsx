@@ -4,7 +4,7 @@ import { partName, type Part } from "./gdCoverage";
 import { plural } from "./format";
 
 /** Where the bar stays on a level's page: "bottom" or "top". */
-const PLACE: "bottom" | "top" = "bottom";
+const PLACE: "bottom" | "top" = "top";
 
 // The game's art for the bar, asked for once.
 let art: Promise<string | null> | null = null;
