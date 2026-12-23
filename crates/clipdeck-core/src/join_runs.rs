@@ -28,8 +28,18 @@ const WORK: &str = ".joining";
 pub enum Item {
     /// A whole clip.
     Whole { id: i64 },
-    /// Some seconds of a clip, with a label.
-    Stretch { id: i64, from: f64, to: f64, label: String },
+    /// Some seconds of a clip, maybe with a label, maybe fading through black.
+    Stretch {
+        id: i64,
+        from: f64,
+        to: f64,
+        #[serde(default)]
+        label: Option<String>,
+        #[serde(default, rename = "fadeIn")]
+        fade_in: bool,
+        #[serde(default, rename = "fadeOut")]
+        fade_out: bool,
+    },
     /// A card saying what is missing.
     Gap { text: String },
 }
@@ -70,10 +80,16 @@ pub fn join_runs(
         .iter()
         .map(|item| {
             Ok(match item {
-                Item::Whole { id } => Part::Clip { path: path_of(*id)?, range: None, label: None },
-                Item::Stretch { id, from, to, label } => {
-                    Part::Clip { path: path_of(*id)?, range: Some((*from, *to)), label: Some(label.clone()) }
+                Item::Whole { id } => {
+                    Part::Clip { path: path_of(*id)?, range: None, label: None, fade_in: false, fade_out: false }
                 }
+                Item::Stretch { id, from, to, label, fade_in, fade_out } => Part::Clip {
+                    path: path_of(*id)?,
+                    range: Some((*from, *to)),
+                    label: label.clone(),
+                    fade_in: *fade_in,
+                    fade_out: *fade_out,
+                },
                 Item::Gap { text } => Part::Card(text.clone()),
             })
         })

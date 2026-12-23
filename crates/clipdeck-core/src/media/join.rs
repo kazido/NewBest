@@ -21,7 +21,10 @@ use crate::{Error, Result};
 /// The share of the progress bar given to the last step, against 1 for the pieces.
 const FINAL_SHARE: f64 = 0.15;
 const MAX_FPS: f64 = 360.0;
-const SOUND: &str = "sample_fmts=s16:sample_rates=48000:channel_layouts=stereo";
+/// The last step of every piece's sound. The fixed block size matters: the
+/// pieces are read back as one FLAC stream, set up from the first one, and a
+/// later piece with bigger blocks cannot be decoded.
+const SOUND: &str = "sample_fmts=s16:sample_rates=48000:channel_layouts=stereo,asetnsamples=n=4096:p=0";
 
 /// One stretch of the new video.
 pub enum Part {
@@ -32,6 +35,10 @@ pub enum Part {
         range: Option<(f64, f64)>,
         /// Shown in a corner for the first few seconds.
         label: Option<String>,
+        /// Comes out of black, picture and sound.
+        fade_in: bool,
+        /// Goes to black at the end.
+        fade_out: bool,
     },
     /// A short title card with this text and no sound.
     Card(String),
@@ -39,6 +46,7 @@ pub enum Part {
 
 const CARD_SECONDS: f64 = 1.5;
 const LABEL_SECONDS: f64 = 3.0;
+const FADE_SECONDS: f64 = 0.35;
 /// Windows' own bold interface font, written the way a filter graph needs it.
 const FONT: &str = r"C\:/Windows/Fonts/segoeuib.ttf";
 
@@ -199,17 +207,31 @@ fn piece_command(
     tracks: usize,
     seconds: f64,
     label: Option<&str>,
+    fades: (bool, bool),
 ) -> Command {
+    // `fade` is "fade" for the picture and "afade" for sound.
+    let faded = |fade: &str| {
+        let length = FADE_SECONDS.min(seconds / 2.0);
+        let mut chain = String::new();
+        if fades.0 {
+            chain.push_str(&format!(",{fade}=t=in:st=0:d={length:.3}"));
+        }
+        if fades.1 {
+            chain.push_str(&format!(",{fade}=t=out:st={:.6}:d={length:.3}", seconds - length));
+        }
+        chain
+    };
     let mut filters = Vec::new();
     if let Some(t) = target {
         let (w, h, rate) = (t.width, t.height, &t.rate);
         filters.push(format!(
             "[0:v:0]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,\
-             setsar=1,fps={rate},setpts=PTS-STARTPTS,format=yuv420p{}[v]",
+             setsar=1,fps={rate},setpts=PTS-STARTPTS,format=yuv420p{}{}[v]",
             label.map_or(String::new(), |file| format!(
                 ",drawtext=fontfile='{FONT}':textfile={file}:expansion=none:fontsize=h/28:fontcolor=white:\
                  box=1:boxcolor=black@0.55:boxborderw=12:x=h/30:y=h-th-h/30:enable='lt(t,{LABEL_SECONDS})'"
-            ))
+            )),
+            faded("fade")
         ));
     }
     for track in 0..tracks {
@@ -219,7 +241,7 @@ fn piece_command(
             "anullsrc=r=48000:cl=stereo".to_string() // this clip has no such track: silence
         };
         // Every piece's sound has to be exactly alike, silence included.
-        filters.push(format!("{source},atrim=0:{seconds:.6},aformat={SOUND}[a{track}]"));
+        filters.push(format!("{source},atrim=0:{seconds:.6}{},aformat={SOUND}[a{track}]", faded("afade")));
     }
 
     let mut cmd = command(&tools.ffmpeg);
@@ -323,7 +345,9 @@ pub fn join(
         return Err(Error::Join("There is nothing to join.".into()));
     }
     // Copying needs every piece to be a whole clip of one shape.
-    let plain = parts.iter().all(|p| matches!(p, Part::Clip { range: None, label: None, .. }));
+    let plain = parts
+        .iter()
+        .all(|p| matches!(p, Part::Clip { range: None, label: None, fade_in: false, fade_out: false, .. }));
     let same_video = plain && clips.iter().all(|i| i.shape == clips[0].shape);
     let target = (!same_video).then(|| target(&clips));
     // The clip with the most tracks names them.
@@ -355,7 +379,11 @@ pub fn join(
         }
         let mut cmd = match (input, target.as_ref()) {
             (Some(input), target) => {
-                piece_command(tools, input, target, names.len(), seconds, text.map(|_| text_file.as_str()))
+                let fades = match part {
+                    Part::Clip { fade_in, fade_out, .. } => (*fade_in, *fade_out),
+                    Part::Card(_) => (false, false),
+                };
+                piece_command(tools, input, target, names.len(), seconds, text.map(|_| text_file.as_str()), fades)
             }
             (None, Some(target)) => card_command(tools, target, names.len(), &text_file),
             (None, None) => unreachable!("a card always means re-encoding"),
