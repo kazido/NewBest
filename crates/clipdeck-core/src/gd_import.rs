@@ -233,6 +233,28 @@ pub struct GdLink {
     pub noclip: bool,
 }
 
+/// The levels ClipDeck offers by name: its own, the rated ones GD's save names,
+/// and the game's own. An unrated level from the save is offered only to give
+/// one of its own the real ID.
+pub fn known_levels(own: Vec<GdLevel>, saved: Vec<GdLevel>) -> Vec<GdLevel> {
+    let mut levels = own;
+    for level in saved {
+        // A saved level replaces a name-only one of the same name (its real ID).
+        match levels.iter().position(|l| l.level_id == level.level_id || (l.level_id < 0 && l.name.eq_ignore_ascii_case(&level.name))) {
+            Some(i) if levels[i].level_id < 0 => levels[i] = GdLevel { challenge: levels[i].challenge, ..level },
+            Some(_) => {}
+            None if level.stars > 0 => levels.push(level),
+            None => {}
+        }
+    }
+    for level in official_levels() {
+        if !levels.iter().any(|l| l.level_id == level.level_id) {
+            levels.push(level);
+        }
+    }
+    levels
+}
+
 // ----- GD's save file -----
 
 /// Where Geometry Dash keeps its save.

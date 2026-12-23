@@ -1018,6 +1018,7 @@ impl Library {
                  FROM gd_moved m JOIN gd_runs r ON r.clip_id = m.clip_id JOIN gd_levels l ON l.level_id = m.source_id
                  WHERE m.target_id = ?1 AND r.level_id = ?1 AND r.noclip = m.noclip
                    AND r.hand_start IS m.hand_start AND r.hand_end IS m.hand_end
+                   AND r.hand_practice IS m.hand_practice
                    AND CASE WHEN ?2 > 0 THEN l.level_id = ?2
                             ELSE l.level_id < 0 AND l.creator != '' AND l.level_name = ?3 COLLATE NOCASE END",
             )?
@@ -1132,7 +1133,7 @@ impl Library {
         tx.execute("DELETE FROM gd_moved WHERE clip_id = ?1", [clip_id])?;
         if let Some((source, start_pos)) = copy_of {
             tx.execute(
-                "INSERT INTO gd_moved SELECT clip_id, level_id, ?2, ?3, 0, hand_start, hand_end, noclip, 0, 0, 0
+                "INSERT INTO gd_moved SELECT clip_id, level_id, ?2, ?3, 0, hand_start, hand_end, noclip, 0, 0, 0, hand_practice
                  FROM gd_runs WHERE clip_id = ?1",
                 params![clip_id, source, start_pos],
             )?;
@@ -1976,7 +1977,7 @@ fn move_runs(tx: &rusqlite::Transaction, clip_ids: &[i64], level: &GdLevel, reme
                 tx.execute(
                     "INSERT OR REPLACE INTO gd_moved
                      SELECT r.clip_id, ?2, r.level_id, r.start_pos, r.local_copy, r.hand_start, r.hand_end, r.noclip,
-                            c.game IS NULL, 0, 0
+                            c.game IS NULL, 0, 0, r.hand_practice
                      FROM gd_runs r JOIN clips c ON c.id = r.clip_id WHERE r.clip_id = ?1",
                     params![clip, target.level_id],
                 )?;
@@ -2373,6 +2374,7 @@ mod gd_tests {
         let d = add_clip(&library, "C:\\clips\\d.mp4");
         library.set_gd_run(d, &run(8, Some(60)), 40).unwrap();
         library.set_gd_percent(b, Some((10, 30))).unwrap();
+        library.set_gd_practice(&[c], true).unwrap();
         library.set_gd_copy(level.level_id, &copy, false).unwrap();
         assert_eq!(state(a), before.0);
         assert_eq!(state(b).0, 7);

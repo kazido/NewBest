@@ -206,6 +206,8 @@ const MIGRATIONS: &[&str] = &[
         noclip,
         hand_end IS NOT NULL AS by_hand
     FROM gd_runs;",
+    // 24: a practice switch flipped since a link also keeps a clip where it is
+    "ALTER TABLE gd_moved ADD COLUMN hand_practice INTEGER;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
