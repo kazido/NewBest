@@ -30,7 +30,6 @@
   content: ""; position: absolute; inset: 0; background: var(--bg);
   mask-image: linear-gradient(#000 55%, rgb(0 0 0 / 0.8) 74%, rgb(0 0 0 / 0.4) 89%, transparent);
 }
-/* Drawn on the card, which the picture's shading does not cover. */
 .gd-card { position: absolute; z-index: 1; left: var(--gd-gutter); bottom: 24px; display: grid; grid-template-columns: minmax(0, auto); justify-items: center; gap: 4px; max-width: calc(100% - 2 * var(--gd-gutter)); padding: 12px 18px; border-radius: var(--radius-lg); background: rgb(0 0 0 / 0.6); color: #f2f2f2; }
 .gd-card > span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
 .gd-card-stats { display: flex; gap: 18px; font-size: 16px; font-weight: 600; }
@@ -118,12 +117,16 @@
 
 /* The level page's progress bar (GdCoverageBar.tsx), after the game's: a white
    rim between black edges. It stays in view while the clips scroll. */
-.gd:has(> .gd-cover) { display: flex; flex-direction: column; padding-bottom: 14px; scroll-padding-bottom: 80px; }
-.gd:has(> .gd-cover.top) { scroll-padding-top: 80px; }
+.gd:has(> .gd-cover) { display: flex; flex-direction: column; }
+.gd:has(> .gd-cover.bottom) { padding-bottom: 14px; scroll-padding-bottom: 80px; }
+.gd:has(> .gd-cover.top) { scroll-padding-top: 56px; }
 .gd:has(> .gd-cover) > * { flex-shrink: 0; }
-.gd-cover { position: sticky; z-index: 30; align-self: center; pointer-events: none; display: flex; width: min(560px, 100%); }
+.gd-cover { position: sticky; z-index: 30; pointer-events: none; display: flex; justify-content: center; }
+.gd-cover-bar { position: relative; display: flex; width: min(560px, 100%); }
 .gd-cover.bottom { bottom: 0; margin-top: auto; padding-top: 20px; }
-.gd-cover.top { top: 0; order: -1; margin-bottom: 16px; }
+/* Stuck at the very top, past the page's own padding, over a fade that keeps
+   what scrolls under it out of the way. */
+.gd-cover.top { top: -28px; order: -1; margin: -28px 0 4px; padding: 8px 0 12px; background: linear-gradient(var(--bg) 65%, transparent); }
 .gd-cover-groove { flex: 1; padding: 3px; border: 2px solid #000; border-radius: 999px; background: #fff; box-shadow: 0 4px 16px rgb(0 0 0 / 0.6); }
 .gd-cover-track { position: relative; height: 14px; border: 2px solid #000; border-radius: 999px; background: #262626; overflow: hidden; }
 .gd-cover-track button { pointer-events: auto; position: absolute; top: 0; bottom: 0; min-width: 6px; padding: 0; border: none; border-radius: 0; }
@@ -143,7 +146,7 @@
 :root[data-motion="off"] .gd-cover-tip { transition: none; }
 @media (prefers-reduced-motion: reduce) { .gd-cover-tip { transition: none; } }
 /* The bulk actions take this place while clips are picked. */
-.gd:has(.sel-bar) > .gd-cover { visibility: hidden; }
+.gd:has(.sel-bar) > .gd-cover.bottom { visibility: hidden; }
 
 /* New bests over time (GdTimeline.tsx) */
 .gd-graph { max-width: 900px; margin: 0 0 28px; }
