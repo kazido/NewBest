@@ -6,7 +6,7 @@ import { GdSidePanels, type SidePanel } from "./GdSidePanels";
 
 const SHOWN = 3;
 
-const unbeaten = (l: GdLevelSummary) => l.completions === 0 && l.bestPercent !== null && l.bestPercent < 100;
+const unbeaten = (l: GdLevelSummary) => l.working && l.completions === 0 && l.bestPercent !== null && l.bestPercent < 100;
 
 
 interface Props {

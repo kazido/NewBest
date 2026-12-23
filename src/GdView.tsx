@@ -6,6 +6,7 @@ import {
   gdLevelClips,
   gdOverview,
   gdSetChallenge,
+  gdSetWorking,
   listClips,
   onLiveEvent,
   type Clip,
@@ -16,6 +17,7 @@ import { GdConfirmLevel } from "./GdConfirmLevel";
 import { formatDate, formatDuration, formatRoughDate, clipNameInLevel, formatRun, isCompletion, plural } from "./format";
 import { GdAddVideo } from "./GdAddVideo";
 import { GdBanner } from "./GdBanner";
+import { Segmented } from "./FilterMenu";
 import { GdBeatenDate } from "./GdDate";
 import { GdPlayerBar } from "./GdPlayerBar";
 import { knownLevelColor, prepareLevelColors, useLevelAccent, type Color } from "./gdBannerPick";
@@ -142,6 +144,10 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     if (page === "none") reload();
   };
   const reload = () => setReloads((n) => n + 1);
+  const setWorking = (levelId: number, on: boolean) =>
+    gdSetWorking(levelId, on)
+      .then(reload)
+      .catch((err) => setProblem(errorMessage(err)));
   // From the latest set: a section finishes closing a moment after its click.
   const toggleSection = (g: RunGroup) =>
     setOpened((old) => {
@@ -223,6 +229,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               faces={faces}
               onOpenPage={onOpenPage}
               onAdd={challenges ? undefined : () => setEntering("add")}
+              onWorking={setWorking}
             />
           </GdColumns>
         )}
@@ -266,6 +273,14 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               </button>
             )}
           </div>
+        )}
+        {level && !isBeaten(level) && (
+          <Segmented
+            label="Working on or for fun"
+            options={[{ key: "working", label: "Working on" }, { key: "fun", label: "For fun" }]}
+            value={level.working ? "working" : "fun"}
+            onChange={(v) => setWorking(level.level.levelId, v === "working")}
+          />
         )}
         <div className="gd-actions">
           {level && <button className="gd-tool" onClick={() => setEntering("video")}>Add video</button>}

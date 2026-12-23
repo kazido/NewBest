@@ -205,6 +205,9 @@ pub struct GdLevelSummary {
     /// The date (or having none) was set by hand.
     pub beaten_by_hand: bool,
     pub completions: i64,
+    /// Being worked on, rather than played for fun: what the player chose,
+    /// else whether there is a best % (a normal run from 0, or one entered).
+    pub working: bool,
     /// When the newest clip of the level was recorded; without clips, the
     /// day entered by hand, or 0.
     pub latest_ms: i64,
@@ -751,7 +754,7 @@ impl Library {
                       ORDER BY c2.created_at_ms DESC LIMIT 1),
                     l.challenge,
                     {},
-                    l.own_best, l.own_ms,
+                    l.own_best, l.own_ms, l.working,
                     l.beaten_date,
                     strftime('%Y-%m-%d', MIN(CASE WHEN {dated} AND r.result = 'completed' AND r.practice = 0 AND r.start_pos = 0 AND r.noclip = 0
                                  AND COALESCE(r.start_percent, 0) = 0 THEN c.created_at_ms END) / 1000, 'unixepoch', 'localtime'),
@@ -768,10 +771,10 @@ impl Library {
             .query_map([], |row| {
                 let best_percent: Option<i64> = row.get(7)?;
                 let own_best: Option<i64> = row.get(13)?;
-                let by_hand: Option<String> = row.get(15)?;
+                let by_hand: Option<String> = row.get(16)?;
                 // A level entered as beaten was beaten before any clip added since,
                 // so only its own day counts.
-                let found: Option<String> = row.get(if own_best == Some(100) { 17 } else { 16 })?;
+                let found: Option<String> = row.get(if own_best == Some(100) { 18 } else { 17 })?;
                 let beaten = best_percent == Some(100);
                 Ok(GdLevelSummary {
                     beaten_by_hand: by_hand.is_some(),
@@ -793,7 +796,8 @@ impl Library {
                     cover: row.get(10)?,
                     own_best,
                     own_ms: row.get(14)?,
-                    played_ms: row.get(18)?,
+                    working: row.get::<_, Option<bool>>(15)?.unwrap_or(row.get::<_, Option<i64>>(7)?.is_some()),
+                    played_ms: row.get(19)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -1008,6 +1012,12 @@ impl Library {
                 AND NOT EXISTS (SELECT 1 FROM gd_aliases WHERE target_id = ?1)",
             [level_id],
         )?;
+        Ok(())
+    }
+
+    /// Choose "Working on" or "For fun" for a level.
+    pub fn set_gd_working(&self, level_id: i64, on: bool) -> Result<()> {
+        self.conn().execute("UPDATE gd_levels SET working = ?2 WHERE level_id = ?1", params![level_id, on])?;
         Ok(())
     }
 
@@ -1897,6 +1907,18 @@ fn set_challenge(tx: &rusqlite::Transaction, level_id: i64, on: bool) -> Result<
     Ok(())
 }
 
+/// A level whose clips all moved hands what was chosen for it ("Working on",
+/// the beaten date) to where they went, unless that one has its own.
+fn carry_choices(tx: &rusqlite::Transaction, from: i64, to: i64) -> Result<()> {
+    tx.execute(
+        "UPDATE gd_levels SET working = COALESCE(working, (SELECT working FROM gd_levels WHERE level_id = ?1)),
+            beaten_date = COALESCE(beaten_date, (SELECT beaten_date FROM gd_levels WHERE level_id = ?1))
+         WHERE level_id = ?2 AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)",
+        params![from, to],
+    )?;
+    Ok(())
+}
+
 fn move_runs(tx: &rusqlite::Transaction, clip_ids: &[i64], level: &GdLevel, remember: bool) -> Result<GdLevel> {
     let target = resolve_level(tx, level)?;
     // Choosing a remembered copy itself undoes that: its clips stay with it from now on.
@@ -1953,17 +1975,10 @@ fn move_runs(tx: &rusqlite::Transaction, clip_ids: &[i64], level: &GdLevel, reme
     }
     // A level whose clips all moved (it was the wrong one) takes its copies along.
     for &source in &sources {
+        carry_choices(tx, source, target.level_id)?;
         tx.execute(
             "UPDATE gd_aliases SET target_id = ?2 WHERE target_id = ?1
              AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)",
-            params![source, target.level_id],
-        )?;
-    }
-    // A date set on a level whose clips all moved goes with them.
-    for &source in &sources {
-        tx.execute(
-            "UPDATE gd_levels SET beaten_date = COALESCE(beaten_date, (SELECT beaten_date FROM gd_levels WHERE level_id = ?1))
-             WHERE level_id = ?2 AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)",
             params![source, target.level_id],
         )?;
     }
@@ -1999,6 +2014,10 @@ fn absorb_name_only(tx: &rusqlite::Transaction, l: &GdLevel) -> Result<()> {
         return Ok(());
     }
     // Clips linked by name only (importer) before the level was played with the mod.
+    let named = tx
+        .prepare("SELECT level_id FROM gd_levels WHERE level_id < 0 AND creator = '' AND level_name = ?1 COLLATE NOCASE")?
+        .query_map([&l.name], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<i64>>>()?;
     tx.execute(
         "UPDATE gd_runs SET level_id = ?1 WHERE level_id IN
             (SELECT level_id FROM gd_levels WHERE level_id < 0 AND creator = '' AND level_name = ?2 COLLATE NOCASE)",
@@ -2009,13 +2028,9 @@ fn absorb_name_only(tx: &rusqlite::Transaction, l: &GdLevel) -> Result<()> {
             (SELECT level_id FROM gd_levels WHERE level_id < 0 AND creator = '' AND level_name = ?2 COLLATE NOCASE)",
         params![l.level_id, l.name],
     )?;
-    tx.execute(
-        "UPDATE gd_levels SET beaten_date = COALESCE(beaten_date,
-            (SELECT beaten_date FROM gd_levels WHERE level_id < 0 AND creator = '' AND level_name = ?2 COLLATE NOCASE
-              AND beaten_date IS NOT NULL LIMIT 1))
-         WHERE level_id = ?1",
-        params![l.level_id, l.name],
-    )?;
+    for source in named {
+        carry_choices(tx, source, l.level_id)?;
+    }
     tx.execute("DELETE FROM gd_levels WHERE level_id < 0 AND creator = '' AND level_name = ?1 COLLATE NOCASE", [&l.name])?;
     Ok(())
 }
@@ -2138,6 +2153,27 @@ mod gd_tests {
         // Entered as beaten without a date: a later video doesn't date it.
         library.set_gd_progress(&run(5, None).level, 100, None).unwrap();
         assert_eq!(date(), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn working_on_goes_by_runs_from_zero_until_chosen() {
+        let root = std::env::temp_dir().join(format!("clipdeck-gdwork-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let library = Library::open(&root.join("t.db"), &root.join("thumbs")).unwrap();
+        let clip = add_clip(&library, "C:\\clips\\a.mp4");
+        let mut part = run(5, Some(64));
+        part.start_percent = Some(16);
+        part.start_pos = true;
+        library.set_gd_run(clip, &part, 1).unwrap();
+        let working = || library.gd_overview().unwrap().levels[0].working;
+        assert!(!working());
+        library.set_gd_working(5, true).unwrap();
+        assert!(working());
+        let clip = add_clip(&library, "C:\\clips\\b.mp4");
+        library.set_gd_run(clip, &run(5, Some(40)), 2).unwrap();
+        library.set_gd_working(5, false).unwrap();
+        assert!(!working());
         let _ = std::fs::remove_dir_all(&root);
     }
 

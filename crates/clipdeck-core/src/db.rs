@@ -128,7 +128,10 @@ const MIGRATIONS: &[&str] = &[
     // 16: progress entered by hand, for levels without a clip of it
     "ALTER TABLE gd_levels ADD COLUMN own_best INTEGER;
     ALTER TABLE gd_levels ADD COLUMN own_ms INTEGER;",
-    // 17: the day a level was beaten, when set by hand: "2025", "2025-03" or
+    // 17: "Working on" (1) or "For fun" (0) chosen by hand; NULL goes by
+    // whether the level has a run from 0
+    "ALTER TABLE gd_levels ADD COLUMN working INTEGER;",
+    // 18: the day a level was beaten, when set by hand: "2025", "2025-03" or
     // "2025-03-14", or "" for none. NULL goes by the clips or the entry.
     "ALTER TABLE gd_levels ADD COLUMN beaten_date TEXT;",
 ];
