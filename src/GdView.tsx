@@ -10,6 +10,7 @@ import {
   listClips,
   onLiveEvent,
   type Clip,
+  type GdLevel,
   type GdOverview,
   type GdLevelSummary,
   gdTodoAdd,
@@ -49,9 +50,11 @@ import { holdTransition, type GdPage } from "./navigation";
 // The level page sections that are open. Kept while the app runs, so watching a
 // clip and coming back does not close them.
 let rememberedOpen: ReadonlySet<string> = new Set();
+// Whether the front page lists challenges, so coming back shows the same list.
+let rememberedChallenges = false;
 
 interface Props {
-  /** The level page open, "challenges", or null for the section's front page. */
+  /** The level page open, or null for the section's front page. */
   page: Exclude<GdPage, "import"> | null;
   onOpenPage: (page: GdPage | null) => void;
   onOpenClip: (clip: Clip) => void;
@@ -62,7 +65,7 @@ interface Props {
   onClipChange: (clip: Clip) => void;
 }
 
-/** The Geometry Dash section: a list of levels, one of challenges, and a page per level with its runs. */
+/** The Geometry Dash section: a list of levels or of challenges, and a page per level with its runs. */
 export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipChange }: Props) {
   const [overview, setOverview] = useState<GdOverview | null>(null);
   const [clips, setClips] = useState<Clip[] | null>(null);
@@ -74,6 +77,9 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const notify = useNotice();
   const [reloads, setReloads] = useState(0);
   const [opened, setOpened] = useState(rememberedOpen);
+  const [challenges, setChallenges] = useState(rememberedChallenges);
+  // Fades the new list in, but only after the switch itself.
+  const [switched, setSwitched] = useState(false);
   const [accent, setAccent] = useState<{ page: number; color: Color | null } | null>(null);
   // The dialog open: adding a level (listed, or to beat), or the progress, date
   // or video of the one on the page.
@@ -84,7 +90,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     gdFaces().then(setFaces).catch(() => setFaces({}));
   }, []);
 
-  const front = page === null || page === "challenges";
+  const front = page === null;
 
   // Going back or forward closes it.
   useEffect(() => setEntering(null), [page]);
@@ -182,9 +188,9 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   if (problem) return <div className="gd"><p className="muted">{problem}</p></div>;
   if (!overview) return <div className="gd" />;
 
-  if (page === null || page === "challenges") {
-    // Challenges have their own page, so each page shows only its own levels and clips.
-    const challenges = page === "challenges";
+  if (page === null) {
+    // The list and the side boxes show either the levels or the challenges. The
+    // banner and the player bar stay the same for both.
     const challengeIds = new Set(overview.levels.filter((l) => l.level.challenge).map((l) => l.level.levelId));
     const levels = overview.levels.filter((l) => challengeIds.has(l.level.levelId) === challenges);
     const unlinked = challenges ? 0 : overview.unlinked;
@@ -198,17 +204,31 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         summary,
         clip: mine.filter((c) => c.run?.level.levelId === summary.level.levelId && isCompletion(c.run)).pop(),
       }));
-    const banner = mine.length > 0 || levels.length > 0;
-    const title = challenges ? "Challenges" : "Geometry Dash";
-    // With only challenges, the main list stays, as it holds the way to them.
-    const empty = challenges ? levels.length === 0 : overview.levels.length === 0 && overview.todo.length === 0 && unlinked === 0;
+    const bannerLevels = overview.levels.filter((l) => !challengeIds.has(l.level.levelId));
+    const bannerClips = (newest ?? []).filter((c) => c.run === null || !challengeIds.has(c.run.level.levelId));
+    const banner = bannerClips.length > 0 || bannerLevels.length > 0;
+    const todo = overview.todo.filter((l) => l.level.challenge === challenges);
+    const empty = overview.levels.length === 0 && overview.todo.length === 0 && overview.unlinked === 0;
+    const switchList = () => {
+      setChallenges((rememberedChallenges = !challenges));
+      setSwitched(true);
+    };
+    // A level first added from the challenges side is a challenge. One already
+    // kept as a normal level stays one.
+    const addTodo = async (picked: GdLevel) => {
+      const known = [...overview.levels, ...overview.others].find((l) => l.level.levelId === picked.levelId);
+      await gdTodoAdd(picked);
+      if (!challenges) return;
+      if (!known) await gdSetChallenge(picked.levelId, true);
+      else if (!known.level.challenge) notify(`${picked.name} is a normal level, so it is listed with the levels.`);
+    };
     return (
       <div className={banner ? "gd gd-home" : "gd"}>
         {banner ? (
-          <GdBanner page={challenges ? "challenges" : "levels"} clips={mine} levels={newest ? levels : []} />
+          <GdBanner clips={bannerClips} levels={newest ? bannerLevels : []} />
         ) : (
           <header className="gd-head">
-            <h1>{title}</h1>
+            <h1>Geometry Dash</h1>
           </header>
         )}
         <div className={banner ? "gd-home-body gd-bar-over" : "gd-bar-box"}>
@@ -216,40 +236,35 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         </div>
         {empty ? (
           <div className="gd-empty muted">
-            {!challenges && <button onClick={() => setEntering("add")}>Add level</button>}
-            {!challenges && <button onClick={() => setEntering("todo")}>Add to beat</button>}
-            {challenges ? (
-              <>
-                <p>No challenges yet. Open a level and tick <strong>Challenge</strong> to list it here.</p>
-                <button onClick={() => onOpenPage(null)}>Back to levels</button>
-              </>
-            ) : (
-              <p>
-                No Geometry Dash clips yet. Pause after a good run and press <strong>Capture</strong>, or press your
-                clip hotkey while you play a level.
-              </p>
-            )}
+            <button onClick={() => setEntering("add")}>Add level</button>
+            <button onClick={() => setEntering("todo")}>Add to beat</button>
+            <p>
+              No Geometry Dash clips yet. Pause after a good run and press <strong>Capture</strong>, or press your
+              clip hotkey while you play a level.
+            </p>
           </div>
         ) : (
           <GdColumns
-            className={banner ? "gd-home-body" : undefined}
+            key={challenges ? "challenges" : "levels"}
+            className={[banner && "gd-home-body", switched && "gd-switched"].filter(Boolean).join(" ")}
             levels={levels}
             completions={completions}
             todo={
-              challenges ? undefined : (
                 <GdTodoList
-                  levels={overview.todo}
+                  levels={todo}
                   faces={faces}
                   onOpen={onOpenPage}
                   onAdd={() => setEntering("todo")}
                   onRemove={(id) => void changeTodo(gdTodoRemove(id))}
                   onOrder={(ids) => {
-                    // Shown at once, so the row stays where it was dropped.
-                    setOverview({ ...overview, todo: ids.flatMap((id) => overview.todo.find((l) => l.level.levelId === id) ?? []) });
-                    void changeTodo(gdTodoOrder(ids));
+                    // Shown at once, so the row stays where it was dropped. The other
+                    // list's rows keep their order among themselves.
+                    const rest = overview.todo.filter((l) => !ids.includes(l.level.levelId));
+                    const moved = ids.flatMap((id) => todo.find((l) => l.level.levelId === id) ?? []);
+                    setOverview({ ...overview, todo: [...moved, ...rest] });
+                    void changeTodo(gdTodoOrder([...moved, ...rest].map((l) => l.level.levelId)));
                   }}
                 />
-              )
             }
             faces={faces}
             onOpenLevel={onOpenPage}
@@ -259,8 +274,8 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             }}
           >
             <GdLevelList
-              key={title}
               challenges={challenges}
+              onSwitch={switchList}
               levels={levels}
               clips={newest ?? []}
               unlinked={unlinked}
@@ -279,7 +294,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             onClose={() => setEntering(null)}
             onPick={(picked) => {
               setEntering(null);
-              void changeTodo(gdTodoAdd(picked));
+              void changeTodo(addTodo(picked));
             }}
           />
         )}

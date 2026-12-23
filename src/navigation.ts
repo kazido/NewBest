@@ -14,9 +14,8 @@ import { gdOverview, getClip, listFolders } from "./api";
 export type View = "gd" | "library" | "settings" | "cleanup" | "storage" | "guide";
 
 /** In the Geometry Dash section: a level's ID, "none" for GD clips without a
- *  level, "import" for linking those clips to levels, or "challenges" for the
- *  list of challenge levels. */
-export type GdPage = number | "none" | "import" | "challenges";
+ *  level, or "import" for linking those clips to levels. */
+export type GdPage = number | "none" | "import";
 
 export interface Place {
   view: View;
@@ -26,8 +25,6 @@ export interface Place {
   clipId: number | null;
   /** The level page open in the Geometry Dash section. Unset is its front page. */
   level?: GdPage | null;
-  /** Set on a level page reached from the challenges list, so Escape returns there. */
-  from?: "challenges";
 }
 
 /** The top of the general clips library. */
@@ -63,7 +60,7 @@ const same = (a: Place, b: Place) =>
 /** The place one level up from `place`, or null at home. */
 export function parentOf(place: Place, rootDir: string | null, home: Place): Place | null {
   if (place.clipId !== null) return { ...place, clipId: null };
-  if (place.view === "gd" && (place.level ?? null) !== null) return { ...place, level: place.from ?? null, from: undefined };
+  if (place.view === "gd" && (place.level ?? null) !== null) return { ...place, level: null };
   if (place.view === "library" && place.folder !== null) {
     const parent = folderAbove(place.folder);
     const insideRoot = parent !== null && rootDir !== null && parent.length > rootDir.length;
@@ -164,7 +161,7 @@ type Direction = "forward" | "back";
 function isUp(current: Place, next: Place): boolean {
   if (current.clipId !== null && next.clipId === null) return current.view === next.view && current.folder === next.folder;
   if (current.view === "gd" && next.view === "gd") {
-    return (current.level ?? null) !== null && ((next.level ?? null) === null || next.level === current.from);
+    return (current.level ?? null) !== null && (next.level ?? null) === null;
   }
   if (current.view !== "library" || next.view !== "library" || current.folder === null) return false;
   return next.folder === null || current.folder.startsWith(next.folder + "\\") || current.folder.startsWith(next.folder + "/");

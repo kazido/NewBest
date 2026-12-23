@@ -26,6 +26,7 @@ const rememberedRows = { levels: STEP, challenges: STEP };
  *  page's list, and the same for challenges. */
 export function GdLevelList({
   challenges,
+  onSwitch,
   levels,
   clips,
   unlinked,
@@ -36,13 +37,15 @@ export function GdLevelList({
 }: {
   /** The challenges list, rather than the levels one. */
   challenges: boolean;
+  /** Change between the two lists. */
+  onSwitch: () => void;
   levels: GdLevelSummary[];
   /** Every GD clip, for the pictures behind the rows. */
   clips: Clip[];
   /** GD clips not linked to a level, listed last. */
   unlinked: number;
   faces: Faces | null;
-  onOpenPage: (page: number | "none" | "challenges" | null) => void;
+  onOpenPage: (page: number | "none") => void;
   /** Add a level without a clip. */
   onAdd?: () => void;
   onWorking: (levelId: number, on: boolean) => void;
@@ -98,8 +101,8 @@ export function GdLevelList({
             Add level
           </button>
         )}
-        <button className="gd-tool" onClick={() => onOpenPage(challenges ? null : "challenges")}>
-          {challenges ? "All levels" : "Challenges"}
+        <button className={challenges ? "gd-tool gd-switch on" : "gd-tool"} onClick={onSwitch} aria-pressed={challenges}>
+          Challenges
         </button>
       </div>
 
@@ -153,6 +156,9 @@ export function GdLevelList({
       )}
 
       {shown.length === 0 && levels.length > 0 && <p className="gd-list-none muted">{challenges ? "No challenges match." : "No levels match."}</p>}
+      {challenges && levels.length === 0 && (
+        <p className="gd-list-none muted">No challenges yet. Open a level and tick <strong>Challenge</strong> to list it here.</p>
+      )}
 
       {unlinked > 0 && !narrowed && (
         <button className="gd-row unlinked" onClick={() => onOpenPage("none")}>

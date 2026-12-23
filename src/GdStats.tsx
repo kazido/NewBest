@@ -87,7 +87,7 @@ function StatsDialog({
   }
 
   const button = (label: string, copy: GdCopy, link: boolean) => (
-    <button type="button" title={link ? "Its clips move to this level and count as practice." : undefined} onClick={() => run(gdSetCopy(levelId, copy, link))}>
+    <button type="button" title={link ? "Its clips move to this level as start position runs." : "Its clips go back, except ones you changed since."} onClick={() => run(gdSetCopy(levelId, copy, link))}>
       {label}
     </button>
   );

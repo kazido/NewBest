@@ -270,13 +270,14 @@ impl Library {
     }
 
     /// Say that `copy` is, or is not, a copy of a level. Its clips move to the
-    /// level when linked, and stay there when unlinked.
+    /// level when linked, and go back when unlinked.
     pub fn set_gd_copy(&self, level_id: i64, copy: &GdCopy, linked: bool) -> Result<()> {
         let source = copy.source_id.max(0);
         let (name, creator) = if source > 0 { ("", "") } else { (copy.name.as_str(), copy.creator.as_str()) };
         // A total corrected by hand may or may not have had this copy in it.
         self.conn().execute("UPDATE gd_levels SET attempts_fix = 0 WHERE level_id = ?1", [level_id])?;
         if !linked {
+            self.restore_gd_copy(level_id, source, name)?;
             let conn = self.conn();
             conn.execute(
                 "DELETE FROM gd_aliases WHERE target_id = ?1 AND source_id = ?2 AND name = ?3",

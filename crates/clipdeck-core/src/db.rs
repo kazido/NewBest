@@ -178,7 +178,22 @@ const MIGRATIONS: &[&str] = &[
         target_id INTEGER NOT NULL,
         PRIMARY KEY (source_id, name, target_id)
     );",
-    // 22: practice can be set by hand too
+    // 22: how a linked copy's clips were before, so unlinking can put them
+    // back. What was set by hand is kept to tell whether it has changed since.
+    "CREATE TABLE gd_moved (
+        clip_id        INTEGER PRIMARY KEY REFERENCES clips(id) ON DELETE CASCADE,
+        target_id      INTEGER NOT NULL,
+        source_id      INTEGER NOT NULL,
+        start_pos      INTEGER NOT NULL,
+        local_copy     INTEGER NOT NULL,
+        hand_start     INTEGER,
+        hand_end       INTEGER,
+        noclip         INTEGER NOT NULL,
+        game_set       INTEGER NOT NULL,
+        had_completion INTEGER NOT NULL,
+        had_run        INTEGER NOT NULL
+    );",
+    // 23: practice can be set by hand too
     "ALTER TABLE gd_runs ADD COLUMN hand_practice INTEGER;
     DROP VIEW gd_shown;
     CREATE VIEW gd_shown AS SELECT clip_id, level_id, attempt,

@@ -1024,6 +1024,53 @@ impl Library {
         Ok(())
     }
 
+    /// Put a copy's clips back where they were before it was linked to a
+    /// level. Clips given another level, percentages or a noclip mark since
+    /// stay as they are now.
+    pub(crate) fn restore_gd_copy(&self, level_id: i64, source_id: i64, name: &str) -> Result<()> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let moved = tx
+            .prepare(
+                "SELECT m.clip_id, m.source_id, m.start_pos, m.local_copy, m.game_set, m.had_completion, m.had_run
+                 FROM gd_moved m JOIN gd_runs r ON r.clip_id = m.clip_id JOIN gd_levels l ON l.level_id = m.source_id
+                 WHERE m.target_id = ?1 AND r.level_id = ?1 AND r.noclip = m.noclip
+                   AND r.hand_start IS m.hand_start AND r.hand_end IS m.hand_end
+                   AND CASE WHEN ?2 > 0 THEN l.level_id = ?2
+                            ELSE l.level_id < 0 AND l.creator != '' AND l.level_name = ?3 COLLATE NOCASE END",
+            )?
+            .query_map(params![level_id, source_id, name], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, bool>(2)?, r.get::<_, bool>(3)?,
+                    r.get::<_, bool>(4)?, r.get::<_, bool>(5)?, r.get::<_, bool>(6)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        for (clip, source, start_pos, local_copy, game_set, had_completion, had_run) in moved {
+            tx.execute(
+                "UPDATE gd_runs SET level_id = ?2, start_pos = ?3, local_copy = ?4 WHERE clip_id = ?1",
+                params![clip, source, start_pos, local_copy],
+            )?;
+            if had_completion {
+                tx.execute("INSERT OR IGNORE INTO tags (name) VALUES ('Completion')", [])?;
+                tx.execute(
+                    "INSERT OR IGNORE INTO clip_tags (clip_id, tag_id) SELECT ?1, id FROM tags WHERE name = 'Completion'",
+                    [clip],
+                )?;
+            }
+            if !had_run {
+                tx.execute(
+                    "DELETE FROM clip_tags WHERE clip_id = ?1 AND tag_id IN (SELECT id FROM tags WHERE name = ?2)",
+                    params![clip, RUN_TAG],
+                )?;
+            }
+            if game_set {
+                tx.execute("UPDATE clips SET game = NULL WHERE id = ?1 AND game = ?2", params![clip, crate::gd::GAME_NAME])?;
+            }
+            tx.execute("DELETE FROM gd_moved WHERE clip_id = ?1", [clip])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Enter progress on a level by hand (100 is beaten), adding the level if
     /// needed. Only real levels: one known by name could be any of that name.
     pub fn set_gd_progress(&self, level: &GdLevel, best: i64, date_ms: Option<i64>) -> Result<()> {
@@ -1121,7 +1168,12 @@ impl Library {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         let mut run = run.clone();
+        // Where it would be filed if it weren't a linked copy.
+        let mut copy_of = None;
         if let Some(target) = alias_of(&tx, &run.level)? {
+            let source = if run.level.level_id <= 0 { local_copy(&tx, &run.level)? } else { run.level.clone() };
+            upsert_gd_level(&tx, &source, 0)?;
+            copy_of = Some((source.level_id, run.start_pos));
             run.level = target;
             run.start_pos = true; // a copy never completes the real level
         } else if run.level.level_id <= 0 {
@@ -1129,6 +1181,17 @@ impl Library {
             run.level = local_copy(&tx, &run.level)?;
         }
         write_gd_run(&tx, clip_id, &run, played_ms)?;
+        tx.execute("DELETE FROM gd_moved WHERE clip_id = ?1", [clip_id])?;
+        if let Some((source, start_pos)) = copy_of {
+            let completion = run.end_percent == Some(100)
+                && run.start_percent.unwrap_or(0) == 0
+                && !(run.practice || start_pos || run.noclip);
+            tx.execute(
+                "INSERT INTO gd_moved SELECT clip_id, level_id, ?2, ?3, 0, hand_start, hand_end, noclip, 0, ?4, ?5
+                 FROM gd_runs WHERE clip_id = ?1",
+                params![clip_id, source, start_pos, completion, !completion && run.end_percent.is_some()],
+            )?;
+        }
         absorb_name_only(&tx, &run.level)?;
         tx.commit()?;
         Ok(run.level)
@@ -2033,6 +2096,10 @@ fn move_runs(tx: &rusqlite::Transaction, clip_ids: &[i64], level: &GdLevel, reme
         let Some(source) = source.filter(|&s| s != target.level_id && !sources.contains(&s)) else { continue };
         sources.push(source);
     }
+    // A clip given a level anew is no longer just where a link put it.
+    for &clip in clip_ids {
+        tx.execute("DELETE FROM gd_moved WHERE clip_id = ?1", [clip])?;
+    }
     for &source in &sources {
         let Some(row) = level_row(tx, source)? else { continue };
         // Name-only with a creator: a local copy, so its runs are practice.
@@ -2053,6 +2120,16 @@ fn move_runs(tx: &rusqlite::Transaction, clip_ids: &[i64], level: &GdLevel, reme
             // Copies remembered as belonging to this one follow it along.
             tx.execute("UPDATE gd_aliases SET target_id = ?2 WHERE target_id = ?1", params![source, target.level_id])?;
             clips.extend(theirs.iter().copied().filter(|c| !clips.contains(c)).collect::<Vec<_>>());
+            for &clip in &theirs {
+                tx.execute(
+                    "INSERT OR REPLACE INTO gd_moved
+                     SELECT r.clip_id, ?2, r.level_id, r.start_pos, r.local_copy, r.hand_start, r.hand_end, r.noclip,
+                            c.game IS NULL, ?3 IN (SELECT t.name FROM clip_tags ct JOIN tags t ON t.id = ct.tag_id WHERE ct.clip_id = c.id),
+                            ?4 IN (SELECT t.name FROM clip_tags ct JOIN tags t ON t.id = ct.tag_id WHERE ct.clip_id = c.id)
+                     FROM gd_runs r JOIN clips c ON c.id = r.clip_id WHERE r.clip_id = ?1",
+                    params![clip, target.level_id, "Completion", RUN_TAG],
+                )?;
+            }
         }
         for clip in theirs.iter().filter(|c| clips.contains(c)) {
             tx.execute("UPDATE gd_runs SET start_pos = 1, local_copy = 1 WHERE clip_id = ?1", [clip])?;
@@ -2389,6 +2466,40 @@ mod gd_tests {
         library.set_gd_percent(id, None).unwrap();
         let run = got().run.unwrap();
         assert_eq!((run.start_percent, run.end_percent, run.by_hand, best()), (Some(0), Some(60), false, Some(60)));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn unlinking_a_copy_puts_its_clips_back() {
+        let root = std::env::temp_dir().join(format!("clipdeck-unlink-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let library = Library::open(&root.join("t.db"), &root.join("thumbs")).unwrap();
+        let (a, b) = (add_clip(&library, "C:\\clips\\a.mp4"), add_clip(&library, "C:\\clips\\b.mp4"));
+        let c = add_clip(&library, "C:\\clips\\c.mp4");
+        library.set_gd_run(c, &run(7, Some(49)), 10).unwrap();
+        let level = library.get(c).unwrap().unwrap().run.unwrap().level;
+        library.set_gd_run(a, &run(8, Some(100)), 20).unwrap();
+        library.set_gd_run(b, &run(8, Some(30)), 30).unwrap();
+        let state = |id| {
+            let clip = library.get(id).unwrap().unwrap();
+            let run = clip.run.unwrap();
+            let mut tags = clip.tags.clone();
+            tags.sort();
+            (run.level.level_id, run.start_pos, format!("{tags:?}"), clip.game)
+        };
+        let before = (state(a), state(b));
+        let copy = crate::gd_stats::GdCopy { source_id: 8, ..Default::default() };
+
+        library.set_gd_copy(level.level_id, &copy, true).unwrap();
+        assert_eq!((state(a).0, state(a).1), (7, true));
+        // One recorded while linked goes to the copy too; a hand change stays.
+        let d = add_clip(&library, "C:\\clips\\d.mp4");
+        library.set_gd_run(d, &run(8, Some(60)), 40).unwrap();
+        library.set_gd_percent(b, Some((10, 30))).unwrap();
+        library.set_gd_copy(level.level_id, &copy, false).unwrap();
+        assert_eq!(state(a), before.0);
+        assert_eq!(state(b).0, 7);
+        assert_eq!((state(d).0, state(d).1), (8, false));
         let _ = std::fs::remove_dir_all(&root);
     }
 
