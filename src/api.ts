@@ -135,6 +135,8 @@ export interface GdRun {
   newBest: boolean;
   /** Marked by the player: made with noclip, so never a best or a completion. */
   noclip: boolean;
+  /** The percentages were set by the player. */
+  byHand: boolean;
 }
 
 export type SortKey = "date" | "name" | "duration" | "size";
@@ -225,6 +227,9 @@ export const gdConfirmLevel = (nameOnlyId: number, level: GdLevel) => invoke<voi
 export const gdSetLevel = (clipIds: number[], level: GdLevel, remember: boolean) =>
   invoke<number>("gd_set_level", { clipIds, level, remember });
 export const gdSetChallenge = (levelId: number, on: boolean) => invoke<void>("gd_set_challenge", { levelId, on });
+/** `percent` is [from, to]; null goes back to the automatic one. */
+export const gdSetPercent = (clipId: number, percent: [number, number] | null) =>
+  invoke<void>("gd_set_percent", { clipId, percent });
 export const gdSetProgress = (level: GdLevel, best: number, dateMs: number | null) =>
   invoke<void>("gd_set_progress", { level, best, dateMs });
 export const gdClearProgress = (levelId: number) => invoke<void>("gd_clear_progress", { levelId });

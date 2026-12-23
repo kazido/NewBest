@@ -232,6 +232,9 @@ pub struct GdRun {
     /// Marked by the player: made with noclip, so never a best or a completion.
     #[serde(default)]
     pub noclip: bool,
+    /// The percentages were set by the player, not read automatically.
+    #[serde(default)]
+    pub by_hand: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -737,7 +740,7 @@ impl Library {
                     {},
                     l.own_best, l.own_ms
              FROM gd_levels l
-             LEFT JOIN (gd_runs r JOIN clips c ON c.id = r.clip_id AND {live}) ON r.level_id = l.level_id
+             LEFT JOIN (gd_shown r JOIN clips c ON c.id = r.clip_id AND {live}) ON r.level_id = l.level_id
              GROUP BY l.level_id
              HAVING COUNT(c.id) > 0 OR l.own_best IS NOT NULL
              ORDER BY COALESCE(MAX(c.created_at_ms), l.own_ms, 0) DESC, l.level_name COLLATE NOCASE",
@@ -861,6 +864,7 @@ impl Library {
                 result: (link.end_percent == Some(100)).then(|| "completed".to_string()),
                 new_best: false,
                 noclip: link.noclip,
+                by_hand: false,
             };
             write_gd_run(&tx, link.clip_id, &run, created)?;
             linked += 1;
@@ -910,10 +914,47 @@ impl Library {
             tx.execute(
                 "DELETE FROM clip_tags WHERE clip_id = ?1
                  AND tag_id IN (SELECT id FROM tags WHERE name IN ('Completion', ?2))
-                 AND EXISTS (SELECT 1 FROM gd_runs WHERE clip_id = ?1 AND end_percent IS NOT NULL)",
+                 AND EXISTS (SELECT 1 FROM gd_shown WHERE clip_id = ?1 AND end_percent IS NOT NULL)",
                 params![clip, RUN_TAG],
             )?;
             tag_gd_run(&tx, clip)?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Set the part of its level a run shows by hand, or with None go back to
+    /// what was read automatically. Retags it, and renames a clip still named
+    /// after its run.
+    pub fn set_gd_percent(&self, clip_id: i64, percent: Option<(i64, i64)>) -> Result<()> {
+        if percent.is_some_and(|(start, end)| start < 0 || end > 100 || start >= end) {
+            return Err(crate::Error::GdProgress("Percentages go from 0 to 100, and \"To\" is after \"From\".".into()));
+        }
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let name = |tx: &rusqlite::Transaction| -> Result<Option<String>> {
+            let sql = concat!(
+                "SELECT gd_levels.level_name || ' ' || ",
+                run_label_sql!(),
+                " FROM gd_shown AS gd_runs JOIN gd_levels USING (level_id) WHERE clip_id = ?1"
+            );
+            Ok(tx.query_row(sql, [clip_id], |r| r.get(0)).optional()?.flatten())
+        };
+        let before = name(&tx)?;
+        let (start, end) = percent.unzip();
+        if tx.execute("UPDATE gd_runs SET hand_start = ?2, hand_end = ?3 WHERE clip_id = ?1", params![clip_id, start, end])? == 0 {
+            return Err(crate::Error::GdProgress("Set this clip's level first.".into()));
+        }
+        // Only the tags a percentage gave it: without one before, any there are the player's.
+        if before.is_some() {
+            tx.execute(
+                "DELETE FROM clip_tags WHERE clip_id = ?1 AND tag_id IN (SELECT id FROM tags WHERE name IN ('Completion', ?2))",
+                params![clip_id, RUN_TAG],
+            )?;
+        }
+        tag_gd_run(&tx, clip_id)?;
+        if let (Some(before), Some(after)) = (before, name(&tx)?) {
+            tx.execute("UPDATE clips SET title = ?3 WHERE id = ?1 AND title = ?2", params![clip_id, before, after])?;
         }
         tx.commit()?;
         Ok(())
@@ -1396,7 +1437,7 @@ impl Library {
                 "UPDATE clips SET title = CASE WHEN ?2 != '' THEN ?2 ELSE COALESCE(\
                     (SELECT gd_levels.level_name || ' ' || ",
                 run_label_sql!(),
-                " FROM gd_runs JOIN gd_levels USING (level_id) WHERE gd_runs.clip_id = clips.id), title) END \
+                " FROM gd_shown AS gd_runs JOIN gd_levels USING (level_id) WHERE gd_runs.clip_id = clips.id), title) END \
                  WHERE id = ?1"
             ),
             params![id, title.trim()],
@@ -1642,12 +1683,13 @@ const CLIP_COLUMNS: &str = concat!("id, path, file_name, title, size_bytes, crea
          AND NOT EXISTS (SELECT 1 FROM gd_levels n WHERE title = n.level_name || ' ' || ",
         run_label_sql!(),
         ")"
-    )
+    ),
+    ", COALESCE(gd_runs.by_hand, 0)"
 );
 
 /// Clips with their Geometry Dash run, if they have one.
 const CLIP_FROM: &str = "clips \
-     LEFT JOIN gd_runs ON gd_runs.clip_id = clips.id \
+     LEFT JOIN gd_shown AS gd_runs ON gd_runs.clip_id = clips.id \
      LEFT JOIN gd_levels ON gd_levels.level_id = gd_runs.level_id";
 
 fn clip_from_row(row: &Row<'_>) -> rusqlite::Result<Clip> {
@@ -1699,6 +1741,7 @@ fn clip_from_row(row: &Row<'_>) -> rusqlite::Result<Clip> {
                 result: row.get(31)?,
                 new_best: row.get::<_, i64>(32)? != 0,
                 noclip: row.get(36)?,
+                by_hand: row.get(38)?,
             }),
         },
     })
@@ -1943,7 +1986,7 @@ fn absorb_name_only(tx: &rusqlite::Transaction, l: &GdLevel) -> Result<()> {
 /// run with a known % is a "Run". Without a % there is nothing to say.
 fn tag_gd_run(tx: &rusqlite::Transaction, clip_id: i64) -> Result<()> {
     let (start, end, partial): (Option<i64>, Option<i64>, bool) = tx.query_row(
-        "SELECT start_percent, end_percent, practice OR start_pos OR noclip FROM gd_runs WHERE clip_id = ?1",
+        "SELECT start_percent, end_percent, practice OR start_pos OR noclip FROM gd_shown WHERE clip_id = ?1",
         [clip_id],
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )?;
@@ -2083,7 +2126,37 @@ mod gd_tests {
             result: end.map(|_| "died".into()),
             new_best: true,
             noclip: false,
+            by_hand: false,
         }
+    }
+
+    #[test]
+    fn percentages_set_by_hand_win_until_cleared() {
+        let root = std::env::temp_dir().join(format!("clipdeck-percent-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let library = Library::open(&root.join("t.db"), &root.join("thumbs")).unwrap();
+        let id = add_clip(&library, "C:\\clips\\a.mp4");
+        library.set_gd_run(id, &run(7, Some(49)), 1).unwrap();
+        library.set_title(id, "").unwrap();
+        let got = || library.get(id).unwrap().unwrap();
+        let best = || library.gd_overview().unwrap().levels[0].best_percent;
+        let done = || library.gd_overview().unwrap().levels[0].completions;
+
+        library.set_gd_percent(id, Some((0, 100))).unwrap();
+        assert_eq!((got().title.as_str(), got().titled, best(), done()), ("Wave 100%", false, Some(100), 1));
+        assert_eq!(got().tags, ["Completion"]);
+        // A later automatic read does not take it back.
+        library.set_gd_run(id, &run(7, Some(60)), 2).unwrap();
+        assert_eq!(got().run.unwrap().end_percent, Some(100));
+        // From a start position: no completion and no best.
+        library.set_gd_percent(id, Some((80, 100))).unwrap();
+        assert_eq!((got().title.as_str(), best(), done()), ("Wave 80-100%", None, 0));
+        assert!(library.set_gd_percent(id, Some((50, 50))).is_err());
+
+        library.set_gd_percent(id, None).unwrap();
+        let run = got().run.unwrap();
+        assert_eq!((run.start_percent, run.end_percent, run.by_hand, best()), (Some(0), Some(60), false, Some(60)));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

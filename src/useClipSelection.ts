@@ -13,6 +13,8 @@ export interface Selection {
   askMove: (clip: Clip) => void;
   /** Ask which Geometry Dash level this clip (or the selection) belongs to. */
   askLevel: (clip: Clip) => void;
+  /** Always the one clip: each run has its own. */
+  askPercent: (clip: Clip) => void;
   /** Mark this run (or the selected ones) as noclip, or take the mark off. */
   toggleNoclip: (clip: Clip) => void;
   /** Whether `toggleNoclip` would take the mark off. */
@@ -27,6 +29,7 @@ export function useClipSelection(shownClips: Clip[], rootDir: string, currentDir
   const anchor = useRef<number | null>(null);
   const [toDelete, setToDelete] = useState<Clip[] | null>(null);
   const [toLevel, setToLevel] = useState<Clip[] | null>(null);
+  const [toPercent, setToPercent] = useState<Clip | null>(null);
   const chosen = shownClips.filter((c) => selected.has(c.id));
   const copyClips = useCopyClips();
   const notify = useNotice();
@@ -91,6 +94,7 @@ export function useClipSelection(shownClips: Clip[], rootDir: string, currentDir
     askDelete: (clip) => setToDelete(selected.has(clip.id) ? chosen : [clip]),
     askMove: (clip) => chooseAndMove(selected.has(clip.id) ? chosen : [clip]),
     askLevel: (clip) => setToLevel(selected.has(clip.id) ? chosen : [clip]),
+    askPercent: setToPercent,
     toggleNoclip: (clip) => markNoclip(selected.has(clip.id) ? chosen : [clip]),
     marked: (clip) => allMarked(selected.has(clip.id) ? chosen : [clip]),
     startDrag,
@@ -127,5 +131,5 @@ export function useClipSelection(shownClips: Clip[], rootDir: string, currentDir
   }
 
   return { selected, setSelected, chosen, selection, drag, chooseAndMove, moveInto,
-    toDelete, setToDelete, toLevel, setToLevel, favoriteSelected, markNoclip };
+    toDelete, setToDelete, toLevel, setToLevel, toPercent, setToPercent, favoriteSelected, markNoclip };
 }

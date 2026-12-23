@@ -60,6 +60,8 @@ export function useClipActions(
         : []),
       { label: "Move to…", onClick: () => selection.askMove(clip) },
       ...(isGdClip(clip) ? [{ label: clip.run ? "Change level…" : "Set level…", onClick: () => selection.askLevel(clip) }] : []),
+      // A percentage is of a level, so that comes first.
+      ...(clip.run ? [{ label: "Set percent…", onClick: () => selection.askPercent(clip) }] : []),
       ...(clip.run ? [{ label: selection.marked(clip) ? "Remove noclip mark" : "Mark as noclip", onClick: () => selection.toggleNoclip(clip) }] : []),
       { label: "Show in folder", onClick: () => revealInFolder(clip.path).catch((err) => notify(errorMessage(err), "bad")) },
       {
