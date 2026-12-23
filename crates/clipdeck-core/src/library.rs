@@ -229,6 +229,9 @@ pub struct GdOverview {
     pub levels: Vec<GdLevelSummary>,
     /// Levels to beat next, in your order. A beaten one is left out.
     pub todo: Vec<GdLevelSummary>,
+    /// Levels with a page but no progress: only listed to beat, rated or
+    /// given a video.
+    pub others: Vec<GdLevelSummary>,
     /// GD clips not linked to a level (older clips, one-off clips).
     pub unlinked: i64,
     pub unlinked_cover: Option<String>,
@@ -771,7 +774,7 @@ impl Library {
              FROM gd_levels l
              LEFT JOIN (gd_runs r JOIN clips c ON c.id = r.clip_id AND {live}) ON r.level_id = l.level_id
              GROUP BY l.level_id
-             HAVING COUNT(c.id) > 0 OR l.own_best IS NOT NULL OR todo IS NOT NULL
+             HAVING COUNT(c.id) > 0 OR l.own_best IS NOT NULL OR todo IS NOT NULL OR l.rating IS NOT NULL OR l.youtube <> ''
              ORDER BY COALESCE(MAX(c.created_at_ms), l.own_ms, 0) DESC, l.level_name COLLATE NOCASE",
             aredl_rank_of!("l.level_id")
         ))?;
@@ -816,8 +819,8 @@ impl Library {
         let mut todo: Vec<_> = rows.iter().filter(|(at, l)| at.is_some() && !l.beaten()).collect();
         todo.sort_by_key(|(at, _)| *at);
         let todo = todo.into_iter().map(|(_, l)| l.clone()).collect();
-        // A level only on the to-beat list isn't one you have anything of yet.
-        let levels = rows.into_iter().map(|(_, l)| l).filter(|l| l.clips > 0 || l.own_best.is_some()).collect();
+        // Without a clip or an entry there is no progress to list.
+        let (levels, others) = rows.into_iter().map(|(_, l)| l).partition(|l| l.clips > 0 || l.own_best.is_some());
         let (unlinked, unlinked_cover) = conn.query_row(
             &format!(
                 "SELECT COUNT(*),
@@ -830,7 +833,7 @@ impl Library {
             [crate::gd::GAME_NAME],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
-        Ok(GdOverview { levels, todo, unlinked, unlinked_cover })
+        Ok(GdOverview { levels, todo, others, unlinked, unlinked_cover })
     }
 
     /// The clips of one level, or with None the GD clips not linked to a level.
@@ -1932,14 +1935,27 @@ fn set_challenge(tx: &rusqlite::Transaction, level_id: i64, on: bool) -> Result<
 }
 
 /// A level whose clips all moved hands what was chosen for it ("Working on",
-/// the beaten date) to where they went, unless that one has its own.
+/// the beaten date, rating, video, its place to beat) to where they went,
+/// unless that one has its own.
 fn carry_choices(tx: &rusqlite::Transaction, from: i64, to: i64) -> Result<()> {
     tx.execute(
         "UPDATE gd_levels SET working = COALESCE(working, (SELECT working FROM gd_levels WHERE level_id = ?1)),
-            beaten_date = COALESCE(beaten_date, (SELECT beaten_date FROM gd_levels WHERE level_id = ?1))
+            beaten_date = COALESCE(beaten_date, (SELECT beaten_date FROM gd_levels WHERE level_id = ?1)),
+            rating = COALESCE(rating, (SELECT rating FROM gd_levels WHERE level_id = ?1)),
+            youtube = COALESCE(NULLIF(youtube, ''), (SELECT youtube FROM gd_levels WHERE level_id = ?1), '')
          WHERE level_id = ?2 AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)",
         params![from, to],
     )?;
+    // To a confirmed level only: the list holds no others.
+    if to > 0 {
+        tx.execute(
+            "UPDATE OR IGNORE gd_todo SET level_id = ?2
+             WHERE level_id = ?1 AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)",
+            params![from, to],
+        )?;
+    }
+    // Whatever is left of an emptied level's entry would list the wrong one.
+    tx.execute("DELETE FROM gd_todo WHERE level_id = ?1 AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)", [from])?;
     Ok(())
 }
 

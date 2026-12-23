@@ -11,6 +11,7 @@ import {
   onLiveEvent,
   type Clip,
   type GdOverview,
+  type GdLevelSummary,
   gdTodoAdd,
   gdTodoOrder,
   gdTodoRemove,
@@ -127,9 +128,9 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     };
   }, [page, reloads]);
 
-  // A level only on the to-beat list has a page too.
+  // A level without progress (only listed to beat, rated…) has a page too.
   const level =
-    typeof page === "number" ? [...(overview?.levels ?? []), ...(overview?.todo ?? [])].find((l) => l.level.levelId === page) : undefined;
+    typeof page === "number" ? [...(overview?.levels ?? []), ...(overview?.others ?? [])].find((l) => l.level.levelId === page) : undefined;
   const onTodo = !!level && !!overview?.todo.some((l) => l.level.levelId === level.level.levelId);
   const parts = useMemo(() => (typeof page === "number" ? coveredParts(clips ?? []) : []), [clips, page]);
   const groups = useMemo(() => groupRuns(clips ?? []), [clips]);
@@ -158,6 +159,11 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const reload = () => setReloads((n) => n + 1);
   // A change to the to-beat list, then the page shows it.
   const changeTodo = (change: Promise<void>) => change.then(reload).catch((e) => notify(errorMessage(e), "bad"));
+  // Off the list from the level's own page: with nothing else of it, the page is gone.
+  const unlist = (summary: GdLevelSummary) => {
+    const gone = summary.clips === 0 && summary.ownBest == null && summary.rating == null && !summary.youtube;
+    void changeTodo(gdTodoRemove(summary.level.levelId).then(() => (gone ? onOpenPage(null) : undefined)));
+  };
   const setWorking = (levelId: number, on: boolean) =>
     gdSetWorking(levelId, on)
       .then(reload)
@@ -210,6 +216,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         {empty ? (
           <div className="gd-empty muted">
             {!challenges && <button onClick={() => setEntering("add")}>Add level</button>}
+            {!challenges && <button onClick={() => setEntering("todo")}>Add to beat</button>}
             {challenges ? (
               <>
                 <p>No challenges yet. Open a level and tick <strong>Challenge</strong> to list it here.</p>
@@ -341,7 +348,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               onProgress={level.level.levelId > 0 ? () => setEntering("progress") : undefined}
               onTodo={
                 level.level.levelId > 0 && !isBeaten(level)
-                  ? { listed: onTodo, set: (on: boolean) => void changeTodo(on ? gdTodoAdd(level.level) : gdTodoRemove(level.level.levelId)) }
+                  ? { listed: onTodo, set: (on: boolean) => (on ? void changeTodo(gdTodoAdd(level.level)) : unlist(level)) }
                   : undefined
               }
             />
@@ -368,7 +375,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           onDone={() => {
             setEntering(null);
             // Removing the progress of a level without clips removes the level.
-            gdOverview().then((o) => ([...o.levels, ...o.todo].some((l) => l.level.levelId === page) ? reload() : onOpenPage(null)));
+            gdOverview().then((o) => ([...o.levels, ...o.others].some((l) => l.level.levelId === page) ? reload() : onOpenPage(null)));
           }}
         />
       )}

@@ -130,6 +130,8 @@ export interface GdOverview {
   levels: GdLevelSummary[];
   /** Levels to beat next, in your order; beaten ones are left out. */
   todo: GdLevelSummary[];
+  /** Levels with a page but no progress: only listed to beat, rated or given a video. */
+  others: GdLevelSummary[];
   /** GD clips not linked to a level. */
   unlinked: number;
   unlinkedCover: string | null;

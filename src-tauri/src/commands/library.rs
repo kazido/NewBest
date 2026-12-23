@@ -800,12 +800,7 @@ pub async fn gd_overview(state: State<'_, AppState>) -> CommandResult<clipdeck_c
             let _ = library.fill_gd_difficulties(|| save_path().map(|p| saved_levels(&p)).unwrap_or_default());
         });
         let mut overview = library.gd_overview()?;
-        // Beaten in the game counts too, even with no clip or entry of it.
-        if !overview.todo.is_empty() {
-            use clipdeck_core::gd_import::{beaten_levels, save_path};
-            let beaten = save_path().map(|p| beaten_levels(&p)).unwrap_or_default();
-            overview.todo.retain(|l| !beaten.contains(&l.level.level_id));
-        }
+        overview.leave_out_beaten(super::gd_todo::beaten_in_game);
         Ok(overview)
     })
     .await

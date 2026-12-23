@@ -1,5 +1,8 @@
 //! The to-beat list, and your rating and video of a level.
 
+use std::collections::HashSet;
+use std::sync::Arc;
+
 use clipdeck_core::library::GdLevel;
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
@@ -7,17 +10,16 @@ use tauri_plugin_opener::OpenerExt;
 use super::{blocking, CommandResult};
 use crate::state::AppState;
 
+/// The levels the game's save shows as beaten.
+pub(super) fn beaten_in_game() -> Arc<HashSet<i64>> {
+    use clipdeck_core::gd_import::{beaten_levels, save_path};
+    save_path().map(|p| beaten_levels(&p)).unwrap_or_default()
+}
+
 #[tauri::command]
 pub async fn gd_todo_add(state: State<'_, AppState>, level: GdLevel) -> CommandResult<()> {
     let library = state.library.clone();
-    blocking(move || {
-        use clipdeck_core::gd_import::{beaten_levels, save_path};
-        if save_path().is_some_and(|p| beaten_levels(&p).contains(&level.level_id)) {
-            return Err(clipdeck_core::Error::GdProgress("Already beaten.".into()));
-        }
-        library.add_gd_todo(&level)
-    })
-    .await
+    blocking(move || library.add_gd_todo(&level, &beaten_in_game())).await
 }
 
 #[tauri::command]
