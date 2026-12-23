@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import {
   errorMessage,
   launchObs,
-  setReplayBuffer,
   showObs,
   type ObsStatus,
 } from "./api";
@@ -33,40 +32,34 @@ export function ObsStatusPanel({ status, problem, onError, onSettings }: {
     });
   }
 
-  if (status.state === "disconnected") {
-    const configure = /password|OBS is open/i.test(status.reason);
-    return (
-      <div className="obs" data-tour="obs" title={status.reason}>
-        <div className="obs-line">
-          <span className="dot off" />
-          {busy ? "Starting OBS…" : /password/i.test(status.reason) ? "Check OBS password" : "OBS not connected"}
-        </div>
-        {configure ? <button onClick={onSettings}>Recording settings</button> : (
-        <button onClick={() => act(launchObs())} disabled={busy}>
-          {busy ? "Connecting…" : "Start OBS"}
-        </button>)}
-      </div>
-    );
-  }
+  const connected = status.state !== "disconnected";
+  const configure = status.state === "disconnected" && /password|OBS is open/i.test(status.reason);
+  const ready = status.state !== "disconnected" && status.replayBufferActive;
+  const label =
+    status.state === "disconnected"
+      ? busy ? "Starting OBS…" : /password/i.test(status.reason) ? "Check OBS password" : "OBS not connected"
+      : ready ? "Ready to clip" : "Replay buffer off";
 
-  const ready = status.replayBufferActive;
   return (
-    <div className="obs" data-tour="obs">
+    <div className="obs" data-tour="obs" title={status.state === "disconnected" ? status.reason : undefined}>
       <div className="obs-line">
-        <span className={ready ? "dot ready" : "dot idle"} />
-        {ready ? "Ready to clip" : "Replay buffer off"}
+        <span className={ready ? "dot ready" : connected ? "dot idle" : "dot off"} />
+        {label}
       </div>
-      <div className="obs-buttons">
-        <button onClick={() => act(setReplayBuffer(!ready))} disabled={busy}>
-          {ready ? "Turn off" : "Turn on"}
-        </button>
+      {configure ? (
+        <button onClick={onSettings}>Recording settings</button>
+      ) : connected ? (
         <button
           onClick={() => showObs().catch((e) => onError(errorMessage(e)))}
           title="OBS runs hidden in the background. Open its window to change scenes or settings."
         >
           Open OBS
         </button>
-      </div>
+      ) : (
+        <button onClick={() => act(launchObs())} disabled={busy}>
+          Open OBS
+        </button>
+      )}
     </div>
   );
 }
