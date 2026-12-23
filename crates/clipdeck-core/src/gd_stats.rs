@@ -512,6 +512,8 @@ mod tests {
         library.read_gd_playtime(&log).unwrap();
         let stats = library.gd_level_stats(10, &save).unwrap();
         assert_eq!((stats.played_ms, stats.attempts), (2000, Some(130 + 7 + 3)));
+        // The level list counts each level the same way.
+        assert_eq!(library.gd_attempts(&save).unwrap().get(&10), Some(&(130 + 7 + 3)));
         std::fs::write(&log, line(2, 12, 7)).unwrap();
         library.read_gd_playtime(&log).unwrap();
         assert_eq!(library.gd_level_stats(10, &save).unwrap().played_ms, 2000);
