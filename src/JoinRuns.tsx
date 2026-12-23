@@ -1,0 +1,225 @@
+// "Join runs": pick a level's clips, put them in order, and make one video.
+
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
+import { cancelJoin, errorMessage, fileUrl, joinClips, onJoinProgress, revealInFolder, type Clip } from "./api";
+import { clipNameInLevel, formatDate, formatDuration } from "./format";
+import { progressTimeline } from "./gdRunGroups";
+import { useDialog } from "./useDialog";
+import "./styles/join.css";
+
+/** The height of a row plus the gap under it, as in join.css. */
+const ROW = 52;
+
+/** The button on a level page that opens the dialog. */
+export function JoinRunsButton({ clips, levelName }: { clips: Clip[]; levelName: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOpen(true)} disabled={clips.length < 2} title="Make one video out of this level's runs">
+        Join runs…
+      </button>
+      {open && createPortal(<JoinDialog clips={clips} levelName={levelName} onClose={() => setOpen(false)} />, document.body)}
+    </>
+  );
+}
+
+function JoinDialog({ clips, levelName, onClose }: { clips: Clip[]; levelName: string; onClose: () => void }) {
+  // Each new best from 0, lowest first.
+  const [picked, setPicked] = useState(() => progressTimeline(clips).map((s) => s.clip.id));
+  const [name, setName] = useState(`${levelName} progress`);
+  const [fraction, setFraction] = useState<number | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [done, setDone] = useState<Clip | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const busy = fraction !== null;
+
+  const byId = new Map(clips.map((c) => [c.id, c]));
+  const chosen = picked.flatMap((id) => byId.get(id) ?? []);
+  const others = clips.filter((c) => !picked.includes(c.id));
+  const totalMs = chosen.reduce((n, c) => n + c.durationMs, 0);
+
+  // While a video is being made, only Cancel stops it.
+  useDialog(() => !busy && onClose());
+
+  useEffect(() => {
+    const off = onJoinProgress((f) => setFraction((now) => (now === null ? null : f)));
+    return () => void off.then((stop) => stop());
+  }, []);
+
+  // Leaving the page (the mouse's back button) takes the dialog, and the job, with it.
+  const working = useRef(false);
+  useEffect(
+    () => () => {
+      if (working.current) cancelJoin().catch(() => {});
+    },
+    [],
+  );
+
+  async function make() {
+    setProblem(null);
+    setDone(null);
+    setCancelling(false);
+    setFraction(0);
+    working.current = true;
+    try {
+      setDone(await joinClips(chosen.map((c) => c.id), name));
+    } catch (e) {
+      const message = errorMessage(e);
+      if (message !== "cancelled") setProblem(message);
+    } finally {
+      working.current = false;
+      setFraction(null);
+    }
+  }
+
+  return (
+    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+      <div className="modal join" role="dialog" aria-modal="true" aria-label="Join runs">
+        <h2>Join runs</h2>
+        <p className="muted small">One new video, saved in your clips folder under Joined. Your clips stay as they are.</p>
+
+        <fieldset disabled={busy}>
+          <OrderList clips={chosen} onOrder={setPicked} />
+          {chosen.length === 0 && <p className="muted small">Nothing picked yet. Add clips from below.</p>}
+          {others.length > 0 && (
+            <>
+              <h3>Other clips of this level</h3>
+              <ul className="join-others">
+                {others.map((c) => (
+                  <li key={c.id} className="join-row">
+                    <RowText clip={c} />
+                    <button className="text-btn" onClick={() => setPicked((p) => [...p, c.id])}>
+                      Add
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <label className="join-name">
+            Name
+            <input value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+        </fieldset>
+
+        {busy && (
+          <div className="join-progress" role="progressbar" aria-valuenow={Math.round(fraction * 100)} aria-valuemin={0} aria-valuemax={100}>
+            <span style={{ transform: `scaleX(${fraction})` }} />
+          </div>
+        )}
+        {done && (
+          <p className="good small">
+            Made "{done.title}".{" "}
+            <button className="link" onClick={() => revealInFolder(done.path).catch(() => {})}>
+              Show file
+            </button>
+          </p>
+        )}
+        {problem && <p className="bad small">{problem}</p>}
+
+        <div className="modal-actions">
+          <span className="muted small join-total">
+            {chosen.length === 1 ? "Pick one more clip" : `${chosen.length} clips · ${formatDuration(totalMs)}`}
+          </span>
+          {busy ? (
+            <>
+              <span className="muted small">{cancelling ? "Cancelling…" : `Making… ${Math.round(fraction * 100)}%`}</span>
+              <button
+                disabled={cancelling}
+                onClick={() => {
+                  setCancelling(true);
+                  cancelJoin().catch(() => {});
+                }}
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="text-btn" onClick={onClose}>
+                Close
+              </button>
+              <button className="primary" onClick={make} disabled={chosen.length < 2}>
+                Make video
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RowText({ clip }: { clip: Clip }) {
+  return (
+    <>
+      {clip.thumbPath ? <img src={fileUrl(clip.thumbPath)} alt="" draggable={false} /> : <span />}
+      <span className="join-label">{clipNameInLevel(clip)}</span>
+      <span className="muted small">
+        {formatDate(clip.createdAtMs)} · {formatDuration(clip.durationMs)}
+      </span>
+    </>
+  );
+}
+
+/** The picked clips. Drag a row, or hold Alt and press the arrows, to move it. */
+function OrderList({ clips, onOrder }: { clips: Clip[]; onOrder: (ids: number[]) => void }) {
+  const [drag, setDrag] = useState<{ id: number; from: number; startY: number; dy: number } | null>(null);
+  const ids = clips.map((c) => c.id);
+  const to = drag ? Math.max(0, Math.min(ids.length - 1, drag.from + Math.round(drag.dy / ROW))) : 0;
+
+  const move = (from: number, dest: number) => {
+    if (dest < 0 || dest >= ids.length || dest === from) return;
+    const next = [...ids];
+    next.splice(dest, 0, ...next.splice(from, 1));
+    onOrder(next);
+  };
+
+  /** How far a row is drawn from its place while another is being dragged. */
+  const offset = (index: number) => {
+    if (!drag) return 0;
+    if (index === drag.from) return drag.dy;
+    if (index > drag.from && index <= to) return -ROW;
+    if (index < drag.from && index >= to) return ROW;
+    return 0;
+  };
+
+  const onPointerDown = (e: PointerEvent<HTMLLIElement>, id: number, from: number) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDrag({ id, from, startY: e.clientY, dy: 0 });
+  };
+  const onKeyDown = (e: KeyboardEvent, index: number) => {
+    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    e.preventDefault();
+    move(index, index + (e.key === "ArrowUp" ? -1 : 1));
+  };
+
+  return (
+    <ol className={drag ? "join-order dragging" : "join-order"}>
+      {clips.map((c, i) => (
+        <li
+          key={c.id}
+          className={drag?.id === c.id ? "join-row held" : "join-row"}
+          style={{ transform: `translateY(${offset(i)}px)` }}
+          tabIndex={0}
+          title="Drag to reorder (or Alt + arrow keys)"
+          onPointerDown={(e) => onPointerDown(e, c.id, i)}
+          onPointerMove={(e) => drag && setDrag({ ...drag, dy: e.clientY - drag.startY })}
+          onPointerUp={() => {
+            if (drag) move(drag.from, to);
+            setDrag(null);
+          }}
+          onPointerCancel={() => setDrag(null)}
+          onKeyDown={(e) => onKeyDown(e, i)}
+        >
+          <RowText clip={c} />
+          <button className="icon-only" aria-label={`Remove ${clipNameInLevel(c)}`} title="Remove" onClick={() => onOrder(ids.filter((id) => id !== c.id))}>
+            ✕
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
+}

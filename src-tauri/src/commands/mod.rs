@@ -2,6 +2,7 @@
 //! `clipdeck-core`, and converts errors to a message the UI can show.
 
 pub mod app;
+pub mod join;
 pub mod library;
 pub mod media;
 

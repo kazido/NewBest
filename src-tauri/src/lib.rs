@@ -189,6 +189,8 @@ pub fn run() {
             commands::library::share_clip,
             commands::library::clip_filmstrip,
             commands::library::export_trim,
+            commands::join::join_clips,
+            commands::join::cancel_join,
             commands::library::rename_clip,
             commands::library::set_clip_game,
             commands::library::list_games,
