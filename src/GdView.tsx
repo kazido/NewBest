@@ -142,18 +142,13 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const completions = mine.filter((c) => c.run && isCompletion(c.run)).slice(0, LATEST_COMPLETIONS);
     const banner = mine.length > 0;
     const title = challenges ? "Challenges" : "Geometry Dash";
-    // The player's previous/next then walk these clips.
-    const watch = (clip: Clip) => {
-      onOrder(mine);
-      onOpenClip(clip);
-    };
     // With only challenges, the main list stays, as it holds the way to them.
     const empty = challenges ? levels.length === 0 : overview.levels.length === 0 && unlinked === 0;
     const total = levels.reduce((n, l) => n + l.clips, 0) + unlinked;
     return (
       <div className={banner ? "gd gd-home" : "gd"}>
         {banner ? (
-          <GdBanner page={challenges ? "challenges" : "levels"} clips={mine} levels={levels} total={total} faces={faces} onWatch={watch} />
+          <GdBanner page={challenges ? "challenges" : "levels"} clips={mine} levels={levels} total={total} faces={faces} />
         ) : (
           <header className="gd-head">
             <h1>{title}</h1>
