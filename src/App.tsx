@@ -104,7 +104,8 @@ export default function App() {
   const updateClip = (updated: Clip) => {
     seenClips.current.set(updated.id, updated);
     shownOrder.current = shownOrder.current.map((c) => (c.id === updated.id ? updated : c));
-    setClips((all) => all.map((c) => (c.id === updated.id ? updated : c)));
+    // A clip just linked to a level has moved to the Geometry Dash tab.
+    setClips((all) => all.flatMap((c) => (c.id !== updated.id ? [c] : updated.run ? [] : [updated])));
   };
 
   // The clip before or after the open one, in the order the library shows them.
@@ -191,7 +192,7 @@ export default function App() {
     // Searching and filtering look through subfolders as well; browsing shows one folder at a time.
     const searching = query.search.trim() !== "";
     const all = layout === "all";
-    Promise.all([listClips(query, currentDir, searching || filtering || all), all ? Promise.resolve([]) : listFolders(currentDir)])
+    Promise.all([listClips(query, currentDir, searching || filtering || all, true), all ? Promise.resolve([]) : listFolders(currentDir, true)])
       .then(([clips, folders]) => {
         if (id !== requestId.current) return;
         setClips(clips);

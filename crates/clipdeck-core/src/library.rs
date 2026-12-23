@@ -282,6 +282,9 @@ pub struct ClipQuery {
     /// With `folder`: also include clips in its subfolders.
     #[serde(default)]
     pub recursive: bool,
+    /// Leave out clips linked to a Geometry Dash level: they have their own tab.
+    #[serde(default)]
+    pub outside_levels: bool,
 }
 
 const MAX_FOLDER_THUMBS: usize = 4;
@@ -556,13 +559,14 @@ impl Library {
                AND (?2 IS NULL OR (
                     substr(path, 1, length(?2)) = ?2
                     AND (?3 OR instr(substr(path, length(?2) + 1), ?4) = 0)))
+               AND (NOT ?5 OR gd_runs.clip_id IS NULL)
              ORDER BY {column} {direction}, id DESC"
         );
         let conn = self.conn();
         let mut stmt = conn.prepare(&sql)?;
         let clips = stmt
             .query_map(
-                params![pattern, prefix, query.recursive, SEPARATOR.to_string()],
+                params![pattern, prefix, query.recursive, SEPARATOR.to_string(), query.outside_levels],
                 clip_from_row,
             )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -570,17 +574,19 @@ impl Library {
     }
 
     /// The subfolders directly inside `parent` that contain clips (at any
-    /// depth), sorted by name.
-    pub fn folders(&self, parent: &str) -> Result<Vec<Folder>> {
+    /// depth), sorted by name. `outside_levels` is as in `ClipQuery`: a folder
+    /// holding only level clips is then left out.
+    pub fn folders(&self, parent: &str, outside_levels: bool) -> Result<Vec<Folder>> {
         let prefix = dir_prefix(parent);
         let conn = self.conn();
         // Newest first, so the first clip seen in each folder supplies its cover.
         let mut stmt = conn.prepare(
             "SELECT path, thumb_path FROM clips
              WHERE status != 'missing' AND pending_delete = 0 AND substr(path, 1, length(?1)) = ?1
+               AND (NOT ?2 OR NOT EXISTS (SELECT 1 FROM gd_runs r WHERE r.clip_id = clips.id))
              ORDER BY created_at_ms DESC",
         )?;
-        let rows = stmt.query_map([&prefix], |row| {
+        let rows = stmt.query_map(params![prefix, outside_levels], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
         })?;
 
@@ -2003,6 +2009,32 @@ mod gd_tests {
         }
         library.set_title(id, "").unwrap();
         assert_eq!((clip().title.as_str(), clip().titled), ("Wave 100%", false));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn level_clips_can_be_left_out_of_lists_and_folders() {
+        let root = std::env::temp_dir().join(format!("clipdeck-outside-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let library = Library::open(&root.join("t.db"), &root.join("thumbs")).unwrap();
+        let dir = root.join("clips");
+        let path = |name: &str| dir.join(name).join("a.mp4").to_string_lossy().into_owned();
+        let linked = add_clip(&library, &path("Levels"));
+        library.set_gd_run(linked, &run(7, Some(49)), 1).unwrap();
+        let unlinked = add_clip(&library, &path("Other"));
+        library.set_game(unlinked, Some(crate::gd::GAME_NAME)).unwrap();
+
+        let listed = |outside_levels| {
+            let query = ClipQuery { outside_levels, ..Default::default() };
+            library.list(&query).unwrap().len()
+        };
+        assert_eq!((listed(false), listed(true)), (2, 1));
+        let names = |outside_levels| {
+            let folders = library.folders(&dir.to_string_lossy(), outside_levels).unwrap();
+            folders.into_iter().map(|f| f.name).collect::<Vec<_>>()
+        };
+        assert_eq!(names(false), ["Levels", "Other"]);
+        assert_eq!(names(true), ["Other"]);
         let _ = std::fs::remove_dir_all(&root);
     }
 

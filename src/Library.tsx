@@ -114,7 +114,7 @@ function useLatestClip(dir: string, enabled: boolean, refresh: unknown) {
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    listClips({ sort: "date", ascending: false, search: "" }, dir, true)
+    listClips({ sort: "date", ascending: false, search: "" }, dir, true, true)
       .then((all) => live && setFound({ dir, latest: all[0] ?? null }))
       .catch(() => live && setFound({ dir, latest: null }));
     return () => { live = false; };
