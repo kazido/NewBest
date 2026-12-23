@@ -116,6 +116,8 @@ kbd { display: inline-block; min-width: 20px; padding: 0 6px; border: 1px solid 
 .select-list { overflow-y: auto; }
 .select-list button.active { background: var(--panel-2); }
 .select-list button[aria-selected="true"] { color: var(--accent-text); }
+/* Tinted names keep their color, so a tick marks the chosen one. */
+.select-list button[aria-selected="true"][style]::after { content: "\2713"; float: right; margin-left: 16px; }
 .select-group { padding: 8px 10px 4px; font-size: 11px; color: var(--muted); }
 
 /* Shortcut hints on the right of right-click menu items. */

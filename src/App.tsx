@@ -393,7 +393,7 @@ export default function App() {
     <div className="shell">
     <TitleBar onClose={inPlayer ? goBack : undefined}>{status}</TitleBar>
     <div className="app">
-      <SideRail view={view} onProgress={() => go(GD_HOME)} onClips={() => go(HOME)} onOpen={openView} />
+      <SideRail view={view} theme={theme} onThemeChange={setTheme} onProgress={() => go(GD_HOME)} onClips={() => go(HOME)} onOpen={openView} />
 
       <main className={showingVideo ? "content player-open" : "content"}>
         {/* The Geometry Dash front pages have no shapes, so their pictures stand alone. */}

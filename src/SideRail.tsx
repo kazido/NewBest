@@ -1,5 +1,7 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import type { View } from "./navigation";
+import { Select } from "./Select";
+import { THEME_OPTIONS, type ThemeName } from "./useTheme";
 
 const ITEMS: { view: View; label: string; icon: ReactNode }[] = [
   {
@@ -52,8 +54,10 @@ const ITEMS: { view: View; label: string; icon: ReactNode }[] = [
 ];
 
 /** The slim bar down the left: the tracker first, then everything else. */
-export function SideRail({ view, onProgress, onClips, onOpen }: {
+export function SideRail({ view, theme, onThemeChange, onProgress, onClips, onOpen }: {
   view: View;
+  theme: ThemeName;
+  onThemeChange: (theme: ThemeName) => void;
   onProgress: () => void;
   onClips: () => void;
   onOpen: (view: View) => void;
@@ -67,16 +71,28 @@ export function SideRail({ view, onProgress, onClips, onOpen }: {
         Tracker
       </button>
       {ITEMS.map((item) => (
-        <button
-          key={item.view}
-          data-tour={`nav-${item.view}`}
-          // Guide and Settings sit at the bottom.
-          className={["rail-item", view === item.view && "active", item.view === "guide" && "low"].filter(Boolean).join(" ")}
-          onClick={() => (item.view === "library" ? onClips() : onOpen(item.view))}
-        >
-          {item.icon}
-          {item.label}
-        </button>
+        <Fragment key={item.view}>
+          {/* The theme, Guide and Settings sit at the bottom. */}
+          {item.view === "guide" && (
+            <Select
+              className="rail-item low"
+              title="Theme"
+              aria-label="Theme"
+              icon={<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1l11 11-11 11L1 12z" fill="var(--accent)" /></svg>}
+              value={theme}
+              options={THEME_OPTIONS}
+              onChange={onThemeChange}
+            />
+          )}
+          <button
+            data-tour={`nav-${item.view}`}
+            className={view === item.view ? "rail-item active" : "rail-item"}
+            onClick={() => (item.view === "library" ? onClips() : onOpen(item.view))}
+          >
+            {item.icon}
+            {item.label}
+          </button>
+        </Fragment>
       ))}
     </nav>
   );
