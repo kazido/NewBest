@@ -28,9 +28,15 @@ const pictureOf = async (level: CardLevel | null | undefined) =>
 /** The levels ClipDeck knows, for picking a favorite. */
 async function knownLevels(): Promise<GdLevel[]> {
   const { levels, others, todo } = await gdOverview();
-  const byId = new Map([...levels, ...others, ...todo].map((l) => [l.level.levelId, l.level]));
-  // Not the name-only ones: they become another level once confirmed.
-  return [...byId.values()].filter((l) => l.levelId > 0).sort((a, b) => a.name.localeCompare(b.name));
+  const byId = new Map([...levels, ...others, ...todo].map((l) => [l.level.levelId, l]));
+  return (
+    [...byId.values()]
+      // Not the name-only ones: they become another level once confirmed.
+      .filter((l) => l.level.levelId > 0)
+      // Levels marked as favorites first: the likely picks.
+      .sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.level.name.localeCompare(b.level.name))
+      .map((l) => l.level)
+  );
 }
 
 const png = (canvas: HTMLCanvasElement) =>
