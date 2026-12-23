@@ -97,6 +97,7 @@ impl Capture {
             start_pos: self.start_pos,
             result: Some(self.result.clone()),
             new_best: self.new_best,
+            noclip: false,
         }
     }
 }

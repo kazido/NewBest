@@ -833,6 +833,12 @@ pub async fn gd_set_challenge(state: State<'_, AppState>, level_id: i64, on: boo
     blocking(move || library.set_gd_challenge(level_id, on)).await
 }
 
+#[tauri::command]
+pub async fn gd_set_noclip(state: State<'_, AppState>, clip_ids: Vec<i64>, on: bool) -> CommandResult<()> {
+    let library = state.library.clone();
+    blocking(move || library.set_gd_noclip(&clip_ids, on)).await
+}
+
 /// Link the clips chosen in the importer.
 #[tauri::command]
 pub async fn gd_link_clips(state: State<'_, AppState>, links: Vec<clipdeck_core::gd_import::GdLink>) -> CommandResult<usize> {

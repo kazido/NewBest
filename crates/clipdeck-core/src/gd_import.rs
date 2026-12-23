@@ -226,6 +226,8 @@ pub struct GdLink {
     pub level: GdLevel,
     pub start_percent: Option<i64>,
     pub end_percent: Option<i64>,
+    #[serde(default)]
+    pub noclip: bool,
 }
 
 // ----- GD's save file -----

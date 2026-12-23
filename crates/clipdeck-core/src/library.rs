@@ -114,6 +114,9 @@ pub struct Clip {
     pub path: String,
     pub file_name: String,
     pub title: String,
+    /// Whether the title is the player's own, not one made from the file name
+    /// or a Geometry Dash run.
+    pub titled: bool,
     pub size_bytes: u64,
     pub created_at_ms: i64,
     pub duration_ms: u64,
@@ -216,6 +219,9 @@ pub struct GdRun {
     /// "died", "completed", "in_progress", ... None when only the level is known.
     pub result: Option<String>,
     pub new_best: bool,
+    /// Marked by the player: made with noclip, so never a best or a completion.
+    #[serde(default)]
+    pub noclip: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -673,9 +679,9 @@ impl Library {
         let mut stmt = conn.prepare(&format!(
             "SELECT l.level_id, l.level_name, l.creator, l.stars, l.level_length, l.difficulty,
                     COUNT(c.id),
-                    MAX(CASE WHEN r.practice = 0 AND r.start_pos = 0 AND COALESCE(r.start_percent, 0) = 0 THEN
+                    MAX(CASE WHEN r.practice = 0 AND r.start_pos = 0 AND r.noclip = 0 AND COALESCE(r.start_percent, 0) = 0 THEN
                              CASE WHEN r.result = 'completed' THEN 100 ELSE r.end_percent END END),
-                    COALESCE(SUM(r.result = 'completed' AND r.practice = 0 AND r.start_pos = 0
+                    COALESCE(SUM(r.result = 'completed' AND r.practice = 0 AND r.start_pos = 0 AND r.noclip = 0
                                  AND COALESCE(r.start_percent, 0) = 0), 0),
                     MAX(c.created_at_ms),
                     (SELECT c2.thumb_path FROM gd_runs r2 JOIN clips c2 ON c2.id = r2.clip_id
@@ -727,7 +733,7 @@ impl Library {
             .prepare(&format!(
                 "SELECT {CLIP_COLUMNS} FROM {CLIP_FROM}
                  WHERE status != 'missing' AND pending_delete = 0 AND gd_runs.result = 'completed'
-                       AND gd_runs.practice = 0 AND gd_runs.start_pos = 0
+                       AND gd_runs.practice = 0 AND gd_runs.start_pos = 0 AND gd_runs.noclip = 0
                        AND COALESCE(gd_runs.start_percent, 0) = 0
                  ORDER BY created_at_ms DESC, id DESC LIMIT 3"
             ))?
@@ -815,6 +821,7 @@ impl Library {
                 start_pos: link.start_percent.is_some_and(|s| s > 0),
                 result: (link.end_percent == Some(100)).then(|| "completed".to_string()),
                 new_best: false,
+                noclip: link.noclip,
             };
             write_gd_run(&tx, link.clip_id, &run, created)?;
             linked += 1;
@@ -853,6 +860,25 @@ impl Library {
         Ok(())
     }
 
+    /// Mark or unmark runs as made with noclip, and retag them to match.
+    pub fn set_gd_noclip(&self, clip_ids: &[i64], on: bool) -> Result<()> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        for &clip in clip_ids {
+            if tx.execute("UPDATE gd_runs SET noclip = ?2 WHERE clip_id = ?1", params![clip, on])? == 0 {
+                continue;
+            }
+            tx.execute(
+                "DELETE FROM clip_tags WHERE clip_id = ?1
+                 AND tag_id IN (SELECT id FROM tags WHERE name IN ('Completion', ?2))",
+                params![clip, RUN_TAG],
+            )?;
+            tag_gd_run(&tx, clip)?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn set_gd_challenge(&self, level_id: i64, on: bool) -> Result<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -871,11 +897,11 @@ impl Library {
             let mut conn = self.conn();
             let tx = conn.transaction()?;
             let runs = tx
-                .prepare("SELECT clip_id, start_percent, end_percent, practice, start_pos FROM gd_runs")?
-                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)))?
-                .collect::<rusqlite::Result<Vec<(i64, Option<i64>, Option<i64>, bool, bool)>>>()?;
-            for (clip_id, start, end, practice, start_pos) in runs {
-                tag_gd_run(&tx, clip_id, start, end, practice || start_pos)?;
+                .prepare("SELECT clip_id FROM gd_runs")?
+                .query_map([], |row| row.get(0))?
+                .collect::<rusqlite::Result<Vec<i64>>>()?;
+            for clip_id in runs {
+                tag_gd_run(&tx, clip_id)?;
             }
             tx.commit()?;
         }
@@ -1434,7 +1460,15 @@ const CLIP_COLUMNS: &str = concat!("id, path, file_name, title, size_bytes, crea
      gd_runs.start_pos, gd_runs.result, gd_runs.new_best, COALESCE(gd_levels.difficulty, ''), \
      COALESCE(gd_levels.challenge, 0), \
      ",
-    aredl_rank_of!("gd_levels.level_id")
+    aredl_rank_of!("gd_levels.level_id"),
+    ", COALESCE(gd_runs.noclip, 0), ",
+    // A title is the player's own unless it is empty, a recorder's date-stamped
+    // file name, or "<level> <run>" as a capture names its clip.
+    "title != '' \
+     AND title NOT GLOB '*[0-9][0-9][0-9][0-9][-._][0-9][0-9][-._][0-9][0-9]*' \
+     AND NOT EXISTS (SELECT 1 FROM gd_levels n WHERE title = n.level_name || ' ' \
+         || CASE WHEN gd_runs.start_percent > 0 THEN gd_runs.start_percent || '-' ELSE '' END \
+         || CASE WHEN gd_runs.result = 'completed' THEN 100 ELSE gd_runs.end_percent END || '%')"
 );
 
 /// Clips with their Geometry Dash run, if they have one.
@@ -1448,6 +1482,7 @@ fn clip_from_row(row: &Row<'_>) -> rusqlite::Result<Clip> {
         path: row.get(1)?,
         file_name: row.get(2)?,
         title: row.get(3)?,
+        titled: row.get(37)?,
         size_bytes: row.get(4)?,
         created_at_ms: row.get(5)?,
         duration_ms: row.get(6)?,
@@ -1489,6 +1524,7 @@ fn clip_from_row(row: &Row<'_>) -> rusqlite::Result<Clip> {
                 start_pos: row.get::<_, i64>(30)? != 0,
                 result: row.get(31)?,
                 new_best: row.get::<_, i64>(32)? != 0,
+                noclip: row.get(36)?,
             }),
         },
     })
@@ -1673,15 +1709,10 @@ fn move_runs(tx: &rusqlite::Transaction, clip_ids: &[i64], level: &GdLevel, reme
             "UPDATE clips SET game = ?2 WHERE id = ?1 AND game IS NULL",
             params![clip, crate::gd::GAME_NAME],
         )?;
-        let (start, end, partial): (Option<i64>, Option<i64>, bool) = tx.query_row(
-            "SELECT start_percent, end_percent, practice OR start_pos FROM gd_runs WHERE clip_id = ?1",
-            [clip],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )?;
-        tag_gd_run(tx, clip, start, end, partial)?;
+        tag_gd_run(tx, clip)?;
     }
-    // A name-only level that was emptied takes its copies along.
-    for &source in sources.iter().filter(|&&s| s < 0) {
+    // A level whose clips all moved (it was the wrong one) takes its copies along.
+    for &source in &sources {
         tx.execute(
             "UPDATE gd_aliases SET target_id = ?2 WHERE target_id = ?1
              AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)",
@@ -1734,15 +1765,14 @@ fn absorb_name_only(tx: &rusqlite::Transaction, l: &GdLevel) -> Result<()> {
     Ok(())
 }
 
-/// "Completion" is a normal-mode run from 0 to 100%; any other run with a known
-/// % is a "Run". Without a % there is nothing to say.
-fn tag_gd_run(
-    tx: &rusqlite::Transaction,
-    clip_id: i64,
-    start: Option<i64>,
-    end: Option<i64>,
-    partial: bool,
-) -> Result<()> {
+/// "Completion" is a normal-mode run from 0 to 100% without noclip; any other
+/// run with a known % is a "Run". Without a % there is nothing to say.
+fn tag_gd_run(tx: &rusqlite::Transaction, clip_id: i64) -> Result<()> {
+    let (start, end, partial): (Option<i64>, Option<i64>, bool) = tx.query_row(
+        "SELECT start_percent, end_percent, practice OR start_pos OR noclip FROM gd_runs WHERE clip_id = ?1",
+        [clip_id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
     let Some(end) = end else { return Ok(()) };
     let completion = end == 100 && !partial && start.unwrap_or(0) == 0;
     let add = if completion { "Completion" } else { RUN_TAG };
@@ -1757,16 +1787,22 @@ fn tag_gd_run(
 fn write_gd_run(tx: &rusqlite::Transaction, clip_id: i64, run: &GdRun, played_ms: i64) -> Result<()> {
     let l = &run.level;
     upsert_gd_level(tx, l, played_ms)?;
+    // A noclip mark already on the clip is the player's, so it is not replaced.
     tx.execute(
-        "INSERT OR REPLACE INTO gd_runs
-            (clip_id, level_id, attempt, start_percent, end_percent, practice, start_pos, result, new_best)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        "INSERT INTO gd_runs
+            (clip_id, level_id, attempt, start_percent, end_percent, practice, start_pos, result, new_best, noclip)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+         ON CONFLICT(clip_id) DO UPDATE SET
+            level_id = excluded.level_id, attempt = excluded.attempt,
+            start_percent = excluded.start_percent, end_percent = excluded.end_percent,
+            practice = excluded.practice, start_pos = excluded.start_pos,
+            result = excluded.result, new_best = excluded.new_best",
         params![
             clip_id, l.level_id, run.attempt, run.start_percent, run.end_percent,
-            run.practice, run.start_pos, run.result, run.new_best
+            run.practice, run.start_pos, run.result, run.new_best, run.noclip
         ],
     )?;
-    tag_gd_run(tx, clip_id, run.start_percent, run.end_percent, run.practice || run.start_pos)
+    tag_gd_run(tx, clip_id)
 }
 
 #[cfg(test)]
@@ -1849,6 +1885,7 @@ mod gd_tests {
             start_pos: false,
             result: end.map(|_| "died".into()),
             new_best: true,
+            noclip: false,
         }
     }
 
@@ -1875,6 +1912,37 @@ mod gd_tests {
         // Solo moved to the legacy list: no rank, rather than the two-player one.
         library.set_aredl_ranks(&[entry(true, Some(900)), entry(false, None)], day).unwrap();
         assert_eq!(rank(), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn noclip_runs_never_count_and_typed_titles_are_told_apart() {
+        let root = std::env::temp_dir().join(format!("clipdeck-noclip-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let library = Library::open(&root.join("t.db"), &root.join("thumbs")).unwrap();
+        let id = add_clip(&library, "C:\\clips\\a.mp4");
+        let full = GdRun { result: Some("completed".into()), ..run(7, Some(100)) };
+        library.set_gd_run(id, &full, 1).unwrap();
+        let clip = || library.get(id).unwrap().unwrap();
+        let totals = || {
+            let o = library.gd_overview().unwrap();
+            (o.levels[0].best_percent, o.levels[0].completions, o.latest_completions.len())
+        };
+        assert_eq!(totals(), (Some(100), 1, 1));
+
+        library.set_gd_noclip(&[id], true).unwrap();
+        assert_eq!(totals(), (None, 0, 0));
+        assert_eq!(clip().tags, vec!["Run".to_string()]);
+        // Saving the run again keeps the mark.
+        library.set_gd_run(id, &full, 2).unwrap();
+        assert!(clip().run.unwrap().noclip);
+        library.set_gd_noclip(&[id], false).unwrap();
+        assert_eq!((totals(), clip().tags), ((Some(100), 1, 1), vec!["Completion".to_string()]));
+
+        for (title, typed) in [("Wave 100%", false), ("Replay 2026-11-08 23-05-49", false), ("first try", true), ("Wave 99%", true)] {
+            library.set_title(id, title).unwrap();
+            assert_eq!(clip().titled, typed, "{title}");
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1911,7 +1979,7 @@ mod gd_tests {
 
         // Importer: a name-only level, merged into the real one when it is played.
         let by_name = |name: &str| GdLevel { level_id: 0, name: name.into(), creator: String::new(), stars: 0, length: 0, difficulty: String::new(), challenge: false, aredl_rank: None };
-        let link = |clip_id, level| crate::gd_import::GdLink { clip_id, level, start_percent: Some(56), end_percent: Some(72) };
+        let link = |clip_id, level| crate::gd_import::GdLink { clip_id, level, start_percent: Some(56), end_percent: Some(72), noclip: false };
         let (c1, c2, c3) = (add_clip(&library, "C:\\c\\1.mp4"), add_clip(&library, "C:\\c\\2.mp4"), add_clip(&library, "C:\\c\\3.mp4"));
         let level_of = |id| library.get(id).unwrap().unwrap().run.unwrap().level;
         assert_eq!(library.link_gd_clips(&[link(c1, by_name("Aerial Gleam")), link(c1, by_name("Again"))]).unwrap(), 1);

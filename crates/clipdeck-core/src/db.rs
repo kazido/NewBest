@@ -120,6 +120,8 @@ const MIGRATIONS: &[&str] = &[
             || (SELECT start_percent FROM gd_runs WHERE clip_id = clips.id) || '-100%'
         WHERE title LIKE '% 100#%' ESCAPE '#'
           AND id IN (SELECT clip_id FROM gd_runs WHERE start_percent > 0 AND end_percent = 100);",
+    // 14: a run made with noclip, marked by hand
+    "ALTER TABLE gd_runs ADD COLUMN noclip INTEGER NOT NULL DEFAULT 0;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

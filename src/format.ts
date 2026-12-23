@@ -111,6 +111,15 @@ export function formatRun(run: { result: string | null; startPercent: number | n
 }
 
 /** The whole level beaten: not from a start position, and not in practice. */
-export function isCompletion(run: { result: string | null; startPercent: number | null; practice: boolean; startPos: boolean }) {
-  return run.result === "completed" && !run.practice && !run.startPos && !run.startPercent;
+export function isCompletion(run: { result: string | null; startPercent: number | null; practice: boolean; startPos: boolean; noclip: boolean }) {
+  return run.result === "completed" && !run.practice && !run.startPos && !run.startPercent && !run.noclip;
+}
+
+/** What to call a clip: the player's own title, else its run ("49%", "34-87%"), else the file's name. */
+export function clipName(clip: {
+  title: string;
+  titled: boolean;
+  run: { result: string | null; startPercent: number | null; endPercent: number | null } | null;
+}): string {
+  return clip.titled || !clip.run ? clip.title : (formatRun(clip.run) ?? clip.title);
 }

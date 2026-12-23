@@ -39,6 +39,8 @@ export interface Clip {
   path: string;
   fileName: string;
   title: string;
+  /** Whether the title is the player's own, not one made from the file name or a run. */
+  titled: boolean;
   sizeBytes: number;
   createdAtMs: number;
   durationMs: number;
@@ -95,6 +97,7 @@ export interface GdLink {
   level: GdLevel;
   startPercent: number | null;
   endPercent: number | null;
+  noclip?: boolean;
 }
 
 /** A level and what the library holds of it. */
@@ -129,6 +132,8 @@ export interface GdRun {
   /** "died", "completed", "in_progress", ... null when only the level is known. */
   result: string | null;
   newBest: boolean;
+  /** Marked by the player: made with noclip, so never a best or a completion. */
+  noclip: boolean;
 }
 
 export type SortKey = "date" | "name" | "duration" | "size";
@@ -199,6 +204,7 @@ export const gdConfirmLevel = (nameOnlyId: number, level: GdLevel) => invoke<voi
 export const gdSetLevel = (clipIds: number[], level: GdLevel, remember: boolean) =>
   invoke<void>("gd_set_level", { clipIds, level, remember });
 export const gdSetChallenge = (levelId: number, on: boolean) => invoke<void>("gd_set_challenge", { levelId, on });
+export const gdSetNoclip = (clipIds: number[], on: boolean) => invoke<void>("gd_set_noclip", { clipIds, on });
 export const gdLinkClips = (links: GdLink[]) => invoke<number>("gd_link_clips", { links });
 export const getSettings = () => invoke<Settings>("get_settings");
 export const setSourceDir = (path: string) => invoke<void>("set_source_dir", { path });
