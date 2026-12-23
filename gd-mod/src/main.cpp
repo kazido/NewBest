@@ -215,11 +215,14 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         int startPercent = 0;
         int bestAtStart = 0;
         bool open = false;
+        // What the attempt ever was: both can be switched off before it ends.
+        bool practice = false;
+        bool noclip = false;
     };
 
     matjson::Value describe(char const* result, int endPercent, int64_t endMs) {
         auto f = m_fields.self();
-        bool practice = m_isPracticeMode;
+        bool practice = f->practice || m_isPracticeMode;
         bool startPos = m_startPosObject != nullptr || m_isTestMode;
         return matjson::makeObject({
             {"start_ms", f->start},
@@ -233,11 +236,12 @@ class $modify(LoggedPlayLayer, PlayLayer) {
             {"attempt", m_attempts},
             {"practice", practice},
             {"start_pos", startPos},
+            {"noclip", f->noclip},
             {"start_percent", f->startPercent},
             {"end_percent", endPercent},
             {"best_before", f->bestAtStart},
             {"result", result},
-            {"new_best", !practice && !startPos && endPercent > f->bestAtStart},
+            {"new_best", !practice && !startPos && !f->noclip && endPercent > f->bestAtStart},
         });
     }
 
@@ -285,14 +289,32 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         f->start = nowMs();
         f->startPercent = this->getCurrentPercentInt();
         f->bestAtStart = m_level ? m_level->m_normalPercent.value() : 0;
+        f->practice = m_isPracticeMode;
+        f->noclip = false;
         f->open = true;
+    }
+
+    // Switching practice off restarts the level with it already off.
+    void togglePracticeMode(bool practiceMode) {
+        if (practiceMode || m_isPracticeMode) m_fields->practice = true;
+        PlayLayer::togglePracticeMode(practiceMode);
+    }
+
+    // Ahead of other mods, so a noclip that swallows the death is still seen.
+    static void onModify(auto& self) {
+        (void)self.setHookPriorityPre("PlayLayer::destroyPlayer", Priority::First);
     }
 
     void destroyPlayer(PlayerObject* player, GameObject* object) {
         bool wasDead = m_player1 && m_player1->m_isDead;
         PlayLayer::destroyPlayer(player, object);
         if (object == m_anticheatSpike || wasDead) return;
-        if (!m_player1 || !m_player1->m_isDead) return; // noclip etc.
+        if (!m_player1) return;
+        if (!m_player1->m_isDead) {
+            // Hit something and lived: noclip. Not during the end animation.
+            if (m_fields->open && !m_levelEndAnimationStarted) m_fields->noclip = true;
+            return;
+        }
         writeAttempt("died", this->getCurrentPercentInt());
     }
 

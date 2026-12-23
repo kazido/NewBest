@@ -3,7 +3,7 @@
 	"gd": { "win": "2.2091" },
 	"id": "clipdeck.attempt_log_test",
 	"name": "ClipDeck Attempt Log (test)",
-	"version": "v0.3.0",
+	"version": "v0.4.0",
 	"developer": "clipdeck",
 	"description": "Local test only: logs each attempt so ClipDeck can auto-clip it.",
 	"settings": {

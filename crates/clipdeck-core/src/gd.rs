@@ -59,6 +59,9 @@ pub struct Capture {
     pub result: String,
     #[serde(default)]
     pub new_best: bool,
+    /// The mod saw a hit that did not kill: noclip.
+    #[serde(default)]
+    pub noclip: bool,
     #[serde(default)]
     pub difficulty: String,
 }
@@ -97,7 +100,7 @@ impl Capture {
             start_pos: self.start_pos,
             result: Some(self.result.clone()),
             new_best: self.new_best,
-            noclip: false,
+            noclip: self.noclip,
         }
     }
 }
