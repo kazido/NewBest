@@ -40,7 +40,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   const { state, audioChoice, chooseAudio, trackNames, videoArea, problem, run } = usePlayback(clip, onUnavailable);
   const { strip, askForStrip } = useFilmstrip(clip);
   const { trim, setTrim, keyframes, keyframeStatus, openTrim } = useClipTrim(clip, state.duration, askForStrip);
-  const { scrubTime, dragging, dragTime, scrub, scrubTrim, togglePlay } = useScrubbing(clip, state, run, askForStrip);
+  const { scrubTime, dragging, dragTime, scrub, scrubTrim, togglePlay, stepFrame } = useScrubbing(clip, state, run, askForStrip);
   const [showDetails, setShowDetails] = useState(false);
   const [newTag, setNewTag] = useState("");
   const makeTag = () => {
@@ -66,7 +66,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
     setShareOpen(false);
     setConfirmDelete(null);
   }, [clip.id, clip.sizeBytes]);
-  usePlayerShortcuts({ clip, state, trim, setTrim, confirmDelete, onPrev, onNext, togglePlay, run });
+  usePlayerShortcuts({ clip, state, trim, setTrim, confirmDelete, onPrev, onNext, togglePlay, stepFrame, run });
 
   const time = scrubTime ?? state.time;
   const trackName = (i: number) => trackNames[i] ?? state.audioTracks[i]?.title ?? `Track ${i + 1}`;
@@ -252,13 +252,13 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
                 <path d={state.paused || state.ended ? "M6 3v18l14-9z" : "M5 4h5v16H5zM14 4h5v16h-5z"} />
               </svg>
             </button>
-            <button className="frame-btn" onClick={() => run(mpv.stepFrame(-1))} title="Back one frame (,)" aria-label="Back one frame">
+            <button className="frame-btn" onClick={() => stepFrame(-1)} title="Back one frame (,)" aria-label="Back one frame">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
                 <rect x="4" y="5" width="2.5" height="14" rx="0.5" stroke="none" />
                 <path d="M19 6v12l-10-6z" />
               </svg>
             </button>
-            <button className="frame-btn" onClick={() => run(mpv.stepFrame(1))} title="Forward one frame (.)" aria-label="Forward one frame">
+            <button className="frame-btn" onClick={() => stepFrame(1)} title="Forward one frame (.)" aria-label="Forward one frame">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
                 <rect x="17.5" y="5" width="2.5" height="14" rx="0.5" stroke="none" />
                 <path d="M5 6v12l10-6z" />
