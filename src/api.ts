@@ -188,6 +188,8 @@ export const mainWindowReady = () => invoke<void>("main_window_ready");
 /** Tell it the page is on screen, so the window can be see-through for the player. */
 export const mainWindowPainted = () => invoke<void>("main_window_painted");
 export const checkTools = () => invoke<ToolStatus>("check_tools");
+/** The font file kept on this PC only; empty when there is none. */
+export const localFont = () => invoke<ArrayBuffer>("local_font");
 export const gdOverview = () => invoke<GdOverview>("gd_overview");
 /** GD's difficulty faces: picture paths by difficulty name. Empty if the game isn't found. */
 export const gdFaces = () => invoke<Record<string, string>>("gd_faces");
