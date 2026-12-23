@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useState, type SyntheticEvent } from "react";
 import { useBannerPick } from "./gdBannerPick";
 import { fileUrl, type Clip, type GdLevelSummary } from "./api";
 import { useGameIcons } from "./GameIcons";
+import type { Faces } from "./GdDifficulty";
 import { plural } from "./format";
 import { hardestBeaten } from "./gdLevelSort";
 import { useGdProfile, useTypedName } from "./gdProfile";
@@ -13,6 +14,7 @@ export function GdBanner({
   clips,
   levels,
   total,
+  faces,
   onWatch,
 }: {
   page: "levels" | "challenges";
@@ -20,6 +22,8 @@ export function GdBanner({
   clips: Clip[];
   levels: GdLevelSummary[];
   total: number;
+  /** The game's pictures, for the totals. */
+  faces: Faces | null;
   onWatch: (clip: Clip) => void;
 }) {
   const { icon } = useGameIcons();
@@ -43,30 +47,52 @@ export function GdBanner({
         </button>
       )}
       <div className="gd-card">
+        {profile?.name ? <span className="gd-card-name">{profile.name}</span> : <PlayerName />}
+        {profile && (profile.stars !== null || profile.moons !== null) && (
+          <span className="gd-card-stats">
+            <Total name="Stars" count={profile.stars} picture={faces?.Stars} />
+            <Total name="Moons" count={profile.moons} picture={faces?.Moons} />
+          </span>
+        )}
         {profile && profile.iconPaths.length > 0 ? (
           <span className="gd-card-icons">
             {profile.iconPaths.map((path) => (
               // The game reuses the file names, so its write time is part of the address.
-              <img key={path} src={`${fileUrl(path)}?v=${profile.updatedMs}`} alt="" />
+              <img key={path} src={`${fileUrl(path)}?v=${profile.updatedMs}`} alt="" onLoad={toScale} />
             ))}
           </span>
         ) : (
           gameIcon && <img className="gd-card-icon" src={gameIcon} alt="" />
         )}
-        <div className="gd-card-text">
-          {profile?.name ? <span className="gd-card-name">{profile.name}</span> : <PlayerName />}
-          {hardest && (
-            <span>
-              Hardest beaten: <strong>{hardest}</strong>
-            </span>
-          )}
-          <span className="gd-card-counts">
-            {levels.length > 0 && `${counted} · `}
-            {plural(total, "clip")}
+        {hardest && (
+          <span>
+            Hardest beaten: <strong>{hardest}</strong>
           </span>
-        </div>
+        )}
+        <span className="gd-card-counts">
+          {levels.length > 0 && `${counted} · `}
+          {plural(total, "clip")}
+        </span>
       </div>
     </section>
+  );
+}
+
+/** The icon pictures are cut to what is drawn, at one scale: one factor for all
+ *  keeps their sizes true to each other. */
+const ICON_SCALE = 0.42;
+function toScale({ currentTarget: img }: SyntheticEvent<HTMLImageElement>) {
+  img.style.width = `${img.naturalWidth * ICON_SCALE}px`;
+}
+
+/** A count with the game's picture for it, or its name without the game. */
+function Total({ name, count, picture }: { name: string; count: number | null; picture?: string }) {
+  if (count === null) return null;
+  return (
+    <span title={name}>
+      {count.toLocaleString()}
+      {picture ? <img src={fileUrl(picture)} alt={name} /> : ` ${name.toLowerCase()}`}
+    </span>
   );
 }
 

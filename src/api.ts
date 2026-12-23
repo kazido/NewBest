@@ -196,10 +196,13 @@ export const gdFaces = () => invoke<Record<string, string>>("gd_faces");
 /** The player as the game's mod last saw them. */
 export interface GdProfile {
   name: string;
-  /** Pictures of the equipped icons, made by the game on this PC; the one in use first. */
+  /** Pictures of the equipped icons, made by the game on this PC, in its order. */
   iconPaths: string[];
   /** The hardest level beaten, by name. */
   hardest: string | null;
+  /** The in-game totals, where the mod sends them. */
+  stars: number | null;
+  moons: number | null;
   /** Changes when the pictures are rewritten. */
   updatedMs: number;
 }
