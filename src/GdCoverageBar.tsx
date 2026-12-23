@@ -30,6 +30,10 @@ function useBarArt(): string | null {
 export function GdCoverageBar({ parts, onOpen }: { parts: Part[]; onOpen: (clip: Clip) => void }) {
   const picture = useBarArt();
   const covered = parts.reduce((sum, p) => sum + p.to - p.from, 0);
+  // The part under the pointer or focus. It is kept while the note fades out.
+  const [tip, setTip] = useState<{ part: Part; shown: boolean } | null>(null);
+  const show = (part: Part) => setTip({ part, shown: true });
+  const hide = () => setTip((t) => t && { ...t, shown: false });
   return (
     <section className={`gd-cover ${PLACE}`} aria-label={`Coverage: your clips show ${covered}% of the level`}>
       <div
@@ -44,16 +48,27 @@ export function GdCoverageBar({ parts, onOpen }: { parts: Part[]; onOpen: (clip:
                 key={p.from}
                 style={{ left: `${p.from}%`, width: `${p.to - p.from}%` }}
                 onClick={() => onOpen(p.clips[0])}
+                onMouseEnter={() => show(p)}
+                onMouseLeave={hide}
+                onFocus={() => show(p)}
+                onBlur={hide}
                 aria-label={`Play ${label}`}
-                title={label}
               />
             );
           })}
         </div>
       </div>
-      <span className="gd-cover-percent" aria-hidden="true">
-        {covered}%
-      </span>
+      {tip && (
+        // Above the middle of its part, held inside the bar at either end.
+        <div
+          className={tip.shown ? "gd-cover-tip shown" : "gd-cover-tip"}
+          style={{ "--at": `${(tip.part.from + tip.part.to) / 2}%` } as CSSProperties}
+          aria-hidden="true"
+        >
+          {tip.part.clips[0].thumbPath && <img src={fileUrl(tip.part.clips[0].thumbPath)} alt="" />}
+          <span>{partName(tip.part)}</span>
+        </div>
+      )}
     </section>
   );
 }

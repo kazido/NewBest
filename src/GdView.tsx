@@ -153,7 +153,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     return (
       <div className={banner ? "gd gd-home" : "gd"}>
         {banner ? (
-          <GdBanner page={challenges ? "challenges" : "levels"} clips={mine} levels={levels} total={total} onWatch={watch} />
+          <GdBanner page={challenges ? "challenges" : "levels"} clips={mine} levels={levels} total={total} faces={faces} onWatch={watch} />
         ) : (
           <header className="gd-head">
             <h1>{title}</h1>

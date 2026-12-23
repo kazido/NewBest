@@ -37,14 +37,15 @@
 /* Drawn on the card, which the picture's shading does not cover. */
 .gd-hero-play:focus-visible ~ .gd-card { outline: 2px solid #fff; outline-offset: 2px; }
 .gd-hero::after { pointer-events: none; }
-.gd-card { position: absolute; z-index: 1; left: var(--gd-gutter); bottom: 40px; display: flex; align-items: center; gap: 16px; max-width: 560px; padding: 14px 20px 14px 14px; border-radius: var(--radius-lg); background: rgb(0 0 0 / 0.55); color: #f2f2f2; }
-.gd-card-icons { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: 132px; }
-.gd-card-icons img { width: 30px; height: 30px; object-fit: contain; }
-/* The one in use, over the rest. */
-.gd-card-icons img:first-child { width: 100%; height: 64px; }
+.gd-card { position: absolute; z-index: 1; left: var(--gd-gutter); bottom: 24px; display: grid; grid-template-columns: minmax(0, auto); justify-items: center; gap: 4px; max-width: calc(100% - 2 * var(--gd-gutter)); padding: 12px 18px; border-radius: var(--radius-lg); background: rgb(0 0 0 / 0.6); color: #f2f2f2; }
+.gd-card > span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+.gd-card-stats { display: flex; gap: 18px; font-size: 16px; font-weight: 600; }
+.gd-card-stats > span { display: flex; align-items: center; gap: 2px; }
+/* The pictures carry the faces' clear margin, pulled in here. */
+.gd-card-stats img { height: 50px; margin: -12px -9px; }
+.gd-card > .gd-card-icons { display: flex; justify-content: center; align-items: center; gap: 14px; min-width: 0; box-sizing: border-box; margin: 4px 0; padding: 10px 18px; border-radius: var(--radius-lg); background: rgb(255 255 255 / 0.1); }
+.gd-card-icons img { min-width: 0; max-height: 64px; object-fit: contain; }
 .gd-card-icon { width: 64px; height: 64px; border-radius: var(--radius-lg); }
-.gd-card-text { display: grid; justify-items: start; gap: 2px; min-width: 0; }
-.gd-card-text > span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
 .gd-card-name { padding: 0; font-family: var(--font-heading); font-size: 28px; line-height: 1.2; font-weight: 600; color: inherit; }
 .gd-card-name, .gd-card-name:hover:not(:disabled) { background: transparent; border-color: transparent; }
 .gd-card-name:hover:not(:disabled) { text-decoration: underline; }
@@ -126,7 +127,7 @@
 .gd:has(> .gd-cover) { display: flex; flex-direction: column; padding-bottom: 14px; scroll-padding-bottom: 80px; }
 .gd:has(> .gd-cover.top) { scroll-padding-top: 80px; }
 .gd:has(> .gd-cover) > * { flex-shrink: 0; }
-.gd-cover { position: sticky; z-index: 30; align-self: center; pointer-events: none; display: flex; align-items: center; gap: 14px; width: min(560px, 100%); }
+.gd-cover { position: sticky; z-index: 30; align-self: center; pointer-events: none; display: flex; width: min(560px, 100%); }
 .gd-cover.bottom { bottom: 0; margin-top: auto; padding-top: 20px; }
 .gd-cover.top { top: 0; order: -1; margin-bottom: 16px; }
 .gd-cover-groove { flex: 1; padding: 3px; border: 2px solid #000; border-radius: 999px; background: #fff; box-shadow: 0 4px 16px rgb(0 0 0 / 0.6); }
@@ -140,7 +141,13 @@
 .gd-cover-groove.art { position: relative; height: 32px; box-sizing: border-box; padding: 11px 6px; border: none; border-radius: 0; background: none; box-shadow: none; }
 .gd-cover-groove.art .gd-cover-track { height: 10px; border: none; }
 .gd-cover-groove.art::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-style: solid; border-width: 0 16px; border-image: var(--groove) 0 32 fill stretch; }
-.gd-cover-percent { font-family: Pusab, var(--font-heading); font-size: 22px; font-style: italic; font-weight: 700; color: #fff; -webkit-text-stroke: 5px #000; paint-order: stroke fill; }
+.gd-cover-tip { position: absolute; bottom: calc(100% - 14px); left: clamp(96px, var(--at), 100% - 96px); translate: -50% 8px; display: grid; justify-items: center; gap: 4px; opacity: 0; transition: opacity 0.15s, translate 0.15s; }
+.gd-cover-tip.shown { opacity: 1; translate: -50% 0; }
+.gd-cover.top .gd-cover-tip { bottom: auto; top: 100%; }
+.gd-cover-tip img { width: 192px; aspect-ratio: 16 / 9; object-fit: cover; border: 2px solid #fff; border-radius: var(--radius); box-shadow: 0 6px 20px rgb(0 0 0 / 0.7); }
+.gd-cover-tip span { padding: 2px 10px; border-radius: 999px; background: #000; color: #fff; font-weight: 600; white-space: nowrap; }
+:root[data-motion="off"] .gd-cover-tip { transition: none; }
+@media (prefers-reduced-motion: reduce) { .gd-cover-tip { transition: none; } }
 /* The bulk actions take this place while clips are picked. */
 .gd:has(.sel-bar) > .gd-cover { visibility: hidden; }
 

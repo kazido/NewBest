@@ -6,6 +6,7 @@
 #include <fstream>
 #include <set>
 #include <system_error>
+#include <vector>
 
 using namespace geode::prelude;
 
@@ -30,6 +31,46 @@ bool swapIn(std::filesystem::path const& aside, std::filesystem::path const& fil
     return !ec;
 }
 
+// The image cut down to what is drawn in it, with its colours no longer
+// premultiplied by alpha, which is what a PNG file holds. Every icon keeps the
+// same scale, so their sizes still compare. Null when there is nothing drawn.
+CCImage* trimmed(CCImage* source) {
+    int width = source->getWidth(), height = source->getHeight();
+    auto pixels = source->getData();
+    int left = width, top = height, right = -1, bottom = -1;
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            if (!pixels[(y * width + x) * 4 + 3]) continue;
+            left = std::min(left, x);
+            right = std::max(right, x);
+            top = std::min(top, y);
+            bottom = std::max(bottom, y);
+        }
+    }
+    if (right < 0) return nullptr;
+
+    int w = right - left + 1, h = bottom - top + 1;
+    std::vector<unsigned char> out(w * h * 4);
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            auto from = pixels + ((top + y) * width + left + x) * 4;
+            auto to = out.data() + (y * w + x) * 4;
+            int alpha = from[3];
+            for (int c = 0; c < 3; ++c) {
+                to[c] = alpha ? static_cast<unsigned char>(std::min(255, from[c] * 255 / alpha)) : 0;
+            }
+            to[3] = static_cast<unsigned char>(alpha);
+        }
+    }
+
+    auto image = new CCImage();
+    if (image->initWithImageData(out.data(), static_cast<int>(out.size()), CCImage::kFmtRawData, w, h, 8)) {
+        return image;
+    }
+    image->release();
+    return nullptr;
+}
+
 // One icon as the game draws it (texture packs included), on a clear background.
 bool drawIcon(Icon const& icon, ccColor3B primary, ccColor3B secondary, std::optional<ccColor3B> glow,
               std::filesystem::path const& file) {
@@ -49,7 +90,10 @@ bool drawIcon(Icon const& icon, ccColor3B primary, ccColor3B secondary, std::opt
     player->visit();
     target->end();
 
-    auto image = target->newCCImage(true);
+    auto drawn = target->newCCImage(true);
+    if (!drawn) return false;
+    auto image = trimmed(drawn);
+    drawn->release();
     if (!image) return false;
     // Written aside and swapped in, like the card, so ClipDeck never loads half a
     // picture. The name still ends in .png: that is how the format is chosen.
@@ -177,6 +221,9 @@ void savePlayerCard() {
         {"version", 1},
         {"updated_ms", duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count()},
         {"name", std::string(game->m_playerName)},
+        // The totals the in-game profile shows.
+        {"stars", GameStatsManager::get()->getStat("6")},
+        {"moons", GameStatsManager::get()->getStat("28")},
         {"main_icon", mainIcon},
         {"colors", matjson::makeObject({
             {"primary", hex(primary)},

@@ -29,6 +29,9 @@ const FACES: &[(&str, &str)] = &[
     ("Medium Demon", "diffIcon_08_btn_001.png"),
     ("Insane Demon", "diffIcon_09_btn_001.png"),
     ("Extreme Demon", "diffIcon_10_btn_001.png"),
+    // Not faces: the player card's totals, cut in the same run.
+    ("Stars", "GJ_starsIcon_001.png"),
+    ("Moons", "GJ_moonsIcon_001.png"),
 ];
 
 /// The faces by difficulty, made in `dir` on first use and again after the

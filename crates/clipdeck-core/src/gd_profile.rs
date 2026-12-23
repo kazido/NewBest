@@ -15,8 +15,8 @@ struct File {
     updated_ms: i64,
     #[serde(default)]
     name: String,
-    #[serde(default)]
-    main_icon: String,
+    stars: Option<i64>,
+    moons: Option<i64>,
     #[serde(default)]
     icons: HashMap<String, Icon>,
     hardest: Option<Hardest>,
@@ -42,9 +42,12 @@ struct Level {
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
     pub name: String,
-    /// The equipped icons' pictures, the one in use first.
+    /// The equipped icons' pictures, in the game's order.
     pub icon_paths: Vec<PathBuf>,
     pub hardest: Option<String>,
+    /// The in-game totals; an older mod does not send them.
+    pub stars: Option<i64>,
+    pub moons: Option<i64>,
     /// Changes when the game rewrites the pictures.
     pub updated_ms: i64,
 }
@@ -62,8 +65,8 @@ pub fn read(dir: &Path, library: &Library) -> Option<Profile> {
     if file.version != 1 {
         return None;
     }
-    let order = std::iter::once(file.main_icon.as_str()).chain(ICON_TYPES.into_iter().filter(|t| *t != file.main_icon));
-    let icon_paths = order
+    let icon_paths = ICON_TYPES
+        .into_iter()
         .filter_map(|kind| {
             // Only the expected names, so the file cannot point anywhere else.
             let expected = format!("{ICON_DIR}/{kind}.png");
@@ -80,7 +83,7 @@ pub fn read(dir: &Path, library: &Library) -> Option<Profile> {
             .min_by_key(|l| (library.aredl_rank(l.level_id).unwrap_or(i64::MAX), l.level_name.to_lowercase()))
             .map(|l| l.level_name)
     });
-    Some(Profile { name: file.name.trim().to_owned(), icon_paths, hardest, updated_ms: file.updated_ms })
+    Some(Profile { name: file.name.trim().to_owned(), icon_paths, hardest, stars: file.stars, moons: file.moons, updated_ms: file.updated_ms })
 }
 
 #[cfg(test)]
@@ -99,7 +102,7 @@ mod tests {
 
         std::fs::write(
             dir.join("gd-player.json"),
-            r#"{"version":1,"updated_ms":5,"name":" Zed ","main_icon":"ship",
+            r#"{"version":1,"updated_ms":5,"name":" Zed ","main_icon":"ship","stars":12,
               "icons":{"cube":{"id":1,"file":"gd-player/cube.png"},"ship":{"id":2,"file":"gd-player/ship.png"},
                        "ball":{"id":3,"file":"../secret.png"}},
               "hardest":{"difficulty":"Extreme","levels":[{"level_id":7,"level_name":"Seven","creator":"x"}]}}"#,
@@ -108,7 +111,8 @@ mod tests {
         let profile = read(&dir, &library).unwrap();
         assert_eq!(profile.name, "Zed");
         assert_eq!(profile.hardest.as_deref(), Some("Seven"));
-        assert_eq!(profile.icon_paths, vec![dir.join(ICON_DIR).join("ship.png"), dir.join(ICON_DIR).join("cube.png")]);
+        assert_eq!((profile.stars, profile.moons), (Some(12), None));
+        assert_eq!(profile.icon_paths, vec![dir.join(ICON_DIR).join("cube.png"), dir.join(ICON_DIR).join("ship.png")]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
