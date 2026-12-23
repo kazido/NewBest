@@ -3,14 +3,20 @@
 import { useEffect, useState } from "react";
 import { gdProfile, type GdProfile } from "./api";
 
+// The last one read, so the card does not change under the eyes on each return.
+let known: GdProfile | null = null;
+
 /** Null until the game has sent it. Read again on coming back to the window. */
 export function useGdProfile(): GdProfile | null {
-  const [profile, setProfile] = useState<GdProfile | null>(null);
+  const [profile, setProfile] = useState(known);
   useEffect(() => {
     let live = true;
     const read = () =>
       gdProfile()
-        .then((found) => live && setProfile(found))
+        .then((found) => {
+          known = found;
+          if (live) setProfile(found);
+        })
         .catch(() => {});
     read();
     window.addEventListener("focus", read);

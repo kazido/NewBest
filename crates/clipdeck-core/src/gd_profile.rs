@@ -76,7 +76,8 @@ pub fn read(dir: &Path, library: &Library) -> Option<Profile> {
     let hardest = file.hardest.and_then(|h| {
         h.levels
             .into_iter()
-            .min_by_key(|l| library.aredl_rank(l.level_id).unwrap_or(i64::MAX))
+            // The rest of a difficulty go by name, the same every time.
+            .min_by_key(|l| (library.aredl_rank(l.level_id).unwrap_or(i64::MAX), l.level_name.to_lowercase()))
             .map(|l| l.level_name)
     });
     Some(Profile { name: file.name.trim().to_owned(), icon_paths, hardest, updated_ms: file.updated_ms })
