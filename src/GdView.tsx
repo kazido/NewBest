@@ -16,14 +16,14 @@ import { GdConfirmLevel } from "./GdConfirmLevel";
 import { formatDate, formatDuration, clipNameInLevel, formatRun, isCompletion, plural } from "./format";
 import { GdBanner } from "./GdBanner";
 import { GdPlayerBar } from "./GdPlayerBar";
-import { levelColor, useLevelAccent, type Color } from "./gdBannerPick";
+import { knownLevelColor, prepareLevelColors, useLevelAccent, type Color } from "./gdBannerPick";
 import { GdColumns } from "./GdColumns";
 import { GdCoverageBar } from "./GdCoverageBar";
 import { coveredParts } from "./gdCoverage";
 import { isBeaten } from "./gdLevelSort";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { GdTimeline } from "./GdTimeline";
-import { bestFirst, groupRuns, progressTimeline, type RunGroup } from "./gdRunGroups";
+import { groupRuns, progressTimeline, type RunGroup } from "./gdRunGroups";
 import { GdLevelList } from "./GdLevelList";
 import { GdLevelMenu } from "./GdLevelMenu";
 import { JoinRunsButton } from "./JoinRuns";
@@ -91,18 +91,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const levelId = front ? undefined : page === "none" ? null : page;
     const load = async () => {
       const o = await gdOverview();
-      if (levelId !== undefined) {
-        const c = await gdLevelClips(levelId);
-        if (typeof levelId === "number") {
-          const color = levelColor(bestFirst(c)).then((color) => {
-            if (current) setAccent({ page: levelId, color });
-          });
-          // The page waits for it, so it arrives already in its colour. A
-          // level never seen before can take longer than that is worth.
-          await Promise.race([color, new Promise((resolve) => setTimeout(resolve, COLOR_WAIT_MS))]);
-        }
-        return { o, c, all: null };
-      }
+      if (levelId !== undefined) return { o, c: await gdLevelClips(levelId), all: null };
       return { o, c: null, all: await allGdClips() };
     };
     load()
@@ -110,6 +99,12 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         if (!current) return;
         setOverview(o);
         setClips(c);
+        if (typeof levelId === "number") {
+          // Only what is ready now: the colour never changes on an open page.
+          const color = knownLevelColor(levelId);
+          setAccent((old) => (old?.page === levelId ? old : { page: levelId, color }));
+        } else setAccent(null);
+        void prepareLevelColors(all ?? c ?? []);
         if (all) setNewest(all);
         setProblem(null);
       })
@@ -351,8 +346,6 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
 }
 
 const LATEST_COMPLETIONS = 3;
-/** Within the longest a page transition waits (navigation.ts). */
-const COLOR_WAIT_MS = 500;
 
 /** Every GD clip in the library, newest first: the ones the overview counts. */
 async function allGdClips(): Promise<Clip[]> {
