@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { deleteClips, errorMessage, revealInFolder, createTag, setClipNotes, gdSetNoclip, getClip, type Clip } from "./api";
+import { useMenu } from "./ContextMenu";
+import { deleteClips, errorMessage, revealInFolder, createTag, setClipNotes, gdSetNoclip, getClip, hasPickedThumbnail, setClipThumbnail, type Clip } from "./api";
 import { GdSetLevelDialog } from "./GdSetLevelDialog";
 import { isGdClip } from "./gdLevelMatch";
 import { useCopyClips, useNotice } from "./Notice";
@@ -65,6 +66,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   const [managingTags, setManagingTags] = useState(false);
   const notify = useNotice();
   const copyClips = useCopyClips();
+  const showMenu = useMenu();
   const [notes, setNotes] = useState(clip.notes);
   useEffect(() => setNotes(clip.notes), [clip.id, clip.notes]);
   const saveNotes = () => {
@@ -93,6 +95,18 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
 
   const time = scrubTime ?? state.time;
   const trackName = (i: number) => trackNames[i] ?? state.audioTracks[i]?.title ?? `Track ${i + 1}`;
+  const changeThumbnail = (atSecs: number | null) =>
+    setClipThumbnail(clip.id, atSecs)
+      .then((updated) => {
+        onChange(updated);
+        notify(atSecs === null ? "Thumbnail reset" : "Thumbnail changed");
+      })
+      .catch((e) => notify(errorMessage(e), "bad"));
+  const useFrame = () => changeThumbnail(time);
+  const thumbnailItems = [
+    { label: "Use this frame as thumbnail", onClick: useFrame },
+    ...(hasPickedThumbnail(clip) ? [{ label: "Reset thumbnail", onClick: () => changeThumbnail(null) }] : []),
+  ];
   const audioOptions: SelectOption<string>[] = [
     ...state.audioTracks.map((_, i) => ({ value: String(i), label: trackName(i) })),
     { value: MIX, label: "All tracks mixed" },
@@ -106,6 +120,13 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
           </button>
           <ClipEditor clip={clip} onChange={onChange} onManageTags={() => setManagingTags(true)} />
           <div className="head-actions">
+          <button className="head-icon" onClick={useFrame} title="Use the frame on screen as the thumbnail" aria-label="Use this frame as thumbnail">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <circle cx="9" cy="10" r="1.5" />
+              <path d="M21 16l-5-5-9 9" />
+            </svg>
+          </button>
           <button
             className="head-btn"
             onClick={() => copyClips([clip.id])}
@@ -238,7 +259,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
 
         {/* Transparent: mpv's picture shows through here. */}
         <div className="video-wrap">
-          <div className="video-area" ref={videoArea} onClick={togglePlay} />
+          <div className="video-area" ref={videoArea} onClick={togglePlay} onContextMenu={(e) => showMenu(e, thumbnailItems)} />
           {dragging && strip && <BigFrame strip={strip} time={dragTime} />}
           {onPrev && (
             <button className="nav-arrow prev" onClick={onPrev} title="Previous clip (Ctrl+Left)" aria-label="Previous clip">

@@ -1,7 +1,8 @@
 // The pictures and colours of the Geometry Dash pages, taken from the clips.
 
 import { useEffect, useLayoutEffect, useState } from "react";
-import { clipBanner, clipColor, fileUrl, type Clip } from "./api";
+import { clipBanner, clipColor, fileUrl, hasPickedThumbnail, type Clip } from "./api";
+import { levelPicture } from "./gdLevelPictures";
 
 const MIN_BIT_RATE = 20_000_000;
 /** Clips looked at before giving up on a level having a clear colour. */
@@ -61,7 +62,7 @@ function sharpest(clips: Clip[]): Clip[] {
 const randomOf = <T,>(items: T[]) => items[Math.floor(Math.random() * items.length)];
 
 export interface BannerPick {
-  clip: Clip;
+  level: number;
   url: string;
 }
 
@@ -70,44 +71,57 @@ const last = new Map<string, { level: number; clip: number }>();
 
 const levelOf = (clip: Clip) => clip.run?.level.levelId ?? 0;
 
-/** A random level, then a random one of its clips: every level is as likely as
- *  any other, however many clips it has. Never the same level twice in a row. */
-function draw(clips: Clip[], key: string): Clip {
+/** A random level, then its picture: one the player picked from a clip, else the
+ *  level's own, else a random clip's frame. Every level is as likely as any
+ *  other, and none shows twice in a row. Null if nothing gives a picture. */
+async function draw(clips: Clip[], levelIds: number[], key: string): Promise<BannerPick | null> {
   const before = last.get(key);
+  const linked = [...new Set([...levelIds, ...clips.filter((c) => c.run).map(levelOf)])];
   // Clips with no level only when there is nothing else.
-  const linked = clips.filter((c) => c.run);
-  const pool = linked.length > 0 ? linked : clips;
-  const levels = [...new Set(pool.map(levelOf))];
-  const level = randomOf(levels.length > 1 ? levels.filter((l) => l !== before?.level) : levels);
-  const mine = sharpest(pool.filter((c) => levelOf(c) === level));
-  const fresh = mine.filter((c) => c.id !== before?.clip);
-  return randomOf(fresh.length > 0 ? fresh : mine);
+  let left = linked.length > 0 ? linked : [0];
+  if (left.length > 1) left = left.filter((l) => l !== before?.level);
+  while (left.length > 0) {
+    const level = randomOf(left);
+    left = left.filter((l) => l !== level);
+    const mine = clips.filter((c) => levelOf(c) === level);
+    const picked = mine.filter(hasPickedThumbnail);
+    if (picked.length === 0 && level > 0) {
+      const url = await levelPicture(level);
+      if (url) {
+        last.set(key, { level, clip: 0 });
+        return { level, url };
+      }
+    }
+    if (mine.length === 0) continue;
+    const pool = picked.length > 0 ? picked : sharpest(mine);
+    const fresh = pool.filter((c) => c.id !== before?.clip);
+    const clip = randomOf(fresh.length > 0 ? fresh : pool);
+    try {
+      const url = fileUrl(await clipBanner(clip.id));
+      last.set(key, { level, clip: clip.id });
+      return { level, url };
+    } catch {
+      // Its file would not give a picture: another level.
+    }
+  }
+  return null;
 }
 
-/** A different picture on every visit to the page `key`; `clips` are all it
- *  could show. Null until one is ready. */
-export function useBannerPick(clips: Clip[], key: string): BannerPick | null {
+/** A different picture on every visit to the page `key`, from its levels and
+ *  their clips. Null until one is ready. */
+export function useBannerPick(clips: Clip[], levelIds: number[], key: string): BannerPick | null {
   const [shown, setShown] = useState<{ key: string; pick: BannerPick } | null>(null);
-  // Clips whose file would not give a picture.
-  const [failed, setFailed] = useState<ReadonlySet<number>>(new Set());
   const held = shown?.key === key ? shown.pick : null;
-  // Kept for the whole visit, unless its clip is removed or trimmed.
-  const stays = held !== null && clips.some((c) => c.id === held.clip.id && c.sizeBytes === held.clip.sizeBytes);
-  const any = clips.some((c) => !failed.has(c.id));
+  // Kept for the whole visit, unless its level is gone.
+  const stays = held !== null && (held.level === 0 || levelIds.includes(held.level) || clips.some((c) => levelOf(c) === held.level));
+  const any = clips.length > 0 || levelIds.length > 0;
   useEffect(() => {
     if (stays || !any) return;
     let live = true;
-    const clip = draw(clips.filter((c) => !failed.has(c.id)), key);
-    clipBanner(clip.id)
-      .then((path) => {
-        if (!live) return;
-        last.set(key, { level: levelOf(clip), clip: clip.id });
-        setShown({ key, pick: { clip, url: fileUrl(path) } });
-      })
-      .catch(() => live && setFailed((old) => new Set(old).add(clip.id)));
+    draw(clips, levelIds, key).then((pick) => live && pick && setShown({ key, pick }));
     return () => {
       live = false;
     };
-  }, [key, stays, any, failed]);
+  }, [key, stays, any]);
   return stays ? held : null;
 }

@@ -28,7 +28,7 @@ export function GdBanner({
   side: boolean;
 }) {
   const { icon } = useGameIcons();
-  const picture = useBannerPick(clips, page);
+  const picture = useBannerPick(clips, levels.map((l) => l.level.levelId), page);
   const gameIcon = icon(clips[0]?.game ?? null);
   const profile = useGdProfile();
   // The cube's picture, as the measure for all of them.
