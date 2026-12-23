@@ -102,7 +102,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
       <div className="player-main">
         <header className="player-head">
           <button onClick={onClose} title="Back (Esc)">
-            ← Library
+            ← Back
           </button>
           <ClipEditor clip={clip} onChange={onChange} onManageTags={() => setManagingTags(true)} />
           <div className="head-actions">

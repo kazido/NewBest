@@ -79,7 +79,7 @@ function folderAbove(folder: string): string | null {
 
 /** Whether there is still something to show at `place`: not a deleted clip, or an emptied level or folder. */
 async function stillThere(place: Place): Promise<boolean> {
-  if (place.clipId !== null) return getClip(place.clipId).then(() => true, () => false);
+  if (place.clipId !== null) return getClip(place.clipId).then((c) => c.status !== "missing", () => false);
   try {
     if (place.view === "gd" && (typeof place.level === "number" || place.level === "none")) {
       const overview = await gdOverview();
@@ -94,7 +94,7 @@ async function stillThere(place: Place): Promise<boolean> {
 }
 
 // ----- Scroll positions, so back and forward return to where you were -----
-const SCROLLERS = ".content :is(.grid-scroll, .gd, .settings, .guide)";
+const SCROLLERS = ".content :is(.grid-scroll, .gd, .settings, .guide, .storage)";
 const scrolled = new Map<string, number>();
 const pageKey = (p: Place) => JSON.stringify([p.view, p.folder, p.level ?? null]);
 
@@ -136,6 +136,12 @@ export function holdTransition(): () => void {
   };
 }
 
+/** Once everything has loaded, and a moment more for it to be drawn. */
+async function settled() {
+  await waitForHolds();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 function waitForHolds(): Promise<void> {
   return new Promise((resolve) => {
     // Let effects started by the new place begin their loads first.
@@ -171,15 +177,17 @@ function transition(update: () => void, direction: Direction, arrived?: () => vo
   const root = document.documentElement;
   if (!("startViewTransition" in document) || root.dataset.motion === "off") {
     flushSync(update);
-    if (arrived) void waitForHolds().then(arrived);
+    if (arrived) void settled().then(arrived);
     return;
   }
   const id = ++latestTransition;
   root.dataset.nav = direction;
   const t = document.startViewTransition(async () => {
     flushSync(update);
-    await waitForHolds();
-    arrived?.();
+    if (arrived) {
+      await settled();
+      arrived();
+    } else await waitForHolds();
   });
   t.finished.finally(() => {
     if (id === latestTransition) delete root.dataset.nav;
@@ -188,6 +196,9 @@ function transition(update: () => void, direction: Direction, arrived?: () => vo
 
 /** The back button is Escape, so it also closes menus and dialogs first, and Cleanup can ask before leaving. */
 function pressBack() {
+  // A browser dialog only closes itself for a real Escape.
+  const dialog = document.querySelector<HTMLDialogElement>("dialog[open]");
+  if (dialog) return dialog.close();
   const target = document.activeElement ?? document.body;
   target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
 }
@@ -202,8 +213,11 @@ export function useNavigation() {
   const queue = useRef(Promise.resolve());
 
   const show = useCallback((next: Place, direction: Direction, returning = false) => {
-    rememberScroll(here.current);
+    const from = here.current;
+    rememberScroll(from);
     here.current = next;
+    // Closing a clip in the library, the grid finds that clip itself.
+    if (from.clipId !== null && next.view === "library") returning = false;
     transition(() => setPlace(next), direction, returning ? () => restoreScroll(next) : undefined);
   }, []);
 
@@ -261,6 +275,8 @@ export function useNavigation() {
     };
     const onKey = (e: KeyboardEvent) => {
       if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+      // A hotkey being recorded may well be one of these.
+      if (document.querySelector(".hotkey.recording")) return;
       // Before the player sees the arrow and seeks.
       e.preventDefault();
       e.stopPropagation();

@@ -7,6 +7,7 @@ import {
   type Usage,
 } from "./api";
 import { clipName, formatBytes, plural } from "./format";
+import { holdTransition } from "./navigation";
 
 /** Where the space goes: by game, by month, the biggest clips, and old clips worth reviewing. */
 export function StorageView({
@@ -19,9 +20,13 @@ export function StorageView({
   const [data, setData] = useState<Storage | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
+    // A page transition waits for this, so the scroll position can be restored.
+    const release = holdTransition();
     storageOverview()
       .then(setData)
-      .catch((e) => setProblem(errorMessage(e)));
+      .catch((e) => setProblem(errorMessage(e)))
+      .finally(release);
+    return release;
   }, []);
 
   if (problem)
