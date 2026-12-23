@@ -83,7 +83,7 @@ async function stillThere(place: Place): Promise<boolean> {
   try {
     if (place.view === "gd" && (typeof place.level === "number" || place.level === "none")) {
       const overview = await gdOverview();
-      return place.level === "none" ? overview.unlinked > 0 : overview.levels.some((l) => l.level.levelId === place.level);
+      return place.level === "none" ? overview.unlinked > 0 : [...overview.levels, ...overview.others].some((l) => l.level.levelId === place.level);
     }
     const above = place.view === "library" && place.folder !== null ? folderAbove(place.folder) : null;
     if (above !== null) return (await listFolders(above, true)).some((f) => f.path === place.folder);

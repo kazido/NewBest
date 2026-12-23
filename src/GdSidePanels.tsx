@@ -2,47 +2,55 @@ import { useState, type PointerEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 export interface SidePanel {
-  id: "closest" | "completions";
+  id: "closest" | "completions" | "todo";
   title: string;
   rows: ReactNode;
 }
 
-const KEY = "gdSideFirst";
+const KEY = "gdSideOrder";
+const IDS: SidePanel["id"][] = ["closest", "completions", "todo"];
 
-function storedFirst(): SidePanel["id"] {
+function storedOrder(): SidePanel["id"][] {
+  let saved: string[] = [];
   try {
-    return localStorage.getItem(KEY) === "completions" ? "completions" : "closest";
+    // "gdSideFirst" is from when there were only two boxes.
+    saved = (localStorage.getItem(KEY) ?? localStorage.getItem("gdSideFirst") ?? "").split(",");
   } catch {
-    return "closest";
+    // The usual order.
   }
+  const known = saved.filter((id): id is SidePanel["id"] => (IDS as string[]).includes(id));
+  return [...known, ...IDS.filter((id) => !known.includes(id))];
 }
 
 /** The boxes beside the level list. Drag one by its title (or press the arrow
- *  keys on it) to choose which is on top; the choice is remembered. */
+ *  keys on it) to choose their order, which is remembered. */
 export function GdSidePanels({ panels }: { panels: SidePanel[] }) {
-  const [first, setFirst] = useState(storedFirst);
+  const [order, setOrder] = useState(storedOrder);
   const [drag, setDrag] = useState<{ id: SidePanel["id"]; from: number; by: number } | null>(null);
-  const ordered = [...panels].sort((a, b) => Number(b.id === first) - Number(a.id === first));
+  const ordered = [...panels].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   const movable = panels.length > 1;
 
-  const putFirst = (id: SidePanel["id"]) => {
-    setFirst(id);
+  /** Move a box to a place among those shown; hidden ones keep their places. */
+  const move = (id: SidePanel["id"], to: number) => {
+    const shown: SidePanel["id"][] = ordered.map((p) => p.id).filter((other) => other !== id);
+    shown.splice(Math.max(0, Math.min(to, shown.length)), 0, id);
+    let i = 0;
+    const next = order.map((other) => (shown.includes(other) ? shown[i++] : other));
+    setOrder(next);
     try {
-      localStorage.setItem(KEY, id);
+      localStorage.setItem(KEY, next.join(","));
     } catch {
-      // Not saved: Closest to beating is on top next time.
+      // Not saved: the usual order next time.
     }
   };
-  const swap = () => putFirst(ordered[1].id);
 
   const drop = (e: PointerEvent<HTMLElement>) => {
     const mine = e.currentTarget.closest("section");
-    const other = mine?.parentElement?.querySelector(`:scope > section:not([data-panel="${drag?.id}"])`);
-    if (drag && mine && other) {
-      // Swap once the dragged box's middle has passed the other's.
+    if (drag && mine?.parentElement) {
+      // It goes after every other box whose middle its own has passed.
       const middle = (el: Element) => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2;
-      const down = drag.id === ordered[0].id;
-      if (down ? middle(mine) > middle(other) : middle(mine) < middle(other)) swap();
+      const others = [...mine.parentElement.querySelectorAll(":scope > section")].filter((el) => el !== mine);
+      move(drag.id, others.filter((el) => middle(el) < middle(mine)).length);
     }
     setDrag(null);
   };
@@ -71,13 +79,13 @@ export function GdSidePanels({ panels }: { panels: SidePanel[] }) {
                 onPointerCancel={() => setDrag(null)}
                 onLostPointerCapture={() => setDrag(null)}
                 onKeyDown={(e) => {
-                  if (e.key === (i === 0 ? "ArrowDown" : "ArrowUp")) {
-                    e.preventDefault();
-                    // Moving the box takes focus off its title, so it is put back.
-                    const handle = e.currentTarget;
-                    flushSync(swap);
-                    handle.focus();
-                  }
+                  const step = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+                  if (!step) return;
+                  e.preventDefault();
+                  // Moving the box takes focus off its title, so it is put back.
+                  const handle = e.currentTarget;
+                  flushSync(() => move(p.id, i + step));
+                  handle.focus();
                 }}
               >
                 {p.title}

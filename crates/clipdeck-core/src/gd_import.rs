@@ -1,6 +1,9 @@
 //! Linking old Geometry Dash clips to levels: guesses the level and run from
 //! each clip's title, and knows the levels saved in GD's own save file.
 
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -331,6 +334,35 @@ fn demons_in_save(xml: &str) -> Vec<GdLevel> {
         }
     }
     found
+}
+
+/// Every level the save shows as beaten in normal mode, demon or not.
+/// Kept until the save changes: it is asked for on every page, and is big.
+pub fn beaten_levels(path: &Path) -> Arc<HashSet<i64>> {
+    type Kept = (PathBuf, SystemTime, Arc<HashSet<i64>>);
+    static KEPT: Mutex<Option<Kept>> = Mutex::new(None);
+    let Ok(changed) = std::fs::metadata(path).and_then(|m| m.modified()) else { return Arc::default() };
+    let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((from, at, levels)) = kept.as_ref() {
+        if from == path && *at == changed {
+            return levels.clone();
+        }
+    }
+    // Unreadable (perhaps being written): tried again next time.
+    let Some(xml) = std::fs::read(path).ok().and_then(|bytes| decode_save(&bytes)) else { return Arc::default() };
+    let levels = Arc::new(levels_beaten_in(&xml));
+    *kept = Some((path.to_owned(), changed, levels.clone()));
+    levels
+}
+
+fn levels_beaten_in(xml: &str) -> HashSet<i64> {
+    PLAYED_LISTS
+        .into_iter()
+        .flat_map(|list| entries(xml, list))
+        .filter(|level| value(level, "k19").as_deref() == Some("100"))
+        .filter_map(read_level)
+        .map(|l| l.level_id)
+        .collect()
 }
 
 /// The levels of one top-level list of the save.

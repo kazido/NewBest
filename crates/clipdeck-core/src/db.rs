@@ -151,7 +151,17 @@ const MIGRATIONS: &[&str] = &[
         noclip,
         hand_end IS NOT NULL AS by_hand
     FROM gd_runs;",
-    // 20: attempts and playtime: what the mod counted, copies the player said
+    // 20: levels to beat next (source '' is added by hand, leaving room for the
+    // game's own lists), and your rating and video of a level
+    "ALTER TABLE gd_levels ADD COLUMN rating INTEGER;
+    ALTER TABLE gd_levels ADD COLUMN youtube TEXT NOT NULL DEFAULT '';
+    CREATE TABLE gd_todo (
+        source   TEXT NOT NULL DEFAULT '',
+        level_id INTEGER NOT NULL REFERENCES gd_levels(level_id),
+        position INTEGER NOT NULL,
+        PRIMARY KEY (source, level_id)
+    );",
+    // 21: attempts and playtime: what the mod counted, copies the player said
     // no to, and a hand correction of a level's attempts
     "ALTER TABLE gd_levels ADD COLUMN attempts_fix INTEGER NOT NULL DEFAULT 0;
     CREATE TABLE gd_playtime (

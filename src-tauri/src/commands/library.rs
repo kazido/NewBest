@@ -835,7 +835,9 @@ pub async fn gd_overview(state: State<'_, AppState>) -> CommandResult<clipdeck_c
             use clipdeck_core::gd_import::{save_path, saved_levels};
             let _ = library.fill_gd_difficulties(|| save_path().map(|p| saved_levels(&p)).unwrap_or_default());
         });
-        library.gd_overview()
+        let mut overview = library.gd_overview()?;
+        overview.leave_out_beaten(super::gd_todo::beaten_in_game);
+        Ok(overview)
     })
     .await
 }

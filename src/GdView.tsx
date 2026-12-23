@@ -11,6 +11,10 @@ import {
   onLiveEvent,
   type Clip,
   type GdOverview,
+  type GdLevelSummary,
+  gdTodoAdd,
+  gdTodoOrder,
+  gdTodoRemove,
 } from "./api";
 import { GdAddLevel, GdProgress } from "./GdAddLevel";
 import { GdStats } from "./GdStats";
@@ -33,6 +37,10 @@ import { GdLevelList } from "./GdLevelList";
 import { GdLevelMenu } from "./GdLevelMenu";
 import { JoinRunsButton } from "./JoinRuns";
 import { GdSection } from "./GdSection";
+import { GdLevelExtras } from "./GdLevelExtras";
+import { GdLevelSearch } from "./GdLevelSearch";
+import { GdTodoList } from "./GdTodoList";
+import { useNotice } from "./Notice";
 import { SelectionTools } from "./SelectionTools";
 import { useClipActions } from "./useClipActions";
 import { useClipSelection, type Selection } from "./useClipSelection";
@@ -63,11 +71,13 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const [newest, setNewest] = useState<Clip[] | null>(null);
   const [faces, setFaces] = useState<Faces | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const notify = useNotice();
   const [reloads, setReloads] = useState(0);
   const [opened, setOpened] = useState(rememberedOpen);
   const [accent, setAccent] = useState<{ page: number; color: Color | null } | null>(null);
-  // The dialog open: adding a level, or the progress of the one on the page.
-  const [entering, setEntering] = useState<"add" | "progress" | "date" | "video" | null>(null);
+  // The dialog open: adding a level (listed, or to beat), or the progress, date
+  // or video of the one on the page.
+  const [entering, setEntering] = useState<"add" | "progress" | "todo" | "date" | "video" | null>(null);
 
   // On their own, so the first time (when they are made) never holds up the page.
   useEffect(() => {
@@ -119,7 +129,10 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     };
   }, [page, reloads]);
 
-  const level = typeof page === "number" ? overview?.levels.find((l) => l.level.levelId === page) : undefined;
+  // A level without progress (only listed to beat, rated…) has a page too.
+  const level =
+    typeof page === "number" ? [...(overview?.levels ?? []), ...(overview?.others ?? [])].find((l) => l.level.levelId === page) : undefined;
+  const onTodo = !!level && !!overview?.todo.some((l) => l.level.levelId === level.level.levelId);
   const parts = useMemo(() => (typeof page === "number" ? coveredParts(clips ?? []) : []), [clips, page]);
   const groups = useMemo(() => groupRuns(clips ?? []), [clips]);
 
@@ -145,6 +158,13 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     if (page === "none") reload();
   };
   const reload = () => setReloads((n) => n + 1);
+  // A change to the to-beat list, then the page shows it.
+  const changeTodo = (change: Promise<void>) => change.then(reload).catch((e) => notify(errorMessage(e), "bad"));
+  // Off the list from the level's own page: with nothing else of it, the page is gone.
+  const unlist = (summary: GdLevelSummary) => {
+    const gone = summary.clips === 0 && summary.ownBest == null && summary.rating == null && !summary.youtube;
+    void changeTodo(gdTodoRemove(summary.level.levelId).then(() => (gone ? onOpenPage(null) : undefined)));
+  };
   const setWorking = (levelId: number, on: boolean) =>
     gdSetWorking(levelId, on)
       .then(reload)
@@ -181,7 +201,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const banner = mine.length > 0 || levels.length > 0;
     const title = challenges ? "Challenges" : "Geometry Dash";
     // With only challenges, the main list stays, as it holds the way to them.
-    const empty = challenges ? levels.length === 0 : overview.levels.length === 0 && unlinked === 0;
+    const empty = challenges ? levels.length === 0 : overview.levels.length === 0 && overview.todo.length === 0 && unlinked === 0;
     return (
       <div className={banner ? "gd gd-home" : "gd"}>
         {banner ? (
@@ -197,6 +217,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         {empty ? (
           <div className="gd-empty muted">
             {!challenges && <button onClick={() => setEntering("add")}>Add level</button>}
+            {!challenges && <button onClick={() => setEntering("todo")}>Add to beat</button>}
             {challenges ? (
               <>
                 <p>No challenges yet. Open a level and tick <strong>Challenge</strong> to list it here.</p>
@@ -214,6 +235,22 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             className={banner ? "gd-home-body" : undefined}
             levels={levels}
             completions={completions}
+            todo={
+              challenges ? undefined : (
+                <GdTodoList
+                  levels={overview.todo}
+                  faces={faces}
+                  onOpen={onOpenPage}
+                  onAdd={() => setEntering("todo")}
+                  onRemove={(id) => void changeTodo(gdTodoRemove(id))}
+                  onOrder={(ids) => {
+                    // Shown at once, so the row stays where it was dropped.
+                    setOverview({ ...overview, todo: ids.flatMap((id) => overview.todo.find((l) => l.level.levelId === id) ?? []) });
+                    void changeTodo(gdTodoOrder(ids));
+                  }}
+                />
+              )
+            }
             faces={faces}
             onOpenLevel={onOpenPage}
             onOpenClip={(clip, list) => {
@@ -233,6 +270,18 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               onWorking={setWorking}
             />
           </GdColumns>
+        )}
+        {entering === "todo" && (
+          <GdLevelSearch
+            title="To beat"
+            name=""
+            faces={faces}
+            onClose={() => setEntering(null)}
+            onPick={(picked) => {
+              setEntering(null);
+              void changeTodo(gdTodoAdd(picked));
+            }}
+          />
         )}
         {entering === "add" && (
           <GdAddLevel
@@ -276,7 +325,8 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             )}
           </div>
         )}
-        {level && !isBeaten(level) && (
+        {level && level.level.levelId > 0 && <GdLevelExtras key={`extras-${page}`} summary={level} onChange={reload} />}
+        {level && !isBeaten(level) && (level.clips > 0 || level.ownBest != null) && (
           <Segmented
             label="Working on or for fun"
             options={[{ key: "working", label: "Working on" }, { key: "fun", label: "For fun" }]}
@@ -298,6 +348,11 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               }
               onChangeLevel={clips && clips.length > 0 ? () => selectionTools.setToLevel(clips) : undefined}
               onProgress={level.level.levelId > 0 ? () => setEntering("progress") : undefined}
+              onTodo={
+                level.level.levelId > 0 && !isBeaten(level)
+                  ? { listed: onTodo, set: (on: boolean) => (on ? void changeTodo(gdTodoAdd(level.level)) : unlist(level)) }
+                  : undefined
+              }
             />
           )}
         </div>
@@ -322,7 +377,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           onDone={() => {
             setEntering(null);
             // Removing the progress of a level without clips removes the level.
-            gdOverview().then((o) => (o.levels.some((l) => l.level.levelId === page) ? reload() : onOpenPage(null)));
+            gdOverview().then((o) => ([...o.levels, ...o.others].some((l) => l.level.levelId === page) ? reload() : onOpenPage(null)));
           }}
         />
       )}
