@@ -76,5 +76,14 @@ fn renamed_and_moved_clips_keep_their_details() {
     assert_eq!(find("live.mp4").title, "My best one");
 
     drop(_live);
+
+    // Identical copies renamed together with their folder: matched by name.
+    std::fs::copy(clips.join("Newer/live.mp4"), clips.join("Newer/copy.mp4")).unwrap();
+    let tools = Tools::locate(&[]).unwrap();
+    scan(&library, &tools, &clips, &|_| {}).unwrap();
+    let copy = find("copy.mp4").id;
+    std::fs::rename(clips.join("Newer"), clips.join("Last")).unwrap();
+    scan(&library, &tools, &clips, &|_| {}).unwrap();
+    assert_eq!((find("live.mp4").id, find("copy.mp4").id), (first.id, copy));
     std::fs::remove_dir_all(&root).ok();
 }

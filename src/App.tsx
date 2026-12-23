@@ -277,14 +277,20 @@ export default function App() {
       refresh();
     });
     // New clips picked up while the app is running.
+    // A renamed folder reports each clip: reload once for the lot.
+    let reload: number | undefined;
     const unlistenLive = onLiveEvent((event) => {
-      if (event.kind !== "failed") refresh();
+      if (event.kind === "moved") {
+        window.clearTimeout(reload);
+        reload = window.setTimeout(refresh, 300);
+      } else if (event.kind === "added") refresh();
       else setError(`${event.path}: ${event.reason}`);
     });
     return () => {
       unlistenProgress.then((off) => off());
       unlistenFinished.then((off) => off());
       unlistenLive.then((off) => off());
+      window.clearTimeout(reload);
     };
   }, [refresh]);
 

@@ -99,6 +99,10 @@ pub fn scan(
     // Anything indexed that is no longer on disk (anywhere, not just in `dir`).
     for (path, file) in &known {
         if !moved.contains(&file.id) && !on_disk.contains(path) && !Path::new(path).exists() {
+            // The watcher may have followed it to its new place since `known` was read.
+            if library.get(file.id)?.is_some_and(|c| c.path != *path) {
+                continue;
+            }
             if file.status != ClipStatus::Missing {
                 library.set_status(file.id, ClipStatus::Missing)?;
             }
@@ -193,7 +197,7 @@ impl FileStamp {
     }
 }
 
-pub(crate) fn collect_videos(dir: &Path, out: &mut Vec<PathBuf>) {
+fn collect_videos(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return; // unreadable folder: skip it, keep scanning the rest
     };

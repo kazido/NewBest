@@ -16,7 +16,7 @@ use serde::Serialize;
 use crate::games::{self, ForegroundApp};
 use crate::library::Library;
 use crate::media::Tools;
-use crate::scan::{collect_videos, follow_moves, index_one, is_video, FileStamp};
+use crate::scan::{follow_moves, index_one, is_video, FileStamp};
 use crate::{Error, Result};
 
 /// How often files that are still being written are re-checked.
@@ -65,15 +65,10 @@ impl LiveIngest {
             let Ok(event) = event else { return };
             if matches!(event.kind, EventKind::Create(_) | EventKind::Modify(_)) {
                 // A renamed or moved folder is only reported as itself, not file by file.
-                let may_bring_files = matches!(event.kind, EventKind::Create(_) | EventKind::Modify(ModifyKind::Name(_)));
+                let folders = matches!(event.kind, EventKind::Create(_) | EventKind::Modify(ModifyKind::Name(_)));
                 for path in event.paths {
-                    if may_bring_files && path.is_dir() {
-                        let mut inside = Vec::new();
-                        collect_videos(&path, &mut inside);
-                        for file in inside {
-                            let _ = tx.send(file);
-                        }
-                    } else {
+                    // Other changes to a folder are just its files changing.
+                    if folders || !path.is_dir() {
                         let _ = tx.send(path);
                     }
                 }
@@ -141,11 +136,7 @@ impl Ingest {
         let mut pending: HashMap<PathBuf, Pending> = HashMap::new();
 
         // Files renamed or moved while ClipDeck was closed.
-        if let Ok(moved) = follow_moves(&self.library, &self.dir) {
-            for (id, path) in moved {
-                on_event(LiveEvent::Moved { id, path: path.to_string_lossy().into_owned() });
-            }
-        }
+        self.report_moves(on_event);
 
         while !stop.load(Ordering::SeqCst) {
             // Collect newly reported files, capturing the foreground program
@@ -155,8 +146,11 @@ impl Ingest {
                 Err(RecvTimeoutError::Timeout) => None,
                 Err(RecvTimeoutError::Disconnected) => break,
             };
+            let mut folder_moved = false;
             for path in first.into_iter().chain(rx.try_iter()) {
-                if is_video(&path) && !pending.contains_key(&path) {
+                if path.is_dir() {
+                    folder_moved = true;
+                } else if is_video(&path) && !pending.contains_key(&path) {
                     let now = Instant::now();
                     pending.insert(
                         path,
@@ -171,7 +165,20 @@ impl Ingest {
                 }
             }
 
+            // Only reconnects known clips: a folder of old videos dropped in
+            // is left for a rescan, not announced as newly saved clips.
+            if folder_moved {
+                self.report_moves(on_event);
+            }
+
             pending.retain(|path, file| self.check(path, file, on_event));
+        }
+    }
+
+    fn report_moves(&self, on_event: &dyn Fn(LiveEvent)) {
+        // A failure here only means a rescan is needed to pick the moves up.
+        for (id, path) in follow_moves(&self.library, &self.dir).unwrap_or_default() {
+            on_event(LiveEvent::Moved { id, path: path.to_string_lossy().into_owned() });
         }
     }
 

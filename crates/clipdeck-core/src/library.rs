@@ -1389,6 +1389,15 @@ impl Library {
         };
         // A change of letter case only still "exists" under the old name on Windows.
         gone.retain(|(_, old, ..)| !Path::new(old).is_file() || old.to_lowercase() == new_path.to_lowercase());
+        // Copies share size and time: tell them apart by file name, then folder.
+        let folder = |p: &str| Path::new(p).parent().and_then(Path::file_name).map(|n| n.to_string_lossy().to_lowercase());
+        let name = path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+        if gone.len() > 1 && gone.iter().any(|(_, _, old, _)| old.to_lowercase() == name) {
+            gone.retain(|(_, _, old, _)| old.to_lowercase() == name);
+        }
+        if gone.len() > 1 && gone.iter().any(|(_, old, ..)| folder(old) == folder(&new_path)) {
+            gone.retain(|(_, old, ..)| folder(old) == folder(&new_path));
+        }
         let [(id, _, old_name, title)] = gone.as_slice() else {
             return Ok(None); // none, or no telling which one it is
         };
