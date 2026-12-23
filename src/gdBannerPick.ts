@@ -30,8 +30,8 @@ function artOf(clip: Clip): Promise<Art> {
   const key = `${clip.id}:${clip.sizeBytes}`;
   let found = known.get(key);
   if (!found) {
+    // A failure is kept too, so an unreadable file is not tried on every redraw.
     found = clipArt(clip.id).then((art) => ({ clip, ...art }));
-    found.catch(() => known.delete(key)); // try again another time
     known.set(key, found);
   }
   return found;

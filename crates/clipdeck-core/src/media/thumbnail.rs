@@ -219,8 +219,7 @@ static LOOKING: Mutex<()> = Mutex::new(());
 /// clip's size, so a trimmed clip is looked at again.
 pub fn busiest(tools: &Tools, input: &Path, duration_ms: u64, dir: &Path, clip_id: i64, size_bytes: u64) -> Result<Moment> {
     let name = format!("{clip_id}-{size_bytes}{BUSY_SUFFIX}");
-    let _looking = LOOKING.lock().unwrap_or_else(|e| e.into_inner());
-    let saved = std::fs::read_to_string(dir.join(&name)).ok().and_then(|text| {
+    let saved = || std::fs::read_to_string(dir.join(&name)).ok().and_then(|text| {
         let mut fields = text.split_whitespace();
         let (at, score) = (fields.next()?.parse().ok()?, fields.next()?.parse().ok()?);
         // "-" is a clip with no clear colour; a file without the field is redone.
@@ -228,7 +227,12 @@ pub fn busiest(tools: &Tools, input: &Path, duration_ms: u64, dir: &Path, clip_i
         let color = u32::from_str_radix(color, 16).ok().map(|c| [(c >> 16) as u8, (c >> 8) as u8, c as u8]);
         Some(Moment { at_secs: at, score, color })
     });
-    if let Some(moment) = saved {
+    // What is already known never waits for a clip being looked at.
+    if let Some(moment) = saved() {
+        return Ok(moment);
+    }
+    let _looking = LOOKING.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(moment) = saved() {
         return Ok(moment);
     }
 
@@ -263,7 +267,7 @@ pub fn busiest(tools: &Tools, input: &Path, duration_ms: u64, dir: &Path, clip_i
     remove_older(dir, clip_id, BUSY_SUFFIX);
     best.color = palette.colour();
     let color = best.color.map_or_else(|| "-".into(), |[r, g, b]| format!("{r:02x}{g:02x}{b:02x}"));
-    std::fs::write(dir.join(name), format!("{:.3} {:.3} {color}", best.at_secs, best.score))?;
+    std::fs::write(dir.join(&name), format!("{:.3} {:.3} {color}", best.at_secs, best.score))?;
     Ok(best)
 }
 
