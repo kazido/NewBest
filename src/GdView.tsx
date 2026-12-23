@@ -12,7 +12,7 @@ import {
   type GdOverview,
 } from "./api";
 import { GdConfirmLevel } from "./GdConfirmLevel";
-import { formatDate, formatDuration, clipName, formatRun, isCompletion, plural } from "./format";
+import { formatDate, formatDuration, clipNameInLevel, formatRun, isCompletion, plural } from "./format";
 import { GdBanner } from "./GdBanner";
 import { GdColumns } from "./GdColumns";
 import { Difficulty, type Faces } from "./GdDifficulty";
@@ -339,7 +339,7 @@ function RunCard({
       onClick={(e) => selection.click(clip, e)}
       onKeyDown={onKeyDown}
       onContextMenu={onContextMenu}
-      title={clipName(clip)}
+      title={clipNameInLevel(clip)}
     >
       <span className="gd-thumb">
         {clip.thumbPath && <img src={fileUrl(clip.thumbPath)} alt="" loading="lazy" />}
@@ -351,7 +351,7 @@ function RunCard({
         {renaming ? (
           <input {...renameInput} />
         ) : (
-          <span className="gd-run-label">{clipName(clip)}</span>
+          <span className="gd-run-label">{clipNameInLevel(clip)}</span>
         )}
         <span className="muted small">
           {run?.attempt != null && `Attempt ${run.attempt} · `}

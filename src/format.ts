@@ -115,11 +115,19 @@ export function isCompletion(run: { result: string | null; startPercent: number 
   return run.result === "completed" && !run.practice && !run.startPos && !run.startPercent && !run.noclip;
 }
 
-/** What to call a clip: the player's own title, else its run ("49%", "34-87%"), else the file's name. */
-export function clipName(clip: {
+/** What to call a clip: the player's own title, else its level and run ("Wave 34-87%"), else the file's name. */
+export function clipName(clip: NamedClip): string {
+  const run = clip.titled || !clip.run ? null : formatRun(clip.run);
+  return run === null ? clip.title : `${clip.run!.level.name} ${run}`;
+}
+
+/** The same on the level's own page, where the level's name goes without saying. */
+export function clipNameInLevel(clip: NamedClip): string {
+  return (clip.titled || !clip.run ? null : formatRun(clip.run)) ?? clip.title;
+}
+
+interface NamedClip {
   title: string;
   titled: boolean;
-  run: { result: string | null; startPercent: number | null; endPercent: number | null } | null;
-}): string {
-  return clip.titled || !clip.run ? clip.title : (formatRun(clip.run) ?? clip.title);
+  run: { level: { name: string }; result: string | null; startPercent: number | null; endPercent: number | null } | null;
 }
