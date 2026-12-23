@@ -1,0 +1,3 @@
+# What "tauri dev" must not rebuild for: cargo's own output when the tests run in here.
+target*
+Cargo.lock
