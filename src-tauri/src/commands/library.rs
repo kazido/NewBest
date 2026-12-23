@@ -773,6 +773,19 @@ pub async fn gd_faces(app: AppHandle, state: State<'_, AppState>) -> CommandResu
     .await
 }
 
+/// Outlines of some of GD's cubes and ships, for the page background. Empty
+/// when ClipDeck doesn't know where the game is.
+#[tauri::command]
+pub async fn gd_outlines(app: AppHandle, state: State<'_, AppState>) -> CommandResult<Vec<PathBuf>> {
+    let tools = state.tools(&app).map_err(|e| e.to_string())?;
+    let library = state.library.clone();
+    blocking(move || match gd_exe(&library)? {
+        Some(exe) => clipdeck_core::gd_outlines::outlines(&tools, Path::new(&exe), &icons_dir(&library).join("gd-outlines-v1")),
+        None => Ok(Vec::new()),
+    })
+    .await
+}
+
 /// The groove of the game's progress bar, copied from the player's own install.
 /// None if the game isn't found.
 #[tauri::command]

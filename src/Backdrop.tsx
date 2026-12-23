@@ -1,65 +1,135 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { fileUrl, gdOutlines } from "./api";
 
-/** Faint outline shapes and a soft glow behind every page. Near the mouse the
- *  shapes light up, and they drift a little against it. Nothing runs while the
- *  mouse is still. Colors come from the theme; see styles/backdrop.css. */
+/** Small faint outlines behind every page, spread out at three depths: plain
+ *  shapes, plus cubes and ships from the player's own copy of Geometry Dash.
+ *  Near the mouse they light up, and they drift a little against it, the near
+ *  ones furthest. Nothing runs while the mouse is still. Colors come from the
+ *  theme; see styles/backdrop.css. */
+
+const svg = (body: string) =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" stroke="#fff" stroke-width="7">${body}</svg>`,
+  )}`;
+const rect = (side: number) =>
+  `<rect x="${50 - side / 2}" y="${50 - side / 2}" width="${side}" height="${side}" rx="${side / 16}"/>`;
+/** All there is without the game. */
+const PLAIN = [svg(rect(92)), svg(rect(92) + rect(48)), svg('<polygon points="50,6 95,86 5,86"/>')];
+
+/** One shape per cell of this grid, so they stay spread out. */
+const COLUMNS = 9;
+const ROWS = 6;
+/** Far, middle and near: how small, how faint, and how much it follows the drift. */
+const DEPTHS = [
+  { size: [9, 12], opacity: 0.18, follow: 0.35 },
+  { size: [18, 26], opacity: 0.23, follow: 0.8 },
+  { size: [38, 46], opacity: 0.29, follow: 1.5 },
+];
 
 interface Shape {
-  kind: "squares" | "triangle" | "square";
   /** Position across and down the page, in percent. */
   x: number;
   y: number;
   size: number;
   turn: number;
-  opacity: number;
+  /** Which picture, as a fraction of however many there are. */
+  pick: number;
 }
 
-// Strong at the left and right edges, faint where the content is.
-const SHAPES: Shape[] = [
-  { kind: "squares", x: 3, y: 14, size: 150, turn: 12, opacity: 0.2 },
-  { kind: "triangle", x: 9, y: 52, size: 90, turn: -14, opacity: 0.15 },
-  { kind: "square", x: 2, y: 80, size: 120, turn: 28, opacity: 0.17 },
-  { kind: "triangle", x: 15, y: 94, size: 140, turn: 8, opacity: 0.12 },
-  { kind: "square", x: 30, y: 8, size: 54, turn: -20, opacity: 0.08 },
-  { kind: "triangle", x: 47, y: 72, size: 70, turn: 22, opacity: 0.05 },
-  { kind: "square", x: 66, y: 34, size: 46, turn: 40, opacity: 0.05 },
-  { kind: "squares", x: 74, y: 91, size: 100, turn: -10, opacity: 0.11 },
-  { kind: "triangle", x: 93, y: 10, size: 120, turn: 18, opacity: 0.18 },
-  { kind: "square", x: 98, y: 43, size: 90, turn: -30, opacity: 0.15 },
-  { kind: "squares", x: 94, y: 72, size: 170, turn: 20, opacity: 0.2 },
-];
+/** The same scatter every time. */
+function scatter(): Shape[][] {
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const layers: Shape[][] = DEPTHS.map(() => []);
+  for (let row = 0; row < ROWS; row++) {
+    for (let column = 0; column < COLUMNS; column++) {
+      const x = ((column + 0.2 + 0.6 * random()) / COLUMNS) * 100;
+      const y = ((row + 0.2 + 0.6 * random()) / ROWS) * 100;
+      const at = random();
+      const depth = at < 0.45 ? 0 : at < 0.8 ? 1 : 2;
+      const [least, most] = DEPTHS[depth].size;
+      const size = least + random() * (most - least);
+      const pick = random();
+      layers[depth].push({ x, y, size, pick, turn: Math.round(random() * 60 - 30) });
+    }
+  }
+  return layers;
+}
+const LAYERS = scatter();
 
-/** How far the shapes drift, in pixels, with the mouse at the page's edge. */
-const DRIFT = 14;
+/** The game's outlines, fetched once and kept for the run (the page background
+ *  comes and goes with the video player). Blob links, which a CSS mask takes
+ *  without cross-origin rules getting in the way. */
+let loaded: string[] = [];
+let loading: Promise<string[]> | null = null;
+function loadOutlines(): Promise<string[]> {
+  loading ??= gdOutlines()
+    .then((paths) => Promise.all(paths.map(fetchOutline)))
+    .catch((): (string | null)[] => [])
+    .then((urls) => {
+      loaded = urls.filter((url): url is string => url !== null);
+      if (loaded.length === 0) loading = null; // ask again next time: the game may be found later
+      return loaded;
+    });
+  return loading;
+}
+
+/** Null if it can't be read, so the others still show. */
+async function fetchOutline(path: string): Promise<string | null> {
+  try {
+    const response = await fetch(fileUrl(path));
+    return response.ok ? URL.createObjectURL(await response.blob()) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** How far the middle depth drifts, in pixels, with the mouse at the page's edge. */
+const DRIFT = 12;
 
 export function Backdrop() {
   const root = useRef<HTMLDivElement>(null);
   useMouseReaction(root);
+  const [icons, setIcons] = useState(loaded);
+  useEffect(() => {
+    void loadOutlines().then(setIcons);
+  }, []);
+  const shapes = useMemo(() => <Shapes pictures={[...PLAIN, ...icons]} />, [icons]);
   return (
     <div ref={root} className="backdrop" aria-hidden="true">
-      {/* Keeps both copies out of the top left, where page titles and controls are. */}
-      <div className="backdrop-field">
-        <Shapes />
-        {/* The light stays put and covers the page; only the shapes inside it move. */}
-        <div className="backdrop-light">
-          <Shapes />
-        </div>
-      </div>
+      {shapes}
+      {/* The light stays put and covers the page; only the shapes inside it move. */}
+      <div className="backdrop-light">{shapes}</div>
     </div>
   );
 }
 
-function Shapes() {
+function Shapes({ pictures }: { pictures: string[] }) {
   return (
-    <svg className="backdrop-shapes">
-      {SHAPES.map((s, i) => (
-        <svg key={i} x={`${s.x}%`} y={`${s.y}%`} overflow="visible">
-          <g transform={`rotate(${s.turn})`} opacity={s.opacity}>
-            <Outline kind={s.kind} size={s.size} />
-          </g>
-        </svg>
+    <>
+      {LAYERS.map((layer, depth) => (
+        <div
+          key={depth}
+          className="backdrop-depth"
+          style={{ "--follow": DEPTHS[depth].follow, "--faint": DEPTHS[depth].opacity } as CSSProperties}
+        >
+          {layer.map((shape, i) => (
+            <div
+              key={i}
+              className="backdrop-shape"
+              style={{
+                left: `calc(${shape.x}% - ${shape.size / 2}px)`,
+                top: `calc(${shape.y}% - ${shape.size / 2}px)`,
+                width: shape.size,
+                height: shape.size,
+                rotate: `${shape.turn}deg`,
+                maskImage: `url("${pictures[Math.floor(shape.pick * pictures.length)]}")`,
+              }}
+            />
+          ))}
+        </div>
       ))}
-    </svg>
+    </>
   );
 }
 
@@ -117,15 +187,4 @@ function useMouseReaction(root: RefObject<HTMLDivElement | null>) {
       window.removeEventListener("blur", leave);
     };
   }, [root]);
-}
-
-/** One shape, centred on the origin. */
-function Outline({ kind, size }: { kind: Shape["kind"]; size: number }) {
-  const square = (side: number) => (
-    <rect key={side} x={-side / 2} y={-side / 2} width={side} height={side} rx={side / 16} />
-  );
-  if (kind === "square") return square(size);
-  if (kind === "squares") return <>{[1, 0.66, 0.32].map((k) => square(size * k))}</>;
-  const half = size / 2;
-  return <polygon points={`0,${-half} ${half},${half * 0.73} ${-half},${half * 0.73}`} />;
 }
