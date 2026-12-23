@@ -49,7 +49,7 @@ fn parse(body: &str) -> serde_json::Result<Vec<Entry>> {
 }
 
 fn fetch() -> Result<Vec<Entry>> {
-    let agent: Agent = Agent::config_builder().timeout_global(Some(TIMEOUT)).user_agent("ClipDeck").build().into();
+    let agent: Agent = Agent::config_builder().timeout_global(Some(TIMEOUT)).user_agent("NewBest").build().into();
     let failed = |e: String| Error::Online(format!("Couldn't get the demon list: {e}"));
     let body = agent
         .get(LIST_URL)

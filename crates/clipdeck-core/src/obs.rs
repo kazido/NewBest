@@ -296,7 +296,7 @@ pub(crate) fn open_socket(config: &ObsConfig, subscriptions: u32) -> Result<WebS
         // OBS is open but nothing answers: either the WebSocket server is off or OBS is
         // too old to have one (it was added in OBS 28; the replay buffer needs a recent OBS too).
         const RUNNING_NO_SERVER: &str =
-            "OBS is open, but ClipDeck cannot reach it. Turn on the WebSocket server under Tools > WebSocket Server Settings. If that menu entry is missing, your OBS is too old: install the latest OBS from obsproject.com";
+            "OBS is open, but New Best cannot reach it. Turn on the WebSocket server under Tools > WebSocket Server Settings. If that menu entry is missing, your OBS is too old: install the latest OBS from obsproject.com";
 
         let address = format!("{}:{}", config.host, config.port);
         let socket_address: SocketAddr = address.parse().map_err(|_| format!("bad address {address}"))?;

@@ -135,7 +135,7 @@ export function SettingsView(props: Props) {
           <Toggle checked={settings?.sortByGame ?? true} onChange={props.onSortByGameChange} />
         </Line>
 
-        <Line label="Video tools" hint="The tool ClipDeck uses to read clips and make thumbnails.">
+        <Line label="Video tools" hint="The tool New Best uses to read clips and make thumbnails.">
           {tools && (
             <span className="tool-found" data-hint={`${tools.version.split(" Copyright")[0]}\n${displayPath(tools.ffmpegPath)}`}>
               FFmpeg found <span className="good">✓</span>
@@ -147,7 +147,7 @@ export function SettingsView(props: Props) {
       </section>
 
       <section hidden={props.page !== "recording"}>
-        <Heading hint={'ClipDeck talks to OBS through its WebSocket server. Turn it on once in OBS under Tools > WebSocket Server Settings, and copy the password from "Show Connect Info".'}>
+        <Heading hint={'New Best talks to OBS through its WebSocket server. Turn it on once in OBS under Tools > WebSocket Server Settings, and copy the password from "Show Connect Info".'}>
           OBS
         </Heading>
         <ObsSettingsForm />
@@ -159,7 +159,7 @@ export function SettingsView(props: Props) {
       </section>
 
       <section hidden={props.page !== "app"}>
-        <Heading hint="Little sounds inside ClipDeck. They only play while ClipDeck is in front, never over your game.">App sounds</Heading>
+        <Heading hint="Little sounds inside New Best. They only play while New Best is in front, never over your game.">App sounds</Heading>
         <AppSounds />
       </section>
 
@@ -185,7 +185,7 @@ export function SettingsView(props: Props) {
 
         <Line
           label="Effect quality"
-          hint="For the premium themes' moving backgrounds. High is the smoothest and adds a few extra touches. Balanced keeps the standard particles at 30 fps. Light is the easiest on your graphics card: only soft moving colors. Any of them drops to 30 fps while ClipDeck is in the background, and ClipDeck lowers the setting by itself if your computer struggles."
+          hint="For the premium themes' moving backgrounds. High is the smoothest and adds a few extra touches. Balanced keeps the standard particles at 30 fps. Light is the easiest on your graphics card: only soft moving colors. Any of them drops to 30 fps while New Best is in the background, and New Best lowers the setting by itself if your computer struggles."
         >
           <Select value={props.fxQuality} options={FX_OPTIONS} onChange={props.onFxQualityChange} />
         </Line>
@@ -348,7 +348,7 @@ function GamesList({ onChanged }: { onChanged: () => void }) {
             <span className="spacer" />
             <span className="row-actions">
               <button
-                data-hint="Pick the game's program (.exe). ClipDeck then shows its icon, and clips made while it is in front are sorted into this game."
+                data-hint="Pick the game's program (.exe). New Best then shows its icon, and clips made while it is in front are sorted into this game."
                 onClick={async () => {
                   try {
                     setProblem(null);
@@ -386,7 +386,7 @@ function GamesList({ onChanged }: { onChanged: () => void }) {
 
 type ObsChoice = "own" | "mine";
 const OBS_OPTIONS: SelectOption<ObsChoice>[] = [
-  { value: "own", label: "ClipDeck's own OBS" },
+  { value: "own", label: "New Best's own OBS" },
   { value: "mine", label: "My OBS installation" },
 ];
 
@@ -460,7 +460,7 @@ function ObsSettingsForm() {
     <>
       <Line
         label="OBS"
-        hint="ClipDeck's own OBS is a separate copy just for clipping: its own settings, scenes and audio, nothing from an OBS you stream with. Change its picture size, frame rate or audio in its own settings."
+        hint="New Best's own OBS is a separate copy just for clipping: its own settings, scenes and audio, nothing from an OBS you stream with. Change its picture size, frame rate or audio in its own settings."
       >
         <Select value={choice} options={OBS_OPTIONS} onChange={choose} disabled={downloaded !== null} />
       </Line>
@@ -471,7 +471,7 @@ function ObsSettingsForm() {
         >
           {downloaded === null ? (
             <button className="primary" onClick={setUp}>
-              Set up ClipDeck's OBS
+              Set up New Best's OBS
             </button>
           ) : (
             <span className="muted">
@@ -483,8 +483,8 @@ function ObsSettingsForm() {
         </Line>
       )}
       {usingOwn && (
-        <Line label="Overlays and more" hint="Opens ClipDeck's OBS itself, for things ClipDeck doesn't set, such as text or images on screen.">
-          <button onClick={() => showObs().catch((e) => setProblem(errorMessage(e)))}>Open ClipDeck's OBS</button>
+        <Line label="Overlays and more" hint="Opens New Best's OBS itself, for things New Best doesn't set, such as text or images on screen.">
+          <button onClick={() => showObs().catch((e) => setProblem(errorMessage(e)))}>Open New Best's OBS</button>
         </Line>
       )}
       {choice === "mine" && (
@@ -514,7 +514,7 @@ function ObsSettingsForm() {
           </Line>
         </>
       )}
-      <Line label="Keep OBS ready" hint="When ClipDeck starts, opens OBS in the background if it isn't running and turns the replay buffer on.">
+      <Line label="Keep OBS ready" hint="When New Best starts, opens OBS in the background if it isn't running and turns the replay buffer on.">
         <Toggle
           checked={saved.autostart}
           onChange={(autostart) => {
@@ -612,7 +612,7 @@ function RecordingForm() {
 
   return (
     <>
-      <Heading hint="How ClipDeck's OBS records. Applying restarts it, which takes a few seconds and starts the replay buffer over.">
+      <Heading hint="How New Best's OBS records. Applying restarts it, which takes a few seconds and starts the replay buffer over.">
         Recording quality
       </Heading>
       <Line label="Your PC" hint="Recording is done by the graphics card, so it decides what your PC can record smoothly.">
@@ -643,7 +643,7 @@ function RecordingForm() {
           onChange={(s) => setDraft({ ...draft, replaySeconds: Number(s) })}
         />
       </Line>
-      <Line label="" hint="Restarts ClipDeck's OBS with these settings (a few seconds).">
+      <Line label="" hint="Restarts New Best's OBS with these settings (a few seconds).">
         <button className="primary" onClick={apply} disabled={!changed || applying}>
           {applying ? "Applying…" : "Apply"}
         </button>
@@ -697,7 +697,7 @@ function AppPrefsForm() {
     <>
       <Line
         label="Show / hide hotkey"
-        hint="Shows or hides ClipDeck from anywhere. Click the button, then press the keys you want, such as Alt+Z. Escape cancels; Backspace removes the hotkey."
+        hint="Shows or hides New Best from anywhere. Click the button, then press the keys you want, such as Alt+Z. Escape cancels; Backspace removes the hotkey."
       >
         <HotkeyRecorder
           hotkey={prefs.hotkey}
@@ -787,14 +787,14 @@ function AppPrefsForm() {
 
       <Line
         label="Start with Windows"
-        hint="Opens ClipDeck hidden in the system tray when you sign in. Only works from an installed copy, not the development build."
+        hint="Opens New Best hidden in the system tray when you sign in. Only works from an installed copy, not the development build."
       >
         <Toggle
           checked={prefs.startWithWindows}
           onChange={(startWithWindows) => change(setStartWithWindows(startWithWindows), { startWithWindows })}
         />
       </Line>
-      <Line label="Sound when ClipDeck opens" hint="Plays a short sound as ClipDeck opens, while the window fades in. It uses the popup volume.">
+      <Line label="Sound when New Best opens" hint="Plays a short sound as New Best opens, while the window fades in. It uses the popup volume.">
         <Toggle
           checked={prefs.startupSound}
           onChange={(startupSound) => change(setStartupSound(startupSound), { startupSound })}
@@ -860,7 +860,7 @@ const START_OPTIONS: SelectOption<StartPage>[] = [
 function StartPageLine() {
   const [page, setPage] = useState(storedStartPage);
   return (
-    <Line label="Open on" hint="The section ClipDeck shows when it opens.">
+    <Line label="Open on" hint="The section New Best shows when it opens.">
       <Select
         value={page}
         options={START_OPTIONS}

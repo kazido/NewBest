@@ -226,7 +226,7 @@ pub fn launch_obs(app: AppHandle) -> CommandResult<()> {
     let target = target(&app).ok_or("Could not read the OBS settings")?;
     if target.running(&app.state::<AppState>().own_obs) {
         return Err(
-            "OBS is already running. If ClipDeck can't connect, turn on OBS's WebSocket server under Tools > WebSocket Server Settings."
+            "OBS is already running. If New Best can't connect, turn on OBS's WebSocket server under Tools > WebSocket Server Settings."
                 .into(),
         );
     }
@@ -366,7 +366,7 @@ pub async fn apply_obs_setup(state: State<'_, AppState>, replay_seconds: u32) ->
         // Set up for clipping when it was made; its picture size is the person's choice.
         return Ok(clipdeck_core::obs_setup::Report {
             changes: Vec::new(),
-            notes: vec!["ClipDeck's own OBS is already set up for clipping. Change it in its own settings.".into()],
+            notes: vec!["New Best's own OBS is already set up for clipping. Change it in its own settings.".into()],
         });
     }
     let config = setup_config(&state)?;
@@ -374,7 +374,7 @@ pub async fn apply_obs_setup(state: State<'_, AppState>, replay_seconds: u32) ->
         .library
         .source_dir()
         .map_err(|e| e.to_string())?
-        .ok_or_else(|| "Choose a clips folder in ClipDeck first.".to_string())?;
+        .ok_or_else(|| "Choose a clips folder in New Best first.".to_string())?;
     let wanted = clipdeck_core::obs_setup::Wanted {
         replay_seconds: replay_seconds.clamp(10, 300),
         folder: folder.to_string_lossy().into_owned(),
@@ -426,7 +426,7 @@ pub async fn set_recording(app: AppHandle, recording: Recording) -> CommandResul
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         if !state.own_obs.installed() {
-            return Err("Set up ClipDeck's OBS first (Settings > Recording > OBS).".into());
+            return Err("Set up New Best's OBS first (Settings > Recording > OBS).".into());
         }
         let settings = state.library.obs_settings().map_err(|e| e.to_string())?;
         let was_running = state.own_obs.running();

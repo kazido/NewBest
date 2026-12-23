@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "ClipDeck",
+  "productName": "New Best",
   "version": "1.0.0",
   "identifier": "com.bryson.clipdeck",
   "build": {
@@ -13,7 +13,7 @@
   "app": {
     "windows": [
       {
-        "title": "ClipDeck",
+        "title": "New Best",
         "width": 1280,
         "height": 820,
         "minWidth": 960,
@@ -27,7 +27,7 @@
       {
         "label": "toast",
         "url": "index.html#toast",
-        "title": "ClipDeck notification",
+        "title": "New Best notification",
         "width": 340,
         "height": 76,
         "decorations": false,

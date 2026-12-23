@@ -352,7 +352,7 @@ export default function App() {
         <main>
           <div className="startup-inner">
             <img src="/icon.png" alt="" width="48" height="48" />
-            <h1>ClipDeck</h1>
+            <h1>New Best</h1>
             <p role="status">{!obs.managed ? "Opening library…" : connected ? "Starting replay buffer…" : "Connecting to OBS…"}</p>
             <div className="startup-steps" aria-hidden="true">
               <span className={settings ? "done" : ""} />

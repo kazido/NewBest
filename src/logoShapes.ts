@@ -1,17 +1,16 @@
-/* The ClipDeck logo: stacked clips and lettering of its own, drawn as shapes
+/* The New Best logo: stacked clips and lettering of its own, drawn as shapes
  * rather than taken from a font. Its units are a 40-high box. The player cards
  * paint it (gdCardDraw.ts) and the title bar shows it (Logo.tsx). */
 
-/** A letter: its width, its lines (an SVG path, 100 high) and the dot of an "i". */
-type Letter = { width: number; strokes: string; dot?: [number, number, number] };
+/** A letter: its width and its lines (an SVG path, 100 high). */
+type Letter = { width: number; strokes: string };
 const LETTERS: Record<string, Letter> = {
-  c: { width: 52, strokes: "M46.11 88.65A26 26 0 1 1 46.11 51.35" },
-  l: { width: 12, strokes: "M6 4V96" },
-  i: { width: 12, strokes: "M6 46V96", dot: [6, 20, 8] },
-  p: { width: 60, strokes: "M6 46V126M58 70A26 26 0 1 1 6 70A26 26 0 1 1 58 70" },
-  d: { width: 60, strokes: "M54 70A26 26 0 1 1 2 70A26 26 0 1 1 54 70M54 4V96" },
+  n: { width: 58, strokes: "M6 46V96M6 70A23 23 0 0 1 52 70V96" },
   e: { width: 58, strokes: "M3 70H54M54 70A26 26 0 1 0 47.02 87.72" },
-  k: { width: 50, strokes: "M6 4V96M40 46L8 74M21 62L44 96" },
+  w: { width: 80, strokes: "M4 46L22 96L40 52L58 96L76 46" },
+  b: { width: 60, strokes: "M6 4V96M58 70A26 26 0 1 1 6 70A26 26 0 1 1 58 70" },
+  s: { width: 48, strokes: "M39 52C32 43 9 43 9 57C9 71 41 68 41 83C41 98 14 99 6 89" },
+  t: { width: 42, strokes: "M15 16V82Q15 96 34 95M2 46H35" },
 };
 
 /** Line thickness and space between letters, in the letters' own units. */
@@ -22,15 +21,15 @@ export const LETTER = 0.3;
 export const WORD_AT = 50;
 
 let end = 0;
-/** "clipdeck" placed letter by letter; the second half is green. */
-export const glyphs = [..."clipdeck"].map((ch, n) => {
-  const glyph = { ...LETTERS[ch], at: end, green: n >= 4 };
+/** "newbest" placed letter by letter; the second word is green. */
+export const glyphs = [..."newbest"].map((ch, n) => {
+  const glyph = { ...LETTERS[ch], at: end, green: n >= 3 };
   end += glyph.width + SPACE;
   return glyph;
 });
 
 /** From the logo's left edge to the end of the last letter's stroke. */
-export const LOGO_WIDTH = WORD_AT + LETTER * (glyphs[glyphs.length - 1].at + 44 + PEN / 2);
+export const LOGO_WIDTH = WORD_AT + LETTER * (glyphs[glyphs.length - 1].at + 35 + PEN / 2);
 
 /** The three stacked clips, back to front, and the play mark on the front one. */
 export const CLIP_COLORS = ["#1f5c40", "#2f8f5f", "#46d08a"];

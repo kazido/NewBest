@@ -90,7 +90,7 @@ impl OwnObs {
     /// `progress` gets the bytes downloaded so far. Settings changed in that OBS
     /// later are kept: the setup only writes files that don't exist yet.
     pub fn install(&self, setup: &Setup, progress: impl Fn(u64)) -> Result<(), String> {
-        let _busy = self.installing.try_lock().map_err(|_| "ClipDeck's OBS is already being set up.".to_string())?;
+        let _busy = self.installing.try_lock().map_err(|_| "New Best's OBS is already being set up.".to_string())?;
         if !self.exe().is_file() {
             self.download_and_unpack(progress)?;
         }
@@ -149,7 +149,7 @@ impl OwnObs {
         let old = parent.join("obs-old");
         let _ = std::fs::remove_dir_all(&old);
         if self.root.exists() {
-            std::fs::rename(&self.root, &old).map_err(|_| "Close ClipDeck's OBS first, then try again.".to_string())?;
+            std::fs::rename(&self.root, &old).map_err(|_| "Close New Best's OBS first, then try again.".to_string())?;
         }
         if let Err(e) = std::fs::rename(&unpacked, &self.root) {
             let _ = std::fs::rename(&old, &self.root);
@@ -237,7 +237,7 @@ impl OwnObs {
         if crate::games::wait_for_exit(&ids, Duration::from_secs(3)) {
             Ok(())
         } else {
-            Err("Could not close ClipDeck's OBS. Use File > Exit in its window and try again.".into())
+            Err("Could not close New Best's OBS. Use File > Exit in its window and try again.".into())
         }
     }
 }
@@ -532,7 +532,7 @@ mod tests {
             }
         }
         println!("\n{current:#?}");
-        let current = current.expect("ClipDeck's OBS did not answer");
+        let current = current.expect("New Best's OBS did not answer");
         assert_eq!((current.width, current.height), (width, height));
         assert!(current.replay_buffer);
     }

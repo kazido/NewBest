@@ -180,7 +180,7 @@ class StatusIndicator : public CCNode {
         bool ready = status == ClipStatus::Ready;
         m_label->setString(
             ready ? "Clipping ready"
-            : status == ClipStatus::Closed ? "Not clipping: ClipDeck closed"
+            : status == ClipStatus::Closed ? "Not clipping: New Best closed"
             : "Not clipping: not recording");
         // Stronger when something is wrong.
         m_label->setColor(ready ? ccColor3B{255, 255, 255} : ccColor3B{255, 120, 100});
@@ -406,7 +406,7 @@ class $modify(LoggedPlayLayer, PlayLayer) {
 static void sendCapture() {
     auto status = g_status.load();
     if (status != ClipStatus::Ready) {
-        auto why = status == ClipStatus::Closed ? "Not clipped: ClipDeck isn't running" : "Not clipped: ClipDeck isn't recording";
+        auto why = status == ClipStatus::Closed ? "Not clipped: New Best isn't running" : "Not clipped: New Best isn't recording";
         Notification::create(why, NotificationIcon::Error)->show();
         return;
     }
@@ -420,7 +420,7 @@ static void sendCapture() {
     line["type"] = "capture";
     line["captured_ms"] = nowMs();
     appendLine(line);
-    Notification::create("Sent to ClipDeck", NotificationIcon::Success)->show();
+    Notification::create("Sent to New Best", NotificationIcon::Success)->show();
 }
 
 static CCMenu* makeCaptureMenu(CCObject* target, SEL_MenuHandler handler, CCPoint pos) {

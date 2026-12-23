@@ -154,7 +154,7 @@ export function GdCardDialog({ faces, onClose: closed }: { faces: Faces | null; 
   async function saveFile() {
     try {
       const blob = await picture();
-      const path = await save({ defaultPath: `ClipDeck ${card.name}.png`, filters: [{ name: "Picture", extensions: ["png"] }] });
+      const path = await save({ defaultPath: `New Best ${card.name}.png`, filters: [{ name: "Picture", extensions: ["png"] }] });
       if (!path) return;
       await gdCardSave(path, new Uint8Array(await blob.arrayBuffer()));
       notify("Card saved.");

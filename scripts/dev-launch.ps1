@@ -10,7 +10,7 @@ $icon = Join-Path $root 'src-tauri\icons\icon.ico'
 function Show-Message($text) {
     # An always-on-top owner, or the message can open behind other windows.
     $owner = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }
-    [void][System.Windows.Forms.MessageBox]::Show($owner, $text, 'ClipDeck Dev')
+    [void][System.Windows.Forms.MessageBox]::Show($owner, $text, 'New Best Dev')
     $owner.Dispose()
 }
 
@@ -23,7 +23,7 @@ function Show-RunningApp {
     $app = Get-App
     if ($app) {
         if ($app.Path.StartsWith("$root\", [StringComparison]::OrdinalIgnoreCase)) { Start-Process $app.Path }
-        else { Show-Message 'The installed ClipDeck is running. Quit it from the tray, then open ClipDeck Dev again.' }
+        else { Show-Message 'The installed New Best is running. Quit it from the tray, then open New Best Dev again.' }
     }
     [bool]$app
 }
@@ -54,7 +54,7 @@ try {
     # Also covers a dev version started by hand in a terminal that is still building.
     $folder = [regex]::Escape($root)
     if (-not $owned -or (Get-NodeProcess "$folder.*tauri(\.js)?`"?\s+dev")) {
-        Show-Message 'ClipDeck Dev is already starting or rebuilding. Give it a minute.'
+        Show-Message 'New Best Dev is already starting or rebuilding. Give it a minute.'
         return
     }
     # A web server left over from an earlier run would keep port 1420 busy.
@@ -65,9 +65,9 @@ try {
 
     $tray = New-Object System.Windows.Forms.NotifyIcon
     $tray.Icon = New-Object System.Drawing.Icon($icon)
-    $tray.Text = 'ClipDeck Dev is starting'
+    $tray.Text = 'New Best Dev is starting'
     $tray.Visible = $true
-    $tray.ShowBalloonTip(5000, 'ClipDeck Dev', 'Starting. After code changes this can take a few minutes.', 'None')
+    $tray.ShowBalloonTip(5000, 'New Best Dev', 'Starting. After code changes this can take a few minutes.', 'None')
 
     $dev = Start-Process cmd.exe -ArgumentList "/c npm run tauri dev > `"$log`" 2>&1" `
         -WorkingDirectory $root -NoNewWindow -PassThru
@@ -96,9 +96,9 @@ try {
                 $failed = $true
                 break
             }
-            $tray.Text = 'ClipDeck Dev: waiting for a fix'
+            $tray.Text = 'New Best Dev: waiting for a fix'
             $tray.Visible = $true
-            $tray.ShowBalloonTip(10000, 'ClipDeck Dev', 'The update did not build. OBS is still recording and Alt+S still saves clips. ClipDeck opens again once it is fixed.', 'Warning')
+            $tray.ShowBalloonTip(10000, 'New Best Dev', 'The update did not build. OBS is still recording and Alt+S still saves clips. New Best opens again once it is fixed.', 'Warning')
         }
         elseif ($opened -and ((Get-Date) - $lastSeen) -gt $giveUpAfter -and
             ((Get-Date) - (Get-Item $log).LastWriteTime) -gt $giveUpAfter) {
@@ -113,12 +113,12 @@ try {
         $shown = if ($first) { $lines | Select-Object -Skip ($first - 1) -First 15 } else { $lines | Select-Object -Last 15 }
         # Before the message, which waits for a click that may be hours away.
         Stop-Dev
-        $what = if ($opened) { 'ClipDeck Dev could not update and has stopped recording.' } else { 'ClipDeck Dev did not start.' }
+        $what = if ($opened) { 'New Best Dev could not update and has stopped recording.' } else { 'New Best Dev did not start.' }
         Show-Message ("$what`n`n" + ($shown -join "`n") + "`n`nFull log: $log")
     }
 }
 catch {
-    Show-Message "ClipDeck Dev did not start.`n`n$_"
+    Show-Message "New Best Dev did not start.`n`n$_"
 }
 finally {
     if ($tray) { $tray.Dispose() }

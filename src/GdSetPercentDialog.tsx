@@ -60,7 +60,7 @@ export function GdSetPercentDialog({ clip, onClose, onDone }: { clip: Clip; onCl
             Cancel
           </button>
           {run?.byHand && (
-            <button type="button" className="gd-percent-auto" onClick={() => save(null)} disabled={busy} title="Go back to what ClipDeck read itself">
+            <button type="button" className="gd-percent-auto" onClick={() => save(null)} disabled={busy} title="Go back to what New Best read itself">
               Use automatic
             </button>
           )}

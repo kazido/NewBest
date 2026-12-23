@@ -1,4 +1,4 @@
-# ClipDeck
+# New Best
 
 A clip manager for your OBS replay clips, in the style of Medal. It keeps your gameplay clips tidy,
 sorted by game, and easy to watch, trim and share. Everything stays on your PC: no account, no cloud,
@@ -9,13 +9,13 @@ no tracking.
 ## Download
 
 Get the latest installer from the **[Releases page](../../releases/latest)**. Download the
-`ClipDeck-setup.exe` file and run it.
+`NewBest-setup.exe` file and run it.
 
 Windows may say **"Windows protected your PC"** because the installer isn't signed yet. Click
 **More info**, then **Run anyway**.
 
-ClipDeck needs Windows 10 or 11 and [OBS Studio](https://obsproject.com) (free). The first time you open
-ClipDeck, its **Guide** sets OBS up for clipping in a few clicks and gives you a short tour.
+New Best needs Windows 10 or 11 and [OBS Studio](https://obsproject.com) (free). The first time you open
+New Best, its **Guide** sets OBS up for clipping in a few clicks and gives you a short tour.
 
 ## Screenshots
 
@@ -40,7 +40,7 @@ ClipDeck, its **Guide** sets OBS up for clipping in a few clicks and gives you a
 
 ## Privacy
 
-ClipDeck only talks to OBS running on your own computer. It has no accounts, no telemetry and makes no
+New Best only talks to OBS running on your own computer. It has no accounts, no telemetry and makes no
 other network connections. Your clips are never uploaded or modified in place.
 
 ## Building from source
@@ -59,6 +59,6 @@ Tests for the core logic: `cd crates/clipdeck-core && cargo test` (needs FFmpeg 
 
 ## Third-party software
 
-ClipDeck's installer includes [FFmpeg](https://ffmpeg.org) and [mpv](https://mpv.io)
+New Best's installer includes [FFmpeg](https://ffmpeg.org) and [mpv](https://mpv.io)
 (libmpv), which are separate projects with their own licenses. OBS Studio is not included; install
 it from [obsproject.com](https://obsproject.com).

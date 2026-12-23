@@ -177,7 +177,7 @@ pub fn apply(config: &ObsConfig, wanted: &Wanted) -> Result<Report, String> {
     // Start the buffer again (or for the first time).
     if request(&mut socket, "StartReplayBuffer", json!({})).is_err() {
         report.notes.push(
-            "OBS needs to be closed and opened again before the replay buffer can start. Use \"Open OBS\" in ClipDeck's Settings after closing it.".into(),
+            "OBS needs to be closed and opened again before the replay buffer can start. Use \"Open OBS\" in New Best's Settings after closing it.".into(),
         );
     }
     let _ = socket.close(None);
@@ -211,7 +211,7 @@ fn change(socket: &mut Socket, wanted: &Wanted, report: &mut Report) -> Result<(
         ("RecRBTime", wanted.replay_seconds.to_string(), "Replay length"),
         ("RecRBSize", buffer_megabytes(wanted.replay_seconds).to_string(), "Replay memory limit"),
         ("RecFormat2", "mkv".into(), "Clip format: MKV (safe if OBS ever crashes)"),
-        (folder_param(category), wanted.folder.clone(), "Clips are saved to your ClipDeck folder"),
+        (folder_param(category), wanted.folder.clone(), "Clips are saved to your clips folder"),
     ];
     if category == "SimpleOutput" {
         wants.push(("RecQuality", "HQ".into(), "Quality: high, medium file size"));

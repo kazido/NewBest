@@ -32,7 +32,7 @@ export function GdAttempts({ stats, open, onToggle }: { stats: GdLevelStats | nu
   ]
     .filter(Boolean)
     .join(" · ");
-  const help = "Attempts include linked copies. Playtime is counted by the ClipDeck game mod, without pauses.";
+  const help = "Attempts include linked copies. Playtime is counted by the New Best game mod, without pauses.";
   if (open === null) return <span title={help}>{text}</span>;
   return (
     <button type="button" className="gd-stats" aria-expanded={open} title={`${help}\nClick to ${open ? "hide" : "show"} the history.`} onClick={onToggle}>

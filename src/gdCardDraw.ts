@@ -185,16 +185,11 @@ function logo(ctx: Ctx, cx: number, cy: number, height: number) {
   ctx.scale(LETTER, LETTER);
   ctx.lineWidth = PEN;
   ctx.lineCap = "round";
-  for (const { at, green, strokes, dot } of glyphs) {
+  for (const { at, green, strokes } of glyphs) {
     ctx.save();
     ctx.translate(at, 0);
-    ctx.strokeStyle = ctx.fillStyle = green ? GREEN : TEXT;
+    ctx.strokeStyle = green ? GREEN : TEXT;
     ctx.stroke(new Path2D(strokes));
-    if (dot) {
-      ctx.beginPath();
-      ctx.arc(...dot, 0, Math.PI * 2);
-      ctx.fill();
-    }
     ctx.restore();
   }
   ctx.restore();

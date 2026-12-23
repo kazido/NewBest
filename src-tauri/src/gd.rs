@@ -101,7 +101,7 @@ fn request_save(app: &AppHandle, capture: Capture) {
     // Also covers a stopped replay buffer: asking then would leave a pending
     // capture that the next unrelated clip would be cut by.
     if !crate::obs::replay_ready(app) {
-        let why = if crate::obs::is_connected(app) { "The replay buffer is off" } else { "ClipDeck isn't connected to OBS" };
+        let why = if crate::obs::is_connected(app) { "The replay buffer is off" } else { "New Best isn't connected to OBS" };
         toast::show(app, Kind::Warning, SoundEvent::Stopped, "Can't capture", why);
         return;
     }

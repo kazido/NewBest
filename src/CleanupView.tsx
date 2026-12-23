@@ -279,7 +279,7 @@ export function CleanupView({
           `${result.failed.length} clip${result.failed.length === 1 ? "" : "s"} couldn't be moved to the Recycle Bin and ${
             result.failed.length === 1 ? "was" : "were"
           } kept (maybe open in another program): ${result.failed.join("; ")}` +
-            (unhidden ? "" : ". They may stay hidden from the library until you restart ClipDeck."),
+            (unhidden ? "" : ". They may stay hidden from the library until you restart New Best."),
         );
       }
       const count = (d: Decision) => decisions.filter((x) => x === d).length;

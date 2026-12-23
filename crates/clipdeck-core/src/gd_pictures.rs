@@ -50,7 +50,7 @@ pub fn level_picture(dir: &Path, level_id: i64) -> Result<Option<PathBuf>> {
         return Ok(None);
     }
 
-    let agent: Agent = Agent::config_builder().timeout_global(Some(TIMEOUT)).user_agent("ClipDeck").build().into();
+    let agent: Agent = Agent::config_builder().timeout_global(Some(TIMEOUT)).user_agent("NewBest").build().into();
     let answer = agent
         .get(format!("{URL}/{level_id}"))
         .call()

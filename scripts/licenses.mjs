@@ -86,7 +86,7 @@ const full = ["GPL-3.0", "LGPL-3.0", "LGPL-2.1", "MPL-2.0", "Apache-2.0", "OFL-1
 const fonts = "src/assets/fonts";
 const out = [
   ships,
-  `LIBRARIES BUILT INTO CLIPDECK\n\n${list}`,
+  `LIBRARIES BUILT INTO NEW BEST\n\n${list}`,
   ...full.map((name) => `FULL TEXT: ${name}\n\n${read(`licenses/${name}.txt`)}`),
   `FONT LICENSES\n\n${read(`${fonts}/LICENSE.txt`)}\n\n${read(`${fonts}/GUST-FONT-LICENSE.txt`)}`,
   // Packages that ship no file of their own are covered by the standard texts.

@@ -12,12 +12,12 @@ use tauri::{App, AppHandle, Emitter, Manager, Window, WindowEvent};
 use crate::{dev_restart, startup_log};
 
 pub fn create(app: &App) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open ClipDeck", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Open New Best", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &quit])?;
 
     let mut tray = TrayIconBuilder::new()
-        .tooltip("ClipDeck")
+        .tooltip("New Best")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {

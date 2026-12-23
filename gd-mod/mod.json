@@ -2,10 +2,10 @@
 	"geode": "6.1.0",
 	"gd": { "win": "2.2091" },
 	"id": "clipdeck.attempt_log_test",
-	"name": "ClipDeck Attempt Log (test)",
+	"name": "New Best Attempt Log (test)",
 	"version": "v0.5.0",
 	"developer": "clipdeck",
-	"description": "Local test only: logs each attempt so ClipDeck can auto-clip it, and saves your player card for ClipDeck.",
+	"description": "Local test only: logs each attempt so New Best can auto-clip it, and saves your player card for New Best.",
 	"settings": {
 		"show-status": {
 			"type": "bool",
