@@ -27,7 +27,7 @@ export default defineConfig(() => ({
     watch: {
       // 3. only the UI needs watching. The other folders (above all their build
       // output, many gigabytes) made the first page take 15 seconds or more.
-      ignored: ["**/src-tauri/**", "**/crates/**", "**/gd-mod/**", "**/dist/**", "**/docs/**", "**/unslop-story/**"],
+      ignored: ["**/src-tauri/**", "**/crates/**", "**/gd-mod/**", "**/dist/**", "**/docs/**"],
     },
   },
 }));
