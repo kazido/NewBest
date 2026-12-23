@@ -1,4 +1,4 @@
-// The "splice by percent" half of Join runs: which run covers which stretch of
+// The "full level" half of Make level video: which run covers which stretch of
 // the level, and where each hands over to the next.
 
 import { useEffect, useMemo, useRef, useState } from "react";
