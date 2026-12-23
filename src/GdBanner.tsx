@@ -15,6 +15,7 @@ export function GdBanner({
   levels,
   total,
   faces,
+  side,
 }: {
   page: "levels" | "challenges";
   /** The page's clips, newest first. */
@@ -23,6 +24,8 @@ export function GdBanner({
   total: number;
   /** The game's pictures, for the totals. */
   faces: Faces | null;
+  /** Whether the list below has the side panels beside it. */
+  side: boolean;
 }) {
   const { icon } = useGameIcons();
   const picture = useBannerPick(clips, page);
@@ -38,41 +41,45 @@ export function GdBanner({
   return (
     <section className="gd-hero" aria-label="Your Geometry Dash">
       {picture && <img key={picture.url} className="gd-hero-img" src={picture.url} alt="" draggable={false} />}
-      <div className="gd-card">
-        {profile?.name ? <span className="gd-card-name">{profile.name}</span> : <PlayerName />}
-        {profile && (profile.stars !== null || profile.moons !== null) && (
-          <span className="gd-card-stats">
-            <Total name="Stars" count={profile.stars} picture={faces?.Stars} />
-            <Total name="Moons" count={profile.moons} picture={faces?.Moons} />
-          </span>
-        )}
-        {profile && profile.iconPaths.length > 0 ? (
-          <span className="gd-card-icons">
-            {profile.iconPaths.map((path, i) => (
-              // The game reuses the file names, so its write time is part of the address.
-              <img
-                key={path}
-                src={`${fileUrl(path)}?v=${profile.updatedMs}`}
-                alt=""
-                onLoad={(e) => (i === 0 ? setCube(e.currentTarget.naturalWidth) : setLoaded((n) => n + 1))}
-                ref={(img) => {
-                  if (img && cube && img.naturalWidth) img.style.width = `${(img.naturalWidth * CUBE_WIDTH) / cube}px`;
-                }}
-              />
-            ))}
-          </span>
-        ) : (
-          gameIcon && <img className="gd-card-icon" src={gameIcon} alt="" />
-        )}
-        {hardest && (
-          <span>
-            Hardest beaten: <strong>{hardest}</strong>
-          </span>
-        )}
-        <span className="gd-card-counts">
-          {levels.length > 0 && `${counted} · `}
-          {plural(total, "clip")}
-        </span>
+      <div className="gd-columns-box gd-hero-columns">
+        <div className={side ? "gd-columns with-side" : "gd-columns"}>
+          <div className="gd-card">
+            {profile?.name ? <span className="gd-card-name">{profile.name}</span> : <PlayerName />}
+            {profile && (profile.stars !== null || profile.moons !== null) && (
+              <span className="gd-card-stats">
+                <Total name="Stars" count={profile.stars} picture={faces?.Stars} />
+                <Total name="Moons" count={profile.moons} picture={faces?.Moons} />
+              </span>
+            )}
+            {profile && profile.iconPaths.length > 0 ? (
+              <span className="gd-card-icons">
+                {profile.iconPaths.map((path, i) => (
+                  // The game reuses the file names, so its write time is part of the address.
+                  <img
+                    key={path}
+                    src={`${fileUrl(path)}?v=${profile.updatedMs}`}
+                    alt=""
+                    onLoad={(e) => (i === 0 ? setCube(e.currentTarget.naturalWidth) : setLoaded((n) => n + 1))}
+                    ref={(img) => {
+                      if (img && cube && img.naturalWidth) img.style.width = `${(img.naturalWidth * CUBE_WIDTH) / cube}px`;
+                    }}
+                  />
+                ))}
+              </span>
+            ) : (
+              gameIcon && <img className="gd-card-icon" src={gameIcon} alt="" />
+            )}
+            {hardest && (
+              <span>
+                Hardest beaten: <strong>{hardest}</strong>
+              </span>
+            )}
+            <span className="gd-card-counts">
+              {levels.length > 0 && `${counted} · `}
+              {plural(total, "clip")}
+            </span>
+          </div>
+        </div>
       </div>
     </section>
   );

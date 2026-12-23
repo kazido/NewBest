@@ -6,6 +6,11 @@ import { GdSidePanels, type SidePanel } from "./GdSidePanels";
 
 const SHOWN = 3;
 
+const unbeaten = (l: GdLevelSummary) => l.completions === 0 && l.bestPercent !== null && l.bestPercent < 100;
+
+/** Whether there is anything to put beside the list. */
+export const hasSidePanels = (levels: GdLevelSummary[], completions: Clip[]) => completions.length > 0 || levels.some(unbeaten);
+
 interface Props {
   className?: string;
   levels: GdLevelSummary[];
@@ -23,7 +28,7 @@ interface Props {
  *  last and what is closest. Narrow windows put the second one underneath. */
 export function GdColumns({ className, levels, completions, faces, onOpenLevel, onOpenClip, children }: Props) {
   const closest = levels
-    .filter((l) => l.completions === 0 && l.bestPercent !== null && l.bestPercent < 100)
+    .filter(unbeaten)
     .sort((a, b) => (b.bestPercent ?? 0) - (a.bestPercent ?? 0))
     .slice(0, SHOWN);
   const panels: SidePanel[] = [];

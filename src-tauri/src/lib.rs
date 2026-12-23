@@ -195,6 +195,7 @@ pub fn run() {
             commands::library::delete_tag,
             commands::library::clip_keyframes,
             commands::library::clip_banner,
+            commands::library::clip_art,
             commands::library::set_clip_notes,
             commands::library::storage_overview,
             commands::library::suggest_games,

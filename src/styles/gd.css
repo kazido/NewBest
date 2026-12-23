@@ -6,6 +6,13 @@
   flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden;
   padding: 28px var(--gd-gutter) 56px;
 }
+/* The page's colour: the open level's (useLevelAccent), else the theme's. It
+   fades when it changes. Green that means "completed" stays green. */
+@property --page-accent { syntax: "<color>"; inherits: true; initial-value: #4fd18b; }
+.gd { --page-accent: var(--level-accent, var(--good)); transition: --page-accent 0.5s ease; }
+:root[data-level-accent] .gd { --accent: var(--page-accent); --accent-bright: var(--page-accent); --accent-rgb: var(--level-accent-rgb); --on-accent: #0b0b0b; }
+:root[data-motion="off"] .gd { transition: none; }
+@media (prefers-reduced-motion: reduce) { .gd { transition: none; } }
 /* The front page: the banner runs edge to edge, the list keeps the gutter. */
 .gd.gd-home { padding: 0 0 56px; }
 .gd-home-body { padding: 0 var(--gd-gutter); }
@@ -30,7 +37,9 @@
   content: ""; position: absolute; inset: 0; background: var(--bg);
   mask-image: linear-gradient(#000 55%, rgb(0 0 0 / 0.8) 74%, rgb(0 0 0 / 0.4) 89%, transparent);
 }
-.gd-card { position: absolute; z-index: 1; left: var(--gd-gutter); bottom: 24px; display: grid; grid-template-columns: minmax(0, auto); justify-items: center; gap: 4px; max-width: calc(100% - 2 * var(--gd-gutter)); padding: 12px 18px; border-radius: var(--radius-lg); background: rgb(0 0 0 / 0.6); color: #f2f2f2; }
+/* The card sits centred over the level list: the same columns as below it. */
+.gd-hero-columns { position: absolute; z-index: 1; left: var(--gd-gutter); right: var(--gd-gutter); bottom: 24px; }
+.gd-card { justify-self: center; display: grid; grid-template-columns: minmax(0, auto); justify-items: center; gap: 4px; max-width: 100%; box-sizing: border-box; padding: 12px 18px; border-radius: var(--radius-lg); background: rgb(0 0 0 / 0.6); color: #f2f2f2; }
 .gd-card > span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
 .gd-card-stats { display: flex; gap: 18px; font-size: 16px; font-weight: 600; }
 .gd-card-stats > span { display: flex; align-items: center; gap: 2px; }
@@ -70,29 +79,40 @@
   display: grid; grid-template-columns: 52px 42px minmax(0, 1fr) auto; align-items: center; gap: 12px;
   padding: 6px 14px 6px 8px; text-align: left; border-color: transparent; background: var(--panel-2);
 }
-.gd-row:hover:not(:disabled), .gd-row:focus-visible { background: var(--accent); border-color: transparent; color: var(--on-accent); }
+.gd-row:hover:not(:disabled) { background: var(--panel-2); border-color: transparent; }
+.gd-row:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: -2px; }
 /* A faded shot from the level: full at the left, gone by the middle. */
-.gd-row-picture { position: absolute; z-index: -1; left: 0; top: 0; width: 55%; height: 100%; object-fit: cover; opacity: 0.45; pointer-events: none; mask-image: linear-gradient(to right, #000 25%, transparent); }
+.gd-row-picture { position: absolute; z-index: -1; left: 0; top: 0; width: 55%; height: 100%; object-fit: cover; opacity: 0.6; filter: brightness(1.2); pointer-events: none; mask-image: linear-gradient(to right, #000 25%, transparent); }
 .gd-row-rank, .gd-row-text { text-shadow: 0 1px 3px rgb(0 0 0 / 0.9); }
-.gd-row:is(:hover, :focus-visible) :is(.gd-row-rank, .gd-row-text) { text-shadow: none; }
 .gd-row-rank { font-family: var(--font-heading); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .gd-row-face { display: flex; justify-content: center; overflow: hidden; }
 .gd-row-face .gd-face { height: 34px; }
 .gd-row-face > span { font-size: 10px; line-height: 1.15; text-align: center; }
-.gd-row-text, .gd-row-end { display: grid; gap: 1px; min-width: 0; }
-.gd-row-end { justify-items: end; }
+.gd-row-text { display: grid; gap: 1px; min-width: 0; }
+/* At rest only the percent, large. Hovered, it shrinks and the clip count
+   opens up under it. */
+.gd-row-end { display: grid; grid-template-rows: auto 0fr; justify-items: end; align-content: center; height: 36px; min-width: 76px; transition: grid-template-rows 0.22s ease; }
+.gd-row-count { display: grid; overflow: hidden; font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; opacity: 0; transition: opacity 0.22s ease; }
+.gd-row-count > span { min-height: 0; }
+.gd-row:is(:hover, :focus-visible) .gd-row-end { grid-template-rows: auto 1fr; }
+.gd-row:is(:hover, :focus-visible) .gd-row-count { opacity: 1; }
 .gd-row-name { font-family: var(--font-heading); font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gd-row-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gd-row-best { font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; }
+.gd-row-best { font-weight: 600; font-size: 21px; line-height: 1.2; font-variant-numeric: tabular-nums; transition: font-size 0.22s ease; }
+.gd-row-best.none { color: var(--muted); }
+.gd-row:is(:hover, :focus-visible) .gd-row-best { font-size: 14px; }
 .gd-row-best.done { color: var(--good); }
 .gd-row.unlinked .gd-row-name { color: var(--muted); }
-.gd-row:is(:hover, :focus-visible) :is(.gd-row-sub, .gd-row-best, .gd-row-name) { color: inherit; }
+.gd-row-name { justify-self: start; max-width: 86%; transform-origin: left center; transition: transform 0.18s ease; }
+.gd-row:is(:hover, :focus-visible) .gd-row-name { transform: translateX(6px) scale(1.14); }
+:root[data-motion="off"] :is(.gd-row-end, .gd-row-count, .gd-row-best, .gd-row-name, .gd-group-toggle, .gd-side-name) { transition: none; }
+@media (prefers-reduced-motion: reduce) { .gd-row-end, .gd-row-count, .gd-row-best, .gd-row-name, .gd-group-toggle, .gd-side-name { transition: none; } }
 .gd-list-none { margin: 12px 8px; }
 
 /* Best % bar */
 .gd-best { display: flex; align-items: center; gap: 10px; min-width: 160px; }
 .gd-best-track { flex: 1; height: 6px; border-radius: var(--radius); background: var(--panel-2); overflow: hidden; }
-.gd-best-fill { display: block; height: 100%; background: var(--good); }
+.gd-best-fill { display: block; height: 100%; background: var(--page-accent); }
 .gd-best-label { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; }
 .gd-complete { gap: 6px; color: var(--good); font-size: 13px; font-weight: 600; }
 .gd-complete .gd-best-label { margin-left: auto; }
@@ -104,8 +124,8 @@
 /* A heading that opens its section: a soft wash on hover, no outline. */
 .gd-group-toggle { position: relative; isolation: isolate; display: flex; align-items: baseline; gap: 8px; margin: 0 -10px; padding: 4px 10px; font: inherit; }
 .gd-group-toggle, .gd-group-toggle:hover:not(:disabled) { background: transparent; border-color: transparent; }
-.gd-group-toggle::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--radius); background: linear-gradient(90deg, rgb(var(--accent-rgb) / 0.28), transparent); opacity: 0; transition: opacity 0.2s ease; }
-.gd-group-toggle:hover::before { opacity: 1; }
+.gd-group-toggle { transform-origin: left center; transition: transform 0.18s ease; }
+.gd-group-toggle:hover, .gd-group-toggle:focus-visible { transform: translateX(6px) scale(1.1); }
 .gd-group-toggle:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
 .gd-group-toggle svg { align-self: center; transition: rotate 0.25s ease, translate 0.2s ease; }
 .gd-group-toggle:hover svg { translate: 3px 0; }
@@ -119,20 +139,25 @@
    rim between black edges. It stays in view while the clips scroll. */
 .gd:has(> .gd-cover) { display: flex; flex-direction: column; }
 .gd:has(> .gd-cover.bottom) { padding-bottom: 14px; scroll-padding-bottom: 80px; }
-.gd:has(> .gd-cover.top) { scroll-padding-top: 56px; }
+.gd:has(> .gd-cover.top) { scroll-padding-top: 96px; }
 .gd:has(> .gd-cover) > * { flex-shrink: 0; }
 .gd-cover { position: sticky; z-index: 30; pointer-events: none; display: flex; justify-content: center; }
-.gd-cover-bar { position: relative; display: flex; width: min(560px, 100%); }
+.gd-cover-bar { position: relative; display: grid; gap: 2px; width: min(560px, 100%); }
+.gd-cover-bar h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.gd-cover-ends { display: flex; justify-content: space-between; padding: 0 6px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .gd-cover.bottom { bottom: 0; margin-top: auto; padding-top: 20px; }
 /* Stuck at the very top, past the page's own padding, over a fade that keeps
    what scrolls under it out of the way. */
 .gd-cover.top { top: -28px; order: -1; margin: -28px 0 4px; padding: 8px 0 12px; background: linear-gradient(var(--bg) 65%, transparent); }
-.gd-cover-groove { flex: 1; padding: 3px; border: 2px solid #000; border-radius: 999px; background: #fff; box-shadow: 0 4px 16px rgb(0 0 0 / 0.6); }
+.gd-cover-groove { padding: 3px; border: 2px solid #000; border-radius: 999px; background: #fff; box-shadow: 0 4px 16px rgb(0 0 0 / 0.6); }
 .gd-cover-track { position: relative; height: 14px; border: 2px solid #000; border-radius: 999px; background: #262626; overflow: hidden; }
-.gd-cover-track button { pointer-events: auto; position: absolute; top: 0; bottom: 0; min-width: 6px; padding: 0; border: none; border-radius: 0; }
-.gd-cover-track button, .gd-cover-track button:hover:not(:disabled) { background: var(--good); }
-.gd-cover-track button:hover:not(:disabled) { background: color-mix(in srgb, var(--good), #fff 45%); }
-.gd-cover-track button:focus-visible { outline: 3px solid var(--accent-bright); outline-offset: -3px; }
+.gd-cover-track > * { pointer-events: auto; position: absolute; top: 0; bottom: 0; }
+.gd-cover-track button { min-width: 4px; padding: 0; border: none; border-radius: 0; }
+/* The line where one part ends and another begins. */
+.gd-cover-track > :not([data-start]) { box-shadow: inset 2px 0 #000; }
+.gd-cover-track button, .gd-cover-track button:hover:not(:disabled) { background: var(--page-accent); }
+.gd-cover-track button:hover:not(:disabled) { background: color-mix(in srgb, var(--page-accent), #fff 45%); }
+.gd-cover-track > :focus-visible { outline: 3px solid var(--accent-bright); outline-offset: -3px; }
 /* With the game installed, its own groove is laid over the fill. The picture is
    drawn at half size: the pill is 21px of its 32, the opening 10px. */
 .gd-cover-groove.art { position: relative; height: 32px; box-sizing: border-box; padding: 11px 6px; border: none; border-radius: 0; background: none; box-shadow: none; }
@@ -155,11 +180,11 @@
 .gd-graph svg { display: block; }
 .gd-graph text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .gd-graph-grid { stroke: var(--border); }
-.gd-graph-line { fill: none; stroke: var(--good); stroke-width: 2; stroke-linejoin: round; }
+.gd-graph-line { fill: none; stroke: var(--page-accent); stroke-width: 2; stroke-linejoin: round; }
 /* A 24px target around a 10px dot. */
 .gd-dot { position: absolute; width: 24px; height: 24px; min-width: 0; padding: 0; translate: -50% -50%; background: transparent; }
 .gd-dot, .gd-dot:hover:not(:disabled) { background: transparent; border-color: transparent; }
-.gd-dot::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: var(--good); transition: scale 0.15s ease; }
+.gd-dot::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: var(--page-accent); transition: scale 0.15s ease; }
 .gd-dot:hover::before, .gd-dot:focus-visible::before { scale: 1.5; }
 .gd-dot span { position: absolute; left: 50%; bottom: 100%; translate: -50% 4px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; }
 .gd-dot.done span { color: var(--good); }
