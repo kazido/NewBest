@@ -84,7 +84,7 @@ fn cut(tools: &Tools, sheet: &Path, list: &str, dir: &Path) -> Result<()> {
             tool: "Geometry Dash icons",
             message: format!("{picture} is not in the game's files"),
         })?;
-        filters += &format!(";[s{i}]{}[f{i}]", sprite.filter());
+        filters += &format!(";[s{i}]{}[f{i}]", sprite.filter(CANVAS));
     }
 
     let mut ffmpeg = command(&tools.ffmpeg);
@@ -103,7 +103,7 @@ fn cut(tools: &Tools, sheet: &Path, list: &str, dir: &Path) -> Result<()> {
 
 /// Where a picture sits in the sheet, as the sheet's .plist describes it.
 #[derive(Debug, PartialEq)]
-struct Sprite {
+pub(crate) struct Sprite {
     x: i32,
     y: i32,
     /// Size when upright.
@@ -116,7 +116,7 @@ struct Sprite {
 }
 
 impl Sprite {
-    fn find(list: &str, picture: &str) -> Option<Self> {
+    pub(crate) fn find(list: &str, picture: &str) -> Option<Self> {
         let entry = list.split_once(&format!("<key>{picture}</key>"))?.1.split_once("</dict>")?.0;
         let field = |key: &str| Some(entry.split_once(&format!("<key>{key}</key>"))?.1.trim_start());
         let numbers = |key: &str| -> Option<Vec<i32>> {
@@ -128,17 +128,22 @@ impl Sprite {
         Some(Self { x, y, width, height, rotated: field("textureRotated")?.starts_with("<true"), offset: (right, up) })
     }
 
+    /// The canvas side that holds it whole when centred, offset included.
+    pub(crate) fn reach(&self) -> i32 {
+        (self.width + 2 * self.offset.0.abs()).max(self.height + 2 * self.offset.1.abs())
+    }
+
     /// The FFmpeg filter that cuts it out, upright and centred on the canvas.
-    fn filter(&self) -> String {
+    pub(crate) fn filter(&self, canvas: (i32, i32)) -> String {
         let Self { x, y, width, height, .. } = self;
         let cut = if self.rotated {
             format!("crop={height}:{width}:{x}:{y},transpose=cclock")
         } else {
             format!("crop={width}:{height}:{x}:{y}")
         };
-        let left = (CANVAS.0 - width) / 2 + self.offset.0;
-        let top = (CANVAS.1 - height) / 2 - self.offset.1;
-        format!("{cut},pad={}:{}:{left}:{top}:color=black@0", CANVAS.0, CANVAS.1)
+        let left = (canvas.0 - width) / 2 + self.offset.0;
+        let top = (canvas.1 - height) / 2 - self.offset.1;
+        format!("{cut},pad={}:{}:{left}:{top}:color=black@0", canvas.0, canvas.1)
     }
 }
 
@@ -155,7 +160,7 @@ mod tests {
             <key>textureRotated</key> <true/></dict>";
         let sprite = Sprite::find(list, "b.png").unwrap();
         assert_eq!(sprite, Sprite { x: 3655, y: 902, width: 160, height: 134, rotated: true, offset: (0, 5) });
-        assert_eq!(sprite.filter(), "crop=134:160:3655:902,transpose=cclock,pad=160:144:0:0:color=black@0");
+        assert_eq!(sprite.filter(CANVAS), "crop=134:160:3655:902,transpose=cclock,pad=160:144:0:0:color=black@0");
         assert_eq!(Sprite::find(list, "a.png"), None, "an entry never borrows the next one's fields");
         assert_eq!(Sprite::find(list, "c.png"), None);
     }
