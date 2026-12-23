@@ -2,18 +2,20 @@ import { useEffect, useState } from "react";
 import { useGameIcons } from "./GameIcons";
 import { tagStyle, useTagColors } from "./TagColors";
 import { errorMessage, listGames, listTags, renameClip, setClipGame, setClipTags, type Clip } from "./api";
+import { clipName } from "./format";
 
 /** The clip's name and game in the player's header, with a small editor. */
 export function ClipEditor({ clip, onChange, onManageTags }: { clip: Clip; onChange: (clip: Clip) => void; onManageTags?: () => void }) {
   const [renaming, setRenaming] = useState(false);
-  const [name, setName] = useState(clip.title);
+  const [name, setName] = useState("");
   useEffect(() => {
     setRenaming(false);
   }, [clip.id]);
 
   async function saveName() {
     setRenaming(false);
-    if (!name.trim() || name.trim() === clip.title) return;
+    // Emptying a name the player typed puts the run back; otherwise empty means no change.
+    if ((!name.trim() && !(clip.titled && clip.run)) || name.trim() === clip.title) return;
     try {
       onChange(await renameClip(clip.id, name));
     } catch (e) {
@@ -27,6 +29,7 @@ export function ClipEditor({ clip, onChange, onManageTags }: { clip: Clip; onCha
         <input
           className="title-input"
           value={name}
+          placeholder={clipName(clip)}
           autoFocus
           onFocus={(e) => e.target.select()}
           onChange={(e) => setName(e.target.value)}
@@ -44,11 +47,11 @@ export function ClipEditor({ clip, onChange, onManageTags }: { clip: Clip; onCha
           className="editable-title"
           title="Click to rename"
           onClick={() => {
-            setName(clip.title);
+            setName(clip.titled || !clip.run ? clip.title : "");
             setRenaming(true);
           }}
         >
-          {clip.title}
+          {clipName(clip)}
         </h2>
       )}
       <div className="head-chips">

@@ -12,7 +12,7 @@ import {
   type GdOverview,
 } from "./api";
 import { GdConfirmLevel } from "./GdConfirmLevel";
-import { formatDate, formatDuration, formatRun, isCompletion, plural } from "./format";
+import { formatDate, formatDuration, clipName, formatRun, isCompletion, plural } from "./format";
 import { GdBanner } from "./GdBanner";
 import { GdColumns } from "./GdColumns";
 import { Difficulty, type Faces } from "./GdDifficulty";
@@ -194,6 +194,11 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         {level && (
           <div className="gd-level-facts">
             {level.level.creator && <span className="muted">by {level.level.creator}</span>}
+            {clips && clips.length > 0 && (
+              <button onClick={() => selectionTools.setToLevel(clips)} title="Move every clip here to another level">
+                Change level…
+              </button>
+            )}
             {level.level.levelId < 0 && <GdConfirmLevel level={level.level} faces={faces} onDone={onOpenPage} />}
             <Difficulty name={level.level.difficulty} faces={faces} />
             <label className="gd-challenge">
@@ -261,7 +266,15 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           </div>
         </section>
       ))}
-      <SelectionTools tools={selectionTools} onClipChange={changeClip} onRefresh={reload} />
+      <SelectionTools
+        tools={selectionTools}
+        onClipChange={changeClip}
+        onRefresh={reload}
+        // With the whole level moved, this page is empty: follow the clips.
+        onLevelSet={(moved, levelId) => {
+          if (typeof page === "number" && moved.length >= (clips?.length ?? 0) && levelId !== page) onOpenPage(levelId);
+        }}
+      />
     </div>
   );
 }
@@ -317,7 +330,7 @@ function RunCard({
   const { isSelected, renaming, renameInput, onContextMenu, onKeyDown } = useClipActions(clip, onOpen, onChange, selection);
   const run = clip.run;
   const label = run ? formatRun(run) : null;
-  const tags = [run?.newBest && "New best", run?.practice && "Practice", run?.startPos && "Start pos", run?.noclip && "Noclip"].filter(Boolean);
+  const tags = [run?.noclip && "Noclip", run?.newBest && !run.noclip && "New best", run?.practice && "Practice", run?.startPos && "Start pos"].filter(Boolean);
   return (
     <div
       className={["gd-run", run?.practice && "practice", isSelected && "selected"].filter(Boolean).join(" ")}
@@ -326,18 +339,19 @@ function RunCard({
       onClick={(e) => selection.click(clip, e)}
       onKeyDown={onKeyDown}
       onContextMenu={onContextMenu}
-      title={clip.title}
+      title={clipName(clip)}
     >
       <span className="gd-thumb">
         {clip.thumbPath && <img src={fileUrl(clip.thumbPath)} alt="" loading="lazy" />}
         <span className="gd-duration">{formatDuration(clip.durationMs)}</span>
+        {label && <span className={run && isCompletion(run) ? "gd-percent done" : "gd-percent"}>{label}</span>}
         {clip.favorite && <span className="gd-favorite" title="Favorite">{"\u2605"}</span>}
       </span>
       <span className="gd-run-body">
         {renaming ? (
           <input {...renameInput} />
         ) : (
-          <span className={run && isCompletion(run) ? "gd-run-label done" : "gd-run-label"}>{label ?? clip.title}</span>
+          <span className="gd-run-label">{clipName(clip)}</span>
         )}
         <span className="muted small">
           {run?.attempt != null && `Attempt ${run.attempt} · `}

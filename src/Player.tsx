@@ -8,6 +8,7 @@ import {
   formatDuration,
   formatFps,
   formatRun,
+  clipName,
 } from "./format";
 
 interface Props {
@@ -55,7 +56,7 @@ export function ClipPreview({ clip, reason, onClose }: Props) {
           <button className="close" onClick={onClose} aria-label="Close preview">
             ✕
           </button>
-          <h2>{clip.title}</h2>
+          <h2>{clipName(clip)}</h2>
           <p className="muted file-name">{clip.fileName}</p>
 
           <ClipFacts clip={clip} profile={details?.video.profile} />
@@ -91,7 +92,7 @@ export function ClipFacts({ clip, profile }: { clip: Clip; profile?: string | nu
       ? ([
           ["Level", run.level.creator ? `${run.level.name} by ${run.level.creator}` : run.level.name],
           ...(run.level.difficulty ? [["Difficulty", run.level.difficulty]] : []),
-          ...(runLabel ? [["Run", [runLabel, run.practice && "practice", run.startPos && "start pos", run.newBest && "new best"].filter(Boolean).join(" · ")]] : []),
+          ...(runLabel ? [["Run", [runLabel, run.practice && "practice", run.startPos && "start pos", run.noclip && "noclip", run.newBest && !run.noclip && "new best"].filter(Boolean).join(" · ")]] : []),
           ...(run.attempt !== null ? [["Attempt", String(run.attempt)]] : []),
         ] as [string, string][])
       : []),

@@ -10,7 +10,8 @@ import { useDialog } from "./useDialog";
 interface Props {
   clips: Clip[];
   onClose: () => void;
-  onDone: () => void;
+  /** Saved; `levelId` is where the clips went. */
+  onDone: (levelId: number) => void;
 }
 
 /** The level the clips are all under now, if it is one and the same. */
@@ -100,8 +101,8 @@ function Form({
   async function save() {
     setBusy(true);
     try {
-      await gdSetLevel(clips.map((c) => c.id), { ...match.level, challenge: isChallenge }, remembering);
-      onDone();
+      const levelId = await gdSetLevel(clips.map((c) => c.id), { ...match.level, challenge: isChallenge }, remembering);
+      onDone(levelId);
     } catch (e) {
       setProblem(errorMessage(e));
       setBusy(false);
@@ -111,7 +112,7 @@ function Form({
   return (
     <div className="modal-back" onMouseDown={onClose}>
       <div className="modal gd-set-level" onMouseDown={(e) => e.stopPropagation()}>
-        <h2>Set level for {plural(clips.length, "clip")}</h2>
+        <h2>{clips.some((c) => c.run) ? "Change" : "Set"} level for {plural(clips.length, "clip")}</h2>
         {source && <p className="muted small">Now: {source.name}</p>}
         <div className="gd-import-find">
           <GdLevelInput
@@ -143,7 +144,7 @@ function Form({
         {canRemember && (
           <label className="gd-challenge">
             <input type="checkbox" checked={remembering} onChange={(e) => setRemember(e.target.checked)} />
-            {source.name} is a practice copy: move all its clips, now and in future
+            Move every {source.name} clip here, now and in future (for practice copies)
           </label>
         )}
         {problem && <p className="bad">{problem}</p>}

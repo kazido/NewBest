@@ -25,6 +25,7 @@ interface Draft {
   picked: GdLevel | null;
   /** The Challenge box; null keeps what the level already says. */
   challenge: boolean | null;
+  noclip: boolean;
   start: string;
   end: string;
 }
@@ -110,6 +111,7 @@ export function GdImport({ onDone }: { onDone: () => void }) {
             levelName: row.level?.name ?? "",
             picked: null,
             challenge: null,
+            noclip: false,
             start: row.startPercent ? String(row.startPercent) : "",
             end: percentText(row.endPercent),
           })),
@@ -169,6 +171,7 @@ export function GdImport({ onDone }: { onDone: () => void }) {
       level: { ...matchFor(d).level, challenge: isChallenge(d) },
       startPercent: parsePercent(d.start) ?? null,
       endPercent: parsePercent(d.end) ?? null,
+      noclip: d.noclip,
     }));
     setSaving(true);
     try {
@@ -281,6 +284,16 @@ export function GdImport({ onDone }: { onDone: () => void }) {
                           onChange={(e) => edit([i], { challenge: e.target.checked, include: e.target.checked || d.include })}
                         />
                         Challenge
+                      </label>
+                    )}
+                    {found && (
+                      <label className="gd-challenge">
+                        <input
+                          type="checkbox"
+                          checked={d.noclip}
+                          onChange={(e) => edit([i], { noclip: e.target.checked, include: e.target.checked || d.include })}
+                        />
+                        Noclip
                       </label>
                     )}
                   </span>

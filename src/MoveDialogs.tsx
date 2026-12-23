@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { errorMessage, fileUrl, listClips, type Clip } from "./api";
+import { clipName } from "./format";
 
 const lastPart = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 const sameDir = (a: string, b: string) => a.replace(/[\\/]+$/, "").toLowerCase() === b.replace(/[\\/]+$/, "").toLowerCase();
@@ -31,7 +32,7 @@ export function AddClipsDialog({
 
   const shown = useMemo(() => {
     const f = search.trim().toLowerCase();
-    return f ? clips.filter((c) => `${c.title} ${c.game ?? ""} ${c.tags.join(" ")}`.toLowerCase().includes(f)) : clips;
+    return f ? clips.filter((c) => `${clipName(c)} ${c.title} ${c.game ?? ""} ${c.tags.join(" ")}`.toLowerCase().includes(f)) : clips;
   }, [clips, search]);
 
   const toggle = (id: number) =>
@@ -68,7 +69,7 @@ export function AddClipsDialog({
             <button key={c.id} className={picked.has(c.id) ? "add-item on" : "add-item"} onClick={() => toggle(c.id)} title={c.fileName}>
               <div className="add-thumb">{c.thumbPath && <img src={fileUrl(c.thumbPath)} alt="" loading="lazy" decoding="async" />}</div>
               <span className="add-check">{picked.has(c.id) ? "✓" : ""}</span>
-              <span className="add-name">{c.title}</span>
+              <span className="add-name">{clipName(c)}</span>
             </button>
           ))}
           {shown.length === 0 && <p className="muted small">No other clips to add.</p>}

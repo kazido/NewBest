@@ -200,7 +200,7 @@ export const gdSearch = (query: string) => invoke<{ levels: GdLevel[]; archive: 
 export const gdConfirmLevel = (nameOnlyId: number, level: GdLevel) => invoke<void>("gd_confirm_level", { nameOnlyId, level });
 /** Put clips under another level. `remember` when theirs is a copy of it, so it keeps going there. */
 export const gdSetLevel = (clipIds: number[], level: GdLevel, remember: boolean) =>
-  invoke<void>("gd_set_level", { clipIds, level, remember });
+  invoke<number>("gd_set_level", { clipIds, level, remember });
 export const gdSetChallenge = (levelId: number, on: boolean) => invoke<void>("gd_set_challenge", { levelId, on });
 export const gdSetNoclip = (clipIds: number[], on: boolean) => invoke<void>("gd_set_noclip", { clipIds, on });
 export const gdLinkClips = (links: GdLink[]) => invoke<number>("gd_link_clips", { links });

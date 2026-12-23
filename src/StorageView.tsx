@@ -6,7 +6,7 @@ import {
   type Storage,
   type Usage,
 } from "./api";
-import { formatBytes, plural } from "./format";
+import { clipName, formatBytes, plural } from "./format";
 
 /** Where the space goes: by game, by month, the biggest clips, and old clips worth reviewing. */
 export function StorageView({
@@ -116,7 +116,7 @@ export function StorageView({
           <ol className="largest">
             {data.largest.map((c) => (
               <li key={c.id}>
-                <span className="largest-title">{c.title}</span>
+                <span className="largest-title">{clipName(c)}</span>
                 {c.game && <span className="muted small">{c.game}</span>}
                 <span className="largest-size">{formatBytes(c.sizeBytes)}</span>
                 <button onClick={() => onOpenClip(c)}>Open</button>

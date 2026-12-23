@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMenu } from "./ContextMenu";
 import { useCopyClips, useNotice } from "./Notice";
 import { isGdClip } from "./gdLevelMatch";
+import { clipName } from "./format";
 import { errorMessage, renameClip, revealInFolder, setFavorite, type Clip } from "./api";
 import type { Selection } from "./useClipSelection";
 
@@ -16,17 +17,19 @@ export function useClipActions(
   const copyClips = useCopyClips();
   const showMenu = useMenu();
   const [renaming, setRenaming] = useState(false);
-  const [name, setName] = useState(clip.title);
+  const [name, setName] = useState("");
   const isSelected = selection.ids.has(clip.id);
 
   const startRename = () => {
-    setName(clip.title);
+    // A run that was never named starts empty, so leaving it keeps following the run.
+    setName(clip.titled || !clip.run ? clip.title : "");
     setRenaming(true);
   };
 
   async function saveName() {
     setRenaming(false);
-    if (!name.trim() || name.trim() === clip.title) return;
+    // Emptying a name the player typed puts the run back; otherwise empty means no change.
+    if ((!name.trim() && !(clip.titled && clip.run)) || name.trim() === clip.title) return;
     try {
       onChange(await renameClip(clip.id, name));
     } catch (e) {
@@ -45,7 +48,8 @@ export function useClipActions(
       { label: "Rename", onClick: startRename, hint: "F2" },
       { label: isSelected ? "Deselect" : "Select", onClick: () => selection.toggle(clip) },
       { label: "Move to…", onClick: () => selection.askMove(clip) },
-      ...(isGdClip(clip) ? [{ label: "Set level…", onClick: () => selection.askLevel(clip) }] : []),
+      ...(isGdClip(clip) ? [{ label: clip.run ? "Change level…" : "Set level…", onClick: () => selection.askLevel(clip) }] : []),
+      ...(clip.run ? [{ label: selection.marked(clip) ? "Remove noclip mark" : "Mark as noclip", onClick: () => selection.toggleNoclip(clip) }] : []),
       { label: "Show in folder", onClick: () => revealInFolder(clip.path).catch((err) => notify(errorMessage(err), "bad")) },
       {
         label: isSelected && selection.ids.size > 1 ? `Delete ${selection.ids.size} selected…` : "Delete…",
@@ -68,6 +72,7 @@ export function useClipActions(
   const renameInput = {
     className: "card-title-input",
     value: name,
+    placeholder: clipName(clip),
     autoFocus: true,
     onFocus: (e: React.FocusEvent<HTMLInputElement>) => e.target.select(),
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => setName(e.target.value),

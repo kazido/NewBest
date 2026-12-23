@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { errorMessage, listGames, listTags, type Clip } from "./api";
+import { clipName } from "./format";
 
 /** The bar that appears at the bottom of the library while clips are selected. */
 export function SelectionBar({
@@ -8,6 +9,8 @@ export function SelectionBar({
   onFavorite,
   onGame,
   onLevel,
+  onNoclip,
+  noclip,
   onMove,
   onTags,
   onDelete,
@@ -19,6 +22,9 @@ export function SelectionBar({
   onGame: () => void;
   /** Only when every selected clip is a Geometry Dash one. */
   onLevel?: () => void;
+  /** Only when a selected clip has a run; `noclip`: they are all marked. */
+  onNoclip?: () => void;
+  noclip: boolean;
   onMove: () => void;
   onTags: () => void;
   onDelete: () => void;
@@ -30,6 +36,7 @@ export function SelectionBar({
       <button onClick={onFavorite}>{allFavorite ? "Remove favorites" : "Favorite"}</button>
       <button onClick={onGame}>Set game…</button>
       {onLevel && <button onClick={onLevel}>Set level…</button>}
+      {onNoclip && <button onClick={onNoclip}>{noclip ? "Remove noclip" : "Mark noclip"}</button>}
       <button onClick={onMove}>Move to…</button>
       <button onClick={onTags}>Add tags…</button>
       <button className="sel-delete" onClick={onDelete}>
@@ -69,7 +76,7 @@ export function ConfirmDelete({
     }
   }
 
-  const names = clips.slice(0, 5).map((c) => c.title);
+  const names = clips.slice(0, 5).map(clipName);
   return (
     <div className="modal-back" onMouseDown={onCancel}>
       <div
