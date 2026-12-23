@@ -581,22 +581,29 @@ impl Library {
         let conn = self.conn();
         // Newest first, so the first clip seen in each folder supplies its cover.
         let mut stmt = conn.prepare(
-            "SELECT path, thumb_path FROM clips
+            "SELECT path, thumb_path,
+                    ?2 AND EXISTS (SELECT 1 FROM gd_runs r WHERE r.clip_id = clips.id)
+             FROM clips
              WHERE status != 'missing' AND pending_delete = 0 AND substr(path, 1, length(?1)) = ?1
-               AND (NOT ?2 OR NOT EXISTS (SELECT 1 FROM gd_runs r WHERE r.clip_id = clips.id))
              ORDER BY created_at_ms DESC",
         )?;
         let rows = stmt.query_map(params![prefix, outside_levels], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+            Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?, row.get::<_, bool>(2)?))
         })?;
 
+        // Folders with clips that are left out, which must not be shown as empty.
+        let mut left_out: Vec<String> = Vec::new();
         let mut folders: Vec<Folder> = Vec::new();
         for row in rows {
-            let (path, thumb_path) = row?;
+            let (path, thumb_path, leave_out) = row?;
             let rest = &path[prefix.len()..];
             let Some((name, _)) = rest.split_once(SEPARATOR) else {
                 continue; // directly inside `parent`, not in a subfolder
             };
+            if leave_out {
+                left_out.push(name.to_lowercase());
+                continue;
+            }
             match folders.iter_mut().find(|f| f.name == name) {
                 Some(folder) => {
                     folder.clip_count += 1;
@@ -616,7 +623,8 @@ impl Library {
         let new_folders = self.new_folders.lock().unwrap_or_else(|e| e.into_inner());
         for dir in new_folders.iter().filter(|d| d.parent() == Some(Path::new(parent)) && d.is_dir()) {
             let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            if !name.is_empty() && !folders.iter().any(|f| f.name.eq_ignore_ascii_case(&name)) {
+            let hidden = left_out.contains(&name.to_lowercase());
+            if !name.is_empty() && !hidden && !folders.iter().any(|f| f.name.eq_ignore_ascii_case(&name)) {
                 folders.push(Folder { path: format!("{prefix}{name}"), name, clip_count: 0, thumbs: Vec::new() });
             }
         }
@@ -2034,6 +2042,10 @@ mod gd_tests {
             folders.into_iter().map(|f| f.name).collect::<Vec<_>>()
         };
         assert_eq!(names(false), ["Levels", "Other"]);
+        assert_eq!(names(true), ["Other"]);
+        // A folder made this session is not "empty" just because its clips are left out.
+        std::fs::create_dir_all(dir.join("Levels")).unwrap();
+        library.new_folders.lock().unwrap().push(dir.join("Levels"));
         assert_eq!(names(true), ["Other"]);
         let _ = std::fs::remove_dir_all(&root);
     }
