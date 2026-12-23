@@ -192,7 +192,7 @@ fn build_info(path: &Path, raw: RawProbe) -> Result<ClipInfo> {
 /// Containers store it under different keys: MKV uses `title`, MP4 uses a
 /// `name` entry or the track's `handler_name` (which is a generic placeholder
 /// unless the recorder set it).
-fn track_title(tags: &std::collections::HashMap<String, String>) -> Option<String> {
+pub(super) fn track_title(tags: &std::collections::HashMap<String, String>) -> Option<String> {
     const PLACEHOLDERS: &[&str] = &["SoundHandler", "Core Media Audio", "Apple Sound Media Handler"];
     let find = |key: &str| {
         tags.iter()

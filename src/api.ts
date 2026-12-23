@@ -188,9 +188,27 @@ export const mainWindowReady = () => invoke<void>("main_window_ready");
 /** Tell it the page is on screen, so the window can be see-through for the player. */
 export const mainWindowPainted = () => invoke<void>("main_window_painted");
 export const checkTools = () => invoke<ToolStatus>("check_tools");
+/** The font file kept on this PC only; empty when there is none. */
+export const localFont = () => invoke<ArrayBuffer>("local_font");
 export const gdOverview = () => invoke<GdOverview>("gd_overview");
 /** GD's difficulty faces: picture paths by difficulty name. Empty if the game isn't found. */
 export const gdFaces = () => invoke<Record<string, string>>("gd_faces");
+/** The player as the game's mod last saw them. */
+export interface GdProfile {
+  name: string;
+  /** Pictures of the equipped icons, made by the game on this PC, in its order. */
+  iconPaths: string[];
+  /** The hardest level beaten, by name. */
+  hardest: string | null;
+  /** The in-game totals, where the mod sends them. */
+  stars: number | null;
+  moons: number | null;
+  /** Changes when the pictures are rewritten. */
+  updatedMs: number;
+}
+export const gdProfile = () => invoke<GdProfile | null>("gd_profile");
+/** The game's progress bar picture, if the game is installed. */
+export const gdBarArt = () => invoke<string | null>("gd_bar_art");
 /** The clips of a level, or with null the GD clips not linked to one. */
 export const gdLevelClips = (levelId: number | null) => invoke<Clip[]>("gd_level_clips", { levelId });
 export const gdImport = () => invoke<{ rows: ImportRow[]; levels: GdLevel[] }>("gd_import");
@@ -208,10 +226,11 @@ export const getSettings = () => invoke<Settings>("get_settings");
 export const setSourceDir = (path: string) => invoke<void>("set_source_dir", { path });
 export const setSortByGame = (enabled: boolean) => invoke<void>("set_sort_by_game", { enabled });
 export const startScan = () => invoke<void>("start_scan");
-/** Clips directly inside `folder`, or everything beneath it when `recursive`. */
-export const listClips = (query: ClipQuery, folder: string | null, recursive: boolean) =>
-  invoke<Clip[]>("list_clips", { query: { ...query, folder, recursive } });
-export const listFolders = (parent: string) => invoke<Folder[]>("list_folders", { parent });
+/** Clips directly inside `folder`, or everything beneath it when `recursive`.
+ *  `outsideLevels` leaves out clips linked to a Geometry Dash level. */
+export const listClips = (query: ClipQuery, folder: string | null, recursive: boolean, outsideLevels = false) =>
+  invoke<Clip[]>("list_clips", { query: { ...query, folder, recursive, outsideLevels } });
+export const listFolders = (parent: string, outsideLevels: boolean) => invoke<Folder[]>("list_folders", { parent, outsideLevels });
 export const renameClip = (id: number, title: string) => invoke<Clip>("rename_clip", { id, title });
 export const setClipGame = (id: number, game: string | null) => invoke<Clip>("set_clip_game", { id, game });
 export const revealInFolder = (path: string) => invoke<void>("reveal_in_folder", { path });
@@ -259,6 +278,24 @@ export interface Shared {
 /** `audio` is "mix", "none", or the number of one track as text. */
 export const shareClip = (id: number, start: number, end: number, limitMb: number, audio: string) =>
   invoke<Shared>("share_clip", { id, start, end, limitMb, audio });
+/** Which percent of its level a clip shows at each moment. */
+export interface PercentCurve {
+  /** "mod": recorded by the game mod. "screen": read off the video. "none": unknown. */
+  source: "mod" | "screen" | "none";
+  /** [seconds into the clip, percent], both rising. */
+  points: [number, number][];
+}
+export const clipPercent = (id: number) => invoke<PercentCurve>("clip_percent", { id });
+/** One stretch of a new video. */
+export type JoinItem =
+  | { kind: "whole"; id: number }
+  | { kind: "stretch"; id: number; from: number; to: number; label: string }
+  | { kind: "gap"; text: string };
+/** Make one new video out of these, in order. */
+export const joinClips = (items: JoinItem[], name: string) => invoke<Clip>("join_clips", { items, name });
+export const cancelJoin = () => invoke<void>("cancel_join");
+export const onJoinProgress = (handler: (fraction: number) => void): Promise<UnlistenFn> =>
+  listen<number>("join-progress", (e) => handler(e.payload));
 export const markPendingDelete = (id: number, pending: boolean) =>
   invoke<void>("mark_pending_delete", { id, pending });
 export const finishPendingDeletes = () =>

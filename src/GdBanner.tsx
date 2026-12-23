@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useBannerPick } from "./gdBannerPick";
 import { fileUrl, type Clip, type GdLevelSummary } from "./api";
 import { useGameIcons } from "./GameIcons";
+import type { Faces } from "./GdDifficulty";
 import { plural } from "./format";
 import { hardestBeaten } from "./gdLevelSort";
 import { useGdProfile, useTypedName } from "./gdProfile";
@@ -13,6 +14,7 @@ export function GdBanner({
   clips,
   levels,
   total,
+  faces,
   onWatch,
 }: {
   page: "levels" | "challenges";
@@ -20,12 +22,17 @@ export function GdBanner({
   clips: Clip[];
   levels: GdLevelSummary[];
   total: number;
+  /** The game's pictures, for the totals. */
+  faces: Faces | null;
   onWatch: (clip: Clip) => void;
 }) {
   const { icon } = useGameIcons();
   const picture = useBannerPick(clips, page);
   const gameIcon = icon(clips[0]?.game ?? null);
   const profile = useGdProfile();
+  // The cube's picture, as the measure for all of them.
+  const [cube, setCube] = useState(0);
+  const [, setLoaded] = useState(0);
   // The game's hardest is over every level, so it is only for the main page.
   const hardest = (page === "levels" && profile?.hardest) || hardestBeaten(levels)?.level.name;
   const counted = plural(levels.length, page === "challenges" ? "challenge" : "level");
@@ -43,29 +50,57 @@ export function GdBanner({
         </button>
       )}
       <div className="gd-card">
+        {profile?.name ? <span className="gd-card-name">{profile.name}</span> : <PlayerName />}
+        {profile && (profile.stars !== null || profile.moons !== null) && (
+          <span className="gd-card-stats">
+            <Total name="Stars" count={profile.stars} picture={faces?.Stars} />
+            <Total name="Moons" count={profile.moons} picture={faces?.Moons} />
+          </span>
+        )}
         {profile && profile.iconPaths.length > 0 ? (
           <span className="gd-card-icons">
-            {profile.iconPaths.map((path) => (
-              <img key={path} src={fileUrl(path)} alt="" />
+            {profile.iconPaths.map((path, i) => (
+              // The game reuses the file names, so its write time is part of the address.
+              <img
+                key={path}
+                src={`${fileUrl(path)}?v=${profile.updatedMs}`}
+                alt=""
+                onLoad={(e) => (i === 0 ? setCube(e.currentTarget.naturalWidth) : setLoaded((n) => n + 1))}
+                ref={(img) => {
+                  if (img && cube && img.naturalWidth) img.style.width = `${(img.naturalWidth * CUBE_WIDTH) / cube}px`;
+                }}
+              />
             ))}
           </span>
         ) : (
           gameIcon && <img className="gd-card-icon" src={gameIcon} alt="" />
         )}
-        <div className="gd-card-text">
-          {profile?.name ? <span className="gd-card-name">{profile.name}</span> : <PlayerName />}
-          {hardest && (
-            <span>
-              Hardest beaten: <strong>{hardest}</strong>
-            </span>
-          )}
-          <span className="gd-card-counts">
-            {levels.length > 0 && `${counted} · `}
-            {plural(total, "clip")}
+        {hardest && (
+          <span>
+            Hardest beaten: <strong>{hardest}</strong>
           </span>
-        </div>
+        )}
+        <span className="gd-card-counts">
+          {levels.length > 0 && `${counted} · `}
+          {plural(total, "clip")}
+        </span>
       </div>
     </section>
+  );
+}
+
+/** The cube's width on the card. The pictures are cut to what is drawn and share
+ *  one scale, whatever the game's texture quality, so the rest follow from it. */
+const CUBE_WIDTH = 50;
+
+/** A count with the game's picture for it, or its name without the game. */
+function Total({ name, count, picture }: { name: string; count: number | null; picture?: string }) {
+  if (count === null) return null;
+  return (
+    <span title={name}>
+      {count.toLocaleString()}
+      {picture ? <img src={fileUrl(picture)} alt={name} /> : ` ${name.toLowerCase()}`}
+    </span>
   );
 }
 

@@ -1,0 +1,251 @@
+// The player card: name, equipped icons and hardest demons, saved for ClipDeck
+// on this PC as gd-player.json, with a picture of each icon in gd-player\.
+#include "shared.hpp"
+#include <Geode/modify/MenuLayer.hpp>
+#include <chrono>
+#include <fstream>
+#include <set>
+#include <system_error>
+#include <vector>
+
+using namespace geode::prelude;
+
+namespace {
+
+struct Icon {
+    char const* name;
+    IconType type;
+    int id;
+};
+
+// The look the pictures on disk were drawn from; empty to draw them again.
+std::string g_drawn;
+
+std::string hex(ccColor3B c) {
+    return fmt::format("#{:02x}{:02x}{:02x}", c.r, c.g, c.b);
+}
+
+bool swapIn(std::filesystem::path const& aside, std::filesystem::path const& file) {
+    std::error_code ec;
+    std::filesystem::rename(aside, file, ec);
+    return !ec;
+}
+
+// The image cut down to what is drawn in it, with its colours no longer
+// premultiplied by alpha, which is what a PNG file holds. Every icon keeps the
+// same scale, so their sizes still compare. Null when there is nothing drawn.
+CCImage* trimmed(CCImage* source) {
+    int width = source->getWidth(), height = source->getHeight();
+    auto pixels = source->getData();
+    int left = width, top = height, right = -1, bottom = -1;
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            if (!pixels[(y * width + x) * 4 + 3]) continue;
+            left = std::min(left, x);
+            right = std::max(right, x);
+            top = std::min(top, y);
+            bottom = std::max(bottom, y);
+        }
+    }
+    if (right < 0) return nullptr;
+
+    int w = right - left + 1, h = bottom - top + 1;
+    std::vector<unsigned char> out(w * h * 4);
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            auto from = pixels + ((top + y) * width + left + x) * 4;
+            auto to = out.data() + (y * w + x) * 4;
+            int alpha = from[3];
+            for (int c = 0; c < 3; ++c) {
+                to[c] = alpha ? static_cast<unsigned char>(std::min(255, from[c] * 255 / alpha)) : 0;
+            }
+            to[3] = static_cast<unsigned char>(alpha);
+        }
+    }
+
+    auto image = new CCImage();
+    if (image->initWithImageData(out.data(), static_cast<int>(out.size()), CCImage::kFmtRawData, w, h, 8)) {
+        return image;
+    }
+    image->release();
+    return nullptr;
+}
+
+// One icon as the game draws it (texture packs included), on a clear background.
+bool drawIcon(Icon const& icon, ccColor3B primary, ccColor3B secondary, std::optional<ccColor3B> glow,
+              std::filesystem::path const& file) {
+    constexpr int SIZE = 100;
+    auto player = SimplePlayer::create(1);
+    player->updatePlayerFrame(icon.id, icon.type);
+    // Not setColors, which misses the robot's and spider's parts.
+    player->setColor(primary);
+    player->setSecondColor(secondary);
+    if (glow) player->setGlowOutline(*glow);
+    else player->disableGlowOutline();
+    player->setPosition({SIZE / 2.f, SIZE / 2.f});
+
+    auto target = CCRenderTexture::create(SIZE, SIZE);
+    if (!target) return false;
+    target->beginWithClear(0, 0, 0, 0);
+    player->visit();
+    target->end();
+
+    auto drawn = target->newCCImage(true);
+    if (!drawn) return false;
+    auto image = trimmed(drawn);
+    drawn->release();
+    if (!image) return false;
+    // Written aside and swapped in, like the card, so ClipDeck never loads half a
+    // picture. The name still ends in .png: that is how the format is chosen.
+    auto aside = file;
+    aside.replace_extension(".tmp.png");
+    bool saved = false;
+    // string() throws for a path the system code page can't spell, and an
+    // uncaught throw here would take the game down.
+    try {
+        saved = image->saveToFile(aside.string().c_str(), false);
+    } catch (std::system_error const&) {}
+    image->release();
+    return saved && swapIn(aside, file);
+}
+
+// The demon tiers from easiest to hardest; -1 for anything that isn't a demon.
+int demonTier(GJGameLevel* level) {
+    if (level->m_demon.value() <= 0) return -1;
+    switch (level->m_demonDifficulty) {
+        case 3: return 0;
+        case 4: return 1;
+        case 5: return 3;
+        case 6: return 4;
+        default: return 2;
+    }
+}
+
+// Every beaten demon of the highest tier beaten. The game doesn't order demons
+// within a tier, so ClipDeck picks the hardest by its own ranking.
+matjson::Value hardestBeaten() {
+    int best = -1;
+    std::string difficulty;
+    std::set<int> seen;
+    auto levels = matjson::Value::array();
+    auto consider = [&](GJGameLevel* level) {
+        if (!level || level->m_normalPercent.value() < 100) return;
+        int tier = demonTier(level);
+        if (tier < 0 || tier < best) return;
+        if (tier > best) {
+            best = tier;
+            difficulty = difficultyName(level);
+            seen.clear();
+            levels = matjson::Value::array();
+        }
+        if (!seen.insert(level->m_levelID.value()).second) return;
+        levels.push(matjson::makeObject({
+            {"level_id", level->m_levelID.value()},
+            {"level_name", level->m_levelName},
+            {"creator", level->m_creatorName},
+        }));
+    };
+
+    auto manager = GameLevelManager::get();
+    for (auto saved : {manager->m_onlineLevels, manager->m_dailyLevels, manager->m_gauntletLevels}) {
+        if (!saved) continue;
+        // Some of these lists are keyed by text and some by number.
+        for (auto key : CCArrayExt<CCObject*>(saved->allKeys())) {
+            auto text = typeinfo_cast<CCString*>(key);
+            auto level = text ? saved->objectForKey(text->getCString())
+                              : saved->objectForKey(static_cast<CCInteger*>(key)->getValue());
+            consider(static_cast<GJGameLevel*>(level));
+        }
+    }
+    // Clubstep, Theory of Everything 2 and Deadlocked: the built-in demons.
+    for (int id : {14, 18, 20}) consider(manager->getMainLevel(id, true));
+
+    if (best < 0) return nullptr;
+    return matjson::makeObject({{"difficulty", difficulty}, {"levels", levels}});
+}
+
+// Written aside and swapped in, so ClipDeck never reads half a file.
+void replaceFile(std::filesystem::path const& file, std::string const& text) {
+    auto aside = file;
+    aside += ".tmp";
+    {
+        std::ofstream out(aside);
+        out << text;
+        if (!out) return;
+    }
+    swapIn(aside, file);
+}
+
+} // namespace
+
+void savePlayerCard() {
+    auto game = GameManager::get();
+    auto primary = game->colorForIdx(game->m_playerColor.value());
+    auto secondary = game->colorForIdx(game->m_playerColor2.value());
+    std::optional<ccColor3B> glow;
+    if (game->m_playerGlow) glow = game->colorForIdx(game->m_playerGlowColor.value());
+
+    Icon const icons[] = {
+        {"cube", IconType::Cube, game->m_playerFrame.value()},
+        {"ship", IconType::Ship, game->m_playerShip.value()},
+        {"ball", IconType::Ball, game->m_playerBall.value()},
+        {"ufo", IconType::Ufo, game->m_playerBird.value()},
+        {"wave", IconType::Wave, game->m_playerDart.value()},
+        {"robot", IconType::Robot, game->m_playerRobot.value()},
+        {"spider", IconType::Spider, game->m_playerSpider.value()},
+        {"swing", IconType::Swing, game->m_playerSwing.value()},
+        {"jetpack", IconType::Jetpack, game->m_playerJetpack.value()},
+    };
+
+    auto dir = sharedDir();
+    std::error_code ec;
+    std::filesystem::create_directories(dir / "gd-player", ec);
+
+    auto look = hex(primary) + hex(secondary) + (glow ? hex(*glow) : "");
+    for (auto const& icon : icons) look += fmt::format(",{}", icon.id);
+    bool draw = look != g_drawn;
+    bool allDrawn = true;
+
+    auto pictures = matjson::makeObject({});
+    char const* mainIcon = "cube";
+    for (auto const& icon : icons) {
+        auto file = fmt::format("gd-player/{}.png", icon.name);
+        if (draw) allDrawn = drawIcon(icon, primary, secondary, glow, dir / file) && allDrawn;
+        pictures[icon.name] = matjson::makeObject({{"id", icon.id}, {"file", file}});
+        if (icon.type == game->m_playerIconType) mainIcon = icon.name;
+    }
+    if (draw && allDrawn) g_drawn = look;
+
+    using namespace std::chrono;
+    auto card = matjson::makeObject({
+        {"version", 1},
+        {"updated_ms", duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count()},
+        {"name", std::string(game->m_playerName)},
+        // The totals the in-game profile shows.
+        {"stars", GameStatsManager::get()->getStat("6")},
+        {"moons", GameStatsManager::get()->getStat("28")},
+        {"main_icon", mainIcon},
+        {"colors", matjson::makeObject({
+            {"primary", hex(primary)},
+            {"secondary", hex(secondary)},
+            {"glow", glow ? matjson::Value(hex(*glow)) : matjson::Value(nullptr)},
+        })},
+        {"icons", pictures},
+        {"hardest", hardestBeaten()},
+    });
+    replaceFile(dir / "gd-player.json", card.dump(matjson::NO_INDENTATION));
+}
+
+// A new texture pack changes how the same icons look.
+$on_game(TexturesUnloaded) {
+    g_drawn.clear();
+}
+
+// The main menu comes up at start and after changing icons.
+class $modify(MenuLayer) {
+    bool init() {
+        if (!MenuLayer::init()) return false;
+        savePlayerCard();
+        return true;
+    }
+};

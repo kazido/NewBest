@@ -25,7 +25,7 @@ export function AddClipsDialog({
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
-    listClips({ sort: "date", ascending: false, search: "" }, null, true)
+    listClips({ sort: "date", ascending: false, search: "" }, null, true, true)
       .then((all) => setClips(all.filter((c) => !sameDir(dirOf(c.path), folder))))
       .catch((e) => setProblem(errorMessage(e)));
   }, [folder]);

@@ -2,8 +2,12 @@
 // Appends JSON lines to %LOCALAPPDATA%\ClipDeck\gd-attempts.jsonl:
 //   {"type":"attempt", ...}  one per finished attempt
 //   {"type":"capture", ...}  the attempt the player asked to clip (Capture button)
+// Both carry "samples": [[ms since start_ms, percent], ...], how far the attempt
+// was at each moment, about four a second. A gap over half a second (usually) means
+// the game was paused (lag can do it too). Left empty in platformer levels.
 // Reads gd-status.json from the same folder, which ClipDeck rewrites every
-// second, to show whether a capture would work.
+// second, to show whether a capture would work. player.cpp saves the player card.
+#include "shared.hpp"
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
@@ -12,11 +16,12 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
-#include <cstdlib>
-#include <filesystem>
+#include <condition_variable>
+#include <mutex>
 #include <fstream>
 #include <optional>
 #include <thread>
+#include <vector>
 
 using namespace geode::prelude;
 
@@ -30,7 +35,7 @@ static int64_t nowMs() {
 }
 
 // The difficulty as the game shows it: "Insane", "Extreme Demon", "Unrated Hard", ...
-static std::string difficultyName(GJGameLevel* level) {
+std::string difficultyName(GJGameLevel* level) {
     if (level->m_demon.value() > 0) {
         switch (level->m_demonDifficulty) {
             case 3: return "Easy Demon";
@@ -56,22 +61,59 @@ static std::string difficultyName(GJGameLevel* level) {
     return voted[(avg >= 0 && avg <= 5) ? avg : 0];
 }
 
-// The folder shared with ClipDeck.
-static std::filesystem::path sharedDir() {
-    wchar_t* base = nullptr;
-    size_t len = 0;
-    _wdupenv_s(&base, &len, L"LOCALAPPDATA");
-    auto dir = std::filesystem::path(base ? base : L".") / "ClipDeck";
-    free(base);
-    return dir;
+// Lines are written to the log by their own thread, so a slow disk never costs a
+// frame. One thread, so they stay in order.
+struct LogQueue {
+    std::mutex mutex;
+    std::condition_variable added;
+    std::string waiting;
+};
+
+static void writeLog(LogQueue* queue) {
+    auto dir = sharedDir();
+    while (true) {
+        std::string lines;
+        {
+            std::unique_lock lock(queue->mutex);
+            queue->added.wait(lock, [queue] { return !queue->waiting.empty(); });
+            lines.swap(queue->waiting);
+        }
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
+        std::ofstream out(dir / "gd-attempts.jsonl", std::ios::app);
+        out << lines;
+    }
 }
 
 static void appendLine(matjson::Value const& line) {
-    auto dir = sharedDir();
-    std::error_code ec;
-    std::filesystem::create_directories(dir, ec);
-    std::ofstream out(dir / "gd-attempts.jsonl", std::ios::app);
-    out << line.dump(matjson::NO_INDENTATION) << "\n";
+    // Never freed: the writer is still waiting on it when the game exits.
+    static LogQueue* queue = [] {
+        auto made = new LogQueue();
+        std::thread(writeLog, made).detach();
+        return made;
+    }();
+    auto text = line.dump(matjson::NO_INDENTATION) + "\n";
+    {
+        std::lock_guard lock(queue->mutex);
+        queue->waiting += text;
+    }
+    queue->added.notify_one();
+}
+
+// How often an attempt's progress is noted.
+constexpr int64_t SAMPLE_EVERY_MS = 250;
+
+// Where an attempt was, so long after it started.
+struct Sample {
+    int64_t ms;
+    float percent;
+};
+
+static matjson::Value sampleJson(Sample sample) {
+    auto pair = matjson::Value::array();
+    pair.push(sample.ms);
+    pair.push(std::round(sample.percent * 100.0) / 100.0);
+    return pair;
 }
 
 enum class ClipStatus { Closed, NotRecording, Ready };
@@ -104,24 +146,22 @@ static void watchStatus() {
     }
 }
 
-// The light and word in the top right corner, on every screen.
+// A faint line of text in the top right corner, on every screen. Kept to the very
+// top edge, above the game's own corner buttons and counters.
 class StatusIndicator : public CCNode {
-    CCDrawNode* m_dot = nullptr;
+    static constexpr float WIDTH = 110.f, HEIGHT = 7.f;
+
     CCLabelBMFont* m_label = nullptr;
     std::optional<ClipStatus> m_shown;
 
     bool init() override {
         if (!CCNode::init()) return false;
-        this->setContentSize({70.f, 10.f});
+        this->setContentSize({WIDTH, HEIGHT});
         this->setAnchorPoint({1.f, 1.f});
-        m_dot = CCDrawNode::create();
-        // The node already premultiplies its colours; blending by alpha again would darken the glow.
-        m_dot->setBlendFunc({GL_ONE, GL_ONE_MINUS_SRC_ALPHA});
-        this->addChild(m_dot);
         m_label = CCLabelBMFont::create("", "bigFont.fnt");
-        m_label->setScale(.22f);
+        m_label->setScale(.2f);
         m_label->setAnchorPoint({1.f, .5f});
-        m_label->setPosition({70.f, 5.f});
+        m_label->setPosition({WIDTH, HEIGHT / 2.f});
         this->addChild(m_label);
         this->schedule(schedule_selector(StatusIndicator::refresh), .25f);
         this->refresh(0.f);
@@ -134,41 +174,14 @@ class StatusIndicator : public CCNode {
         if (m_shown == status) return;
         m_shown = status;
 
-        char const* text = "ClipDeck closed";
-        ccColor3B color = {255, 80, 80};
-        if (status == ClipStatus::Ready) {
-            text = "Ready";
-            color = {90, 230, 110};
-        } else if (status == ClipStatus::NotRecording) {
-            text = "Not recording";
-            color = {255, 165, 50};
-        }
-        m_label->setString(text);
-        m_label->setColor(color);
-        m_dot->clear();
-        float textWidth = m_label->getContentSize().width * m_label->getScale();
-        this->drawLight({70.f - textWidth - 6.f, 5.f}, ccc4FFromccc3B(color));
-    }
-
-    // A round light with a soft glow: faint rings, adding up towards the middle.
-    void drawLight(CCPoint center, ccColor4F color) {
-        constexpr float RADIUS = 2.5f;
-        constexpr int GLOW_RINGS = 5;
-        for (int ring = GLOW_RINGS; ring > 0; --ring) {
-            this->drawCircle(center, RADIUS + ring * .7f, {color.r, color.g, color.b, .09f});
-        }
-        this->drawCircle(center, RADIUS, color);
-    }
-
-    // CCDrawNode's own dot comes out square in Geometry Dash.
-    void drawCircle(CCPoint center, float radius, ccColor4F color) {
-        constexpr int SIDES = 24;
-        CCPoint points[SIDES];
-        for (int i = 0; i < SIDES; ++i) {
-            float angle = i * 2.f * 3.14159265f / SIDES;
-            points[i] = CCPoint(center.x + radius * std::cos(angle), center.y + radius * std::sin(angle));
-        }
-        m_dot->drawPolygon(points, SIDES, color, 0.f, color);
+        bool ready = status == ClipStatus::Ready;
+        m_label->setString(
+            ready ? "Clipping ready"
+            : status == ClipStatus::Closed ? "Not clipping: ClipDeck closed"
+            : "Not clipping: not recording");
+        // Stronger when something is wrong.
+        m_label->setColor(ready ? ccColor3B{255, 255, 255} : ccColor3B{255, 120, 100});
+        m_label->setOpacity(ready ? 128 : 215);
     }
 
 public:
@@ -192,7 +205,7 @@ static void addIndicator() {
     if (overlay->getChildByID("clipdeck-status"_spr)) return;
     auto indicator = StatusIndicator::create();
     indicator->setID("clipdeck-status"_spr);
-    indicator->setLayoutOptions(AnchorLayoutOptions::create()->setAnchor(Anchor::TopRight)->setOffset({-3.f, -3.f}));
+    indicator->setLayoutOptions(AnchorLayoutOptions::create()->setAnchor(Anchor::TopRight)->setOffset({-2.f, -1.f}));
     overlay->addChild(indicator);
     overlay->updateLayout();
 }
@@ -218,13 +231,35 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         // What the attempt ever was: both can be switched off before it ends.
         bool practice = false;
         bool noclip = false;
+        std::vector<Sample> samples;
     };
+
+    void takeSample() {
+        auto f = m_fields.self();
+        if (!f->open || !m_level || m_level->isPlatformer()) return;
+        auto ms = nowMs() - f->start;
+        if (!f->samples.empty() && ms - f->samples.back().ms < SAMPLE_EVERY_MS) return;
+        f->samples.push_back({ms, this->getCurrentPercent()});
+    }
+
+    void postUpdate(float dt) {
+        PlayLayer::postUpdate(dt);
+        this->takeSample();
+    }
 
     matjson::Value describe(char const* result, int endPercent, int64_t endMs) {
         auto f = m_fields.self();
         bool practice = f->practice || m_isPracticeMode;
         bool startPos = m_startPosObject != nullptr || m_isTestMode;
+        auto samples = matjson::Value::array();
+        for (auto sample : f->samples) samples.push(sampleJson(sample));
+        // Where it ended, whenever the last sample was.
+        if (!f->samples.empty()) {
+            float percent = endPercent >= 100 ? 100.f : this->getCurrentPercent();
+            samples.push(sampleJson({endMs - f->start, percent}));
+        }
         return matjson::makeObject({
+            {"samples", samples},
             {"start_ms", f->start},
             {"end_ms", endMs},
             {"level_id", m_level->m_levelID.value()},
@@ -292,6 +327,8 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         f->practice = m_isPracticeMode;
         f->noclip = false;
         f->open = true;
+        f->samples.clear();
+        this->takeSample();
     }
 
     // Switching practice off restarts the level with it already off.
@@ -327,6 +364,8 @@ class $modify(LoggedPlayLayer, PlayLayer) {
     void onQuit() {
         if (m_fields->open) writeAttempt("quit", this->getCurrentPercentInt());
         appendLine(matjson::makeObject({{"type", "level_exit"}}));
+        // A first completion can change the hardest beaten.
+        savePlayerCard();
         PlayLayer::onQuit();
     }
 };

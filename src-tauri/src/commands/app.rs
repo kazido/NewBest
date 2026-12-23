@@ -3,7 +3,7 @@
 use clipdeck_core::library::PopupOptions;
 use clipdeck_core::sounds;
 use serde::Serialize;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -24,6 +24,14 @@ pub struct AppPrefs {
     start_with_windows: bool,
     /// A sound plays when ClipDeck opens.
     startup_sound: bool,
+}
+
+/// A font kept on this PC only, for a typeface ClipDeck must not ship:
+/// `fonts\bry.ttf` in the app's data folder. Empty when there is none.
+#[tauri::command]
+pub fn local_font(app: AppHandle) -> CommandResult<tauri::ipc::Response> {
+    let file = app.path().app_data_dir().map_err(|e| e.to_string())?.join("fonts").join("bry.ttf");
+    Ok(tauri::ipc::Response::new(std::fs::read(file).unwrap_or_default()))
 }
 
 /// The main window's page has drawn its first frame.

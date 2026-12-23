@@ -1,4 +1,5 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { localFont } from "./api";
 
 export type ThemeName =
   | "midnight" | "dash" | "black" | "nord" | "dracula" | "obsidian" | "mocha"
@@ -96,9 +97,28 @@ export function useFxQuality(): [FxQuality, (q: FxQuality) => void] {
   return [quality, set];
 }
 
-/** Fonts the person can choose to use everywhere, in place of each theme's own. All come with Windows. */
-export const FONTS: { key: string; label: string; stack: string }[] = [
+interface Font {
+  key: string;
+  label: string;
+  stack: string;
+  /** Headings, level names and big percentages only: too heavy for small text. */
+  headings?: boolean;
+  gold?: boolean;
+  /** Only offered when the file is on this PC. */
+  local?: boolean;
+}
+
+const GD = { stack: "Pusab, Geist, sans-serif", headings: true };
+const BRY = { stack: '"Bry Local", Geist, sans-serif', headings: true, local: true };
+
+/** Fonts the person can choose in place of each theme's own. Pusab comes with
+ *  ClipDeck and Bry is a local file; the rest come with Windows. */
+export const FONTS: Font[] = [
   { key: "theme", label: "Each theme's own", stack: "" },
+  { key: "gd", label: "Geometry Dash (headings)", ...GD },
+  { key: "gd-gold", label: "Geometry Dash, gold (headings)", ...GD, gold: true },
+  { key: "bry", label: "Bry Pack (headings)", ...BRY },
+  { key: "bry-gold", label: "Bry Pack, gold (headings)", ...BRY, gold: true },
   { key: "segoe", label: "Segoe UI", stack: '"Segoe UI Variable", "Segoe UI", sans-serif' },
   { key: "arial", label: "Arial", stack: "Arial, Helvetica, sans-serif" },
   { key: "calibri", label: "Calibri", stack: "Calibri, Candara, sans-serif" },
@@ -126,13 +146,37 @@ export function storedFont(): string {
 export function applyFont(key: string) {
   const root = document.documentElement;
   const font = FONTS.find((f) => f.key === key);
+  root.toggleAttribute("data-gold", font?.gold === true);
   if (!font || key === "theme") {
     delete root.dataset.font;
     root.style.removeProperty("--font-override");
   } else {
-    root.dataset.font = "custom";
+    root.dataset.font = font.headings ? "headings" : "custom";
     root.style.setProperty("--font-override", font.stack);
   }
+}
+
+let localFontLoad: Promise<boolean> | null = null;
+
+/** Make the local font usable, once per window. False when there is none. */
+export function loadLocalFont(): Promise<boolean> {
+  localFontLoad ??= localFont()
+    .then(async (bytes) => {
+      if (bytes.byteLength === 0) return false;
+      document.fonts.add(await new FontFace("Bry Local", bytes, { weight: "100 900" }).load());
+      return true;
+    })
+    .catch(() => false);
+  return localFontLoad;
+}
+
+/** The fonts that can be chosen on this PC. */
+export function useFontChoices(): Font[] {
+  const [hasLocal, setHasLocal] = useState(false);
+  useEffect(() => {
+    loadLocalFont().then(setHasLocal);
+  }, []);
+  return FONTS.filter((f) => !f.local || hasLocal || f.key === storedFont());
 }
 
 /** The font used everywhere, or "theme" to let each theme pick its own. */
