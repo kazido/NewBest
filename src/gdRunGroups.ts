@@ -26,6 +26,8 @@ export function groupRuns(clips: Clip[]): RunGroup[] {
   const fromZero: Run[] = [];
   const partial: Run[] = [];
   const other: Clip[] = [];
+  // Never a best, so never tucked or tucking: listed on their own.
+  const noclip: Run[] = [];
   for (const clip of clips) {
     const run = clip.run;
     const to = run?.result === "completed" ? 100 : (run?.endPercent ?? null);
@@ -35,15 +37,19 @@ export function groupRuns(clips: Clip[]): RunGroup[] {
     }
     const from = run.startPercent ?? (run.startPos ? null : 0);
     const whole = from === 0 && !run.startPos && !run.practice;
-    (whole ? fromZero : partial).push({ clip, from, to, practice: run.practice });
+    (run.noclip ? noclip : whole ? fromZero : partial).push({ clip, from, to, practice: run.practice });
   }
 
   const newestFirst = (a: Run, b: Run) => b.clip.createdAtMs - a.clip.createdAtMs;
-  fromZero.sort((a, b) => b.to - a.to || newestFirst(a, b));
+  const furthestFirst = (a: Run, b: Run) => b.to - a.to || newestFirst(a, b);
+  fromZero.sort(furthestFirst);
+  noclip.sort(furthestFirst);
+  const alone = (best: Clip): RunStack => ({ best, rest: [] });
   const groups: RunGroup[] = [
     { title: "Progress from 0", stacks: fromZero.length ? [{ best: fromZero[0].clip, rest: fromZero.slice(1).map((r) => r.clip) }] : [] },
     { title: "Start positions and practice", stacks: stackByRange(partial, newestFirst) },
-    { title: fromZero.length + partial.length > 0 ? "Other clips" : "Clips", stacks: other.map((best) => ({ best, rest: [] })) },
+    { title: "Noclip", stacks: noclip.map((r) => alone(r.clip)) },
+    { title: fromZero.length + partial.length + noclip.length > 0 ? "Other clips" : "Clips", stacks: other.map(alone) },
   ];
   return groups.filter((g) => g.stacks.length > 0);
 }

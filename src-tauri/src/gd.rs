@@ -198,6 +198,7 @@ fn link_to_level(app: &AppHandle, id: i64, level: GdLevel) {
         start_pos: false,
         result: None,
         new_best: false,
+        noclip: false,
     };
     if let Err(e) = library.set_gd_run(id, &run, now_ms()) {
         eprintln!("could not link clip {id} to its level: {e}");
