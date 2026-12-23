@@ -175,6 +175,30 @@ pub(crate) fn follow_moves(library: &Library, dir: &Path) -> Result<Vec<(i64, Pa
     Ok(moved)
 }
 
+/// Use the frame at `at_secs` as a clip's thumbnail, or with None go back to
+/// the automatic one.
+pub fn set_thumbnail(library: &Library, tools: &Tools, id: i64, at_secs: Option<f64>) -> Result<()> {
+    let clip = library.get(id)?.ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
+    // The very end of a file has no frame to take.
+    let last_ms = clip.duration_ms.saturating_sub(100);
+    let chosen_ms = at_secs.map(|secs| ((secs.max(0.0) * 1000.0) as u64).min(last_ms));
+    let thumb = match chosen_ms {
+        Some(ms) => library.thumbs_dir().join(thumbnail::chosen_name(id, ms)),
+        None => library.thumb_path(id),
+    };
+    let at = chosen_ms.map_or_else(|| thumbnail::pick_timestamp_secs(clip.duration_ms), |ms| ms as f64 / 1000.0);
+    thumbnail::generate(tools, Path::new(&clip.path), &thumb, at, thumbnail::DEFAULT_WIDTH)?;
+    // FFmpeg succeeds without writing anything when there is no frame there.
+    if !thumb.is_file() {
+        return Err(Error::ToolFailed { tool: "ffmpeg", message: "there is no picture at that moment".into() });
+    }
+    library.mark_ready(id, Some(&thumb))?;
+    if let Some(old) = clip.thumb_path.map(PathBuf::from).filter(|old| *old != thumb) {
+        let _ = std::fs::remove_file(old);
+    }
+    Ok(())
+}
+
 /// Probe one file, store it, and make its thumbnail. Returns the clip's id.
 pub(crate) fn index_one(
     library: &Library,
@@ -184,6 +208,17 @@ pub(crate) fn index_one(
 ) -> Result<i64> {
     let info = probe(tools, path)?;
     let id = library.upsert(&info, stamp.mtime_ms, stamp.created_ms)?;
+
+    // A frame the player picked outlives changes to the file, a trim included.
+    let picked = library
+        .get(id)?
+        .and_then(|c| c.thumb_path)
+        .map(PathBuf::from)
+        .filter(|t| thumbnail::chosen_at_ms(t).is_some() && t.is_file());
+    if let Some(thumb) = picked {
+        library.mark_ready(id, Some(&thumb))?;
+        return Ok(id);
+    }
 
     let thumb = library.thumb_path(id);
     let at = thumbnail::pick_timestamp_secs(info.duration_ms);

@@ -319,11 +319,36 @@ pub async fn clip_banner(app: AppHandle, state: State<'_, AppState>, id: i64) ->
             &tools,
             Path::new(&clip.path),
             clip.duration_ms,
+            clip.thumb_path.as_deref().and_then(|t| clipdeck_core::media::thumbnail::chosen_at_ms(Path::new(t))),
             library.thumbs_dir(),
             clip.id,
             clip.size_bytes,
         )?;
         Ok(path.to_string_lossy().into_owned())
+    })
+    .await
+}
+
+/// Take a clip's thumbnail from `at_secs`, or with none go back to the automatic one.
+#[tauri::command]
+pub async fn set_clip_thumbnail(app: AppHandle, state: State<'_, AppState>, id: i64, at_secs: Option<f64>) -> CommandResult<Clip> {
+    let tools = state.tools(&app).map_err(|e| e.to_string())?;
+    let library = state.library.clone();
+    blocking(move || {
+        clipdeck_core::scan::set_thumbnail(&library, &tools, id, at_secs)?;
+        library.get(id)?.ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))
+    })
+    .await
+}
+
+/// The Level Thumbnails picture of a GD level, fetched on first use. None if it
+/// has none or the service can't be reached just now.
+#[tauri::command]
+pub async fn gd_level_picture(state: State<'_, AppState>, level_id: i64) -> CommandResult<Option<String>> {
+    let dir = state.library.thumbs_dir().join("levels");
+    blocking(move || {
+        let path = clipdeck_core::gd_pictures::level_picture(&dir, level_id)?;
+        Ok(path.map(|p| p.to_string_lossy().into_owned()))
     })
     .await
 }

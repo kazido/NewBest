@@ -57,7 +57,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const [clips, setClips] = useState<Clip[] | null>(null);
   // The clips the front page's banner picks from, newest first. Kept while a
   // level page is open, so the banner is already there on the way back.
-  const [newest, setNewest] = useState<Clip[]>([]);
+  const [newest, setNewest] = useState<Clip[] | null>(null);
   const [faces, setFaces] = useState<Faces | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
@@ -132,6 +132,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
 
   const changeClip = (updated: Clip) => {
     setClips((all) => all && all.map((c) => (c.id === updated.id ? updated : c)));
+    setNewest((all) => all && all.map((c) => (c.id === updated.id ? updated : c)));
     onClipChange(updated);
     // "No level" lists by game, so a clip given another game has to drop off.
     if (page === "none") reload();
@@ -156,16 +157,16 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const challengeIds = new Set(overview.levels.filter((l) => l.level.challenge).map((l) => l.level.levelId));
     const levels = overview.levels.filter((l) => challengeIds.has(l.level.levelId) === challenges);
     const unlinked = challenges ? 0 : overview.unlinked;
-    const mine = newest.filter((c) => (c.run !== null && challengeIds.has(c.run.level.levelId)) === challenges);
+    const mine = (newest ?? []).filter((c) => (c.run !== null && challengeIds.has(c.run.level.levelId)) === challenges);
     const completions = mine.filter((c) => c.run && isCompletion(c.run)).slice(0, LATEST_COMPLETIONS);
-    const banner = mine.length > 0;
+    const banner = mine.length > 0 || levels.length > 0;
     const title = challenges ? "Challenges" : "Geometry Dash";
     // With only challenges, the main list stays, as it holds the way to them.
     const empty = challenges ? levels.length === 0 : overview.levels.length === 0 && unlinked === 0;
     return (
       <div className={banner ? "gd gd-home" : "gd"}>
         {banner ? (
-          <GdBanner page={challenges ? "challenges" : "levels"} clips={mine} />
+          <GdBanner page={challenges ? "challenges" : "levels"} clips={mine} levelIds={newest ? levels.map((l) => l.level.levelId) : []} />
         ) : (
           <header className="gd-head">
             <h1>{title}</h1>
@@ -205,7 +206,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               key={title}
               challenges={challenges}
               levels={levels}
-              clips={newest}
+              clips={newest ?? []}
               unlinked={unlinked}
               faces={faces}
               onOpenPage={onOpenPage}

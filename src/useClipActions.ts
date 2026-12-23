@@ -3,7 +3,7 @@ import { useMenu } from "./ContextMenu";
 import { useCopyClips, useNotice } from "./Notice";
 import { isGdClip } from "./gdLevelMatch";
 import { clipName } from "./format";
-import { errorMessage, renameClip, revealInFolder, setFavorite, type Clip } from "./api";
+import { errorMessage, hasPickedThumbnail, renameClip, revealInFolder, setClipThumbnail, setFavorite, type Clip } from "./api";
 import type { Selection } from "./useClipSelection";
 
 /** What every clip tile can do: the right-click menu, F2 / Delete, favorite and rename in place. */
@@ -47,6 +47,17 @@ export function useClipActions(
       { label: clip.favorite ? "Remove favorite" : "Favorite", onClick: toggleFavorite, divider: true },
       { label: "Rename", onClick: startRename, hint: "F2" },
       { label: isSelected ? "Deselect" : "Select", onClick: () => selection.toggle(clip) },
+      // The frame is picked on the video, so this opens the clip.
+      {
+        label: "Change thumbnail…",
+        onClick: () => {
+          onOpen(clip);
+          notify("Pause on the frame you want, then right-click the video.");
+        },
+      },
+      ...(hasPickedThumbnail(clip)
+        ? [{ label: "Reset thumbnail", onClick: () => setClipThumbnail(clip.id, null).then(onChange).catch((err) => notify(errorMessage(err), "bad")) }]
+        : []),
       { label: "Move to…", onClick: () => selection.askMove(clip) },
       ...(isGdClip(clip) ? [{ label: clip.run ? "Change level…" : "Set level…", onClick: () => selection.askLevel(clip) }] : []),
       ...(clip.run ? [{ label: selection.marked(clip) ? "Remove noclip mark" : "Mark as noclip", onClick: () => selection.toggleNoclip(clip) }] : []),

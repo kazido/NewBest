@@ -1521,7 +1521,10 @@ impl Library {
             Ok((row.get(0)?, PathBuf::from(row.get::<_, String>(1)?), row.get(2)?, PathBuf::from(row.get::<_, String>(3)?)))
         })?;
         let mut all: Vec<(i64, PathBuf, u64, PathBuf)> = rows.collect::<rusqlite::Result<_>>()?;
-        all.retain(|(id, _, _, thumb)| *thumb != self.thumb_path(*id));
+        // A frame the player picked stays.
+        all.retain(|(id, _, _, thumb)| {
+            *thumb != self.thumb_path(*id) && crate::media::thumbnail::chosen_at_ms(thumb).is_none()
+        });
         Ok(all)
     }
 

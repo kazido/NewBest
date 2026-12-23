@@ -33,6 +33,19 @@ pub fn pick_timestamp_secs(duration_ms: u64) -> f64 {
     duration_ms as f64 / 2000.0
 }
 
+/// Marks the file name of a thumbnail whose frame the player picked.
+const CHOSEN_MARK: &str = "-at";
+
+/// The file name of a thumbnail picked at `at_ms`.
+pub fn chosen_name(clip_id: i64, at_ms: u64) -> String {
+    format!("{clip_id}{CHOSEN_MARK}{at_ms}.jpg")
+}
+
+/// Where in the clip a picked thumbnail was taken; None for an automatic one.
+pub fn chosen_at_ms(thumb: &Path) -> Option<u64> {
+    thumb.file_stem()?.to_str()?.split_once(CHOSEN_MARK)?.1.parse().ok()
+}
+
 /// Write one frame of `input`, taken at `at_secs`, to `output` as a JPEG.
 pub fn generate(
     tools: &Tools,
@@ -229,16 +242,22 @@ fn remove_older(dir: &Path, clip_id: i64, suffix: &str) {
     }
 }
 
-/// The large banner frame for a clip, made on first use and kept in `dir`.
-pub fn banner(tools: &Tools, input: &Path, duration_ms: u64, dir: &Path, clip_id: i64, size_bytes: u64) -> Result<PathBuf> {
-    let path = dir.join(format!("{clip_id}-{size_bytes}{BANNER_SUFFIX}"));
+/// The large banner frame for a clip, made on first use and kept in `dir`: the
+/// frame picked for its thumbnail (`chosen_ms`), else the middle one.
+pub fn banner(tools: &Tools, input: &Path, duration_ms: u64, chosen_ms: Option<u64>, dir: &Path, clip_id: i64, size_bytes: u64) -> Result<PathBuf> {
+    let mark = chosen_ms.map_or_else(String::new, |ms| format!("{CHOSEN_MARK}{ms}"));
+    let path = dir.join(format!("{clip_id}-{size_bytes}{mark}{BANNER_SUFFIX}"));
     if !path.is_file() {
         // Also the pictures made the earlier ways, which are not used any more.
         for old in [BANNER_SUFFIX, "-banner.jpg", "-banner-full.jpg", "-banner-busy.jpg", "-art-busy.jpg", "-busy.txt"] {
             remove_older(dir, clip_id, old);
         }
         let width = format!("'min({BANNER_MAX_WIDTH},iw)'");
-        frame(tools, input, &path, pick_timestamp_secs(duration_ms), &width, 2)?;
+        // A trim may have left the clip shorter than the picked moment.
+        let at_secs = chosen_ms
+            .filter(|&ms| ms < duration_ms)
+            .map_or_else(|| pick_timestamp_secs(duration_ms), |ms| ms as f64 / 1000.0);
+        frame(tools, input, &path, at_secs, &width, 2)?;
     }
     Ok(path)
 }
@@ -259,6 +278,12 @@ mod tests {
         assert_eq!(colour([200, 200, 200]), None, "nor does grey");
         let [r, g, b] = colour([90, 0, 0]).unwrap();
         assert!(r > 180 && g == b && g < r, "a dim red comes out as a readable red: {r} {g} {b}");
+    }
+
+    #[test]
+    fn knows_a_picked_thumbnail_by_its_name() {
+        assert_eq!(chosen_at_ms(Path::new(&chosen_name(7, 12_500))), Some(12_500));
+        assert_eq!(chosen_at_ms(Path::new("7-mid.jpg")), None);
     }
 
     #[test]

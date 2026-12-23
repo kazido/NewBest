@@ -346,6 +346,12 @@ export const resetReviewed = () => invoke<void>("reset_reviewed");
 export const clipKeyframes = (id: number) => invoke<number[]>("clip_keyframes", { id });
 /** Path of the large banner frame for a clip (made on first use). */
 export const clipBanner = (id: number) => invoke<string>("clip_banner", { id });
+/** Takes the thumbnail from `atSecs`, or with null goes back to the automatic one. */
+export const setClipThumbnail = (id: number, atSecs: number | null) => invoke<Clip>("set_clip_thumbnail", { id, atSecs });
+/** Whether the player picked this clip's thumbnail. */
+export const hasPickedThumbnail = (clip: Clip) => /-at\d+\.jpg$/.test(clip.thumbPath ?? "");
+/** Path of a level's Level Thumbnails picture, or null. Only the level ID is sent. */
+export const gdLevelPicture = (levelId: number) => invoke<string | null>("gd_level_picture", { levelId });
 /** A picture of the clip's busiest moment, and how busy that is. */
 export const clipColor = (id: number) => invoke<[number, number, number] | null>("clip_colour", { id });
 export const exportTrim = (id: number, start: number, end: number, precise: boolean, keepOriginal: boolean) =>

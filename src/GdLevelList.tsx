@@ -86,7 +86,7 @@ export function GdLevelList({
 
       {shown.map(({ level, completions, bestPercent }) => (
         <button key={level.levelId} className="gd-row" onClick={() => onOpenPage(level.levelId)}>
-          <GdRowPicture clips={byLevel.get(level.levelId) ?? NO_CLIPS} />
+          <GdRowPicture levelId={level.levelId} clips={byLevel.get(level.levelId) ?? NO_CLIPS} />
           <span className="gd-row-rank">{level.aredlRank != null && `#${level.aredlRank}`}</span>
           <span className="gd-row-face">
             <Difficulty name={level.difficulty} faces={faces} />
@@ -118,6 +118,8 @@ export function GdLevelList({
           </span>
         </button>
       )}
+
+      {shown.some((s) => s.level.levelId > 0) && <p className="gd-list-none muted">Level pictures from Level Thumbnails</p>}
     </section>
   );
 }
