@@ -35,11 +35,18 @@ function hardestFirst({ level: a }: GdLevelSummary, { level: b }: GdLevelSummary
   return rank(a) - rank(b) || TIERS.indexOf(tierOf(a)) - TIERS.indexOf(tierOf(b)) || a.name.localeCompare(b.name);
 }
 
+export const isBeaten = ({ completions, bestPercent }: GdLevelSummary) => completions > 0 || bestPercent === 100;
+
+export function hardestBeaten(levels: GdLevelSummary[]): GdLevelSummary | undefined {
+  return levels.filter(isBeaten).sort(hardestFirst)[0];
+}
+
 export function shownLevels(levels: GdLevelSummary[], view: LevelListView): GdLevelSummary[] {
   const search = view.search.trim().toLowerCase();
   return levels
-    .filter(({ level, completions, bestPercent }) => {
-      const completed = completions > 0 || bestPercent === 100;
+    .filter((summary) => {
+      const { level } = summary;
+      const completed = isBeaten(summary);
       return (
         (search === "" || `${level.name} ${level.creator}`.toLowerCase().includes(search)) &&
         (view.tiers.length === 0 || view.tiers.includes(tierOf(level))) &&

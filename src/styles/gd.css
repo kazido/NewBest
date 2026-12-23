@@ -30,18 +30,28 @@
   content: ""; position: absolute; inset: 0; background: var(--bg);
   mask-image: linear-gradient(#000 55%, rgb(0 0 0 / 0.8) 74%, rgb(0 0 0 / 0.4) 89%, transparent);
 }
-.gd-hero-text { position: absolute; z-index: 1; left: var(--gd-gutter); bottom: 40px; max-width: 560px; color: #f2f2f2; }
-.gd-hero h1 { margin: 4px 0 8px; font-size: 56px; line-height: 1.02; font-weight: 600; letter-spacing: -0.03em; font-size-adjust: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gd-hero-sub { display: flex; align-items: center; gap: 8px; margin: 0; color: rgb(242 242 242 / 0.75); }
-.gd-hero-sub img { width: 18px; height: 18px; border-radius: var(--radius); }
-.gd-hero-actions { display: flex; gap: 8px; margin-top: 20px; }
-.gd-hero-actions button { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border-radius: var(--radius-lg); font-weight: 500; border: none; }
-.gd-hero-primary { background: #f2f2f2; color: #111; }
-.gd-hero-primary:hover:not(:disabled) { background: #fff; }
-.gd-hero-actions button:active:not(:disabled) { transform: scale(0.98); }
-.gd-hero-actions button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.gd-head { margin: 0 0 24px; }
-.gd-head h1 { font-size: 28px; line-height: 1.2; font-weight: 600; margin: 0 0 6px; }
+/* The picture is one big button; the player's card sits on it. */
+.gd-hero-play { position: absolute; inset: 0; width: 100%; padding: 0; border: none; border-radius: 0; background: transparent; }
+.gd-hero-play:hover:not(:disabled) { background: transparent; }
+.gd-hero-play:focus-visible { outline: none; }
+/* Drawn on the card, which the picture's shading does not cover. */
+.gd-hero-play:focus-visible ~ .gd-card { outline: 2px solid #fff; outline-offset: 2px; }
+.gd-hero::after { pointer-events: none; }
+.gd-card { position: absolute; z-index: 1; left: var(--gd-gutter); bottom: 40px; display: flex; align-items: center; gap: 16px; max-width: 560px; padding: 14px 20px 14px 14px; border-radius: var(--radius-lg); background: rgb(0 0 0 / 0.55); color: #f2f2f2; }
+.gd-card-icon { width: 64px; height: 64px; border-radius: var(--radius-lg); }
+.gd-card-text { display: grid; justify-items: start; gap: 2px; min-width: 0; }
+.gd-card-text > span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+.gd-card-name { padding: 0; font-family: var(--font-heading); font-size: 28px; line-height: 1.2; font-weight: 600; color: inherit; }
+.gd-card-name, .gd-card-name:hover:not(:disabled) { background: transparent; border-color: transparent; }
+.gd-card-name:hover:not(:disabled) { text-decoration: underline; }
+.gd-card-input { width: 260px; font-size: 20px; }
+.gd-card-counts { color: rgb(242 242 242 / 0.75); }
+.gd-hero-img { animation: gd-hero-in 0.35s ease; }
+@keyframes gd-hero-in { from { opacity: 0; } }
+:root[data-motion="off"] .gd-hero-img { animation: none; }
+@media (prefers-reduced-motion: reduce) { .gd-hero-img, .gd-group-toggle svg { animation: none; transition: none; } }
+.gd-head { position: relative; margin: 0 0 24px; }
+.gd-head h1 { padding-right: 48px; font-size: 28px; line-height: 1.2; font-weight: 600; margin: 0 0 6px; }
 .gd-head p { margin: 0; }
 .gd-empty { max-width: 520px; line-height: 1.6; }
 .gd-level-facts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; }
@@ -58,10 +68,15 @@
 .filter-wrap > .gd-tool { min-width: 36px; }
 .gd-tool .filter-count { margin: 0; }
 .gd-row {
+  position: relative; isolation: isolate; overflow: hidden;
   display: grid; grid-template-columns: 52px 42px minmax(0, 1fr) auto; align-items: center; gap: 12px;
   padding: 6px 14px 6px 8px; text-align: left; border-color: transparent; background: var(--panel-2);
 }
 .gd-row:hover:not(:disabled), .gd-row:focus-visible { background: var(--accent); border-color: transparent; color: var(--on-accent); }
+/* A faded shot from the level: full at the left, gone by the middle. */
+.gd-row-picture { position: absolute; z-index: -1; left: 0; top: 0; width: 55%; height: 100%; object-fit: cover; opacity: 0.45; pointer-events: none; mask-image: linear-gradient(to right, #000 25%, transparent); }
+.gd-row-rank, .gd-row-text { text-shadow: 0 1px 3px rgb(0 0 0 / 0.9); }
+.gd-row:is(:hover, :focus-visible) :is(.gd-row-rank, .gd-row-text) { text-shadow: none; }
 .gd-row-rank { font-family: var(--font-heading); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .gd-row-face { display: flex; justify-content: center; overflow: hidden; }
 .gd-row-face .gd-face { height: 34px; }
@@ -88,23 +103,36 @@
 /* A level's runs */
 .gd-group { margin: 0 0 28px; }
 .gd-group h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; display: flex; align-items: baseline; gap: 8px; }
-.gd-group-toggle { display: flex; align-items: baseline; gap: 8px; margin: 0 -8px; padding: 2px 8px; font: inherit; background: transparent; border-color: transparent; }
-.gd-group-toggle svg { align-self: center; transform: rotate(-90deg); }
-.gd-group-toggle[aria-expanded="true"] svg { transform: none; }
+/* A heading that opens its section: a soft wash on hover, no outline. */
+.gd-group-toggle { position: relative; isolation: isolate; display: flex; align-items: baseline; gap: 8px; margin: 0 -10px; padding: 4px 10px; font: inherit; }
+.gd-group-toggle, .gd-group-toggle:hover:not(:disabled) { background: transparent; border-color: transparent; }
+.gd-group-toggle::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--radius); background: linear-gradient(90deg, rgb(var(--accent-rgb) / 0.28), transparent); opacity: 0; transition: opacity 0.2s ease; }
+.gd-group-toggle:hover::before { opacity: 1; }
+.gd-group-toggle:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
+.gd-group-toggle svg { align-self: center; transition: rotate 0.25s ease, translate 0.2s ease; }
+.gd-group-toggle:hover svg { translate: 3px 0; }
+.gd-group-toggle[aria-expanded="true"] svg { rotate: 90deg; }
 
-/* New bests in order (GdTimeline.tsx) */
-.gd-timeline { margin: 0 0 28px; }
-.gd-timeline h2 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
-/* One row that scrolls, with equal steps, so the line always meets the next dot. */
-.gd-timeline ol { display: flex; overflow-x: auto; margin: 0; padding: 0; list-style: none; }
-.gd-timeline li { position: relative; flex: 0 0 112px; }
-/* The line from one dot to the next. */
-.gd-timeline li:not(:last-child)::after { content: ""; position: absolute; left: calc(50% + 9px); width: calc(100% - 18px); top: 33px; height: 2px; background: var(--border); }
-.gd-timeline button { display: grid; justify-items: center; gap: 4px; width: 100%; padding: 4px 8px; background: transparent; border-color: transparent; }
-.gd-timeline button:hover { background: var(--panel-2); }
-.gd-step-percent { font-family: var(--font-heading); font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; line-height: 20px; }
-.gd-step-percent.done { color: var(--good); }
-.gd-step-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--good); }
+/* A level's settings button (GdLevelMenu.tsx) */
+.gd-level-menu { position: absolute; top: 0; right: 0; }
+.gd-level-menu > .gd-tool { height: 36px; }
+
+/* New bests over time (GdTimeline.tsx) */
+.gd-graph { max-width: 900px; margin: 0 0 28px; }
+.gd-graph h2 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+.gd-graph-plot { position: relative; }
+.gd-graph svg { display: block; }
+.gd-graph text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.gd-graph-grid { stroke: var(--border); }
+.gd-graph-line { fill: none; stroke: var(--good); stroke-width: 2; stroke-linejoin: round; }
+/* A 24px target around a 10px dot. */
+.gd-dot { position: absolute; width: 24px; height: 24px; min-width: 0; padding: 0; translate: -50% -50%; background: transparent; }
+.gd-dot, .gd-dot:hover:not(:disabled) { background: transparent; border-color: transparent; }
+.gd-dot::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: var(--good); transition: scale 0.15s ease; }
+.gd-dot:hover::before, .gd-dot:focus-visible::before { scale: 1.5; }
+.gd-dot span { position: absolute; left: 50%; bottom: 100%; translate: -50% 4px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; }
+.gd-dot.done span { color: var(--good); }
+
 .gd-clips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 14px; }
 .gd-run { display: flex; flex-direction: column; cursor: pointer; border-radius: var(--radius-lg); }
 .gd-thumb {
@@ -159,7 +187,6 @@
 .gd-match.ok { color: var(--good); }
 .gd-match.warn { color: var(--warning); }
 button.gd-match { padding: 0; background: transparent; border: none; text-align: left; text-decoration: underline; }
-.gd-challenge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .gd-set-level { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .gd-set-level h2, .gd-set-level p { margin: 0; }
 .gd-set-level .gd-import-find { align-self: stretch; }
