@@ -14,7 +14,7 @@
 .cleanup-actions .keep:hover:not(:disabled) { background: var(--keep-hover); border-color: var(--keep-hover); }
 .cleanup-problem { padding: 6px 16px; }
 /* The setup and its looping picture sit together in the middle of wide windows */
-.cleanup-start { flex: 1; padding: 0 max(0px, calc((100% - 1680px) / 2)); background: var(--bg); user-select: text; display: flex; align-items: center; overflow-y: auto; }
+.cleanup-start { flex: 1; padding: 0 max(0px, calc((100% - 1680px) / 2)); background: var(--bg); user-select: text; display: flex; align-items: safe center; overflow-y: auto; }
 .cleanup-intro { flex: none; width: clamp(360px, 28%, 460px); padding: 36px 32px 36px 40px; }
 .mock-wrap { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 32px 40px; }
 @media (max-width: 900px) {
@@ -79,3 +79,8 @@
 @keyframes confetti-fall { 0% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 40px 105vh; rotate: 540deg; } }
 .picked-line { display: flex; align-items: center; gap: 10px; height: 22px; }
 .picked-line .link { font-size: 12px; }
+
+@media (max-height: 760px) {
+  .cleanup-actions { padding: 6px 16px; }
+  .cleanup-actions .big { padding: 8px 0; }
+}

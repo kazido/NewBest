@@ -52,6 +52,7 @@
 /* Level list (GdLevelList.tsx) */
 .gd-list { display: grid; gap: 4px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .gd-list-tools { display: flex; gap: 6px; margin-bottom: 6px; }
+.gd-list-tools .filter-pop { max-height: min(70vh, calc(100vh - 360px)); }
 .gd-list-tools > input { flex: 1; min-width: 0; }
 .gd-tool { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 36px; height: 100%; padding: 0 9px; }
 .gd-tool.on { border-color: var(--accent); color: var(--accent-bright); }
@@ -203,6 +204,7 @@
 .gd-run.practice .gd-tag { color: var(--practice); }
 
 /* Importer (GdImport.tsx) */
+.gd.gd-import { padding-bottom: 0; } /* the sticky bar sits flush at the bottom */
 .gd-import-session { margin: 0 0 24px; max-width: 1200px; }
 .gd-import-session-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 8px; }
 .gd-import-session-head h2 { font-size: 15px; font-weight: 600; margin: 0; display: flex; align-items: baseline; gap: 8px; }
