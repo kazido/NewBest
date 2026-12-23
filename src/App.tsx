@@ -35,6 +35,7 @@ import { NoticeProvider } from "./Notice";
 import { StorageView } from "./StorageView";
 import { CleanupView } from "./CleanupView";
 import { PlayerView } from "./PlayerView";
+import * as mpv from "./mpv";
 import { TitleBar } from "./TitleBar";
 import { useUiScale } from "./useUiScale";
 import { Backdrop } from "./Backdrop";
@@ -154,7 +155,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       // An open dialog handles its own Escape.
-      if (document.querySelector('.modal, [aria-modal="true"]')) return;
+      if (document.querySelector('.modal, [aria-modal="true"], dialog[open]')) return;
       const focused = document.activeElement;
       // First press in a text box or menu just leaves it.
       if (focused instanceof HTMLInputElement || focused instanceof HTMLSelectElement) {
@@ -285,6 +286,7 @@ export default function App() {
   useEffect(() => {
     const unlisten = onWindowHidden(() => {
       if (window.history.state?.place?.clipId != null) goUp();
+      else mpv.setPaused(true).catch(() => {}); // Cleanup plays without opening a clip
     });
     return () => void unlisten.then((off) => off());
   }, [goUp]);

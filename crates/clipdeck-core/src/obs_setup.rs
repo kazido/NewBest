@@ -166,13 +166,33 @@ pub fn apply(config: &ObsConfig, wanted: &Wanted) -> Result<Report, String> {
         }
     }
 
+    if let Err(e) = change(&mut socket, wanted, &mut report) {
+        if was_buffering {
+            let _ = request(&mut socket, "StartReplayBuffer", json!({}));
+        }
+        let _ = socket.close(None);
+        return Err(e);
+    }
+
+    // Start the buffer again (or for the first time).
+    if request(&mut socket, "StartReplayBuffer", json!({})).is_err() {
+        report.notes.push(
+            "OBS needs to be closed and opened again before the replay buffer can start. Use \"Open OBS\" in ClipDeck's Settings after closing it.".into(),
+        );
+    }
+    let _ = socket.close(None);
+    Ok(report)
+}
+
+/// The changes themselves, made while the replay buffer is stopped.
+fn change(socket: &mut Socket, wanted: &Wanted, report: &mut Report) -> Result<(), String> {
     // Picture size and frame rate.
-    let (base_w, base_h, out_w, out_h, fps) = video(&mut socket)?;
+    let (base_w, base_h, out_w, out_h, fps) = video(socket)?;
     let (want_w, want_h) = output_size(base_w, base_h);
     let want_fps = if fps >= 60 { fps } else { 60 };
     if (out_w, out_h) != (want_w, want_h) || fps != want_fps {
         request(
-            &mut socket,
+            socket,
             "SetVideoSettings",
             json!({ "outputWidth": want_w, "outputHeight": want_h, "fpsNumerator": want_fps, "fpsDenominator": 1 }),
         )?;
@@ -185,7 +205,7 @@ pub fn apply(config: &ObsConfig, wanted: &Wanted) -> Result<Report, String> {
     }
 
     // Replay buffer and where clips go.
-    let (mode, category) = mode_of(&mut socket);
+    let (mode, category) = mode_of(socket);
     let mut wants: Vec<(&str, String, &str)> = vec![
         ("RecRB", "true".into(), "Replay buffer: turned on"),
         ("RecRBTime", wanted.replay_seconds.to_string(), "Replay length"),
@@ -197,8 +217,8 @@ pub fn apply(config: &ObsConfig, wanted: &Wanted) -> Result<Report, String> {
         wants.push(("RecQuality", "HQ".into(), "Quality: high, medium file size"));
     }
     for (name, value, what) in wants {
-        if get_param(&mut socket, category, name).as_deref() != Some(value.as_str()) {
-            set_param(&mut socket, category, name, &value)?;
+        if get_param(socket, category, name).as_deref() != Some(value.as_str()) {
+            set_param(socket, category, name, &value)?;
             report.changes.push(if name == "RecRBTime" { format!("{what}: {} seconds", wanted.replay_seconds) } else { what.to_string() });
         }
     }
@@ -206,15 +226,7 @@ pub fn apply(config: &ObsConfig, wanted: &Wanted) -> Result<Report, String> {
         report.notes.push("OBS is in Advanced output mode. Its encoder and audio tracks were left as you have them.".into());
     }
 
-    // Start the buffer again (or for the first time).
-    match request(&mut socket, "StartReplayBuffer", json!({})) {
-        Ok(_) => {}
-        Err(_) => report.notes.push(
-            "OBS needs to be closed and opened again before the replay buffer can start. Use \"Open OBS\" in ClipDeck's Settings after closing it.".into(),
-        ),
-    }
-    let _ = socket.close(None);
-    Ok(report)
+    Ok(())
 }
 
 #[cfg(test)]

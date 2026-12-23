@@ -32,25 +32,6 @@ mod inside_tests {
     }
 }
 
-/// Every folder inside `root` (at any depth), sorted, with full paths.
-pub fn list_dirs(root: &Path) -> Vec<String> {
-    fn walk(dir: &Path, out: &mut Vec<String>) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let hidden = entry.file_name().to_string_lossy().starts_with('.');
-            if path.is_dir() && !hidden {
-                out.push(path.to_string_lossy().into_owned());
-                walk(&path, out);
-            }
-        }
-    }
-    let mut out = Vec::new();
-    walk(root, &mut out);
-    out.sort_by_key(|p| p.to_lowercase());
-    out
-}
-
 /// Make a folder called `name` inside `parent` (which must be `root` or inside it).
 /// An existing folder of that name is fine. Returns its path.
 pub fn create_folder(root: &Path, parent: &Path, name: &str) -> Result<PathBuf> {
@@ -82,7 +63,8 @@ pub fn move_clips(library: &Library, root: &Path, ids: &[i64], dest: &Path) -> R
         let extension = from.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
         let mut target = dest.join(format!("{stem}{extension}"));
         let mut copy = 2;
-        while target.exists() {
+        // A clip deleted outside ClipDeck still owns its path in the library.
+        while target.exists() || library.has_path(&target.to_string_lossy())? {
             target = dest.join(format!("{stem} ({copy}){extension}"));
             copy += 1;
         }

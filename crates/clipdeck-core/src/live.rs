@@ -112,6 +112,8 @@ struct Pending {
     first_seen: Instant,
     size: Option<u64>,
     unchanged_since: Instant,
+    /// When reading the finished file first failed.
+    failed_since: Option<Instant>,
 }
 
 struct Ingest {
@@ -143,6 +145,7 @@ impl Ingest {
                             first_seen: now,
                             size: None,
                             unchanged_since: now,
+                            failed_since: None,
                         },
                     );
                 }
@@ -165,13 +168,14 @@ impl Ingest {
             return true;
         }
         if file.unchanged_since.elapsed() < SETTLE || !writer_has_finished(path) {
-            return file.first_seen.elapsed() < GIVE_UP;
+            // Counted from the last growth, so a long recording isn't given up on.
+            return file.unchanged_since.elapsed() < GIVE_UP;
         }
 
         match self.add(path, file.app.as_ref()) {
             Ok(Some(event)) => on_event(event),
             Ok(None) => {}
-            Err(e) if file.first_seen.elapsed() < GIVE_UP => {
+            Err(e) if file.failed_since.get_or_insert_with(Instant::now).elapsed() < GIVE_UP => {
                 // Probably still being finalised; look again after a pause.
                 let _ = e;
                 file.unchanged_since = Instant::now();

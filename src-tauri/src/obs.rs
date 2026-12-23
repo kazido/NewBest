@@ -70,7 +70,12 @@ fn target(app: &AppHandle) -> Option<Target> {
 pub fn connect(app: &AppHandle) {
     let state = app.state::<AppState>();
     let mut slot = state.obs.lock().unwrap();
-    *slot = None; // close the previous connection first
+    // Close the previous connection first. Its worker is waited for elsewhere:
+    // it may be stuck on a hung OBS, or showing a popup that needs this thread.
+    if let Some(old) = slot.take() {
+        old.stop();
+        std::thread::spawn(move || drop(old));
+    }
 
     let Ok(settings) = state.library.obs_settings() else {
         return;
