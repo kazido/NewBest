@@ -768,6 +768,24 @@ pub async fn gd_faces(app: AppHandle, state: State<'_, AppState>) -> CommandResu
     .await
 }
 
+/// The groove of the game's progress bar, copied from the player's own install.
+/// None if the game isn't found.
+#[tauri::command]
+pub async fn gd_bar_art(state: State<'_, AppState>) -> CommandResult<Option<PathBuf>> {
+    let library = state.library.clone();
+    blocking(move || {
+        let game = library.game_programs()?.into_iter().find(|p| p.exe.eq_ignore_ascii_case(crate::gd::GAME_EXE));
+        let copy = icons_dir(&library).join("gd-bar.png");
+        if let Some(exe) = game.and_then(|g| g.path) {
+            let art = Path::new(&exe).with_file_name("Resources").join("slidergroove2-uhd.png");
+            // A copy made before still serves when this one fails.
+            let _ = std::fs::copy(art, &copy);
+        }
+        Ok(copy.is_file().then_some(copy))
+    })
+    .await
+}
+
 /// The clips of one level, or with no level the GD clips not linked to one.
 #[tauri::command]
 pub async fn gd_level_clips(state: State<'_, AppState>, level_id: Option<i64>) -> CommandResult<Vec<Clip>> {

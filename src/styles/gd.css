@@ -134,6 +134,11 @@
 .gd-cover-track button, .gd-cover-track button:hover:not(:disabled) { background: #7dff6b; }
 .gd-cover-track button:hover:not(:disabled) { background: #c4ffbb; }
 .gd-cover-track button:focus-visible { outline: 3px solid var(--accent-bright); outline-offset: -3px; }
+/* With the game installed, its own groove is laid over the fill. The picture is
+   drawn at half size: the pill is 21px of its 32, the opening 10px. */
+.gd-cover-groove.art { position: relative; height: 32px; box-sizing: border-box; padding: 11px 6px; border: none; border-radius: 0; background: none; box-shadow: none; }
+.gd-cover-groove.art .gd-cover-track { height: 10px; border: none; }
+.gd-cover-groove.art::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-style: solid; border-width: 0 16px; border-image: var(--groove) 0 32 fill stretch; }
 .gd-cover-percent { font-family: Pusab, var(--font-heading); font-size: 22px; font-style: italic; font-weight: 700; color: #fff; -webkit-text-stroke: 5px #000; paint-order: stroke fill; }
 /* The bulk actions take this place while clips are picked. */
 .gd:has(.sel-bar) > .gd-cover { visibility: hidden; }

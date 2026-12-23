@@ -204,6 +204,8 @@ export interface GdProfile {
   updatedMs: number;
 }
 export const gdProfile = () => invoke<GdProfile | null>("gd_profile");
+/** The game's progress bar picture, if the game is installed. */
+export const gdBarArt = () => invoke<string | null>("gd_bar_art");
 /** The clips of a level, or with null the GD clips not linked to one. */
 export const gdLevelClips = (levelId: number | null) => invoke<Clip[]>("gd_level_clips", { levelId });
 export const gdImport = () => invoke<{ rows: ImportRow[]; levels: GdLevel[] }>("gd_import");
