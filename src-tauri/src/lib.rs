@@ -56,6 +56,10 @@ pub fn run() {
             if let Some(dir) = &source_dir {
                 scope.allow_directory(dir, true)?;
             }
+            // The player's icons, as the mod draws them.
+            if let Some(dir) = clipdeck_core::gd::log_path().and_then(|log| Some(log.parent()?.join(clipdeck_core::gd_profile::ICON_DIR))) {
+                scope.allow_directory(dir, true)?;
+            }
 
             // Notification sounds live in a folder the user can add .wav files to.
             let sounds_dir = data_dir.join("sounds");
@@ -142,6 +146,10 @@ pub fn run() {
                 // then keep watching for new clips.
                 commands::library::spawn_scan(app.handle().clone());
                 live::start(app.handle());
+                // Half-made videos from a join a crash cut off.
+                if let Some(state) = app.try_state::<state::AppState>() {
+                    let _ = clipdeck_core::join_runs::clean_up(&state.library);
+                }
             }
             startup_log::mark(app.handle(), "setup finished");
             Ok(())
@@ -189,6 +197,8 @@ pub fn run() {
             commands::library::share_clip,
             commands::library::clip_filmstrip,
             commands::library::export_trim,
+            commands::join::join_clips,
+            commands::join::cancel_join,
             commands::library::rename_clip,
             commands::library::set_clip_game,
             commands::library::list_games,
@@ -205,9 +215,11 @@ pub fn run() {
             commands::app::get_app_prefs,
             commands::app::main_window_ready,
             commands::app::main_window_painted,
+            commands::app::local_font,
             commands::library::gd_overview,
             commands::library::gd_faces,
             commands::library::gd_level_clips,
+            commands::library::gd_profile,
             commands::library::gd_import,
             commands::library::gd_search,
             commands::library::gd_confirm_level,
@@ -236,6 +248,7 @@ pub fn run() {
         .run(|app, event| {
             // A cleanup round left open when the app closes deletes nothing.
             if let tauri::RunEvent::Exit = event {
+                commands::join::stop_for_exit();
                 gd::clear_status();
                 if let Some(state) = app.try_state::<state::AppState>() {
                     let _ = state.library.clear_pending_deletes();

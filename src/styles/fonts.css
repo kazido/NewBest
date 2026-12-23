@@ -12,3 +12,10 @@ h1, h2, h3, .cu-big, .cu-num, .age-size, .toast-title, .cu-round-name { font-fam
 
 :root[data-theme="dash"] { --font-heading: Pusab, Geist, "Segoe UI", sans-serif; }
 :root[data-font="custom"] { --font-body: var(--font-override); --font-heading: var(--font-override); font-size-adjust: 0.5; }
+
+/* A font for headings, level names and percentages only (Geometry Dash, Bry). */
+:root[data-font="headings"] { --font-heading: var(--font-override); font-synthesis: none; }
+:root[data-font="headings"] :is(.gd-row-best, .gd-best-label, .gd-percent, .gd-side-name, .gd-card strong, .titlebar span) { font-family: var(--font-heading); }
+/* :where keeps this weak, so hover and "complete" colors still win. */
+:root[data-gold] :where(h1, h2, h3, .toast-title, .gd-card-name, .gd-row-name, .gd-run-label:not(.done),
+  .gd-row-best:not(.done), :is(.gd-best:not(.gd-complete), .gd-side-row) .gd-best-label, .gd-side-name, .gd-card strong, .gd-percent:not(.done)) { color: var(--media-gold); }

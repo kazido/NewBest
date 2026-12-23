@@ -5,7 +5,7 @@ import { NewFolderDialog } from "./BulkActions";
 import { SelectionTools } from "./SelectionTools";
 import { AddClipsDialog } from "./MoveDialogs";
 import { FilterMenu } from "./FilterMenu";
-import { createFolder, listClips, listGames, listTagInfos, type Clip, type ClipQuery, type Folder } from "./api";
+import { createFolder, listClips, type Clip, type ClipQuery, type Folder } from "./api";
 import { Grid, type Item, type Section } from "./LibraryGrid";
 import { useClipSelection } from "./useClipSelection";
 import { plural } from "./format";
@@ -114,7 +114,7 @@ function useLatestClip(dir: string, enabled: boolean, refresh: unknown) {
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    listClips({ sort: "date", ascending: false, search: "" }, dir, true)
+    listClips({ sort: "date", ascending: false, search: "" }, dir, true, true)
       .then((all) => live && setFound({ dir, latest: all[0] ?? null }))
       .catch(() => live && setFound({ dir, latest: null }));
     return () => { live = false; };
@@ -127,12 +127,18 @@ export function Library(props: Props) {
   const { filters, onFiltersChange, onOrder } = props;
   const searching = query.search.trim() !== "";
   const folders = useMemo(() => searching ? [] : props.folders, [searching, props.folders]);
-  // The filter lists cover the whole library, not just the clips on this page.
+  // The filter lists cover the whole library, not just the clips on this page,
+  // and offer only what a clip in this tab has.
   const [games, setGames] = useState<string[]>([]);
   const [tags, setTags] = useState<string[]>([]);
   useEffect(() => {
-    listGames().then(setGames).catch(() => {});
-    listTagInfos().then((all) => setTags(all.filter((t) => t.clips > 0).map((t) => t.name))).catch(() => {});
+    listClips({ sort: "date", ascending: false, search: "" }, null, true, true)
+      .then((all) => {
+        const sorted = (names: string[]) => [...new Set(names)].sort((a, b) => a.localeCompare(b));
+        setGames(sorted(all.flatMap((c) => c.game ?? [])));
+        setTags(sorted(all.flatMap((c) => c.tags)));
+      })
+      .catch(() => {});
   }, [clips]);
   const inFolder = props.layout === "folders" && currentDir !== rootDir;
   const sections = useMemo(
