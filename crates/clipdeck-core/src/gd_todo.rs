@@ -93,7 +93,7 @@ impl Library {
     pub fn forget_unrated_leftovers(&self) -> Result<()> {
         self.conn().execute(
             "DELETE FROM gd_levels WHERE stars = 0 AND difficulty LIKE 'Unrated%'
-                AND own_best IS NULL AND own_ms IS NULL AND rating IS NULL AND youtube = ''
+                AND own_best IS NULL AND own_ms IS NULL AND rating IS NULL AND youtube = '' AND level_favorite = 0
                 AND working IS NULL AND beaten_date IS NULL AND attempts_fix = 0
                 AND level_id NOT IN (SELECT level_id FROM gd_runs)
                 AND level_id NOT IN (SELECT level_id FROM gd_todo)

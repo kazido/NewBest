@@ -233,6 +233,7 @@ pub struct GdLevelSummary {
     pub rating: Option<i64>,
     /// Your video of it; empty if none.
     pub youtube: String,
+    pub favorite: bool,
 }
 
 /// The Geometry Dash section's front page.
@@ -772,7 +773,8 @@ impl Library {
                     strftime('%Y-%m-%d', l.own_ms / 1000, 'unixepoch', 'localtime'),
                     COALESCE(MAX(CASE WHEN {dated} THEN c.created_at_ms END), l.own_ms),
                     l.rating, l.youtube,
-                    (SELECT MIN(position) FROM gd_todo t WHERE t.level_id = l.level_id) AS todo
+                    (SELECT MIN(position) FROM gd_todo t WHERE t.level_id = l.level_id) AS todo,
+                    l.level_favorite
              FROM gd_levels l
              LEFT JOIN (gd_shown r JOIN clips c ON c.id = r.clip_id AND {live}) ON r.level_id = l.level_id
              GROUP BY l.level_id
@@ -814,6 +816,7 @@ impl Library {
                     played_ms: row.get(19)?,
                     rating: row.get(20)?,
                     youtube: row.get(21)?,
+                    favorite: row.get(23)?,
                 };
                 Ok((todo, summary))
             })?
@@ -1103,6 +1106,11 @@ impl Library {
     }
 
     /// Choose "Working on" or "For fun" for a level.
+    pub fn set_gd_favorite(&self, level_id: i64, on: bool) -> Result<()> {
+        self.conn().execute("UPDATE gd_levels SET level_favorite = ?2 WHERE level_id = ?1", params![level_id, on])?;
+        Ok(())
+    }
+
     pub fn set_gd_working(&self, level_id: i64, on: bool) -> Result<()> {
         self.conn().execute("UPDATE gd_levels SET working = ?2 WHERE level_id = ?1", params![level_id, on])?;
         Ok(())
@@ -1901,7 +1909,7 @@ fn alias_of(tx: &rusqlite::Transaction, level: &GdLevel) -> Result<Option<GdLeve
 pub(crate) fn forget_unused_level(conn: &rusqlite::Connection, level_id: i64) -> Result<()> {
     conn.execute(
         "DELETE FROM gd_levels WHERE level_id = ?1 AND last_played_ms = 0
-            AND own_best IS NULL AND rating IS NULL AND youtube = ''
+            AND own_best IS NULL AND rating IS NULL AND youtube = '' AND level_favorite = 0
             AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)
             AND NOT EXISTS (SELECT 1 FROM gd_aliases WHERE target_id = ?1)
             AND NOT EXISTS (SELECT 1 FROM gd_todo WHERE level_id = ?1)",
@@ -1925,7 +1933,8 @@ fn carry_choices(tx: &rusqlite::Transaction, from: i64, to: i64) -> Result<()> {
                 ELSE COALESCE((SELECT attempts_fix FROM gd_levels WHERE level_id = ?1), 0) END,
             beaten_date = COALESCE(beaten_date, (SELECT beaten_date FROM gd_levels WHERE level_id = ?1)),
             rating = COALESCE(rating, (SELECT rating FROM gd_levels WHERE level_id = ?1)),
-            youtube = COALESCE(NULLIF(youtube, ''), (SELECT youtube FROM gd_levels WHERE level_id = ?1), '')
+            youtube = COALESCE(NULLIF(youtube, ''), (SELECT youtube FROM gd_levels WHERE level_id = ?1), ''),
+            level_favorite = MAX(level_favorite, COALESCE((SELECT level_favorite FROM gd_levels WHERE level_id = ?1), 0))
          WHERE level_id = ?2 AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)",
         params![from, to],
     )?;

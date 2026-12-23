@@ -95,6 +95,105 @@ struct PlayedLine {
     at_ms: i64,
 }
 
+/// Everything known about levels and which count as copies of which.
+struct Copies {
+    /// Each level with the one the game says it copies (0 for none).
+    known: BTreeMap<Key, (GdCopy, i64)>,
+    /// Copies linked, or unlinked, by hand.
+    links: HashMap<Key, i64>,
+    /// The levels the game names as copies of each online level.
+    by_original: HashMap<i64, Vec<Key>>,
+}
+
+impl Copies {
+    fn load(tx: &rusqlite::Transaction, save: &[SaveLevel]) -> Result<Copies> {
+        // Everything known about each level, from the save and the mod together.
+        let mut known: BTreeMap<Key, (GdCopy, i64)> = BTreeMap::new();
+        // The same online level can be in several of the save's lists, which
+        // would count twice; local levels that share a name really are several.
+        for s in save {
+            let (copy, original) = known.entry(Key::of(s.id, &s.name)).or_default();
+            fill(copy, s.id, &s.name, &s.creator);
+            copy.attempts = if s.id > 0 { copy.attempts.max(s.attempts) } else { copy.attempts + s.attempts };
+            if s.original != s.id {
+                *original = (*original).max(s.original);
+            }
+        }
+        let logged = tx
+            .prepare("SELECT source_id, name, creator, ms, attempts FROM gd_playtime")?
+            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?, r.get::<_, i64>(4)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        for (id, name, creator, ms, attempts) in logged {
+            let key = Key::of(id, &name);
+            // A local level the save no longer has was renamed or deleted:
+            // counting its attempts would count a renamed one twice.
+            let gone = id == 0 && !save.is_empty() && !known.contains_key(&key);
+            let (copy, _) = known.entry(key).or_default();
+            fill(copy, id, &name, &creator);
+            if !gone {
+                copy.attempts = copy.attempts.max(attempts);
+            }
+            copy.played_ms += ms;
+        }
+
+        // The save keeps few names of online levels: fill in those ClipDeck knows.
+        let mut name_of = tx.prepare("SELECT level_name FROM gd_levels WHERE level_id = ?1")?;
+        for (copy, _) in known.values_mut().filter(|(c, _)| c.name.is_empty() && c.source_id > 0) {
+            copy.name = name_of.query_row([copy.source_id], |r| r.get(0)).optional()?.unwrap_or_default();
+        }
+        drop(name_of);
+
+        let links: HashMap<Key, i64> = tx
+            .prepare("SELECT source_id, name, creator, target_id FROM gd_aliases")?
+            .query_map([], |r| {
+                let (id, name, creator): (i64, String, String) = (r.get(0)?, r.get(1)?, r.get(2)?);
+                Ok(((id, name, creator), r.get::<_, i64>(3)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?
+            .into_iter()
+            .map(|((id, name, creator), target)| {
+                let key = Key::of(id, &name);
+                // A copy linked before anything else is known about it.
+                let (copy, _) = known.entry(key.clone()).or_default();
+                fill(copy, id, &name, &creator);
+                (key, target)
+            })
+            .collect();
+
+        let mut by_original: HashMap<i64, Vec<Key>> = HashMap::new();
+        for (key, (_, original)) in known.iter().filter(|(_, (_, original))| *original > 0) {
+            by_original.entry(*original).or_default().push(key.clone());
+        }
+        Ok(Copies { known, links, by_original })
+    }
+}
+
+/// The levels counted as one with `level_id`, itself included, and whether the
+/// game (rather than a link by hand) said so.
+fn members(
+    level_id: i64,
+    own: &Key,
+    links: &HashMap<Key, i64>,
+    by_original: &HashMap<i64, Vec<Key>>,
+    refused: &HashSet<Key>,
+) -> HashMap<Key, bool> {
+    let linked = links.iter().filter(|(_, &target)| target == level_id).map(|(key, _)| key);
+    let mut members: HashMap<Key, bool> = linked.map(|key| (key.clone(), false)).collect();
+    members.insert(own.clone(), false);
+    let mut next: Vec<Key> = members.keys().cloned().collect();
+    // Copies of copies too: the game can name a copy as the original.
+    while let Some(key) = next.pop() {
+        let Key::Online(id) = key else { continue };
+        for copy in by_original.get(&id).into_iter().flatten() {
+            if !members.contains_key(copy) && !links.contains_key(copy) && !refused.contains(copy) {
+                members.insert(copy.clone(), true);
+                next.push(copy.clone());
+            }
+        }
+    }
+    members
+}
+
 impl Library {
     /// Take in the playtime the mod has logged since the last time.
     pub fn read_gd_playtime(&self, log: &Path) -> Result<()> {
@@ -148,6 +247,43 @@ impl Library {
         Ok(())
     }
 
+    /// Every level's total attempts, counted as on its own page. Levels
+    /// with none known are left out.
+    pub fn gd_attempts(&self, save: &[SaveLevel]) -> Result<HashMap<i64, i64>> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let Copies { known, links, by_original } = Copies::load(&tx, save)?;
+        let mut refused: HashMap<i64, HashSet<Key>> = HashMap::new();
+        let mut stmt = tx.prepare("SELECT target_id, source_id, name FROM gd_not_copies")?;
+        for row in stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, Key::of(r.get(1)?, &r.get::<_, String>(2)?))))? {
+            let (target, key) = row?;
+            refused.entry(target).or_default().insert(key);
+        }
+        let none = HashSet::new();
+        let mut stmt = tx.prepare("SELECT level_id, level_name, creator, attempts_fix FROM gd_levels")?;
+        let levels = stmt.query_map([], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?))
+        })?;
+        let mut totals = HashMap::new();
+        for level in levels {
+            let (id, name, creator, fix) = level?;
+            // A level known by name only could be any level of that name.
+            if id < 0 && creator.is_empty() {
+                continue;
+            }
+            let own = Key::of(id, &name);
+            let counted: i64 = members(id, &own, &links, &by_original, refused.get(&id).unwrap_or(&none))
+                .keys()
+                .filter_map(|key| known.get(key))
+                .map(|(copy, _)| copy.attempts)
+                .sum();
+            if counted > 0 || fix != 0 {
+                totals.insert(id, (counted + fix).max(0));
+            }
+        }
+        Ok(totals)
+    }
+
     /// A level's attempts and playtime with its copies, and likely copies not
     /// linked yet. `save` is what GD's save holds.
     pub fn gd_level_stats(&self, level_id: i64, save: &[SaveLevel]) -> Result<GdLevelStats> {
@@ -160,91 +296,23 @@ impl Library {
         }
         let fix: i64 = tx.query_row("SELECT attempts_fix FROM gd_levels WHERE level_id = ?1", [level_id], |r| r.get(0))?;
 
-        // Everything known about each level, from the save and the mod together.
-        let mut known: BTreeMap<Key, (GdCopy, i64)> = BTreeMap::new();
-        // The same online level can be in several of the save's lists, which
-        // would count twice; local levels that share a name really are several.
-        for s in save {
-            let (copy, original) = known.entry(Key::of(s.id, &s.name)).or_default();
-            fill(copy, s.id, &s.name, &s.creator);
-            copy.attempts = if s.id > 0 { copy.attempts.max(s.attempts) } else { copy.attempts + s.attempts };
-            if s.original != s.id {
-                *original = (*original).max(s.original);
-            }
-        }
-        let logged = tx
-            .prepare("SELECT source_id, name, creator, ms, attempts FROM gd_playtime")?
-            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?, r.get::<_, i64>(4)?)))?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        for (id, name, creator, ms, attempts) in logged {
-            let key = Key::of(id, &name);
-            // A local level the save no longer has was renamed or deleted:
-            // counting its attempts would count a renamed one twice.
-            let gone = id == 0 && !save.is_empty() && !known.contains_key(&key);
-            let (copy, _) = known.entry(key).or_default();
-            fill(copy, id, &name, &creator);
-            if !gone {
-                copy.attempts = copy.attempts.max(attempts);
-            }
-            copy.played_ms += ms;
-        }
-
-        // The save keeps few names of online levels: fill in those ClipDeck knows.
-        let mut name_of = tx.prepare("SELECT level_name FROM gd_levels WHERE level_id = ?1")?;
-        for (copy, _) in known.values_mut().filter(|(c, _)| c.name.is_empty() && c.source_id > 0) {
-            copy.name = name_of.query_row([copy.source_id], |r| r.get(0)).optional()?.unwrap_or_default();
-        }
-        drop(name_of);
-
-        let links: HashMap<Key, i64> = tx
-            .prepare("SELECT source_id, name, creator, target_id FROM gd_aliases")?
-            .query_map([], |r| {
-                let (id, name, creator): (i64, String, String) = (r.get(0)?, r.get(1)?, r.get(2)?);
-                Ok(((id, name, creator), r.get::<_, i64>(3)?))
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?
-            .into_iter()
-            .map(|((id, name, creator), target)| {
-                let key = Key::of(id, &name);
-                // A copy linked before anything else is known about it.
-                let (copy, _) = known.entry(key.clone()).or_default();
-                fill(copy, id, &name, &creator);
-                (key, target)
-            })
-            .collect();
+        let Copies { known, links, by_original } = Copies::load(&tx, save)?;
         let refused: HashSet<Key> = tx
             .prepare("SELECT source_id, name FROM gd_not_copies WHERE target_id = ?1")?
             .query_map([level_id], |r| Ok(Key::of(r.get(0)?, &r.get::<_, String>(1)?)))?
             .collect::<rusqlite::Result<_>>()?;
 
         let own = Key::of(level.level_id, &level.name);
-        let mut members: HashSet<Key> = HashSet::from([own.clone()]);
-        let mut copies = Vec::new();
-        // Again until nothing is added: the game can name a copy as the original.
-        loop {
-            let before = members.len();
-            for (key, (copy, original)) in &known {
-                if members.contains(key) {
-                    continue;
-                }
-                let by_game = match links.get(key) {
-                    Some(&target) if target == level_id => false,
-                    Some(_) => continue,
-                    None if refused.contains(key) => continue,
-                    None if *original > 0 && members.contains(&Key::Online(*original)) => true,
-                    None => continue,
-                };
-                members.insert(key.clone());
-                copies.push(GdCopy { by_game, ..copy.clone() });
-            }
-            if members.len() == before {
-                break;
-            }
-        }
+        let members = members(level_id, &own, &links, &by_original, &refused);
+        let mut copies: Vec<GdCopy> = members
+            .iter()
+            .filter(|(key, _)| **key != own)
+            .filter_map(|(key, &by_game)| known.get(key).map(|(copy, _)| GdCopy { by_game, ..copy.clone() }))
+            .collect();
 
         let (mut suggestions, mut others): (Vec<GdCopy>, Vec<GdCopy>) = (Vec::new(), Vec::new());
         for (key, (copy, _)) in &known {
-            if members.contains(key) || links.contains_key(key) || copy.attempts == 0 {
+            if members.contains_key(key) || links.contains_key(key) || copy.attempts == 0 {
                 continue;
             }
             // A "no" stops the suggestion; linking by hand stays possible.
@@ -257,7 +325,7 @@ impl Library {
         let own_stats = known.get(&own).map(|(c, _)| c.clone()).unwrap_or_default();
         let played_ms = own_stats.played_ms + copies.iter().map(|c| c.played_ms).sum::<i64>();
         let counted = own_stats.attempts + copies.iter().map(|c| c.attempts).sum::<i64>();
-        copies.sort_by_key(|c| std::cmp::Reverse(c.attempts));
+        copies.sort_by_key(|c| (std::cmp::Reverse(c.attempts), c.source_id, c.name.clone()));
         Ok(GdLevelStats {
             attempts: (counted > 0 || fix != 0).then(|| (counted + fix).max(0)),
             known: true,

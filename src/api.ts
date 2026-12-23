@@ -124,6 +124,7 @@ export interface GdLevelSummary {
   rating: number | null;
   /** Your video of it; empty if none. */
   youtube: string;
+  favorite: boolean;
 }
 
 /** The Geometry Dash section's front page. */

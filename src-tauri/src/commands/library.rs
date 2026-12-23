@@ -927,6 +927,25 @@ pub async fn gd_set_working(state: State<'_, AppState>, level_id: i64, on: bool)
 }
 
 #[tauri::command]
+pub async fn gd_set_favorite(state: State<'_, AppState>, level_id: i64, on: bool) -> CommandResult<()> {
+    let library = state.library.clone();
+    blocking(move || library.set_gd_favorite(level_id, on)).await
+}
+
+/// Each level's total attempts, for the level list.
+#[tauri::command]
+pub async fn gd_attempts(state: State<'_, AppState>) -> CommandResult<HashMap<i64, i64>> {
+    let library = state.library.clone();
+    blocking(move || {
+        if let Some(log) = clipdeck_core::gd::log_path() {
+            library.read_gd_playtime(&log)?;
+        }
+        library.gd_attempts(&gd_save_levels())
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn gd_set_noclip(state: State<'_, AppState>, clip_ids: Vec<i64>, on: bool) -> CommandResult<()> {
     let library = state.library.clone();
     blocking(move || library.set_gd_noclip(&clip_ids, on)).await
