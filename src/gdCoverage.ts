@@ -22,7 +22,7 @@ export function coveredParts(clips: Clip[]): Part[] {
     const [from, to] = [cuts[i - 1], cuts[i]];
     const through = runs.filter((r) => r.from <= from && r.to >= to).map((r) => r.clip);
     if (through.length === 0) continue;
-    const last = parts.at(-1);
+    const last = parts[parts.length - 1];
     if (last && last.to === from && (to - from < SLIVER || last.to - last.from < SLIVER)) {
       last.to = to;
       last.clips = [...new Set([...last.clips, ...through])];
