@@ -389,44 +389,31 @@ pub fn find_obs(preferred: Option<&Path>) -> Option<PathBuf> {
 /// question from blocking an unattended start after a crash.
 /// `extra` are more options, e.g. ClipDeck's own OBS's (`own_obs::OwnObs::launch_args`).
 pub fn launch_obs(exe: &Path, extra: &[&str]) -> std::io::Result<()> {
+    // OBS only finds its own files when started from its folder.
     let folder = exe.parent().unwrap_or(Path::new("."));
+    let mut args = vec!["--startreplaybuffer", "--minimize-to-tray", "--disable-shutdown-check"];
+    args.extend_from_slice(extra);
+    // Never ask Windows to start it minimized: Windows then applies that to the
+    // first time the window is shown, behind OBS's back, and it stays blank.
+    // Should Windows refuse, the ordinary start below still gets OBS going.
     #[cfg(windows)]
-    {
-        let args = format!(
-            "--startreplaybuffer --minimize-to-tray --disable-shutdown-check {}",
-            extra.iter().map(|a| format!("\"{a}\"")).collect::<Vec<_>>().join(" ")
-        );
-        // Should Windows refuse, the ordinary start below still gets OBS going.
-        if cfg!(debug_assertions) && launch_outside_dev_job(exe, folder, &args).is_ok() {
-            return Ok(());
-        }
-        use std::os::windows::process::CommandExt;
-        // `/D` starts OBS in its own folder, which is where it finds its files.
-        let mut command = crate::media::tools::command(Path::new("cmd"));
-        command.raw_arg(format!("/C start \"\" /MIN /D \"{}\" \"{}\" {args}", folder.display(), exe.display()));
-        command.spawn().map(|_| ())
+    if cfg!(debug_assertions) && launch_outside_dev_job(exe, folder, &args).is_ok() {
+        return Ok(());
     }
-    #[cfg(not(windows))]
-    {
-        crate::media::tools::command(exe)
-            .current_dir(folder)
-            .args(["--startreplaybuffer", "--minimize-to-tray", "--disable-shutdown-check"])
-            .args(extra)
-            .spawn()
-            .map(|_| ())
-    }
+    crate::media::tools::command(exe).current_dir(folder).args(args).spawn().map(|_| ())
 }
 
 /// Under `tauri dev`, `cargo run` ends everything ClipDeck started when a code
 /// change restarts it, which would take OBS and its replay buffer along. So a
 /// development build asks Windows' management service to start OBS instead.
 #[cfg(windows)]
-fn launch_outside_dev_job(exe: &Path, folder: &Path, args: &str) -> std::io::Result<()> {
-    // 7: minimized, without taking the focus. The values go in through the
-    // environment, so no path needs quoting inside the script.
-    const SCRIPT: &str = "$ErrorActionPreference = 'Stop'; $window = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]7 }; \
+fn launch_outside_dev_job(exe: &Path, folder: &Path, args: &[&str]) -> std::io::Result<()> {
+    // The values go in through the environment, so no path needs quoting
+    // inside the script.
+    const SCRIPT: &str = "$ErrorActionPreference = 'Stop'; \
         exit (Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $env:CLIPDECK_RUN; \
-        CurrentDirectory = $env:CLIPDECK_RUN_IN; ProcessStartupInformation = $window }).ReturnValue";
+        CurrentDirectory = $env:CLIPDECK_RUN_IN }).ReturnValue";
+    let args = args.iter().map(|a| format!("\"{a}\"")).collect::<Vec<_>>().join(" ");
     let status = crate::media::tools::command(Path::new("powershell"))
         .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
         .env("CLIPDECK_RUN", format!("\"{}\" {args}", exe.display()))
@@ -529,12 +516,16 @@ pub fn open_obs(_own: &Path) -> OpenObs {
 /// because OBS still believes it is hidden and never draws it. So this acts as
 /// a click on OBS's tray icon, which works even with the icon removed
 /// (`obs_mark`).
+///
+/// With `only_in` the window's close button is also greyed out: closing quits
+/// OBS and stops the replay buffer. Minimize hides it again (File > Exit still
+/// quits).
 #[cfg(windows)]
 pub fn show_obs_window(only_in: Option<&Path>) -> bool {
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetForegroundWindow,
-        ShowWindowAsync, SW_RESTORE,
+        EnableMenuItem, EnumWindows, GetSystemMenu, GetWindowThreadProcessId, IsIconic,
+        IsWindowVisible, SetForegroundWindow, ShowWindowAsync, MF_GRAYED, SC_CLOSE, SW_RESTORE,
     };
 
     struct Search {
@@ -578,6 +569,9 @@ pub fn show_obs_window(only_in: Option<&Path>) -> bool {
         }
         if IsIconic(found) != 0 {
             ShowWindowAsync(found, SW_RESTORE);
+        }
+        if only_in.is_some() {
+            EnableMenuItem(GetSystemMenu(found, 0), SC_CLOSE, MF_GRAYED);
         }
         SetForegroundWindow(found);
         IsWindowVisible(found) != 0
