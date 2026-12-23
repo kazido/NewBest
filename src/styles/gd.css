@@ -128,7 +128,7 @@
 .gd-coverage h2 { display: flex; align-items: center; justify-content: space-between; min-height: 26px; font-size: 15px; font-weight: 600; margin: 0 0 6px; }
 .gd-coverage-all { padding: 2px 10px; font-size: 12px; font-weight: 400; }
 .gd-coverage-bar { position: relative; height: 18px; border-radius: var(--radius); background: var(--panel-2); overflow: hidden; }
-.gd-coverage-bar button { position: absolute; top: 0; bottom: 0; min-width: 0; padding: 0; border: none; border-left: 1px solid var(--bg); border-radius: 0; }
+.gd-coverage-bar button { position: absolute; top: 0; bottom: 0; min-width: 6px; padding: 0; border: none; border-left: 1px solid var(--bg); border-radius: 0; }
 .gd-coverage-bar button, .gd-coverage-bar button:hover:not(:disabled) { background: color-mix(in srgb, var(--good) calc(var(--strength) * 100%), var(--panel-2)); }
 .gd-coverage-bar button:hover:not(:disabled) { filter: brightness(1.25); }
 .gd-coverage-bar button.on { background: var(--accent-bright); }
