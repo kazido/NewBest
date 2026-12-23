@@ -26,6 +26,13 @@ pub enum Error {
     #[error("{0}")]
     Online(String),
 
+    /// A join that can't be done; the message is written for the player.
+    #[error("{0}")]
+    Join(String),
+
+    #[error("cancelled")]
+    Cancelled,
+
     #[error("database error: {0}")]
     Db(#[from] rusqlite::Error),
 

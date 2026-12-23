@@ -1253,7 +1253,9 @@ impl Library {
                 .ok()
                 .and_then(|rest| rest.components().next())
                 .filter(|_| Path::new(&path).parent() != Some(root))
-                .map(|c| c.as_os_str().to_string_lossy().into_owned());
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                // Where "Join runs" saves; not a game.
+                .filter(|folder| folder != crate::join_runs::FOLDER);
             let by_name = || {
                 let lower = file_name.to_lowercase();
                 known

@@ -273,6 +273,11 @@ export interface Shared {
 /** `audio` is "mix", "none", or the number of one track as text. */
 export const shareClip = (id: number, start: number, end: number, limitMb: number, audio: string) =>
   invoke<Shared>("share_clip", { id, start, end, limitMb, audio });
+/** Join clips, in order, into one new video. */
+export const joinClips = (ids: number[], name: string) => invoke<Clip>("join_clips", { ids, name });
+export const cancelJoin = () => invoke<void>("cancel_join");
+export const onJoinProgress = (handler: (fraction: number) => void): Promise<UnlistenFn> =>
+  listen<number>("join-progress", (e) => handler(e.payload));
 export const markPendingDelete = (id: number, pending: boolean) =>
   invoke<void>("mark_pending_delete", { id, pending });
 export const finishPendingDeletes = () =>
