@@ -2,6 +2,7 @@
 
 pub mod join;
 pub mod levels;
+pub mod percent;
 pub mod probe;
 pub mod share;
 pub mod strip;

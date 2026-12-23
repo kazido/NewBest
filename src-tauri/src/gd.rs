@@ -158,6 +158,15 @@ fn trim_to_attempt(app: &AppHandle, id: i64, c: &Capture, saved_at_ms: i64) -> R
     let new_id = clipdeck_core::scan::export_trim(&library, &tools, id, from, to, false, Some(&to_bin))
         .map_err(|e| e.to_string())?;
 
+    // Keep how far the attempt was at each moment, while it is known where the
+    // cut clip sits in time. A lossless cut starts early, so go by its end.
+    if let Ok(Some(cut)) = library.get(new_id) {
+        let end_ms = saved_at_ms - clip.duration_ms as i64 + (to * 1000.0) as i64;
+        if let Err(e) = clipdeck_core::gd_curve::keep_capture(&library, &cut, c, end_ms - cut.duration_ms as i64) {
+            eprintln!("could not keep the percentages of clip {new_id}: {e}");
+        }
+    }
+
     let run = c.run_label();
     if !c.level_name.is_empty() {
         let _ = library.set_title(new_id, &format!("{} {run}", c.level_name));

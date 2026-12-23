@@ -259,8 +259,21 @@ export interface Shared {
 /** `audio` is "mix", "none", or the number of one track as text. */
 export const shareClip = (id: number, start: number, end: number, limitMb: number, audio: string) =>
   invoke<Shared>("share_clip", { id, start, end, limitMb, audio });
-/** Join clips, in order, into one new video. */
-export const joinClips = (ids: number[], name: string) => invoke<Clip>("join_clips", { ids, name });
+/** Which percent of its level a clip shows at each moment. */
+export interface PercentCurve {
+  /** "mod": recorded by the game mod. "screen": read off the video. "none": unknown. */
+  source: "mod" | "screen" | "none";
+  /** [seconds into the clip, percent], both rising. */
+  points: [number, number][];
+}
+export const clipPercent = (id: number) => invoke<PercentCurve>("clip_percent", { id });
+/** One stretch of a new video. */
+export type JoinItem =
+  | { kind: "whole"; id: number }
+  | { kind: "stretch"; id: number; from: number; to: number; label: string }
+  | { kind: "gap"; text: string };
+/** Make one new video out of these, in order. */
+export const joinClips = (items: JoinItem[], name: string) => invoke<Clip>("join_clips", { items, name });
 export const cancelJoin = () => invoke<void>("cancel_join");
 export const onJoinProgress = (handler: (fraction: number) => void): Promise<UnlistenFn> =>
   listen<number>("join-progress", (e) => handler(e.payload));

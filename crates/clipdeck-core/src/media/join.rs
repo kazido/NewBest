@@ -23,14 +23,24 @@ const FINAL_SHARE: f64 = 0.15;
 const MAX_FPS: f64 = 360.0;
 const SOUND: &str = "sample_fmts=s16:sample_rates=48000:channel_layouts=stereo";
 
-/// One stretch of one clip.
-pub struct Part {
-    pub path: PathBuf,
-    /// Only these seconds of the clip, or all of it. A part cut this way is
-    /// always re-encoded, so the cut lands exactly (splicing runs by percent
-    /// will need this; "Join runs" takes whole clips).
-    pub range: Option<(f64, f64)>,
+/// One stretch of the new video.
+pub enum Part {
+    Clip {
+        path: PathBuf,
+        /// Only these seconds of the clip, or all of it. Cut this way, the
+        /// video is re-encoded, so the cut lands exactly.
+        range: Option<(f64, f64)>,
+        /// Shown in a corner for the first few seconds.
+        label: Option<String>,
+    },
+    /// A short title card with this text and no sound.
+    Card(String),
 }
+
+const CARD_SECONDS: f64 = 1.5;
+const LABEL_SECONDS: f64 = 3.0;
+/// Windows' own bold interface font, written the way a filter graph needs it.
+const FONT: &str = r"C\:/Windows/Fonts/segoeuib.ttf";
 
 /// What matters about one input.
 struct Input {
@@ -80,8 +90,7 @@ struct Stream {
     tags: std::collections::HashMap<String, String>,
 }
 
-fn read(tools: &Tools, part: &Part) -> Result<Input> {
-    let path = part.path.as_path();
+fn read(tools: &Tools, path: &Path, range: Option<(f64, f64)>) -> Result<Input> {
     if !path.is_file() {
         return Err(Error::FileNotFound(path.to_path_buf()));
     }
@@ -106,7 +115,7 @@ fn read(tools: &Tools, part: &Part) -> Result<Input> {
         .or(tagged)
         .or_else(|| number(&probe.format.duration))
         .ok_or_else(|| Error::BadProbeOutput(format!("no length for {}", path.display())))?;
-    let (start, seconds) = match part.range {
+    let (start, seconds) = match range {
         Some((from, to)) => {
             let from = from.clamp(0.0, seconds);
             let length = to.min(seconds) - from;
@@ -171,7 +180,7 @@ struct Target {
     fps: f64,
 }
 
-fn target(inputs: &[Input]) -> Target {
+fn target(inputs: &[&Input]) -> Target {
     let largest = inputs.iter().max_by_key(|i| u64::from(i.width) * u64::from(i.height));
     let (width, height) = largest.map_or((1920, 1080), |i| (i.width & !1, i.height & !1));
     let fastest = inputs
@@ -183,13 +192,24 @@ fn target(inputs: &[Input]) -> Target {
 }
 
 /// Turn one input into a piece. `target` is None when its video can be copied.
-fn piece_command(tools: &Tools, input: &Input, target: Option<&Target>, tracks: usize, seconds: f64) -> Command {
+fn piece_command(
+    tools: &Tools,
+    input: &Input,
+    target: Option<&Target>,
+    tracks: usize,
+    seconds: f64,
+    label: Option<&str>,
+) -> Command {
     let mut filters = Vec::new();
     if let Some(t) = target {
         let (w, h, rate) = (t.width, t.height, &t.rate);
         filters.push(format!(
             "[0:v:0]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,\
-             setsar=1,fps={rate},format=yuv420p[v]"
+             setsar=1,fps={rate},setpts=PTS-STARTPTS,format=yuv420p{}[v]",
+            label.map_or(String::new(), |file| format!(
+                ",drawtext=fontfile='{FONT}':textfile={file}:expansion=none:fontsize=h/28:fontcolor=white:\
+                 box=1:boxcolor=black@0.55:boxborderw=12:x=h/30:y=h-th-h/30:enable='lt(t,{LABEL_SECONDS})'"
+            ))
         ));
     }
     for track in 0..tracks {
@@ -210,16 +230,35 @@ fn piece_command(tools: &Tools, input: &Input, target: Option<&Target>, tracks: 
     if !filters.is_empty() {
         cmd.args(["-filter_complex", &filters.join(";")]);
     }
-    if target.is_some() {
-        cmd.args(["-map", "[v]", "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-t", &format!("{seconds:.6}")]);
+    if let Some(t_fps) = target.map(|t| t.fps) {
+        cmd.args(["-map", "[v]", "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-frames:v", &format!("{}", (seconds * t_fps).round())]);
     } else {
         cmd.args(["-map", "0:v:0", "-c:v", "copy"]);
     }
+    finish_piece(&mut cmd, tracks);
+    cmd
+}
+
+/// A title card shaped like the other pieces.
+fn card_command(tools: &Tools, t: &Target, tracks: usize, text_file: &str) -> Command {
+    let mut filters = vec![format!(
+        "color=c=black:s={}x{}:r={}:d={CARD_SECONDS},drawtext=fontfile='{FONT}':textfile={text_file}:\
+         expansion=none:fontsize=h/14:fontcolor=white:x=(w-tw)/2:y=(h-th)/2,setsar=1,format=yuv420p[v]",
+        t.width, t.height, t.rate
+    )];
+    filters.extend((0..tracks).map(|track| format!("anullsrc=r=48000:cl=stereo,atrim=0:{CARD_SECONDS},aformat={SOUND}[a{track}]")));
+    let mut cmd = command(&tools.ffmpeg);
+    cmd.args(["-filter_complex", &filters.join(";"), "-map", "[v]"]);
+    cmd.args(["-c:v", "libx264", "-preset", "fast", "-crf", "18"]);
+    finish_piece(&mut cmd, tracks);
+    cmd
+}
+
+fn finish_piece(cmd: &mut Command, tracks: usize) {
     for track in 0..tracks {
         cmd.args(["-map", &format!("[a{track}]")]);
     }
     cmd.args(["-c:a", "flac", "-strict", "-2", "-video_track_timescale", "90000", "-f", "mp4"]);
-    cmd
 }
 
 /// Run FFmpeg, reporting how many seconds of output it has written, and killing
@@ -272,25 +311,56 @@ pub fn join(
     cancel: &AtomicBool,
     progress: &dyn Fn(f64),
 ) -> Result<()> {
-    let inputs = parts.iter().map(|p| read(tools, p)).collect::<Result<Vec<_>>>()?;
-    let same_video = inputs.iter().all(|i| i.start.is_none() && i.shape == inputs[0].shape);
-    let target = (!same_video).then(|| target(&inputs));
+    let inputs = parts
+        .iter()
+        .map(|part| match part {
+            Part::Clip { path, range, .. } => read(tools, path, *range).map(Some),
+            Part::Card(_) => Ok(None),
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let clips: Vec<&Input> = inputs.iter().flatten().collect();
+    if clips.is_empty() {
+        return Err(Error::Join("There is nothing to join.".into()));
+    }
+    // Copying needs every piece to be a whole clip of one shape.
+    let plain = parts.iter().all(|p| matches!(p, Part::Clip { range: None, label: None, .. }));
+    let same_video = plain && clips.iter().all(|i| i.shape == clips[0].shape);
+    let target = (!same_video).then(|| target(&clips));
     // The clip with the most tracks names them.
-    let names = inputs.iter().map(|i| &i.tracks).rev().max_by_key(|t| t.len()).cloned().unwrap_or_default();
+    let names = clips.iter().map(|i| &i.tracks).rev().max_by_key(|t| t.len()).cloned().unwrap_or_default();
 
     // A re-encoded picture ends on a whole frame, and the sound must match it.
     let lengths: Vec<f64> = inputs
         .iter()
-        .map(|i| target.as_ref().map_or(i.seconds, |t| (i.seconds * t.fps).round() / t.fps))
+        .map(|input| {
+            let seconds = input.as_ref().map_or(CARD_SECONDS, |i| i.seconds);
+            target.as_ref().map_or(seconds, |t| (seconds * t.fps).round() / t.fps)
+        })
         .collect();
     let total: f64 = lengths.iter().sum();
     let whole = total * (1.0 + FINAL_SHARE);
 
     let mut list = String::new();
     let mut done = 0.0;
-    for (n, (input, &seconds)) in inputs.iter().zip(&lengths).enumerate() {
+    for (n, ((part, input), &seconds)) in parts.iter().zip(&inputs).zip(&lengths).enumerate() {
         let piece = work.join(format!("{n}.piece"));
-        let cmd = piece_command(tools, input, target.as_ref(), names.len(), seconds);
+        // Text goes through a file next to the pieces, so it never needs escaping.
+        let text_file = format!("{n}.txt");
+        let text = match part {
+            Part::Clip { label, .. } => label.as_deref(),
+            Part::Card(text) => Some(text.as_str()),
+        };
+        if let Some(text) = text {
+            std::fs::write(work.join(&text_file), text)?;
+        }
+        let mut cmd = match (input, target.as_ref()) {
+            (Some(input), target) => {
+                piece_command(tools, input, target, names.len(), seconds, text.map(|_| text_file.as_str()))
+            }
+            (None, Some(target)) => card_command(tools, target, names.len(), &text_file),
+            (None, None) => unreachable!("a card always means re-encoding"),
+        };
+        cmd.current_dir(work);
         run_watched(cmd, &piece, cancel, &mut |at| progress((done + at.min(seconds)) / whole))?;
         done += seconds;
         // Relative to the list, so no path ever needs escaping.
