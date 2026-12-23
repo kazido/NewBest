@@ -101,8 +101,8 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
     <div className="player-view">
       <div className="player-main">
         <header className="player-head">
-          <button onClick={onClose} title="Back to library (Esc)">
-            ← Library
+          <button onClick={onClose} title="Back (Esc)">
+            ← Back
           </button>
           <ClipEditor clip={clip} onChange={onChange} onManageTags={() => setManagingTags(true)} />
           <div className="head-actions">
@@ -219,7 +219,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
               </>
             )}
           </div>
-          <button className="viewer-close" onClick={onClose} title="Back to the library (Esc)" aria-label="Close clip">
+          <button className="viewer-close" onClick={onClose} title="Back (Esc)" aria-label="Close clip">
             ✕
           </button>
           </div>
