@@ -95,7 +95,7 @@ const CUBE_WIDTH = 50;
 
 /** A count with the game's picture for it, or its name without the game. */
 function Total({ name, count, picture }: { name: string; count: number | null; picture?: string }) {
-  if (count === null) return null;
+  if (count == null) return null; // also an app not yet restarted
   return (
     <span title={name}>
       {count.toLocaleString()}
