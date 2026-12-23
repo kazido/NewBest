@@ -92,7 +92,7 @@ export function progressTimeline(clips: Clip[], beatenDate: string | null = null
   const end = roughDateEndMs(beatenDate);
   const done = steps.find((s) => s.percent === 100);
   const before = steps.filter((s) => s.percent < 100 && s.ms <= end);
-  const ms = Math.max(roughDateMs(beatenDate), before.at(-1)?.ms ?? 0);
+  const ms = Math.max(roughDateMs(beatenDate), before[before.length - 1]?.ms ?? 0);
   return [...before, { clip: done?.clip, ms, percent: 100, date: formatRoughDate(beatenDate) }];
 }
 
