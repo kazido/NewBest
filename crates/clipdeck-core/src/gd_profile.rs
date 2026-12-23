@@ -79,9 +79,15 @@ pub fn read(dir: &Path, library: &Library) -> Option<Profile> {
     let hardest = file.hardest.and_then(|h| {
         h.levels
             .into_iter()
-            // The rest of a difficulty go by name, the same every time.
-            .min_by_key(|l| (library.aredl_rank(l.level_id).unwrap_or(i64::MAX), l.level_name.to_lowercase()))
-            .map(|l| l.level_name)
+            .map(|l| {
+                // The game doesn't always know the name of what was beaten.
+                let name = Some(l.level_name).filter(|n| !n.trim().is_empty()).or_else(|| library.gd_level_name(l.level_id));
+                (library.aredl_rank(l.level_id).unwrap_or(i64::MAX), name)
+            })
+            // The rest of a difficulty go by name, the same every time; a
+            // nameless one only when nothing else is left.
+            .min_by_key(|(rank, name)| (*rank, name.is_none(), name.as_ref().map(|n| n.to_lowercase())))
+            .and_then(|(_, name)| name)
     });
     Some(Profile { name: file.name.trim().to_owned(), icon_paths, hardest, stars: file.stars, moons: file.moons, updated_ms: file.updated_ms })
 }
@@ -113,6 +119,18 @@ mod tests {
         assert_eq!(profile.hardest.as_deref(), Some("Seven"));
         assert_eq!((profile.stars, profile.moons), (Some(12), None));
         assert_eq!(profile.icon_paths, vec![dir.join(ICON_DIR).join("cube.png"), dir.join(ICON_DIR).join("ship.png")]);
+
+        // A nameless level still wins on rank, under the demon list's name.
+        let entry = crate::aredl::Entry { level_id: 9, name: "Ninth".into(), two_player: false, rank: Some(3) };
+        library.set_aredl_ranks(&[entry], 0).unwrap();
+        let hardest = |levels: &str| {
+            std::fs::write(dir.join("gd-player.json"), format!(r#"{{"version":1,"hardest":{{"levels":[{levels}]}}}}"#)).unwrap();
+            read(&dir, &library).unwrap().hardest
+        };
+        let level = |id, name| format!(r#"{{"level_id":{id},"level_name":"{name}"}}"#);
+        assert_eq!(hardest(&format!("{},{}", level(7, "Seven"), level(9, ""))).as_deref(), Some("Ninth"));
+        assert_eq!(hardest(&format!("{},{}", level(8, ""), level(7, "Seven"))).as_deref(), Some("Seven"));
+        assert_eq!(hardest(&level(8, "")), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
