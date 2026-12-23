@@ -241,7 +241,7 @@ class $modify(LoggedPlayLayer, PlayLayer) {
             {"end_percent", endPercent},
             {"best_before", f->bestAtStart},
             {"result", result},
-            {"new_best", !practice && !startPos && !f->noclip && endPercent > f->bestAtStart},
+            {"new_best", !practice && !startPos && endPercent > f->bestAtStart},
         });
     }
 
@@ -312,7 +312,8 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         if (!m_player1) return;
         if (!m_player1->m_isDead) {
             // Hit something and lived: noclip. Not during the end animation.
-            if (m_fields->open && !m_levelEndAnimationStarted) m_fields->noclip = true;
+            // Both icons are checked: in dual mode the second one can be the one that died.
+            if (player && !player->m_isDead && m_fields->open && !m_levelEndAnimationStarted) m_fields->noclip = true;
             return;
         }
         writeAttempt("died", this->getCurrentPercentInt());
