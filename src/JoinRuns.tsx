@@ -1,4 +1,4 @@
-// "Join runs": pick a level's clips, put them in order, and make one video.
+// "Make level video": pick a level's clips, put them in order, and make one video.
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
@@ -14,8 +14,8 @@ const ROW = 52;
 
 type Mode = "bests" | "splice";
 const MODES: [Mode, string][] = [
-  ["bests", "One after another"],
-  ["splice", "Splice by percent"],
+  ["bests", "Best runs in order"],
+  ["splice", "Full level (0 to 100)"],
 ];
 
 /** The button on a level page that opens the dialog. */
@@ -24,7 +24,7 @@ export function JoinRunsButton({ clips, levelName }: { clips: Clip[]; levelName:
   return (
     <>
       <button className="join-open" onClick={() => setOpen(true)} disabled={clips.length === 0} title="Make one video out of this level's runs">
-        Join runs…
+        Make level video…
       </button>
       {open && createPortal(<JoinDialog clips={clips} levelName={levelName} onClose={() => setOpen(false)} />, document.body)}
     </>
@@ -94,9 +94,9 @@ function JoinDialog({ clips, levelName, onClose }: { clips: Clip[]; levelName: s
 
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div className="modal join" role="dialog" aria-modal="true" aria-label="Join runs">
-        <h2>Join runs</h2>
-        <p className="muted small">One new video, saved in your clips folder under Joined. Your clips stay as they are.</p>
+      <div className="modal join" role="dialog" aria-modal="true" aria-label="Make level video">
+        <h2>Make level video</h2>
+        <p className="muted small">Makes one video from this level's runs, saved in your clips folder under Joined. Your clips stay as they are.</p>
 
         <fieldset disabled={busy}>
           <div className="join-modes">
@@ -148,7 +148,7 @@ function JoinDialog({ clips, levelName, onClose }: { clips: Clip[]; levelName: s
         )}
         {done && (
           <p className="good small">
-            Made "{done.title}".{" "}
+            Level video made: "{done.title}".{" "}
             <button className="link" onClick={() => revealInFolder(done.path).catch(() => {})}>
               Show file
             </button>
@@ -166,7 +166,7 @@ function JoinDialog({ clips, levelName, onClose }: { clips: Clip[]; levelName: s
           </span>
           {busy ? (
             <>
-              <span className="muted small">{cancelling ? "Cancelling…" : `Making… ${Math.round(fraction * 100)}%`}</span>
+              <span className="muted small">{cancelling ? "Cancelling…" : `Making level video… ${Math.round(fraction * 100)}%`}</span>
               <button
                 disabled={cancelling}
                 onClick={() => {
@@ -183,7 +183,7 @@ function JoinDialog({ clips, levelName, onClose }: { clips: Clip[]; levelName: s
                 Close
               </button>
               <button className="primary" onClick={make} disabled={!ready}>
-                Make video
+                Make level video
               </button>
             </>
           )}
