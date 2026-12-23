@@ -41,7 +41,7 @@ export function ObsStatusPanel({ status, problem, onError, onSettings }: {
       : ready ? "Ready to clip" : "Replay buffer off";
 
   return (
-    <div className="obs" data-tour="obs" title={status.state === "disconnected" ? status.reason : undefined}>
+    <div className="obs" title={status.state === "disconnected" ? status.reason : undefined}>
       <div className="obs-line">
         <span className={ready ? "dot ready" : connected ? "dot idle" : "dot off"} />
         {label}

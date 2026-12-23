@@ -5,6 +5,9 @@ import { formatDate, formatRoughDate, roughDateMs } from "./format";
 
 export type LevelTab = "working" | "fun" | "beaten" | "all";
 
+/** What each tab is called, here only: the list, its menu and the Guide use these. */
+export const TAB_NAMES: Record<LevelTab, string> = { working: "In progress", fun: "Other", beaten: "Completed", all: "All" };
+
 export interface LevelListView {
   search: string;
   /** Difficulties ticked; none means all. */

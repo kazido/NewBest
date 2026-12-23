@@ -15,7 +15,7 @@ Windows may say **"Windows protected your PC"** because the installer isn't sign
 **More info**, then **Run anyway**.
 
 New Best needs Windows 10 or 11 and [OBS Studio](https://obsproject.com) (free). The first time you open
-New Best, its **Guide** sets OBS up for clipping in a few clicks and gives you a short tour.
+New Best, its **Guide** sets OBS up for clipping in a few clicks and shows how the app works.
 
 ## Screenshots
 

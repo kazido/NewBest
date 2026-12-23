@@ -1,20 +1,30 @@
 import { useCallback, useEffect, useState } from "react";
 import { localFont } from "./api";
+import { premium } from "./premiumThemes";
 
-export type ThemeName = "midnight" | "black" | "nord";
+/** Premium themes add their own names (see premiumThemes.ts). */
+export type ThemeName = string;
 
 /** Themes that were taken out, and the closest one that stayed. */
 const REPLACED: Record<string, ThemeName> = {
-  dash: "midnight", dracula: "midnight", storm: "black", 
+  dash: "midnight", dracula: "midnight", storm: "black", ...premium?.replaced,
 };
 
 export const THEME_GROUPS = ["Basic", "Premium"] as const;
 
-/** `tint` colors the theme's name in the lists. It is shown on every theme's menu, so keep it light. */
-export const THEMES: { key: ThemeName; label: string; group: (typeof THEME_GROUPS)[number]; tint: string }[] = [
+export interface ThemeEntry {
+  key: ThemeName;
+  label: string;
+  group: (typeof THEME_GROUPS)[number];
+  /** Colors the theme's name in the lists. It is shown on every theme's menu, so keep it light. */
+  tint: string;
+}
+
+export const THEMES: ThemeEntry[] = [
   { key: "midnight", label: "Midnight", group: "Basic", tint: "#dbe3ff" },
   { key: "black", label: "Black", group: "Basic", tint: "#ffffff" },
   { key: "nord", label: "Nord", group: "Basic", tint: "#a5d3e0" },
+  ...(premium?.themes ?? []),
 ];
 
 /** The themes as choices for a list. */

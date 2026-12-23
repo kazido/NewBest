@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { DEFAULT_UI_SCALE, UI_SCALES } from "./useUiScale";
 import { Select, type SelectOption } from "./Select";
+import { premium } from "./premiumThemes";
 import { useFontChoices, THEME_OPTIONS, type FxQuality, type ThemeName } from "./useTheme";
 import { assignGames, pickProgramFile, suggestGames, type GameSuggestion } from "./api";
 import { useGameIcons } from "./GameIcons";
@@ -171,7 +172,7 @@ export function SettingsView(props: Props) {
       <section hidden={props.page !== "app"}>
         <Heading>Display</Heading>
 
-        <Line label="Theme" hint="Colors for the whole app. Premium themes also have a special effect.">
+        <Line label="Theme" hint={premium?.themeHint ?? "Colors for the whole app."}>
           <Select value={props.theme} options={THEME_OPTIONS} onChange={props.onThemeChange} />
         </Line>
 
@@ -183,12 +184,11 @@ export function SettingsView(props: Props) {
           <Toggle checked={props.motion} onChange={props.onMotionChange} />
         </Line>
 
-        <Line
-          label="Effect quality"
-          hint="For the premium themes' moving backgrounds. High is the smoothest and adds a few extra touches. Balanced keeps the standard particles at 30 fps. Light is the easiest on your graphics card: only soft moving colors. Any of them drops to 30 fps while New Best is in the background, and New Best lowers the setting by itself if your computer struggles."
-        >
-          <Select value={props.fxQuality} options={FX_OPTIONS} onChange={props.onFxQualityChange} />
-        </Line>
+        {premium && (
+          <Line label="Effect quality" hint={premium.qualityHint}>
+            <Select value={props.fxQuality} options={premium.qualityOptions} onChange={props.onFxQualityChange} />
+          </Line>
+        )}
 
         <Line label="Interface size" hint="Or press Ctrl and + or -, or hold Ctrl and use the mouse wheel. Ctrl and 0 goes back to the default.">
           <Select
@@ -212,12 +212,6 @@ export function SettingsView(props: Props) {
     </div>
   );
 }
-
-const FX_OPTIONS: SelectOption<FxQuality>[] = [
-  { value: "high", label: "High (60 fps, extra particles)" },
-  { value: "balanced", label: "Balanced (30 fps, standard particles)" },
-  { value: "light", label: "Light (soft gradients only)" },
-];
 
 /** Windows' long-path prefix (\\?\C:\...) means nothing to a person; show the plain path. */
 const displayPath = (path: string) => path.replace(/^\\\\\?\\/, "");
@@ -912,7 +906,7 @@ function NumberBox(props: {
 const MODIFIER_KEYS = ["Control", "Alt", "Shift", "Meta"];
 
 /** "Alt+KeyZ" -> "Alt + Z" for display. */
-function prettyHotkey(hotkey: string): string {
+export function prettyHotkey(hotkey: string): string {
   if (!hotkey) return "None";
   return hotkey
     .split("+")

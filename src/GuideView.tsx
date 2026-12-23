@@ -1,11 +1,13 @@
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   applyObsSetup,
   errorMessage,
+  gdFaces,
+  getAppPrefs,
+  gdProfile,
   getObsSettings,
-  getObsStatus,
+  ownObsStatus,
   showObs,
-  onObsStatus,
   readObsSetup,
   setObsSettings,
   setStreamShare,
@@ -15,80 +17,131 @@ import {
   type ObsStatus,
   type StreamingInfo,
 } from "./api";
+import { APP_NAME } from "./appName";
+import type { Faces } from "./GdDifficulty";
+import { GuideTopics, type GuideLinks } from "./GuideTopics";
 import { Select } from "./Select";
 
-type Tab = "tour" | "obs" | "stream";
+type Tab = "setup" | "how" | "stream";
 const TABS: { key: Tab; label: string }[] = [
-  { key: "obs", label: "Set up OBS" },
-  { key: "tour", label: "Take the tour" },
+  { key: "setup", label: "Get set up" },
+  { key: "how", label: "How it works" },
   { key: "stream", label: "Streaming" },
 ];
 
-/** The welcome tour and the guided OBS setup. */
-export function GuideView({ onStartTour }: { onStartTour: () => void }) {
-  const [tab, setTab] = useState<Tab>("tour");
+// Kept while the app runs, so following a link and coming back stays on the same part.
+let lastTab: Tab = "setup";
+
+type Props = GuideLinks & { obsStatus: ObsStatus | null; folderChosen: boolean };
+
+/** First-run setup, then short visual topics about each part of the app. */
+export function GuideView(props: Props) {
+  const [tab, setTab] = useState<Tab>(lastTab);
+  const [faces, setFaces] = useState<Faces | null>(null);
+  const open = (next: Tab) => setTab((lastTab = next));
+  const [hotkey, setHotkey] = useState("Alt+Z");
+  useEffect(() => {
+    getAppPrefs().then((p) => setHotkey(p.hotkey)).catch(() => {});
+  }, []);
+  // The difficulty faces from the person's own game; without them the names show.
+  useEffect(() => {
+    gdFaces().then(setFaces).catch(() => setFaces({}));
+  }, []);
   return (
     <div className="guide">
-      <h1>Welcome to ClipDeck</h1>
-      <p className="muted">Get set up in a couple of minutes, then forget about it. ClipDeck keeps your clips tidy while OBS does the recording.</p>
+      <h1>Welcome to {APP_NAME}</h1>
+      <p className="muted">Your Geometry Dash progress, with the clips to go with it.</p>
       <div className="guide-tabs" role="tablist">
-        {TABS.map((t, i) => (
-          <Fragment key={t.key}>
-            {i > 0 && <span className="guide-tab-line" aria-hidden />}
-            <button role="tab" aria-selected={tab === t.key} className={tab === t.key ? "on" : ""} onClick={() => setTab(t.key)}>
-              <span className="guide-tab-num">{i + 1}</span>
-              {t.label}
-            </button>
-          </Fragment>
+        {TABS.map((t) => (
+          <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? "on" : ""} onClick={() => open(t.key)}>
+            {t.label}
+          </button>
         ))}
       </div>
-      {tab === "tour" && <TourIntro onStart={onStartTour} />}
-      {tab === "obs" && <ObsGuide onNext={() => setTab("tour")} />}
+      {tab === "setup" && <Setup {...props} onNext={() => open("how")} />}
+      {tab === "how" && <GuideTopics faces={faces} hotkey={hotkey} {...props} />}
       {tab === "stream" && <StreamGuide />}
     </div>
   );
 }
 
-function TourIntro({ onStart }: { onStart: () => void }) {
+function Check({ done, title, children }: { done: boolean | null; title: string; children: ReactNode }) {
   return (
-    <div className="guide-body">
-      <section className="tour-hero">
-        <div className="tour-hero-text">
-          <h2>See how it works</h2>
-          <p>A short walk around the app. ClipDeck points at each part and tells you what it does, in about a minute.</p>
-          <button className="primary" onClick={onStart}>
-            Start the tour
-          </button>
-        </div>
-        <LibrarySketch />
-      </section>
-    </div>
+    <section className="guide-check">
+      <span className={done ? "guide-state done" : "guide-state"}>{done === null ? "Checking\u2026" : done ? "\u2713 Done" : "To do"}</span>
+      <div>
+        <h3>{title}</h3>
+        {children}
+      </div>
+    </section>
   );
 }
 
-/** A small drawing of the library (clips filed under their games), so the tour card shows what it is about. */
-function LibrarySketch() {
-  const shelves = [
-    { game: "Rocket League", clips: 4 },
-    { game: "Minecraft", clips: 3 },
-  ];
+/** What has to be in place, and whether it is. */
+function Setup({ obsStatus, folderChosen, onClips, onSettings, onNext }: Props & { onNext: () => void }) {
+  // Whether the game's mod has been heard from; asked again while this is open.
+  const [mod, setMod] = useState<boolean | null>(null);
+  const [ownObs, setOwnObs] = useState<boolean | null>(null);
+  const ready = obsStatus?.state === "connected" && obsStatus.replayBufferActive;
+
+  useEffect(() => {
+    const look = () => void gdProfile().then((p) => setMod(p !== null)).catch(() => setMod(false));
+    look();
+    const timer = setInterval(look, 3000);
+    return () => clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    Promise.all([getObsSettings(), ownObsStatus()])
+      .then(([s, o]) => setOwnObs(s.own && o.installed))
+      .catch(() => setOwnObs(false));
+  }, []);
+
   return (
-    <div className="lib-sketch" aria-hidden>
-      <div className="lib-sketch-bar">
-        <span className="lib-sketch-search" />
-      </div>
-      {shelves.map((s) => (
-        <div key={s.game} className="lib-sketch-shelf">
-          <span className="lib-sketch-title">
-            {s.game} <span className="muted">{s.clips} clips</span>
-          </span>
-          <div className="lib-sketch-row">
-            {Array.from({ length: 4 }, (_, i) => (
-              <span key={i} className={i < s.clips ? "lib-sketch-clip" : "lib-sketch-clip empty"} />
-            ))}
-          </div>
-        </div>
-      ))}
+    <div className="guide-body">
+      <Check done={folderChosen} title="Choose where clips go">
+        <p>Every recording is saved in this folder.</p>
+        {!folderChosen && (
+          <button className="link" onClick={onClips}>
+            Choose a folder
+          </button>
+        )}
+      </Check>
+
+      <Check done={mod} title="Connect Geometry Dash">
+        <p>
+          {APP_NAME}'s Geode mod adds the <strong>Capture</strong> button to the pause menu and tells the app about your runs. It isn't in Geode's mod list yet. Once it is installed, open the game once.
+        </p>
+        <p className="muted small">Without it you can still add levels by hand and save clips with your save key.</p>
+      </Check>
+
+      <Check done={obsStatus === null ? null : ready} title="Set up OBS for clips">
+        {ownObs === null ? null : ownObs ? (
+          <>
+            <p>
+              {APP_NAME} records with its own OBS, already set up. <kbd>Alt</kbd>+<kbd>S</kbd> saves a clip.
+            </p>
+            <div className="guide-row">
+              {!ready && <button onClick={() => showObs().catch(() => {})}>Open OBS</button>}
+              <button className="link" onClick={() => onSettings("recording")}>
+                Recording settings
+              </button>
+            </div>
+          </>
+        ) : (
+          <p>
+            OBS is the free program that does the recording. Follow the steps below, or let {APP_NAME} set up its own copy in{" "}
+            <button className="link" onClick={() => onSettings("recording")}>
+              Recording settings
+            </button>
+            .
+          </p>
+        )}
+      </Check>
+      {ownObs === false && <ObsGuide status={obsStatus} />}
+
+      <button className="primary" onClick={onNext}>
+        Next: how it works
+      </button>
     </div>
   );
 }
@@ -123,7 +176,7 @@ function StreamGuide() {
     return (
       <div className="guide-body">
         <p>
-          ClipDeck clips with your installed OBS, so there is nothing extra to set up: press <strong>Start Streaming</strong> in OBS and keep clipping. Your clips have the same picture size and overlays as your
+          {APP_NAME} clips with your installed OBS, so there is nothing extra to set up: press <strong>Start Streaming</strong> in OBS and keep clipping. Your clips have the same picture size and overlays as your
           stream.
         </p>
       </div>
@@ -132,21 +185,21 @@ function StreamGuide() {
 
   return (
     <div className="guide-body">
-      <p>You can stream and clip at the same time. ClipDeck keeps clipping with its own OBS, and you stream with a second one.</p>
+      <p>You can stream and clip at the same time. {APP_NAME} keeps clipping with its own OBS, and you stream with a second one.</p>
       <ol className="steps">
         <li>
           <h3>Open your streaming OBS</h3>
           <p>
             Open OBS from the Start menu (install it from <strong>obsproject.com</strong> if you don't have it). If it says OBS is already running, choose <strong>Launch Anyway</strong>.
           </p>
-          {info.otherObsOpen ? <p className="good small">ClipDeck can see your streaming OBS is open.</p> : <p className="muted small">Not open yet.</p>}
+          {info.otherObsOpen ? <p className="good small">{APP_NAME} can see your streaming OBS is open.</p> : <p className="muted small">Not open yet.</p>}
         </li>
         <li>
           <h3>Check the picture and go live</h3>
           <p>
             Use your usual streaming scene and check the preview. If your game is black, restart the game. Then press <strong>Start Streaming</strong>.
           </p>
-          <p className="muted small">Leave this OBS's replay buffer off. Your save key keeps saving clips to ClipDeck.</p>
+          <p className="muted small">Leave this OBS's replay buffer off. Your save key keeps saving clips to {APP_NAME}.</p>
         </li>
       </ol>
       <label className="guide-row">
@@ -165,8 +218,8 @@ function StreamGuide() {
 
 const LENGTHS = [30, 60, 90, 120];
 
-function ObsGuide({ onNext }: { onNext: () => void }) {
-  const [status, setStatus] = useState<ObsStatus | null>(null);
+/** The guided setup of an OBS the person installed themselves. */
+function ObsGuide({ status }: { status: ObsStatus | null }) {
   const [password, setPassword] = useState("");
   const [port, setPort] = useState(4455);
   const [seconds, setSeconds] = useState(60);
@@ -177,15 +230,12 @@ function ObsGuide({ onNext }: { onNext: () => void }) {
   const connected = status?.state === "connected";
 
   useEffect(() => {
-    getObsStatus().then(setStatus).catch(() => {});
     getObsSettings()
       .then((s) => {
         setPassword(s.password);
         setPort(s.port);
       })
       .catch(() => {});
-    const unlisten = onObsStatus(setStatus);
-    return () => void unlisten.then((off) => off());
   }, []);
 
   const look = useCallback(() => {
@@ -227,7 +277,7 @@ function ObsGuide({ onNext }: { onNext: () => void }) {
   }
 
   return (
-    <div className="guide-body">
+    <>
       <ol className="steps">
         <li>
           <h3>Install OBS Studio</h3>
@@ -237,7 +287,7 @@ function ObsGuide({ onNext }: { onNext: () => void }) {
         </li>
 
         <li>
-          <h3>Let ClipDeck talk to OBS</h3>
+          <h3>Let {APP_NAME} talk to OBS</h3>
           <p>
             In OBS, open <strong>Tools → WebSocket Server Settings</strong>. Tick <strong>Enable WebSocket server</strong>, press <strong>Show Connect Info</strong>, and copy the
             password. Paste it here.
@@ -264,7 +314,7 @@ function ObsGuide({ onNext }: { onNext: () => void }) {
             <li>Turn on the replay buffer, which keeps the last moments of your game ready to save.</li>
             <li>Record at up to 1080p and 60 frames per second, which looks great and keeps clips a sensible size.</li>
             <li>Use high quality in the MKV format, which keeps clips safe even if OBS or your computer crashes.</li>
-            <li>Save clips straight into your ClipDeck folder.</li>
+            <li>Save clips straight into your clips folder.</li>
           </ul>
           <p className="muted small">Audio tracks and the rest of OBS are left exactly as you have them.</p>
           <div className="guide-row">
@@ -312,15 +362,12 @@ function ObsGuide({ onNext }: { onNext: () => void }) {
         <li>
           <h3>Try it</h3>
           <p>
-            Start a game, press your save key, and a <strong>Clip saved</strong> popup appears. The clip lands in your library, filed under the game. From now on ClipDeck can start OBS and the replay buffer for you
+            Start a game, press your save key, and a <strong>Clip saved</strong> popup appears. The clip lands under Clips, filed under the game. From now on {APP_NAME} can start OBS and the replay buffer for you
             whenever it opens.
           </p>
         </li>
       </ol>
       {problem && <p className="bad">{problem}</p>}
-      <button className="primary" onClick={onNext}>
-        Next: take the tour
-      </button>
-    </div>
+    </>
   );
 }

@@ -32,7 +32,7 @@ import { knownLevelColor, prepareLevelColors, useLevelAccent, type Color } from 
 import { GdColumns } from "./GdColumns";
 import { GdCoverageBar } from "./GdCoverageBar";
 import { coveredParts } from "./gdCoverage";
-import { isBeaten } from "./gdLevelSort";
+import { isBeaten, TAB_NAMES } from "./gdLevelSort";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { GdTimeline } from "./GdTimeline";
 import { groupRuns, progressTimeline, type RunGroup } from "./gdRunGroups";
@@ -376,8 +376,8 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   if (level) {
     if (!beaten && (level.clips > 0 || level.ownBest != null))
       switches.push({
-        label: "Working on",
-        hint: "Off lists it under For fun",
+        label: TAB_NAMES.working,
+        hint: `Off lists it under ${TAB_NAMES.fun}`,
         on: level.working,
         onChange: async (on) => void (await setWorking(level.level.levelId, on)),
       });
@@ -446,7 +446,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             {beaten && (
               <div className="gd-level-beaten">
                 <button className="gd-beaten" onClick={() => setEntering("date")} title="Change the date">
-                  {level.beatenDate ? `Beaten ${formatRoughDate(level.beatenDate)}` : "Add beaten date"}
+                  {level.beatenDate ? `Completed ${formatRoughDate(level.beatenDate)}` : "Add completion date"}
                 </button>
                 {known && <GdEnjoyment key={page} summary={level} onChange={reload} />}
               </div>

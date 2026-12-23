@@ -75,7 +75,7 @@ export function GdBeatenDate({
   return (
     <div className="modal-back" onMouseDown={onClose}>
       <form className="modal gd-progress" onSubmit={submit} onMouseDown={(e) => e.stopPropagation()}>
-        <h2>Beaten {level.name}</h2>
+        <h2>Completed {level.name}</h2>
         <GdDateInput key={beatenDate} value={date} onChange={setDate} />
         <div className="modal-actions">
           {beatenByHand && completions > 0 && ownBest !== 100 && (
