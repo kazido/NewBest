@@ -131,7 +131,10 @@ const MIGRATIONS: &[&str] = &[
     // 17: "Working on" (1) or "For fun" (0) chosen by hand; NULL goes by
     // whether the level has a run from 0
     "ALTER TABLE gd_levels ADD COLUMN working INTEGER;",
-    // 18: levels to beat next (source '' is added by hand, leaving room for the
+    // 18: the day a level was beaten, when set by hand: "2025", "2025-03" or
+    // "2025-03-14", or "" for none. NULL goes by the clips or the entry.
+    "ALTER TABLE gd_levels ADD COLUMN beaten_date TEXT;",
+    // 19: levels to beat next (source '' is added by hand, leaving room for the
     // game's own lists), and your rating and video of a level
     "ALTER TABLE gd_levels ADD COLUMN rating INTEGER;
     ALTER TABLE gd_levels ADD COLUMN youtube TEXT NOT NULL DEFAULT '';

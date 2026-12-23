@@ -17,9 +17,11 @@ import {
 } from "./api";
 import { GdAddLevel, GdProgress } from "./GdAddLevel";
 import { GdConfirmLevel } from "./GdConfirmLevel";
-import { formatDate, formatDuration, clipNameInLevel, formatRun, isCompletion, plural } from "./format";
+import { formatDate, formatDuration, formatRoughDate, clipNameInLevel, formatRun, isCompletion, plural } from "./format";
+import { GdAddVideo } from "./GdAddVideo";
 import { GdBanner } from "./GdBanner";
 import { Segmented } from "./FilterMenu";
+import { GdBeatenDate } from "./GdDate";
 import { GdPlayerBar } from "./GdPlayerBar";
 import { knownLevelColor, prepareLevelColors, useLevelAccent, type Color } from "./gdBannerPick";
 import { GdColumns } from "./GdColumns";
@@ -71,8 +73,9 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const [reloads, setReloads] = useState(0);
   const [opened, setOpened] = useState(rememberedOpen);
   const [accent, setAccent] = useState<{ page: number; color: Color | null } | null>(null);
-  // The dialog open: adding a level (listed, or to beat), or the progress of the one on the page.
-  const [entering, setEntering] = useState<"add" | "progress" | "todo" | null>(null);
+  // The dialog open: adding a level (listed, or to beat), or the progress, date
+  // or video of the one on the page.
+  const [entering, setEntering] = useState<"add" | "progress" | "todo" | "date" | "video" | null>(null);
 
   // On their own, so the first time (when they are made) never holds up the page.
   useEffect(() => {
@@ -132,7 +135,11 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const groups = useMemo(() => groupRuns(clips ?? []), [clips]);
 
   useLevelAccent(accent && accent.page === page ? accent.color : null);
-  const timeline = useMemo(() => (typeof page === "number" ? progressTimeline(clips ?? []) : []), [clips, page]);
+  const beatenDate = level?.beatenDate ?? null;
+  const timeline = useMemo(
+    () => (typeof page === "number" ? progressTimeline(clips ?? [], beatenDate) : []),
+    [clips, page, beatenDate],
+  );
 
   const sectionKey = (g: RunGroup) => `${page}:${g.title}`;
   const shownIn = (g: RunGroup) => (opened.has(sectionKey(g)) ? g.all : g.best);
@@ -175,7 +182,15 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const levels = overview.levels.filter((l) => challengeIds.has(l.level.levelId) === challenges);
     const unlinked = challenges ? 0 : overview.unlinked;
     const mine = (newest ?? []).filter((c) => (c.run !== null && challengeIds.has(c.run.level.levelId)) === challenges);
-    const completions = mine.filter((c) => c.run && isCompletion(c.run)).slice(0, LATEST_COMPLETIONS);
+    const completions = levels
+      .filter((l) => l.beatenDate)
+      .sort((a, b) => b.beatenDate!.localeCompare(a.beatenDate!))
+      .slice(0, LATEST_COMPLETIONS)
+      // The first video of it, which is the one the date is about.
+      .map((summary) => ({
+        summary,
+        clip: mine.filter((c) => c.run?.level.levelId === summary.level.levelId && isCompletion(c.run)).pop(),
+      }));
     const banner = mine.length > 0 || levels.length > 0;
     const title = challenges ? "Challenges" : "Geometry Dash";
     // With only challenges, the main list stays, as it holds the way to them.
@@ -289,11 +304,16 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               {[
                 level.clips > 0 && plural(level.clips, "clip"),
                 level.completions > 0 && plural(level.completions, "completion"),
-                level.ownMs != null && `${level.ownBest === 100 ? "Beaten" : `${level.ownBest}%`} ${formatDate(level.ownMs)}`,
+                level.ownMs != null && level.ownBest !== 100 && `${level.ownBest}% ${formatDate(level.ownMs)}`,
               ]
                 .filter(Boolean)
                 .join(" · ")}
             </span>
+            {isBeaten(level) && (
+              <button className="gd-beaten" onClick={() => setEntering("date")} title="Change the date">
+                {level.beatenDate ? `Beaten ${formatRoughDate(level.beatenDate)}` : "Add beaten date"}
+              </button>
+            )}
           </div>
         )}
         {level && level.level.levelId > 0 && <GdLevelExtras key={`extras-${page}`} summary={level} onChange={reload} />}
@@ -305,25 +325,28 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             onChange={(v) => setWorking(level.level.levelId, v === "working")}
           />
         )}
-        {level && <JoinRunsButton key={`join-${page}`} clips={clips ?? []} levelName={level.level.name} />}
-        {level && (
-          <GdLevelMenu
-            key={page}
-            challenge={level.level.challenge ?? false}
-            onChallenge={(on) =>
-              gdSetChallenge(level.level.levelId, on)
-                .then(reload)
-                .catch((err) => setProblem(errorMessage(err)))
-            }
-            onChangeLevel={clips && clips.length > 0 ? () => selectionTools.setToLevel(clips) : undefined}
-            onProgress={level.level.levelId > 0 ? () => setEntering("progress") : undefined}
-            onTodo={
-              level.level.levelId > 0 && !isBeaten(level)
-                ? { listed: onTodo, set: (on: boolean) => void changeTodo(on ? gdTodoAdd(level.level) : gdTodoRemove(level.level.levelId)) }
-                : undefined
-            }
-          />
-        )}
+        <div className="gd-actions">
+          {level && <button className="gd-tool" onClick={() => setEntering("video")}>Add video</button>}
+          {level && <JoinRunsButton key={`join-${page}`} clips={clips ?? []} levelName={level.level.name} />}
+          {level && (
+            <GdLevelMenu
+              key={page}
+              challenge={level.level.challenge ?? false}
+              onChallenge={(on) =>
+                gdSetChallenge(level.level.levelId, on)
+                  .then(reload)
+                  .catch((err) => setProblem(errorMessage(err)))
+              }
+              onChangeLevel={clips && clips.length > 0 ? () => selectionTools.setToLevel(clips) : undefined}
+              onProgress={level.level.levelId > 0 ? () => setEntering("progress") : undefined}
+              onTodo={
+                level.level.levelId > 0 && !isBeaten(level)
+                  ? { listed: onTodo, set: (on: boolean) => void changeTodo(on ? gdTodoAdd(level.level) : gdTodoRemove(level.level.levelId)) }
+                  : undefined
+              }
+            />
+          )}
+        </div>
         {page === "none" && (
           <div className="gd-level-facts">
             <span className="muted">Geometry Dash clips that aren't linked to a level yet.</span>
@@ -349,12 +372,32 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           }}
         />
       )}
+      {level && entering === "date" && (
+        <GdBeatenDate
+          level={level}
+          onClose={() => setEntering(null)}
+          onDone={() => {
+            setEntering(null);
+            reload();
+          }}
+        />
+      )}
+      {level && entering === "video" && (
+        <GdAddVideo
+          level={level}
+          onClose={() => setEntering(null)}
+          onDone={() => {
+            setEntering(null);
+            reload();
+          }}
+        />
+      )}
       {timeline.length > 1 && (
         <GdTimeline
           steps={timeline}
           onOpen={(clip) => {
             // The player's previous/next then walk the timeline.
-            onOrder(timeline.map((s) => s.clip));
+            onOrder(timeline.flatMap((s) => s.clip ?? []));
             onOpenClip(clip);
           }}
         />

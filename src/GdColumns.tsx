@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { fileUrl, type Clip, type GdLevelSummary } from "./api";
-import { formatDate } from "./format";
+import { formatRoughDate } from "./format";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { GdSidePanels, type SidePanel } from "./GdSidePanels";
 
@@ -12,8 +12,8 @@ const unbeaten = (l: GdLevelSummary) => l.working && l.completions === 0 && l.be
 interface Props {
   className?: string;
   levels: GdLevelSummary[];
-  /** The newest full runs. */
-  completions: Clip[];
+  /** The levels beaten last, newest first, each with its completion video if any. */
+  completions: { summary: GdLevelSummary; clip?: Clip }[];
   /** The to-beat list, on the pages that have one. */
   todo?: ReactNode;
   faces: Faces | null;
@@ -54,15 +54,22 @@ export function GdColumns({ className, levels, completions, todo, faces, onOpenL
     panels.push({
       id: "completions",
       title: "Latest completions",
-      rows: completions.map((c) => (
-        <button key={c.id} className="gd-side-row" onClick={() => onOpenClip(c, completions)}>
-          <span className="gd-side-thumb">{c.thumbPath && <img src={fileUrl(c.thumbPath)} alt="" loading="lazy" />}</span>
-          <span className="gd-side-text">
-            <span className="gd-side-name">{c.run?.level.name}</span>
-            <span className="muted small">{formatDate(c.createdAtMs)}</span>
-          </span>
-        </button>
-      )),
+      rows: completions.map(({ summary: { level, cover, beatenDate }, clip }) => {
+        const thumb = clip?.thumbPath ?? cover;
+        return (
+          <button
+            key={level.levelId}
+            className="gd-side-row"
+            onClick={() => (clip ? onOpenClip(clip, completions.flatMap((c) => c.clip ?? [])) : onOpenLevel(level.levelId))}
+          >
+            <span className="gd-side-thumb">{thumb && <img src={fileUrl(thumb)} alt="" loading="lazy" />}</span>
+            <span className="gd-side-text">
+              <span className="gd-side-name">{level.name}</span>
+              <span className="muted small">{formatRoughDate(beatenDate!)}</span>
+            </span>
+          </button>
+        );
+      }),
     });
   }
   if (todo) panels.push({ id: "todo", title: "To beat", rows: todo });

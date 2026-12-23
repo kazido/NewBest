@@ -131,3 +131,25 @@ interface NamedClip {
   titled: boolean;
   run: { level: { name: string }; result: string | null; startPercent: number | null; endPercent: number | null } | null;
 }
+
+/** The first day of a "2025", "2025-03" or "2025-03-14" date, at midday local
+ *  time: a rough date never counts as more recent than it has to. */
+export function roughDateMs(date: string): number {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(y, (m ?? 1) - 1, d ?? 1, 12).getTime();
+}
+
+/** The last moment of the year, month or day given. */
+export function roughDateEndMs(date: string): number {
+  const [y, m, d] = date.split("-").map(Number);
+  const next = d ? new Date(y, m - 1, d + 1) : m ? new Date(y, m, 1) : new Date(y + 1, 0, 1);
+  return next.getTime() - 1;
+}
+
+/** As exact as it was given: "2025", "March 2025" or a full day. */
+export function formatRoughDate(date: string): string {
+  const parts = date.split("-").length;
+  if (parts === 1) return date;
+  if (parts === 3) return formatDate(roughDateMs(date));
+  return new Date(roughDateMs(date)).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+}
