@@ -72,9 +72,13 @@ pub async fn list_clips(state: State<'_, AppState>, query: ClipQuery) -> Command
 
 /// Subfolders of `parent` that contain clips.
 #[tauri::command]
-pub async fn list_folders(state: State<'_, AppState>, parent: String) -> CommandResult<Vec<Folder>> {
+pub async fn list_folders(
+    state: State<'_, AppState>,
+    parent: String,
+    outside_levels: bool,
+) -> CommandResult<Vec<Folder>> {
     let library = state.library.clone();
-    blocking(move || library.folders(&parent)).await
+    blocking(move || library.folders(&parent, outside_levels)).await
 }
 
 /// Full, freshly probed details for one clip, including every audio track.
