@@ -49,7 +49,7 @@ const STEPS: Step[] = [
   {
     view: "library",
     target: '[data-tour="obs"]',
-    side: "right",
+    side: "below",
     title: "OBS status",
     text: "A green light means OBS is recording the last moments of your game, ready for you to save. You can turn the replay buffer on or off here.",
   },

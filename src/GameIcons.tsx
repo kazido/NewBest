@@ -12,12 +12,6 @@ interface GameIconApi {
 const GameIconContext = createContext<GameIconApi>({ icon: () => undefined, program: () => undefined, link: async () => {}, reload: () => {} });
 export const useGameIcons = () => useContext(GameIconContext);
 
-/** A game's own icon (taken from the installed program), or `fallback` when ClipDeck has none. */
-export function GameNavIcon({ game, fallback }: { game: string; fallback: React.ReactNode }) {
-  const src = useGameIcons().icon(game);
-  return src ? <img src={src} alt="" width="16" height="16" draggable={false} /> : fallback;
-}
-
 /** Loads the programs and icons of games once, and shares them with the whole app. */
 export function GameIconProvider({ children }: { children: React.ReactNode }) {
   const [programs, setPrograms] = useState<GameProgram[]>([]);

@@ -29,7 +29,9 @@ import { ObsStatusPanel } from "./ObsStatusPanel";
 import { ClipPreview } from "./Player";
 import { DEFAULT_FILTERS, type Filters } from "./Library";
 import { MenuProvider } from "./ContextMenu";
-import { GameIconProvider, GameNavIcon } from "./GameIcons";
+import { GameIconProvider } from "./GameIcons";
+import { TopBar } from "./TopBar";
+import { SideRail } from "./SideRail";
 import { TagColorProvider } from "./TagColors";
 import { NoticeProvider } from "./Notice";
 import { StorageView } from "./StorageView";
@@ -43,8 +45,8 @@ import { useFont, useFxQuality, useMotion, useTheme } from "./useTheme";
 import { GuideView } from "./GuideView";
 import { Tour } from "./Tour";
 import { ThemeFX } from "./ThemeFX";
-import { SettingsView, SETTINGS_PAGES, type SettingsPage } from "./SettingsView";
-import { GD_HOME, HOME, holdTransition, useNavigation, type GdPage } from "./navigation";
+import { SettingsView, type SettingsPage } from "./SettingsView";
+import { GD_HOME, HOME, holdTransition, useNavigation, type GdPage, type View } from "./navigation";
 import { GdView } from "./GdView";
 import { GdImport } from "./GdImport";
 
@@ -136,6 +138,7 @@ export default function App() {
       go({ ...GD_HOME, level, from: fromChallenges && typeof level === "number" ? "challenges" : undefined }),
     [go, fromChallenges],
   );
+  const openView = (next: View) => go({ view: next, folder: place.folder, clipId: null });
   const setShownOrder = useCallback((list: Clip[]) => (shownOrder.current = list), []);
 
   const showClip = (clip: Clip) => {
@@ -380,80 +383,25 @@ export default function App() {
     {tourOn && <Tour onClose={() => setTourOn(false)} onGoTo={(v) => { if (view !== v) go(v === "library" ? HOME : { view: v, folder: place.folder, clipId: null }); }} />}
     <div className="shell">
     <TitleBar onClose={inPlayer ? goBack : undefined} />
+    <TopBar
+      progress={view !== "gd" ? null : fromChallenges ? "challenges" : "levels"}
+      onProgress={() => go(GD_HOME)}
+      onChallenges={() => go({ ...GD_HOME, level: "challenges" })}
+    >
+      {scanning && (
+        <div className="scan">
+          <div>Scanning{progress.total > 0 ? ` ${progress.done} / ${progress.total}` : "…"}</div>
+          <progress value={progress.done} max={Math.max(progress.total, 1)} />
+        </div>
+      )}
+      {toolError && <div className="bad small">FFmpeg not found</div>}
+      <ObsStatusPanel status={obs.status} problem={obs.problem} onError={setError} onSettings={() => {
+        setSettingsPage("recording");
+        openView("settings");
+      }} />
+    </TopBar>
     <div className="app">
-      <nav className="sidebar">
-        <button className={view === "gd" ? "nav active" : "nav"} onClick={() => go(GD_HOME)}>
-          <GameNavIcon
-            game="Geometry Dash"
-            fallback={
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
-                <rect x="4" y="4" width="16" height="16" rx="1" /><rect x="9" y="9" width="6" height="6" />
-              </svg>
-            }
-          />
-          Geometry Dash
-        </button>
-        <button data-tour="nav-library" className={view === "library" ? "nav active" : "nav"} onClick={() => go(HOME)}>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
-            <rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" />
-            <rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" />
-          </svg>
-          Clips
-        </button>
-        <button data-tour="nav-cleanup" className={view === "cleanup" ? "nav active" : "nav"} onClick={() => go({ view: "cleanup", folder: place.folder, clipId: null })}>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M3 5h17M3 11h8M3 17h5M12 16l3 3 6-8" />
-          </svg>
-          Cleanup
-        </button>
-        <button data-tour="nav-storage" className={view === "storage" ? "nav active" : "nav"} onClick={() => go({ view: "storage", folder: place.folder, clipId: null })}>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <ellipse cx="12" cy="6" rx="8" ry="3" />
-            <path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
-          </svg>
-          Storage
-        </button>
-        <button data-tour="nav-guide" className={view === "guide" ? "nav active" : "nav"} onClick={() => go({ view: "guide", folder: place.folder, clipId: null })}>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 114 2c-.9.6-1.5 1.1-1.5 2.2M12 17h0" />
-          </svg>
-          Guide
-        </button>
-        <button data-tour="nav-settings" className={view === "settings" ? "nav active" : "nav"} onClick={() => go({ view: "settings", folder: place.folder, clipId: null })}>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            <path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="8" cy="12" r="2" /><circle cx="18" cy="18" r="2" />
-          </svg>
-          Settings
-          <svg className={view === "settings" ? "chev open" : "chev"} viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M6 9l6 6 6-6" />
-          </svg>
-        </button>
-        <div className={view === "settings" ? "settings-sub-wrap open" : "settings-sub-wrap"}>
-          <div className="settings-sub">
-            {SETTINGS_PAGES.map((p) => (
-              <button key={p.key} className={p.key === settingsPage ? "active" : ""} onClick={() => setSettingsPage(p.key)} tabIndex={view === "settings" ? 0 : -1}>
-                {p.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="sidebar-foot">
-          <ObsStatusPanel status={obs.status} problem={obs.problem} onError={setError} onSettings={() => {
-            setSettingsPage("recording");
-            go({ view: "settings", folder: place.folder, clipId: null });
-          }} />
-          {scanning && (
-            <div className="scan">
-              <div>
-                Scanning{progress.total > 0 ? ` ${progress.done} / ${progress.total}` : "…"}
-              </div>
-              <progress value={progress.done} max={Math.max(progress.total, 1)} />
-            </div>
-          )}
-          {toolError && <div className="bad small">FFmpeg not found</div>}
-        </div>
-      </nav>
+      <SideRail view={view} onClips={() => go(HOME)} onOpen={openView} />
 
       <main className={showingVideo ? "content player-open" : "content"}>
         {/* The Geometry Dash front pages have no shapes, so their pictures stand alone. */}
@@ -569,6 +517,7 @@ export default function App() {
             onSortByGameChange={saveSortByGame}
             onGamesChanged={refresh}
             page={settingsPage}
+            onPageChange={setSettingsPage}
             font={font}
             onFontChange={setFont}
             motion={motion}

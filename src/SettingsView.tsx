@@ -55,6 +55,7 @@ interface Props {
   onSortByGameChange: (enabled: boolean) => void;
   onGamesChanged: () => void;
   page: SettingsPage;
+  onPageChange: (page: SettingsPage) => void;
   font: string;
   onFontChange: (key: string) => void;
   motion: boolean;
@@ -79,7 +80,14 @@ export function SettingsView(props: Props) {
   const { settings, tools, toolError, lastScan, scanning } = props;
   return (
     <div className="settings">
-      <h1>{SETTINGS_PAGES.find((p) => p.key === props.page)?.label}</h1>
+      <h1>Settings</h1>
+      <nav className="settings-tabs">
+        {SETTINGS_PAGES.map((p) => (
+          <button key={p.key} className={p.key === props.page ? "active" : ""} onClick={() => props.onPageChange(p.key)}>
+            {p.label}
+          </button>
+        ))}
+      </nav>
 
       <section hidden={props.page !== "recording"}>
         <Heading>Clips</Heading>
