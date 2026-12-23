@@ -2,25 +2,31 @@
 .shell { display: flex; flex-direction: column; height: 100%; position: relative; z-index: 1; }
 .app { display: grid; grid-template-columns: 92px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); flex: 1; min-height: 0; }
 
-/* The bar across the top: progress on the left, OBS and the player on the right */
-.topbar { display: flex; align-items: center; gap: 24px; height: 54px; flex: none; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--border); white-space: nowrap; }
-.topbar > :not(.obs) { flex: none; }
-.topbar > .spacer { flex: 1; }
-.tab, .rail-item, .player-chip, .settings-tabs button { background: transparent; border-color: transparent; color: var(--muted); transition: transform 0.18s ease, color 0.18s; }
-.tab:hover:not(:disabled), .rail-item:hover:not(:disabled), .player-chip:hover:not(:disabled), .settings-tabs button:hover:not(:disabled) { background: transparent; border-color: transparent; color: var(--text); }
-.tab { padding: 6px 0; font-size: 15px; }
-.tab:hover:not(:disabled) { transform: scale(1.1); }
-.tab.active, .rail-item.active, .settings-tabs button.active { color: var(--text); font-weight: 700; }
-.player-chip { display: flex; align-items: center; gap: 10px; padding: 4px 0; color: var(--text); font-weight: 700; }
-.player-chip:hover:not(:disabled) { transform: scale(1.05); }
-.player-chip span { display: flex; align-items: center; gap: 4px; }
-.player-chip img { height: 26px; width: auto; }
+/* The bar across the top: the player in the middle, OBS at the right */
+.topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; height: 88px; flex: none; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--border); white-space: nowrap; }
+.topbar-side { justify-self: end; min-width: 0; }
+.profile { display: flex; align-items: center; gap: 24px; }
+.profile-name { display: grid; justify-items: end; gap: 2px; }
+.profile-hardest { font-size: 12px; color: var(--muted); }
+.profile-hardest strong { color: var(--text); }
+.profile-icons { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: var(--radius-lg); background: var(--panel-2); }
+.profile-icons img { max-height: 56px; object-fit: contain; }
+.profile-game { width: 52px; height: 52px; }
+.profile-stats { display: flex; gap: 16px; font-size: 18px; font-weight: 700; }
+.profile-stats > span { display: flex; align-items: center; gap: 2px; }
+/* The pictures carry the faces' clear margin, pulled in here. */
+.profile-stats img { height: 46px; margin: -10px -8px; }
+.rail-item, .settings-tabs button { background: transparent; border-color: transparent; color: var(--muted); transition: transform 0.18s ease, color 0.18s; }
+.rail-item:hover:not(:disabled), .settings-tabs button:hover:not(:disabled) { background: transparent; border-color: transparent; color: var(--text); }
+.rail-item.active, .settings-tabs button.active { color: var(--text); font-weight: 700; }
 
 /* The slim rail down the left */
 .rail { display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow: hidden auto; padding: 12px 6px; background: var(--panel); border-right: 1px solid var(--border); }
 .rail-item { display: grid; justify-items: center; gap: 4px; padding: 10px 0; font-size: 12px; flex: none; }
 .rail-item svg { transition: transform 0.18s ease; }
 .rail-item:hover:not(:disabled) svg { transform: translateY(-2px) scale(1.3); }
+.rail-main { white-space: normal; line-height: 1.2; text-align: center; margin-bottom: 8px; }
+.rail-main img, .rail-main svg { width: 48px; height: 48px; border-radius: var(--radius-lg); }
 .rail .low { margin-top: auto; }
 .scan { font-size: 12px; color: var(--muted); display: grid; gap: 4px; min-width: 120px; }
 .scan progress { width: 100%; height: 4px; accent-color: var(--accent); }
@@ -73,8 +79,10 @@
 }
 @keyframes checking { from { opacity: 0.4; } to { opacity: 1; } }
 
-/* A narrow window (or a large UI scale) keeps the cube and drops the rest */
+/* A narrow window (or a large UI scale) keeps the name, the cube and the totals */
 @media (max-width: 1250px) {
-  .topbar { gap: 14px; }
-  .player-chip img + img, .player-chip:has(img) strong { display: none; }
+  .topbar { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .profile { gap: 14px; justify-content: center; min-width: 0; overflow: hidden; }
+  .profile-icons img + img { display: none; }
+  .obs-line { font-size: 11px; }
 }

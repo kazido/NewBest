@@ -16,7 +16,7 @@ import { GdConfirmLevel } from "./GdConfirmLevel";
 import { formatDate, formatDuration, clipNameInLevel, formatRun, isCompletion, plural } from "./format";
 import { GdBanner } from "./GdBanner";
 import { levelColor, useLevelAccent, type Color } from "./gdBannerPick";
-import { GdColumns, hasSidePanels } from "./GdColumns";
+import { GdColumns } from "./GdColumns";
 import { GdCoverageBar } from "./GdCoverageBar";
 import { coveredParts } from "./gdCoverage";
 import { isBeaten } from "./gdLevelSort";
@@ -160,15 +160,14 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const unlinked = challenges ? 0 : overview.unlinked;
     const mine = newest.filter((c) => (c.run !== null && challengeIds.has(c.run.level.levelId)) === challenges);
     const completions = mine.filter((c) => c.run && isCompletion(c.run)).slice(0, LATEST_COMPLETIONS);
-    const banner = mine.length > 0;
+    const banner = mine.length > 0 || levels.length > 0;
     const title = challenges ? "Challenges" : "Geometry Dash";
     // With only challenges, the main list stays, as it holds the way to them.
     const empty = challenges ? levels.length === 0 : overview.levels.length === 0 && unlinked === 0;
-    const total = levels.reduce((n, l) => n + l.clips, 0) + unlinked;
     return (
       <div className={banner ? "gd gd-home" : "gd"}>
         {banner ? (
-          <GdBanner page={challenges ? "challenges" : "levels"} clips={mine} levels={levels} total={total} faces={faces} side={!empty && hasSidePanels(levels, completions)} />
+          <GdBanner page={challenges ? "challenges" : "levels"} clips={mine} levelIds={levels.map((l) => l.level.levelId)} />
         ) : (
           <header className="gd-head">
             <h1>{title}</h1>
