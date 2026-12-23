@@ -86,11 +86,11 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   // Fades the new list in, but only after the switch itself.
   const [switched, setSwitched] = useState(false);
   const [accent, setAccent] = useState<{ page: number; color: Color | null } | null>(null);
-  // The dialog open: adding a level (listed, or to the wish list), or one about the level
+  // The dialog open: adding a level (listed, or to the wishlist), or one about the level
   // on the page.
   const [entering, setEntering] = useState<"add" | "progress" | "todo" | "date" | "video" | "join" | "youtube" | "attempts" | null>(null);
 
-  // The known levels offered when adding one to the wish list.
+  // The known levels offered when adding one to the wishlist.
   const [choices, setChoices] = useState<GdLevel[]>([]);
   useEffect(() => {
     if (entering !== "todo") return;
@@ -167,7 +167,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     };
   }, [page, reloads]);
 
-  // A level without progress (only on the wish list, rated…) has a page too.
+  // A level without progress (only on the wishlist, rated…) has a page too.
   const level =
     typeof page === "number" ? [...(overview?.levels ?? []), ...(overview?.others ?? [])].find((l) => l.level.levelId === page) : undefined;
   const stats = useLevelStats(level ? level.level.levelId : null, level?.clips ?? 0);
@@ -199,7 +199,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     if (page === "none") reload();
   };
   const reload = () => setReloads((n) => n + 1);
-  // A change to the wish list, then the page shows it.
+  // A change to the wishlist, then the page shows it.
   const changeTodo = (change: Promise<void>) => change.then(reload).catch((e) => notify(errorMessage(e), "bad"));
   // Off the list from the level's own page: with nothing else of it, the page is gone.
   const unlist = (summary: GdLevelSummary) => {
@@ -275,7 +275,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         {empty ? (
           <div className="gd-empty muted">
             <button onClick={() => setEntering("add")}>Add level</button>
-            <button onClick={() => setEntering("todo")}>Add to wish list</button>
+            <button onClick={() => setEntering("todo")}>Add to wishlist</button>
             <p>
               No Geometry Dash clips yet. Pause after a good run and press <strong>Capture</strong>, or press your
               clip hotkey while you play a level.
@@ -330,7 +330,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         )}
         {entering === "todo" && (
           <GdLevelSearch
-            title="Wish list ✨"
+            title="Wishlist ✨"
             known={choices}
             name=""
             faces={faces}
@@ -387,8 +387,8 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     });
     if (known && !beaten)
       switches.push({
-        label: "Wish list",
-        hint: "In the wish list on the front page",
+        label: "Wishlist",
+        hint: "In the wishlist on the front page",
         on: onTodo,
         onChange: async (on) => (on ? changeTodo(gdTodoAdd(level.level)) : unlist(level)),
       });

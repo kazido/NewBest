@@ -56,7 +56,7 @@ export function GdLevelList({
   onAdd?: () => void;
   onWorking: (levelId: number, on: boolean) => void;
   onFavorite: (levelId: number, on: boolean) => void;
-  /** The levels on the wish list. */
+  /** The levels on the wishlist. */
   wished: Set<number>;
   onWish: (summary: GdLevelSummary, on: boolean) => void;
   /** Total attempts by level ID. */
@@ -122,7 +122,7 @@ export function GdLevelList({
       // A level known only by name can't be wished for.
       if (level.levelId > 0) {
         const on = wished.has(level.levelId);
-        items.push({ label: on ? "Remove from Wish list" : "Add to Wish list \u{1F320}", onClick: () => onWish(summary, !on) });
+        items.push({ label: on ? "Remove from Wishlist" : "Add to Wishlist \u2728", onClick: () => onWish(summary, !on) });
       }
     }
     return {
