@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { deleteClips, errorMessage, revealInFolder, createTag, setClipNotes, type Clip } from "./api";
+import { deleteClips, errorMessage, revealInFolder, createTag, setClipNotes, gdSetNoclip, getClip, type Clip } from "./api";
+import { GdSetLevelDialog } from "./GdSetLevelDialog";
+import { isGdClip } from "./gdLevelMatch";
 import { useCopyClips, useNotice } from "./Notice";
 import { ConfirmDelete } from "./BulkActions";
 import { BigFrame } from "./FramePreview";
@@ -42,6 +44,9 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   const { trim, setTrim, keyframes, keyframeStatus, openTrim } = useClipTrim(clip, state.duration, askForStrip);
   const { scrubTime, dragging, dragTime, scrub, scrubTrim, togglePlay } = useScrubbing(clip, state, run, askForStrip);
   const [showDetails, setShowDetails] = useState(false);
+  const [changingLevel, setChangingLevel] = useState(false);
+  // Ctrl+arrows work under a dialog; it must not carry over to the next clip.
+  useEffect(() => setChangingLevel(false), [clip.id]);
   const [newTag, setNewTag] = useState("");
   const makeTag = () => {
     const name = newTag.trim();
@@ -124,6 +129,33 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
                     {clip.path}
                   </button>
                   <ClipFacts clip={clip} />
+                  {isGdClip(clip) && (
+                    <div className="gd-player-run">
+                      <button
+                        onClick={() => {
+                          setShowDetails(false);
+                          setChangingLevel(true);
+                        }}
+                      >
+                        {clip.run ? "Change level…" : "Set level…"}
+                      </button>
+                      {clip.run && (
+                        <label className="gd-challenge">
+                          <input
+                            type="checkbox"
+                            checked={clip.run.noclip}
+                            onChange={(e) =>
+                              gdSetNoclip([clip.id], e.target.checked)
+                                .then(() => getClip(clip.id))
+                                .then(onChange)
+                                .catch((err) => notify(errorMessage(err), "bad"))
+                            }
+                          />
+                          Noclip
+                        </label>
+                      )}
+                    </div>
+                  )}
                   <h3>Notes</h3>
                   <textarea
                     className="notes"
@@ -178,6 +210,17 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
           </button>
           </div>
         </header>
+
+        {changingLevel && (
+          <GdSetLevelDialog
+            clips={[clip]}
+            onClose={() => setChangingLevel(false)}
+            onDone={() => {
+              setChangingLevel(false);
+              getClip(clip.id).then(onChange).catch((e) => notify(errorMessage(e), "bad"));
+            }}
+          />
+        )}
 
         {/* Transparent: mpv's picture shows through here. */}
         <div className="video-wrap">

@@ -13,13 +13,16 @@ export function SelectionTools({
   tools,
   onClipChange,
   onRefresh,
+  onLevelSet,
 }: {
   tools: ReturnType<typeof useClipSelection>;
   onClipChange: (clip: Clip) => void;
   /** Reload the lists after clips were removed. */
   onRefresh: () => void;
+  /** Clips were moved to a level. */
+  onLevelSet?: (clips: Clip[], levelId: number) => void;
 }) {
-  const { selected, setSelected, chosen, drag, chooseAndMove, toDelete, setToDelete, toLevel, setToLevel, favoriteSelected } = tools;
+  const { selected, setSelected, chosen, drag, chooseAndMove, toDelete, setToDelete, toLevel, setToLevel, favoriteSelected, markNoclip } = tools;
   const [pickingGame, setPickingGame] = useState(false);
   const [pickingTags, setPickingTags] = useState(false);
   const notify = useNotice();
@@ -42,6 +45,8 @@ export function SelectionTools({
           onFavorite={() => favoriteSelected().catch((e) => notify(errorMessage(e), "bad"))}
           onGame={() => setPickingGame(true)}
           onLevel={chosen.every(isGdClip) ? () => setToLevel(chosen) : undefined}
+          onNoclip={chosen.some((c) => c.run) ? () => markNoclip(chosen) : undefined}
+          noclip={chosen.every((c) => !c.run || c.run.noclip)}
           onMove={() => chooseAndMove(chosen)}
           onTags={() => setPickingTags(true)}
           onDelete={() => setToDelete(chosen)}
@@ -52,10 +57,11 @@ export function SelectionTools({
         <GdSetLevelDialog
           clips={toLevel}
           onClose={() => setToLevel(null)}
-          onDone={() => {
+          onDone={(levelId) => {
             setToLevel(null);
             setSelected(new Set());
             onRefresh();
+            onLevelSet?.(toLevel, levelId);
           }}
         />
       )}

@@ -2,7 +2,7 @@ import type { Folder } from "./api";
 import { useClipActions } from "./useClipActions";
 import { useGameIcons } from "./GameIcons";
 import { fileUrl, type Clip } from "./api";
-import { gameColor, formatDuration, formatDateTime, formatClipTime, plural } from "./format";
+import { gameColor, formatDuration, formatDateTime, formatClipTime, formatRun, clipName, plural } from "./format";
 import type { Selection } from "./useClipSelection";
 
 export function ClipCard({
@@ -82,9 +82,10 @@ export function ClipCard({
                 startRename();
               }}
             >
-              {clip.title}
+              {clipName(clip)}
             </span>
           )}
+          {clip.titled && clip.run && <span className="tile-run">{formatRun(clip.run)}</span>}
           <span className="tile-length">{formatDuration(clip.durationMs)}</span>
         </div>
       </div>

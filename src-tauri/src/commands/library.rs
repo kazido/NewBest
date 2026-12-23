@@ -166,10 +166,12 @@ fn run_scan(app: &AppHandle, state: &AppState) -> clipdeck_core::Result<ScanSumm
 #[tauri::command]
 pub fn rename_clip(state: State<'_, AppState>, id: i64, title: String) -> CommandResult<Clip> {
     let title = title.trim();
-    if title.is_empty() {
+    let e = |e: Error| e.to_string();
+    // An empty name is only for a run, which then goes back to its run title.
+    let run = state.library.get(id).map_err(e)?.and_then(|c| c.run).and_then(|r| r.end_percent);
+    if title.is_empty() && run.is_none() {
         return Err("The name can't be empty.".into());
     }
-    let e = |e: Error| e.to_string();
     state.library.set_title(id, title).map_err(e)?;
     state.library.get(id).map_err(e)?.ok_or_else(|| "Clip not found.".to_string())
 }
@@ -822,7 +824,7 @@ pub async fn gd_set_level(
     clip_ids: Vec<i64>,
     level: clipdeck_core::library::GdLevel,
     remember: bool,
-) -> CommandResult<()> {
+) -> CommandResult<i64> {
     let library = state.library.clone();
     blocking(move || library.set_gd_level(&clip_ids, &level, remember)).await
 }

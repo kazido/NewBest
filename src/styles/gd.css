@@ -98,11 +98,13 @@
 .gd-run.practice .gd-thumb { border-color: color-mix(in srgb, var(--practice) 55%, transparent); }
 .gd-run.selected .gd-thumb { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .gd-favorite { position: absolute; left: 7px; top: 3px; font-size: 17px; color: #fff; text-shadow: 0 1px 4px rgb(0 0 0 / 0.8); }
+.gd-percent { position: absolute; left: 6px; bottom: 6px; padding: 1px 6px; font-size: 12px; font-weight: 600; border-radius: var(--radius); background: rgb(0 0 0 / 0.7); color: #fff; font-variant-numeric: tabular-nums; }
+.gd-percent.done { color: var(--good); }
+.gd-player-run { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .gd-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .gd-duration { position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; font-size: 12px; border-radius: var(--radius); background: rgb(0 0 0 / 0.7); color: #fff; font-variant-numeric: tabular-nums; }
 .gd-run-body { display: grid; gap: 3px; padding: 8px 2px 0; min-width: 0; }
 .gd-run-label { font-family: var(--font-heading); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gd-run-label.done { color: var(--good); }
 .gd-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 .gd-tag { font-size: 11px; padding: 1px 6px; border-radius: var(--radius); background: var(--panel-2); color: var(--muted); }
 .gd-run.practice .gd-tag { color: var(--practice); }

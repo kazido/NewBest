@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { useCopyClips } from "./Notice";
-import { setFavorite, type Clip } from "./api";
+import { useCopyClips, useNotice } from "./Notice";
+import { errorMessage, gdSetNoclip, getClip, setFavorite, type Clip } from "./api";
 import { useClipMoves } from "./useClipMoves";
 
 /** What the cards need to take part in selecting clips. */
@@ -13,6 +13,10 @@ export interface Selection {
   askMove: (clip: Clip) => void;
   /** Ask which Geometry Dash level this clip (or the selection) belongs to. */
   askLevel: (clip: Clip) => void;
+  /** Mark this run (or the selected ones) as noclip, or take the mark off. */
+  toggleNoclip: (clip: Clip) => void;
+  /** Whether `toggleNoclip` would take the mark off. */
+  marked: (clip: Clip) => boolean;
   /** Begin dragging this clip (or the whole selection) towards a folder. */
   startDrag: (clip: Clip, e: React.MouseEvent) => void;
 }
@@ -25,6 +29,24 @@ export function useClipSelection(shownClips: Clip[], rootDir: string, currentDir
   const [toLevel, setToLevel] = useState<Clip[] | null>(null);
   const chosen = shownClips.filter((c) => selected.has(c.id));
   const copyClips = useCopyClips();
+  const notify = useNotice();
+
+  const allMarked = (clips: Clip[]) => clips.every((c) => !c.run || c.run.noclip);
+
+  /** Marks all of them, unless they are all marked already. Clips with no run are left alone. */
+  async function markNoclip(clips: Clip[]) {
+    const ids = clips.filter((c) => c.run).map((c) => c.id);
+    if (ids.length === 0) return;
+    try {
+      await gdSetNoclip(ids, !allMarked(clips));
+      for (const id of ids) onClipChange(await getClip(id));
+      // Bests and completions change with it.
+      onRefresh();
+    } catch (e) {
+      notify(errorMessage(e), "bad");
+    }
+  }
+
   const { drag, startDrag, chooseAndMove, moveInto } = useClipMoves(rootDir, currentDir, selected, () => {
     setSelected(new Set());
     onRefresh();
@@ -69,6 +91,8 @@ export function useClipSelection(shownClips: Clip[], rootDir: string, currentDir
     askDelete: (clip) => setToDelete(selected.has(clip.id) ? chosen : [clip]),
     askMove: (clip) => chooseAndMove(selected.has(clip.id) ? chosen : [clip]),
     askLevel: (clip) => setToLevel(selected.has(clip.id) ? chosen : [clip]),
+    toggleNoclip: (clip) => markNoclip(selected.has(clip.id) ? chosen : [clip]),
+    marked: (clip) => allMarked(selected.has(clip.id) ? chosen : [clip]),
     startDrag,
   };
 
@@ -102,5 +126,5 @@ export function useClipSelection(shownClips: Clip[], rootDir: string, currentDir
   }
 
   return { selected, setSelected, chosen, selection, drag, chooseAndMove, moveInto,
-    toDelete, setToDelete, toLevel, setToLevel, favoriteSelected };
+    toDelete, setToDelete, toLevel, setToLevel, favoriteSelected, markNoclip };
 }

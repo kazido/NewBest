@@ -155,6 +155,14 @@ macro_rules! aredl_rank_of {
     };
 }
 
+/// SQL for a run as a capture words it in a title: "49%", "34-87%".
+macro_rules! run_label_sql {
+    () => {
+        "CASE WHEN gd_runs.start_percent > 0 THEN gd_runs.start_percent || '-' ELSE '' END \
+         || CASE WHEN gd_runs.result = 'completed' THEN 100 ELSE gd_runs.end_percent END || '%'"
+    };
+}
+
 /// A Geometry Dash level, known by its ID (names are not unique).
 #[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -851,13 +859,13 @@ impl Library {
     /// Put clips under another level, whatever they were linked to. With
     /// `remember`, the level they come from is a copy of it: all its clips move,
     /// now and whenever the mod sees it again.
-    pub fn set_gd_level(&self, clip_ids: &[i64], level: &GdLevel, remember: bool) -> Result<()> {
+    pub fn set_gd_level(&self, clip_ids: &[i64], level: &GdLevel, remember: bool) -> Result<i64> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         let target = move_runs(&tx, clip_ids, level, remember)?;
         set_challenge(&tx, target.level_id, level.challenge)?;
         tx.commit()?;
-        Ok(())
+        Ok(target.level_id)
     }
 
     /// Mark or unmark runs as made with noclip, and retag them to match.
@@ -870,7 +878,8 @@ impl Library {
             }
             tx.execute(
                 "DELETE FROM clip_tags WHERE clip_id = ?1
-                 AND tag_id IN (SELECT id FROM tags WHERE name IN ('Completion', ?2))",
+                 AND tag_id IN (SELECT id FROM tags WHERE name IN ('Completion', ?2))
+                 AND EXISTS (SELECT 1 FROM gd_runs WHERE clip_id = ?1 AND end_percent IS NOT NULL)",
                 params![clip, RUN_TAG],
             )?;
             tag_gd_run(&tx, clip)?;
@@ -1303,8 +1312,17 @@ impl Library {
 
     /// Change a clip's display name. The file on disk is never touched.
     pub fn set_title(&self, id: i64, title: &str) -> Result<()> {
-        self.conn()
-            .execute("UPDATE clips SET title = ?2 WHERE id = ?1", params![id, title.trim()])?;
+        // Clearing a run's name gives it back the one a capture would give.
+        self.conn().execute(
+            concat!(
+                "UPDATE clips SET title = CASE WHEN ?2 != '' THEN ?2 ELSE COALESCE(\
+                    (SELECT gd_levels.level_name || ' ' || ",
+                run_label_sql!(),
+                " FROM gd_runs JOIN gd_levels USING (level_id) WHERE gd_runs.clip_id = clips.id), title) END \
+                 WHERE id = ?1"
+            ),
+            params![id, title.trim()],
+        )?;
         Ok(())
     }
 
@@ -1462,13 +1480,15 @@ const CLIP_COLUMNS: &str = concat!("id, path, file_name, title, size_bytes, crea
      ",
     aredl_rank_of!("gd_levels.level_id"),
     ", COALESCE(gd_runs.noclip, 0), ",
-    // A title is the player's own unless it is empty, a recorder's date-stamped
-    // file name, or "<level> <run>" as a capture names its clip.
-    "title != '' \
-     AND title NOT GLOB '*[0-9][0-9][0-9][0-9][-._][0-9][0-9][-._][0-9][0-9]*' \
-     AND NOT EXISTS (SELECT 1 FROM gd_levels n WHERE title = n.level_name || ' ' \
-         || CASE WHEN gd_runs.start_percent > 0 THEN gd_runs.start_percent || '-' ELSE '' END \
-         || CASE WHEN gd_runs.result = 'completed' THEN 100 ELSE gd_runs.end_percent END || '%')"
+    // A title is the player's own unless it is empty, a recorder's file name
+    // (stamped with date and time), or "<level> <run>" as a capture names its clip.
+    concat!(
+        "title != '' \
+         AND title NOT GLOB '*[0-9][0-9][0-9][0-9][-._][0-9][0-9][-._][0-9][0-9]*[0-9][0-9][-.][0-9][0-9][-.][0-9][0-9]*' \
+         AND NOT EXISTS (SELECT 1 FROM gd_levels n WHERE title = n.level_name || ' ' || ",
+        run_label_sql!(),
+        ")"
+    )
 );
 
 /// Clips with their Geometry Dash run, if they have one.
@@ -1939,10 +1959,12 @@ mod gd_tests {
         library.set_gd_noclip(&[id], false).unwrap();
         assert_eq!((totals(), clip().tags), ((Some(100), 1, 1), vec!["Completion".to_string()]));
 
-        for (title, typed) in [("Wave 100%", false), ("Replay 2026-11-08 23-05-49", false), ("first try", true), ("Wave 99%", true)] {
+        for (title, typed) in [("Wave 100%", false), ("Replay 2026-11-08 23-05-49", false), ("Geometry Dash 2026.11.04 - 21.45.09.02", false), ("verify 2026-12-01", true), ("first try", true), ("Wave 99%", true)] {
             library.set_title(id, title).unwrap();
             assert_eq!(clip().titled, typed, "{title}");
         }
+        library.set_title(id, "").unwrap();
+        assert_eq!((clip().title.as_str(), clip().titled), ("Wave 100%", false));
         let _ = std::fs::remove_dir_all(&root);
     }
 
