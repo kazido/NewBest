@@ -396,8 +396,9 @@ pub fn launch_obs(exe: &Path, extra: &[&str]) -> std::io::Result<()> {
             "--startreplaybuffer --minimize-to-tray --disable-shutdown-check {}",
             extra.iter().map(|a| format!("\"{a}\"")).collect::<Vec<_>>().join(" ")
         );
-        if cfg!(debug_assertions) {
-            return launch_outside_dev_job(exe, folder, &args);
+        // Should Windows refuse, the ordinary start below still gets OBS going.
+        if cfg!(debug_assertions) && launch_outside_dev_job(exe, folder, &args).is_ok() {
+            return Ok(());
         }
         use std::os::windows::process::CommandExt;
         // `/D` starts OBS in its own folder, which is where it finds its files.
