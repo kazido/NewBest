@@ -37,10 +37,7 @@ interface Shape {
   cell: number;
 }
 
-/** The same scatter every time. */
-function scatter(): Shape[][] {
-  let seed = 7;
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+function scatter(random: () => number): Shape[][] {
   const layers: Shape[][] = DEPTHS.map(() => []);
   for (let row = 0; row < ROWS; row++) {
     for (let column = 0; column < COLUMNS; column++) {
@@ -55,23 +52,46 @@ function scatter(): Shape[][] {
   }
   return layers;
 }
-const LAYERS = scatter();
+/** The scatter of every page but a level's: the same every time. */
+let seed = 7;
+const PLAIN_LAYERS = scatter(() => (seed = (seed * 16807) % 2147483647) / 2147483647);
 
-/** The game's outlines, one for each shape: fetched once and kept for the run (the page background
- *  comes and goes with the video player). Blob links, which a CSS mask takes
- *  without cross-origin rules getting in the way. */
-let loaded: string[] = [];
-let loading: Promise<string[]> | null = null;
-function loadOutlines(): Promise<string[]> {
-  loading ??= gdOutlines(COLUMNS * ROWS)
-    .then((paths) => Promise.all(paths.map(fetchOutline)))
-    .catch((): (string | null)[] => [])
-    .then((urls) => {
-      loaded = urls.filter((url): url is string => url !== null);
-      if (loaded.length === 0) loading = null; // ask again next time: the game may be found later
-      return loaded;
-    });
-  return loading;
+/** A random set of the game's outlines, one for each shape, as blob links,
+ *  which a CSS mask takes without cross-origin rules getting in the way. */
+async function drawOutlines(): Promise<string[]> {
+  const paths = await gdOutlines(COLUMNS * ROWS).catch((): string[] => []);
+  const urls = await Promise.all(paths.map(fetchOutline));
+  return urls.filter((url): url is string => url !== null);
+}
+
+interface Look {
+  pictures: string[];
+  layers: Shape[][];
+}
+
+// The next set is made ahead, so a level page has it at once.
+let spare: Promise<string[]> | null = null;
+/** The set last shown, kept for as long as its page: watching a clip and coming
+ *  back does not change it. */
+let held: { page: string; look: Promise<Look>; ready?: Look } | null = null;
+let shownBefore: string[] = [];
+
+function lookFor(page: string) {
+  if (held?.page === page) return held;
+  const pictures = spare ?? drawOutlines();
+  spare = null;
+  const entry: NonNullable<typeof held> = {
+    page,
+    look: pictures.then((found) => {
+      // The set it replaces is let go, and the one after is started.
+      shownBefore.forEach(URL.revokeObjectURL);
+      shownBefore = found;
+      spare ??= drawOutlines();
+      const layers = page ? scatter(Math.random) : PLAIN_LAYERS;
+      return (entry.ready = { pictures: found.length > 0 ? found : PLAIN, layers });
+    }),
+  };
+  return (held = entry);
 }
 
 /** Null if it can't be read, so the others still show. */
@@ -87,15 +107,20 @@ async function fetchOutline(path: string): Promise<string | null> {
 /** How far the middle depth drifts, in pixels, with the mouse at the page's edge. */
 const DRIFT = 12;
 
-export function Backdrop() {
+/** `level` names the level page it is behind, which has a set of its own; empty
+ *  for any other page. */
+export function Backdrop({ level }: { level: string }) {
   const root = useRef<HTMLDivElement>(null);
   useMouseReaction(root);
-  // Null until known, so plain shapes don't show for a moment first.
-  const [icons, setIcons] = useState(loaded.length > 0 ? loaded : null);
+  const [look, setLook] = useState(() => (held?.page === level ? held.ready : undefined));
   useEffect(() => {
-    void loadOutlines().then(setIcons);
-  }, []);
-  const shapes = useMemo(() => icons && <Shapes pictures={icons.length > 0 ? icons : PLAIN} />, [icons]);
+    let live = true;
+    void lookFor(level).look.then((found) => live && setLook(found));
+    return () => {
+      live = false;
+    };
+  }, [level]);
+  const shapes = useMemo(() => look && <Shapes {...look} />, [look]);
   return (
     <div ref={root} className="backdrop" aria-hidden="true">
       {shapes}
@@ -105,10 +130,15 @@ export function Backdrop() {
   );
 }
 
-function Shapes({ pictures }: { pictures: string[] }) {
+/** For a page with no shapes: the next level page draws a new set. */
+export function forgetBackdrop() {
+  held = null;
+}
+
+function Shapes({ pictures, layers }: Look) {
   return (
     <>
-      {LAYERS.map((layer, depth) => (
+      {layers.map((layer, depth) => (
         <div
           key={depth}
           className="backdrop-depth"

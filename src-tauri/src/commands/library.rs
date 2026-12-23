@@ -328,32 +328,23 @@ pub async fn clip_banner(app: AppHandle, state: State<'_, AppState>, id: i64) ->
     .await
 }
 
-/// A level row's picture from a clip, and how much there is to see in it.
-#[derive(Serialize)]
-pub struct ClipArt {
-    path: String,
-    score: f64,
-    /// The clip's colour as red, green, blue, if it has a clear one.
-    color: Option<[u8; 3]>,
-}
-
+/// A clip's colour as red, green, blue, if it has a clear one.
 #[tauri::command]
-pub async fn clip_art(app: AppHandle, state: State<'_, AppState>, id: i64) -> CommandResult<ClipArt> {
+pub async fn clip_colour(app: AppHandle, state: State<'_, AppState>, id: i64) -> CommandResult<Option<[u8; 3]>> {
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
     let library = state.library.clone();
     blocking(move || {
         let clip = library
             .get(id)?
             .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
-        let (path, moment) = clipdeck_core::media::thumbnail::art(
+        clipdeck_core::media::thumbnail::clip_colour(
             &tools,
             Path::new(&clip.path),
             clip.duration_ms,
             library.thumbs_dir(),
             clip.id,
             clip.size_bytes,
-        )?;
-        Ok(ClipArt { path: path.to_string_lossy().into_owned(), score: moment.score, color: moment.color })
+        )
     })
     .await
 }

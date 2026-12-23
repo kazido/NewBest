@@ -139,9 +139,24 @@ pub fn scan(
         }
     });
 
+    remake_thumbnails(library, tools)?;
+
     summary.indexed = indexed.into_inner();
     summary.failed = failed.into_inner().unwrap();
     Ok(summary)
+}
+
+/// Replace thumbnails made an earlier way. One that can't be made now stays.
+fn remake_thumbnails(library: &Library, tools: &Tools) -> Result<()> {
+    for (id, path, duration_ms, old) in library.old_thumbnails()? {
+        let thumb = library.thumb_path(id);
+        let at = thumbnail::pick_timestamp_secs(duration_ms);
+        if thumbnail::generate(tools, &path, &thumb, at, thumbnail::DEFAULT_WIDTH).is_ok() {
+            library.mark_ready(id, Some(&thumb))?;
+            let _ = std::fs::remove_file(old);
+        }
+    }
+    Ok(())
 }
 
 /// Reconnect clips whose files were renamed or moved inside `dir` while ClipDeck

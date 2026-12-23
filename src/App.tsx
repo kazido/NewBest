@@ -38,7 +38,7 @@ import { PlayerView } from "./PlayerView";
 import * as mpv from "./mpv";
 import { TitleBar } from "./TitleBar";
 import { useUiScale } from "./useUiScale";
-import { Backdrop } from "./Backdrop";
+import { Backdrop, forgetBackdrop } from "./Backdrop";
 import { useFont, useFxQuality, useMotion, useTheme } from "./useTheme";
 import { GuideView } from "./GuideView";
 import { Tour } from "./Tour";
@@ -344,6 +344,10 @@ export default function App() {
   const inPlayer = openClip !== null && mpvProblem === null;
   // The page is see-through where mpv draws behind it.
   const showingVideo = inPlayer || (view === "cleanup" && cleanupPlaying && mpvProblem === null);
+  const gdFront = view === "gd" && (place.level == null || place.level === "challenges");
+  useEffect(() => {
+    if (gdFront) forgetBackdrop();
+  }, [gdFront]);
 
   if (obs.starting && settings?.sourceDir !== null && !error) {
     const connected = obs.status?.state === "connected";
@@ -452,7 +456,8 @@ export default function App() {
       </nav>
 
       <main className={showingVideo ? "content player-open" : "content"}>
-        {!showingVideo && <Backdrop />}
+        {/* The Geometry Dash front pages have no shapes, so their pictures stand alone. */}
+        {!showingVideo && (gdFront ? null : <Backdrop level={view === "gd" ? String(place.level) : ""} />)}
         {error && (
           <div className="banner">
             <span>{error}</span>

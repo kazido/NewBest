@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import type { Clip, GdLevelSummary } from "./api";
 import { GdRowPicture } from "./GdRowPicture";
 import { Segmented } from "./FilterMenu";
-import { plural } from "./format";
 import { useEscapeCloses } from "./useEscapeCloses";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { DEFAULT_VIEW, difficultyTiers, shownLevels, type LevelListView } from "./gdLevelSort";
@@ -77,7 +76,7 @@ export function GdLevelList({
         </button>
       </div>
 
-      {shown.map(({ level, clips, completions, bestPercent }) => (
+      {shown.map(({ level, completions, bestPercent }) => (
         <button key={level.levelId} className="gd-row" onClick={() => onOpenPage(level.levelId)}>
           <GdRowPicture clips={byLevel.get(level.levelId) ?? NO_CLIPS} />
           <span className="gd-row-rank">{level.aredlRank != null && `#${level.aredlRank}`}</span>
@@ -91,9 +90,6 @@ export function GdLevelList({
           <span className="gd-row-end">
             <span className={completions > 0 || bestPercent === 100 ? "gd-row-best done" : bestPercent === null ? "gd-row-best none" : "gd-row-best"}>
               {completions > 0 || bestPercent === 100 ? "\u2713 100%" : bestPercent !== null ? `${bestPercent}%` : "\u2013"}
-            </span>
-            <span className="gd-row-count">
-              <span>{plural(clips, "clip")}</span>
             </span>
           </span>
         </button>
@@ -111,9 +107,6 @@ export function GdLevelList({
           </span>
           <span className="gd-row-end">
             <span className="gd-row-best none">{"\u2013"}</span>
-            <span className="gd-row-count">
-              <span>{plural(unlinked, "clip")}</span>
-            </span>
           </span>
         </button>
       )}

@@ -339,7 +339,7 @@ export const clipKeyframes = (id: number) => invoke<number[]>("clip_keyframes", 
 /** Path of the large banner frame for a clip (made on first use). */
 export const clipBanner = (id: number) => invoke<string>("clip_banner", { id });
 /** A picture of the clip's busiest moment, and how busy that is. */
-export const clipArt = (id: number) => invoke<{ path: string; score: number; color: [number, number, number] | null }>("clip_art", { id });
+export const clipColor = (id: number) => invoke<[number, number, number] | null>("clip_colour", { id });
 export const exportTrim = (id: number, start: number, end: number, precise: boolean, keepOriginal: boolean) =>
   invoke<Clip>("export_trim", { id, start, end, precise, keepOriginal });
 export interface GameProgram {

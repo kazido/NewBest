@@ -1,12 +1,10 @@
 import { useMemo } from "react";
-import type { Clip } from "./api";
-import { useLevelArt } from "./gdBannerPick";
+import { fileUrl, type Clip } from "./api";
 import { bestFirst } from "./gdRunGroups";
 
-/** The faded shot behind a level's row, from its best clip that has something to show. */
+/** The faded shot behind a level's row, from its best clip that has one. */
 export function GdRowPicture({ clips }: { clips: Clip[] }) {
-  const ranked = useMemo(() => bestFirst(clips), [clips]);
-  const url = useLevelArt(ranked);
-  if (!url) return null;
-  return <img className="gd-row-picture" src={url} alt="" loading="lazy" draggable={false} />;
+  const clip = useMemo(() => bestFirst(clips).find((c) => c.thumbPath), [clips]);
+  if (!clip?.thumbPath) return null;
+  return <img className="gd-row-picture" src={fileUrl(clip.thumbPath)} alt="" loading="lazy" draggable={false} />;
 }

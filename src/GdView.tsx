@@ -14,7 +14,7 @@ import {
 import { GdConfirmLevel } from "./GdConfirmLevel";
 import { formatDate, formatDuration, clipNameInLevel, formatRun, isCompletion, plural } from "./format";
 import { GdBanner } from "./GdBanner";
-import { useLevelAccent } from "./gdBannerPick";
+import { levelColor, useLevelAccent, type Color } from "./gdBannerPick";
 import { GdColumns, hasSidePanels } from "./GdColumns";
 import { GdCoverageBar } from "./GdCoverageBar";
 import { coveredParts } from "./gdCoverage";
@@ -58,6 +58,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const [problem, setProblem] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
   const [opened, setOpened] = useState(rememberedOpen);
+  const [accent, setAccent] = useState<{ page: number; color: Color | null } | null>(null);
 
   // On their own, so the first time (when they are made) never holds up the page.
   useEffect(() => {
@@ -81,7 +82,18 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const levelId = front ? undefined : page === "none" ? null : page;
     const load = async () => {
       const o = await gdOverview();
-      if (levelId !== undefined) return { o, c: await gdLevelClips(levelId), all: null };
+      if (levelId !== undefined) {
+        const c = await gdLevelClips(levelId);
+        if (typeof levelId === "number") {
+          const color = levelColor(bestFirst(c)).then((color) => {
+            if (current) setAccent({ page: levelId, color });
+          });
+          // The page waits for it, so it arrives already in its colour. A
+          // level never seen before can take longer than that is worth.
+          await Promise.race([color, new Promise((resolve) => setTimeout(resolve, COLOR_WAIT_MS))]);
+        }
+        return { o, c, all: null };
+      }
       return { o, c: null, all: await allGdClips() };
     };
     load()
@@ -104,9 +116,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const parts = useMemo(() => (typeof page === "number" ? coveredParts(clips ?? []) : []), [clips, page]);
   const groups = useMemo(() => groupRuns(clips ?? []), [clips]);
 
-  // Only this level's: `clips` still holds the last page's for a moment.
-  const accentClips = useMemo(() => bestFirst((clips ?? []).filter((c) => c.run?.level.levelId === page)), [clips, page]);
-  useLevelAccent(accentClips);
+  useLevelAccent(accent && accent.page === page ? accent.color : null);
   const timeline = useMemo(() => (typeof page === "number" ? progressTimeline(clips ?? []) : []), [clips, page]);
 
   const sectionKey = (g: RunGroup) => `${page}:${g.title}`;
@@ -298,6 +308,8 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
 }
 
 const LATEST_COMPLETIONS = 3;
+/** Within the longest a page transition waits (navigation.ts). */
+const COLOR_WAIT_MS = 500;
 
 /** Every GD clip in the library, newest first: the ones the overview counts. */
 async function allGdClips(): Promise<Clip[]> {
@@ -343,7 +355,7 @@ function RunCard({
   const { isSelected, renaming, renameInput, onContextMenu, onKeyDown } = useClipActions(clip, onOpen, onChange, selection);
   const run = clip.run;
   const label = run ? formatRun(run) : null;
-  const tags = [run?.noclip && "Noclip", run?.newBest && !run.noclip && "New best", run?.practice && "Practice", run?.startPos && "Start pos"].filter(Boolean);
+  const tags = [run?.noclip && "Noclip", run?.newBest && !run.noclip && "New best", run?.practice && "Practice", run?.startPos && "Start pos"].filter((t): t is string => !!t);
   return (
     <div
       className={["gd-run", run?.practice && "practice", isSelected && "selected"].filter(Boolean).join(" ")}
@@ -367,19 +379,17 @@ function RunCard({
         ) : (
           <span className="gd-run-label">{clipNameInLevel(clip)}</span>
         )}
-        <span className="muted small">
-          {run?.attempt != null && `Attempt ${run.attempt} · `}
-          {formatDate(clip.createdAtMs)}
-        </span>
-        {tags.length > 0 && (
-          <span className="gd-tags">
-            {tags.map((t) => (
-              <span key={String(t)} className="gd-tag">
-                {t}
-              </span>
-            ))}
+        <span className="gd-run-meta">
+          <span className="muted small">
+            {run?.attempt != null && `Attempt ${run.attempt} · `}
+            {formatDate(clip.createdAtMs)}
           </span>
-        )}
+          {tags.map((t) => (
+            <span key={t} className="gd-tag">
+              {t}
+            </span>
+          ))}
+        </span>
       </span>
     </div>
   );

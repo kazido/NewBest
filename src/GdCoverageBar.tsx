@@ -41,14 +41,14 @@ export function GdCoverageBar({ parts, onOpen }: { parts: Part[]; onOpen: (clip:
   const missing = (g: { from: number; to: number }) => `${partName(g)} not covered yet`;
   // Parts and gaps in level order, so the Tab key walks the level.
   const pieces = [
-    ...parts.map((p) => {
+    ...parts.map((p, i) => {
       const label = `${partName(p)} \u00b7 ${plural(p.clips.length, "clip")}`;
       return {
         from: p.from,
         node: (
           <button
             key={p.from}
-            data-start={p.from === 0 || undefined}
+            data-alt={i % 2 === 1 || undefined}
             style={place(p.from, p.to)}
             onClick={() => onOpen(p.clips[0])}
             aria-label={`Play ${label}`}
@@ -59,22 +59,22 @@ export function GdCoverageBar({ parts, onOpen }: { parts: Part[]; onOpen: (clip:
     }),
     ...gaps(parts).map((g) => ({
       from: g.from,
-      node: <span key={g.from} data-start={g.from === 0 || undefined} style={place(g.from, g.to)} tabIndex={0} role="img" aria-label={missing(g)} {...hover(g.from, g.to)} />,
+      node: <span key={g.from} style={place(g.from, g.to)} tabIndex={0} role="img" aria-label={missing(g)} {...hover(g.from, g.to)} />,
     })),
   ].sort((a, b) => a.from - b.from);
   return (
     <section className={`gd-cover ${PLACE}`} aria-label={`Progress: your clips show ${covered}% of the level`}>
       <div className="gd-cover-bar">
         <h2>Progress</h2>
-        <div
-          className={picture ? "gd-cover-groove art" : "gd-cover-groove"}
-          style={picture ? ({ "--groove": `url("${picture}")` } as CSSProperties) : undefined}
-        >
-          <div className="gd-cover-track">{pieces.map((p) => p.node)}</div>
-        </div>
-        <div className="gd-cover-ends" aria-hidden="true">
-          <span>0%</span>
-          <span>100%</span>
+        <div className="gd-cover-line">
+          <span aria-hidden="true">0%</span>
+          <div
+            className={picture ? "gd-cover-groove art" : "gd-cover-groove"}
+            style={picture ? ({ "--groove": `url("${picture}")` } as CSSProperties) : undefined}
+          >
+            <div className="gd-cover-track">{pieces.map((p) => p.node)}</div>
+          </div>
+          <span aria-hidden="true">100%</span>
         </div>
         {tip && (
           // By the middle of its stretch, held inside the bar at either end.

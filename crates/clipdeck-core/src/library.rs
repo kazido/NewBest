@@ -397,7 +397,7 @@ impl Library {
 
     /// Where a clip's thumbnail is stored.
     pub fn thumb_path(&self, clip_id: i64) -> PathBuf {
-        self.thumbs_dir.join(format!("{clip_id}.jpg"))
+        self.thumbs_dir.join(format!("{clip_id}-mid.jpg"))
     }
 
     /// A level's place on the demon list, if it is on it.
@@ -1456,6 +1456,20 @@ impl Library {
             params![id, new_path, file_name, title],
         )?;
         Ok(Some(*id))
+    }
+
+    /// Clips whose thumbnail was made an earlier way: id, file, length, thumbnail.
+    pub(crate) fn old_thumbnails(&self) -> Result<Vec<(i64, PathBuf, u64, PathBuf)>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(
+            "SELECT id, path, duration_ms, thumb_path FROM clips WHERE status = 'ready' AND thumb_path IS NOT NULL",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok((row.get(0)?, PathBuf::from(row.get::<_, String>(1)?), row.get(2)?, PathBuf::from(row.get::<_, String>(3)?)))
+        })?;
+        let mut all: Vec<(i64, PathBuf, u64, PathBuf)> = rows.collect::<rusqlite::Result<_>>()?;
+        all.retain(|(id, _, _, thumb)| *thumb != self.thumb_path(*id));
+        Ok(all)
     }
 
     /// Every indexed file, keyed by path.
