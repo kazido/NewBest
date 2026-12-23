@@ -19,6 +19,8 @@ import { Difficulty, type Faces } from "./GdDifficulty";
 import { GdTimeline } from "./GdTimeline";
 import { groupRuns, progressTimeline, type RunGroup } from "./gdRunGroups";
 import { GdLevelList } from "./GdLevelList";
+import { GdLevelMenu } from "./GdLevelMenu";
+import { GdSection } from "./GdSection";
 import { SelectionTools } from "./SelectionTools";
 import { useClipActions } from "./useClipActions";
 import { useClipSelection, type Selection } from "./useClipSelection";
@@ -131,11 +133,10 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const unlinked = challenges ? 0 : overview.unlinked;
     const mine = newest.filter((c) => (c.run !== null && challengeIds.has(c.run.level.levelId)) === challenges);
     const completions = mine.filter((c) => c.run && isCompletion(c.run)).slice(0, LATEST_COMPLETIONS);
-    const latest = mine.length > 0 ? mine[0] : null;
-    const picture = bannerClip(mine);
+    const banner = mine.length > 0;
     const title = challenges ? "Challenges" : "Geometry Dash";
     // The player's previous/next then walk these clips.
-    const watchLatest = (clip: Clip) => {
+    const watch = (clip: Clip) => {
       onOrder(mine);
       onOpenClip(clip);
     };
@@ -143,9 +144,9 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const empty = challenges ? levels.length === 0 : overview.levels.length === 0 && unlinked === 0;
     const total = levels.reduce((n, l) => n + l.clips, 0) + unlinked;
     return (
-      <div className={latest ? "gd gd-home" : "gd"}>
-        {latest && picture ? (
-          <GdBanner title={title} latest={latest} picture={picture} total={total} levelCount={levels.length} onWatch={() => watchLatest(latest)} />
+      <div className={banner ? "gd gd-home" : "gd"}>
+        {banner ? (
+          <GdBanner page={challenges ? "challenges" : "levels"} clips={mine} levels={levels} total={total} onWatch={watch} />
         ) : (
           <header className="gd-head">
             <h1>{title}</h1>
@@ -167,7 +168,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           </div>
         ) : (
           <GdColumns
-            className={latest ? "gd-home-body" : undefined}
+            className={banner ? "gd-home-body" : undefined}
             levels={levels}
             completions={completions}
             faces={faces}
@@ -181,6 +182,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               key={title}
               challenges={challenges}
               levels={levels}
+              clips={newest}
               unlinked={unlinked}
               faces={faces}
               onOpenPage={onOpenPage}
@@ -198,31 +200,25 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         {level && (
           <div className="gd-level-facts">
             {level.level.creator && <span className="muted">by {level.level.creator}</span>}
-            {clips && clips.length > 0 && (
-              <button onClick={() => selectionTools.setToLevel(clips)} title="Move every clip here to another level">
-                Change level…
-              </button>
-            )}
             {level.level.levelId < 0 && <GdConfirmLevel level={level.level} faces={faces} onDone={onOpenPage} />}
             <Difficulty name={level.level.difficulty} faces={faces} />
-            <label className="gd-challenge">
-              <input
-                type="checkbox"
-                checked={level.level.challenge ?? false}
-                onChange={(e) =>
-                  gdSetChallenge(level.level.levelId, e.target.checked)
-                    .then(reload)
-                    .catch((err) => setProblem(errorMessage(err)))
-                }
-              />
-              Challenge
-            </label>
             <BestBar percent={level.bestPercent} />
             <span className="muted small">
               {plural(level.clips, "clip")}
               {level.completions > 0 && ` · ${plural(level.completions, "completion")}`}
             </span>
           </div>
+        )}
+        {level && (
+          <GdLevelMenu
+            challenge={level.level.challenge ?? false}
+            onChallenge={(on) =>
+              gdSetChallenge(level.level.levelId, on)
+                .then(reload)
+                .catch((err) => setProblem(errorMessage(err)))
+            }
+            onChangeLevel={clips && clips.length > 0 ? () => selectionTools.setToLevel(clips) : undefined}
+          />
         )}
         {page === "none" && (
           <div className="gd-level-facts">
@@ -247,37 +243,26 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         />
       )}
       {groups.map((g) => {
-        const open = opened.has(sectionKey(g));
-        const heading = (
-          <>
-            {g.title} <span className="muted small">{g.all.length}</span>
-          </>
-        );
+        const toggles = g.best.length < g.all.length;
         return (
-          <section key={g.title} className="gd-group">
-            <h2>
-              {g.best.length < g.all.length ? (
-                <button
-                  className="gd-group-toggle"
-                  onClick={() => toggleSection(g)}
-                  aria-expanded={open}
-                  title={open ? "Show only the best" : "Show every clip"}
-                >
-                  {heading}
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M6 9l6 6 6-6" />
-                  </svg>
-                </button>
-              ) : (
-                heading
-              )}
-            </h2>
-            <div className="gd-clips">
-              {shownIn(g).map((c) => (
-                <RunCard key={c.id} clip={c} onOpen={onOpenClip} onChange={changeClip} selection={selectionTools.selection} />
-              ))}
-            </div>
-          </section>
+          <GdSection
+            key={g.title}
+            title={g.title}
+            count={g.all.length}
+            open={opened.has(sectionKey(g))}
+            onToggle={toggles ? () => toggleSection(g) : undefined}
+          >
+            {shownIn(g).map((c) => (
+              <RunCard
+                key={c.id}
+                clip={c}
+                extra={toggles && !g.best.includes(c)}
+                onOpen={onOpenClip}
+                onChange={changeClip}
+                selection={selectionTools.selection}
+              />
+            ))}
+          </GdSection>
         );
       })}
       <SelectionTools
@@ -300,14 +285,6 @@ async function allGdClips(): Promise<Clip[]> {
   const all = await listClips({ sort: "date", ascending: false, search: "" }, null, true);
   return all.filter((c) => c.run !== null || c.game === "Geometry Dash");
 }
-
-/** The banner's picture: the newest sharp clip, 1440p before 1080p, so a small
- *  or low-bitrate recording is not stretched across the page. */
-function bannerClip(clips: Clip[]): Clip | null {
-  const sharp = (minHeight: number) => clips.find((c) => c.height >= minHeight && (c.bitRate ?? 0) >= BANNER_MIN_BIT_RATE);
-  return sharp(1440) ?? sharp(1080) ?? (clips.length > 0 ? clips[0] : null);
-}
-const BANNER_MIN_BIT_RATE = 20_000_000;
 
 function BestBar({ percent }: { percent: number | null }) {
   if (percent === null) return null;
@@ -332,11 +309,14 @@ function BestBar({ percent }: { percent: number | null }) {
 
 function RunCard({
   clip,
+  extra,
   onOpen,
   onChange,
   selection,
 }: {
   clip: Clip;
+  /** Only there while its section is open. */
+  extra: boolean;
   onOpen: (clip: Clip) => void;
   onChange: (clip: Clip) => void;
   selection: Selection;
@@ -348,6 +328,7 @@ function RunCard({
   return (
     <div
       className={["gd-run", run?.practice && "practice", isSelected && "selected"].filter(Boolean).join(" ")}
+      data-extra={extra || undefined}
       role="button"
       tabIndex={0}
       onClick={(e) => selection.click(clip, e)}
