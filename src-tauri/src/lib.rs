@@ -5,6 +5,7 @@ mod gd;
 mod hotkey;
 mod live;
 mod obs;
+mod startup_log;
 mod state;
 mod stream_share;
 mod toast;
@@ -34,6 +35,7 @@ pub fn run() {
             Some(vec![STARTED_AT_LOGIN]),
         ))
         .setup(|app| {
+            startup_log::start(app.handle());
             let data_dir = app.path().app_data_dir()?;
             let library = Library::open(&data_dir.join("clipdeck.db"), &data_dir.join("thumbs"))?;
             let source_dir = library.source_dir()?;
@@ -91,14 +93,22 @@ pub fn run() {
             // can't report "ready" too early.
             let interactive = !std::env::args().any(|arg| arg == STARTED_AT_LOGIN);
             if interactive {
-                tray::show_when_ready(app.handle());
+                tray::show_when_ready();
             }
             for window in &app.config().app.windows {
                 if app.get_webview_window(&window.label).is_none() {
-                    tauri::WebviewWindowBuilder::from_config(app.handle(), window)?.build()?;
+                    let built = tauri::WebviewWindowBuilder::from_config(app.handle(), window)?.build()?;
+                    // Set after building: a see-through window ignores a color given to the builder.
+                    if window.label == "main" {
+                        let _ = built.set_background_color(Some(tray::BOOT_BACKGROUND));
+                    }
                 }
             }
 
+            startup_log::mark(app.handle(), "windows created");
+            if interactive {
+                tray::start_ready_timeout(app.handle());
+            }
             tray::create(app)?;
             toast::prepare(app.handle());
             obs::connect(app.handle());
@@ -133,6 +143,7 @@ pub fn run() {
                 commands::library::spawn_scan(app.handle().clone());
                 live::start(app.handle());
             }
+            startup_log::mark(app.handle(), "setup finished");
             Ok(())
         })
         .on_window_event(tray::on_window_event)
@@ -194,6 +205,7 @@ pub fn run() {
             obs::apply_obs_setup,
             commands::app::get_app_prefs,
             commands::app::main_window_ready,
+            commands::app::main_window_painted,
             commands::library::gd_overview,
             commands::library::gd_faces,
             commands::library::gd_level_clips,

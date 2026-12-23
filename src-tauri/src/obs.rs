@@ -90,6 +90,9 @@ pub fn connect(app: &AppHandle) {
             ObsEvent::Status(status) => {
                 let ready = status == ObsStatus::Connected { replay_buffer_active: true };
                 let before = was_ready.lock().unwrap().replace(ready);
+                if ready && before != Some(true) {
+                    crate::startup_log::mark(&emitter, "OBS ready to clip");
+                }
                 match (before, ready) {
                     (Some(true), true) | (None | Some(false), false) => {}
                     (_, true) => toast::show(&emitter, Kind::Good, SoundEvent::Ready, "Ready to clip", "Replay buffer is running"),

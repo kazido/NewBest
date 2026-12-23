@@ -7,7 +7,13 @@
   </head>
 
   <body>
-    <div id="root"></div>
+    <!-- Replaced by the app's first render. Only seen if loading takes long. -->
+    <div id="root">
+      <style>@keyframes boot-note { to { opacity: 1; } }</style>
+      <p style="margin: 40vh 24px; text-align: center; color: #e8e9ee; font: 15px 'Segoe UI', sans-serif; opacity: 0; animation: boot-note 0.3s 4s forwards">
+        ClipDeck has not loaded yet. If this message stays, quit ClipDeck from its tray icon and open it again.
+      </p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

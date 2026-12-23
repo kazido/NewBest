@@ -32,6 +32,12 @@ pub fn main_window_ready(app: AppHandle) {
     crate::tray::page_ready(&app);
 }
 
+/// The main window is visible and its page has reached the screen.
+#[tauri::command]
+pub fn main_window_painted(app: AppHandle) {
+    crate::tray::page_painted(&app);
+}
+
 #[tauri::command]
 pub fn get_app_prefs(app: AppHandle, state: State<'_, AppState>) -> CommandResult<AppPrefs> {
     Ok(AppPrefs {

@@ -6,7 +6,10 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use tauri::window::Color;
 use tauri::{App, AppHandle, Emitter, Manager, Window, WindowEvent};
+
+use crate::startup_log;
 
 pub fn create(app: &App) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open ClipDeck", true, None::<&str>)?;
@@ -39,25 +42,49 @@ pub fn create(app: &App) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Set at an interactive launch: the main window appears once its page has
-/// drawn (it is transparent, so showing it earlier shows an empty frame).
-static SHOW_WHEN_READY: AtomicBool = AtomicBool::new(false);
-/// Show the window anyway if the page never says it is ready.
-const READY_TIMEOUT: Duration = Duration::from_secs(10);
+/// The main window is see-through, for the video behind the page. Until the
+/// page is really on screen it gets this solid dark backing instead, so a slow
+/// start never shows an empty frame.
+pub const BOOT_BACKGROUND: Color = Color(14, 15, 19, 255);
+const SEE_THROUGH: Color = Color(0, 0, 0, 0);
 
-pub fn show_when_ready(app: &AppHandle) {
+/// Set at an interactive launch: the main window appears once its page has
+/// drawn, so the usual start goes straight to the app.
+static SHOW_WHEN_READY: AtomicBool = AtomicBool::new(false);
+/// Show the window anyway if the page is not ready by then. It then shows the
+/// "still loading" note from index.html.
+const READY_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Call before the windows exist, so an early "ready" is not missed.
+pub fn show_when_ready() {
     SHOW_WHEN_READY.store(true, Ordering::SeqCst);
+}
+
+/// Call once the windows exist: the longest the launch waits for the page.
+pub fn start_ready_timeout(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(READY_TIMEOUT);
-        page_ready(&app);
+        if SHOW_WHEN_READY.swap(false, Ordering::SeqCst) {
+            startup_log::mark(&app, "page not ready in time, showing the window anyway");
+            show_main_window(&app);
+        }
     });
 }
 
 /// The page has drawn: show the window if a launch is waiting for that.
 pub fn page_ready(app: &AppHandle) {
+    startup_log::mark(app, "page ready");
     if SHOW_WHEN_READY.swap(false, Ordering::SeqCst) {
         show_main_window(app);
+    }
+}
+
+/// The page is on screen: the window can be see-through again.
+pub fn page_painted(app: &AppHandle) {
+    startup_log::mark(app, "page on screen");
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_background_color(Some(SEE_THROUGH));
     }
 }
 

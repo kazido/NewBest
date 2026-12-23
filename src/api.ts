@@ -182,6 +182,8 @@ export interface ScanFinished {
 
 /** Tell the backend the main window has drawn, so it can be shown. */
 export const mainWindowReady = () => invoke<void>("main_window_ready");
+/** Tell it the page is on screen, so the window can be see-through for the player. */
+export const mainWindowPainted = () => invoke<void>("main_window_painted");
 export const checkTools = () => invoke<ToolStatus>("check_tools");
 export const gdOverview = () => invoke<GdOverview>("gd_overview");
 /** GD's difficulty faces: picture paths by difficulty name. Empty if the game isn't found. */
