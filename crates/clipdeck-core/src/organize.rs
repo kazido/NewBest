@@ -4,6 +4,8 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::games::safe_file_name;
 use crate::library::Library;
+use crate::media::Tools;
+use crate::scan::{index_one, is_video, FileStamp};
 use crate::{Error, Result};
 
 /// True if `path` is `root` or inside it, with no ".." tricks to climb back out.
@@ -29,6 +31,53 @@ mod inside_tests {
         assert!(inside(Path::new(r"C:\Clips"), Path::new(r"c:\clips\Valorant")));
         assert!(!inside(Path::new(r"C:\Clips"), Path::new(r"C:\ClipsBackup")));
         assert!(!inside(Path::new(r"C:\Clips"), Path::new(r"C:\Clips\..\Other")));
+    }
+}
+
+/// Bring a video into the library for `game`. One from elsewhere is copied into
+/// the game's folder, and the original is left exactly as it is; one already in
+/// the clips folder is used where it is. Returns the clip's id.
+pub fn import_video(library: &Library, tools: &Tools, root: &Path, file: &Path, game: &str) -> Result<i64> {
+    if !is_video(file) {
+        return Err(Error::FileNotFound(file.to_path_buf()));
+    }
+    let source = FileStamp::of(&std::fs::metadata(file)?);
+    if inside(root, file) {
+        return match library.id_of_path(&file.to_string_lossy())? {
+            Some(id) => Ok(id),
+            None => index_one(library, tools, file, &source),
+        };
+    }
+    let folder = root.join(safe_file_name(game));
+    std::fs::create_dir_all(&folder)?;
+    let stem = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let extension = file.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut target = folder.join(format!("{stem}.{extension}"));
+    let mut copy = 2;
+    while target.exists() || library.has_path(&target.to_string_lossy())? {
+        target = folder.join(format!("{stem} ({copy}).{extension}"));
+        copy += 1;
+    }
+    // Copied under another extension, so the watcher only sees the whole file.
+    let partial = target.with_extension("adding");
+    let copied = std::fs::copy(file, &partial).and_then(|_| std::fs::rename(&partial, &target));
+    if let Err(e) = copied {
+        let _ = std::fs::remove_file(&partial);
+        return Err(e.into());
+    }
+    // Dated by when the original was recorded, not by when it was copied.
+    let mut stamp = FileStamp::of(&std::fs::metadata(&target)?);
+    stamp.created_ms = source.created_ms.min(source.mtime_ms);
+    match index_one(library, tools, &target, &stamp) {
+        Ok(id) => {
+            library.set_game(id, Some(game))?;
+            Ok(id)
+        }
+        Err(e) => {
+            // Our own copy: nothing is lost by taking it back.
+            let _ = std::fs::remove_file(&target);
+            Err(e)
+        }
     }
 }
 

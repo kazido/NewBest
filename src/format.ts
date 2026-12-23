@@ -131,3 +131,17 @@ interface NamedClip {
   titled: boolean;
   run: { level: { name: string }; result: string | null; startPercent: number | null; endPercent: number | null } | null;
 }
+
+/** The middle of a "2025", "2025-03" or "2025-03-14" date, in local time. */
+export function roughDateMs(date: string): number {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(y, (m ?? 7) - 1, d ?? (m ? 15 : 1), 12).getTime();
+}
+
+/** As exact as it was given: "2025", "March 2025" or a full day. */
+export function formatRoughDate(date: string): string {
+  const parts = date.split("-").length;
+  if (parts === 1) return date;
+  if (parts === 3) return formatDate(roughDateMs(date));
+  return new Date(roughDateMs(date)).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+}

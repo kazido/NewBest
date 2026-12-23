@@ -1,3 +1,4 @@
+import { formatRoughDate, roughDateMs } from "./format";
 // How a level page arranges its clips: a section shows only its best runs until
 // it is opened. Nothing is left out or removed.
 
@@ -67,22 +68,30 @@ function widestRanges(runs: Run[]): Run[] {
 }
 
 export interface ProgressStep {
-  clip: Clip;
+  /** Missing for a completion dated by hand without a video of it. */
+  clip?: Clip;
+  ms: number;
   percent: number;
+  /** The date as given, when it may be rough. */
+  date?: string;
 }
 
 /** Each new best from 0, oldest first. Practice, start-position and noclip runs
  *  do not count. */
-export function progressTimeline(clips: Clip[]): ProgressStep[] {
+export function progressTimeline(clips: Clip[], beatenDate: string | null = null): ProgressStep[] {
   const runs = clips.flatMap((c) => readRun(c) ?? []).filter((r) => r.whole);
   const steps: ProgressStep[] = [];
   let best = 0;
   for (const run of runs.sort((a, b) => a.clip.createdAtMs - b.clip.createdAtMs)) {
     if (run.to <= best) continue;
     best = run.to;
-    steps.push({ clip: run.clip, percent: run.to });
+    steps.push({ clip: run.clip, ms: run.clip.createdAtMs, percent: run.to });
   }
-  return steps;
+  if (!beatenDate) return steps;
+  // The 100% goes on the day given, and nothing after it was a new best.
+  const ms = roughDateMs(beatenDate);
+  const done = steps.find((s) => s.percent === 100);
+  return [...steps.filter((s) => s.percent < 100 && s.ms < ms), { clip: done?.clip, ms, percent: 100, date: formatRoughDate(beatenDate) }];
 }
 
 /** The stretch of the level each clip shows, where its start is known. */

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { errorMessage, gdBeatenInGame, gdClearProgress, gdLookup, gdSetProgress, type GdLevel, type GdLevelSummary } from "./api";
+import { errorMessage, gdBeatenInGame, gdClearProgress, gdLookup, gdSetBeatenDate, gdSetProgress, type GdLevel, type GdLevelSummary } from "./api";
 import { Segmented } from "./FilterMenu";
+import { GdDateInput, toDateInput } from "./GdDate";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { GdLevelSearch } from "./GdLevelSearch";
 import { difficultyTiers, tierOf } from "./gdLevelSort";
@@ -104,7 +105,7 @@ export function GdProgress({
   onClose,
 }: {
   level: GdLevel;
-  own?: Pick<GdLevelSummary, "ownBest" | "ownMs">;
+  own?: Pick<GdLevelSummary, "ownBest" | "ownMs" | "beatenDate">;
   faces: Faces | null;
   onDone: () => void;
   onClose: () => void;
@@ -114,16 +115,26 @@ export function GdProgress({
   const [beaten, setBeaten] = useState((own?.ownBest ?? 100) === 100);
   const [percent, setPercent] = useState(editing && own.ownBest! < 100 ? String(own.ownBest) : "");
   const [date, setDate] = useState(own?.ownMs ? toDateInput(own.ownMs) : "");
+  const [beatenDate, setBeatenDate] = useState(own?.beatenDate ?? "");
   useDialog(onClose);
 
   const run = (change: Promise<void>) =>
     change.then(onDone).catch((e) => notify(errorMessage(e), "bad"));
 
-  function submit(e: FormEvent) {
-    e.preventDefault();
+  async function save() {
+    if (beaten) {
+      await gdSetProgress(level, 100, null);
+      await gdSetBeatenDate(level.levelId, beatenDate);
+      return;
+    }
     const [y, m, d] = date.split("-").map(Number);
     // Midday, so it stays that day in any time zone.
-    run(gdSetProgress(level, beaten ? 100 : Number(percent), date ? new Date(y, m - 1, d, 12).getTime() : null));
+    await gdSetProgress(level, Number(percent), date ? new Date(y, m - 1, d, 12).getTime() : null);
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    run(save());
   }
 
   return (
@@ -144,10 +155,14 @@ export function GdProgress({
             <input type="number" min={1} max={99} required autoFocus value={percent} onChange={(e) => setPercent(e.target.value)} />
           </label>
         )}
-        <label>
-          Date
-          <input type="date" value={date} max={toDateInput(Date.now())} onChange={(e) => setDate(e.target.value)} />
-        </label>
+        {beaten ? (
+          <GdDateInput value={beatenDate} onChange={setBeatenDate} />
+        ) : (
+          <label>
+            Date
+            <input type="date" value={date} max={toDateInput(Date.now())} onChange={(e) => setDate(e.target.value)} />
+          </label>
+        )}
         <div className="modal-actions">
           {editing && (
             <button type="button" onClick={() => run(gdClearProgress(level.levelId))}>
@@ -162,10 +177,4 @@ export function GdProgress({
       </form>
     </div>
   );
-}
-
-function toDateInput(ms: number): string {
-  const d = new Date(ms);
-  const two = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }

@@ -197,6 +197,11 @@ pub struct GdLevelSummary {
     /// Progress entered by hand, and the day it was reached if given.
     pub own_best: Option<i64>,
     pub own_ms: Option<i64>,
+    /// When the level was first beaten, as "2025", "2025-03" or "2025-03-14".
+    /// None if it isn't beaten or the day isn't known.
+    pub beaten_date: Option<String>,
+    /// The date (or having none) was set by hand.
+    pub beaten_by_hand: bool,
     pub completions: i64,
     /// When the newest clip of the level was recorded; without clips, the
     /// day entered by hand, or 0.
@@ -735,7 +740,11 @@ impl Library {
                       ORDER BY c2.created_at_ms DESC LIMIT 1),
                     l.challenge,
                     {},
-                    l.own_best, l.own_ms
+                    l.own_best, l.own_ms,
+                    l.beaten_date,
+                    strftime('%Y-%m-%d', MIN(CASE WHEN r.result = 'completed' AND r.practice = 0 AND r.start_pos = 0 AND r.noclip = 0
+                                 AND COALESCE(r.start_percent, 0) = 0 THEN c.created_at_ms END) / 1000, 'unixepoch', 'localtime'),
+                    strftime('%Y-%m-%d', l.own_ms / 1000, 'unixepoch', 'localtime')
              FROM gd_levels l
              LEFT JOIN (gd_runs r JOIN clips c ON c.id = r.clip_id AND {live}) ON r.level_id = l.level_id
              GROUP BY l.level_id
@@ -745,7 +754,16 @@ impl Library {
         ))?;
         let levels = stmt
             .query_map([], |row| {
+                let best_percent: Option<i64> = row.get(7)?;
+                let own_best: Option<i64> = row.get(13)?;
+                let by_hand: Option<String> = row.get(15)?;
+                // A level entered as beaten was beaten before any clip added since,
+                // so only its own day counts.
+                let found: Option<String> = row.get(if own_best == Some(100) { 17 } else { 16 })?;
+                let beaten = best_percent == Some(100);
                 Ok(GdLevelSummary {
+                    beaten_by_hand: by_hand.is_some(),
+                    beaten_date: by_hand.or(found).filter(|d| beaten && !d.is_empty()),
                     level: GdLevel {
                         level_id: row.get(0)?,
                         name: row.get(1)?,
@@ -757,11 +775,11 @@ impl Library {
                         aredl_rank: row.get(12)?,
                     },
                     clips: row.get(6)?,
-                    best_percent: row.get(7)?,
+                    best_percent,
                     completions: row.get(8)?,
                     latest_ms: row.get(9)?,
                     cover: row.get(10)?,
-                    own_best: row.get(13)?,
+                    own_best,
                     own_ms: row.get(14)?,
                 })
             })?
@@ -928,8 +946,24 @@ impl Library {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         upsert_gd_level(&tx, level, 0)?;
-        tx.execute("UPDATE gd_levels SET own_best = ?2, own_ms = ?3 WHERE level_id = ?1", params![level.level_id, best, date_ms])?;
+        tx.execute(
+            "UPDATE gd_levels SET own_best = ?2, own_ms = ?3,
+                beaten_date = CASE WHEN ?2 = 100 THEN beaten_date END
+             WHERE level_id = ?1",
+            params![level.level_id, best, date_ms],
+        )?;
         tx.commit()?;
+        Ok(())
+    }
+
+    /// Set the day a level was beaten by hand: a year, month or day, "" for no
+    /// date, or None to go by the clips or the entry again.
+    pub fn set_gd_beaten_date(&self, level_id: i64, date: Option<&str>) -> Result<()> {
+        if date.is_some_and(|d| !d.is_empty() && !is_rough_date(d)) {
+            return Err(crate::Error::GdProgress("That isn't a date.".into()));
+        }
+        self.conn()
+            .execute("UPDATE gd_levels SET beaten_date = ?2 WHERE level_id = ?1", params![level_id, date])?;
         Ok(())
     }
 
@@ -954,7 +988,7 @@ impl Library {
     /// that was only ever entered by hand is forgotten.
     pub fn clear_gd_progress(&self, level_id: i64) -> Result<()> {
         let conn = self.conn();
-        conn.execute("UPDATE gd_levels SET own_best = NULL, own_ms = NULL WHERE level_id = ?1", [level_id])?;
+        conn.execute("UPDATE gd_levels SET own_best = NULL, own_ms = NULL, beaten_date = NULL WHERE level_id = ?1", [level_id])?;
         conn.execute(
             "DELETE FROM gd_levels WHERE level_id = ?1 AND last_played_ms = 0
                 AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)
@@ -1405,6 +1439,13 @@ impl Library {
     }
 
     /// Whether any clip, including a missing one, is stored at this path.
+    pub fn id_of_path(&self, path: &str) -> Result<Option<i64>> {
+        Ok(self
+            .conn()
+            .query_row("SELECT id FROM clips WHERE path = ?1 COLLATE NOCASE", [path], |row| row.get(0))
+            .optional()?)
+    }
+
     pub fn has_path(&self, path: &str) -> Result<bool> {
         let count: i64 = self
             .conn()
@@ -1939,6 +1980,17 @@ fn absorb_name_only(tx: &rusqlite::Transaction, l: &GdLevel) -> Result<()> {
     Ok(())
 }
 
+/// "2025", "2025-03" or "2025-03-14".
+fn is_rough_date(date: &str) -> bool {
+    let parts: Vec<&str> = date.split('-').collect();
+    let number = |i: usize, len: usize, max: u32| {
+        parts.get(i).map_or(true, |p| {
+            p.len() == len && p.bytes().all(|b| b.is_ascii_digit()) && p.parse().is_ok_and(|n: u32| n >= 1 && n <= max)
+        })
+    };
+    parts.len() <= 3 && number(0, 4, 9999) && number(1, 2, 12) && number(2, 2, 31)
+}
+
 /// "Completion" is a normal-mode run from 0 to 100% without noclip; any other
 /// run with a known % is a "Run". Without a % there is nothing to say.
 fn tag_gd_run(tx: &rusqlite::Transaction, clip_id: i64) -> Result<()> {
@@ -2003,6 +2055,41 @@ mod gd_tests {
 
         library.clear_gd_progress(5).unwrap();
         assert_eq!(summary().unwrap().best_percent, Some(40));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_beaten_date_stays_the_first_one_until_set_by_hand() {
+        let root = std::env::temp_dir().join(format!("clipdeck-gddate-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let library = Library::open(&root.join("t.db"), &root.join("thumbs")).unwrap();
+        let date = || library.gd_overview().unwrap().levels[0].beaten_date.clone();
+        let complete = |path: &str, ms: i64| {
+            let clip = add_clip(&library, path);
+            library.conn().execute("UPDATE clips SET created_at_ms = ?2 WHERE id = ?1", params![clip, ms]).unwrap();
+            let mut done = run(5, Some(100));
+            done.result = Some("completed".into());
+            library.set_gd_run(clip, &done, ms).unwrap();
+        };
+        const MARCH_2025: i64 = 1_741_953_600_000; // midday UTC, the 14th
+
+        complete("C:\\clips\\a.mp4", MARCH_2025);
+        complete("C:\\clips\\b.mp4", MARCH_2025 + 40 * 86_400_000);
+        assert_eq!(date().as_deref(), Some("2025-03-14"));
+
+        library.set_gd_beaten_date(5, Some("2024-11")).unwrap();
+        assert_eq!(date().as_deref(), Some("2024-11"));
+        library.set_gd_beaten_date(5, Some("")).unwrap();
+        assert_eq!(date(), None);
+        library.set_gd_beaten_date(5, None).unwrap();
+        assert_eq!(date().as_deref(), Some("2025-03-14"));
+        for wrong in ["24", "2024-13", "2024-1-05", "2024-01-05-1"] {
+            assert!(library.set_gd_beaten_date(5, Some(wrong)).is_err(), "{wrong}");
+        }
+
+        // Entered as beaten without a date: a later video doesn't date it.
+        library.set_gd_progress(&run(5, None).level, 100, None).unwrap();
+        assert_eq!(date(), None);
         let _ = std::fs::remove_dir_all(&root);
     }
 

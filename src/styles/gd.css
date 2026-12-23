@@ -283,3 +283,11 @@ button.gd-match { padding: 0; background: transparent; border: none; text-align:
   .player-bar .profile { flex-wrap: wrap; gap: 6px 14px; padding: 6px 0; }
   .player-bar .profile-icons { --cube: min(36px, 4.4cqi); gap: 6px; }
 }
+
+/* The beaten date on a level page, and adding a video to it. */
+.gd-beaten { font-size: 13px; padding: 2px 10px; }
+.gd-date { display: flex; flex-direction: column; gap: 10px; }
+.gd-add-video { width: min(440px, 90vw); }
+.gd-video-list { display: flex; flex-direction: column; max-height: min(320px, 40vh); overflow-y: auto; }
+.gd-video-list .gd-side-row { flex: none; }
+.gd-video-picked { margin: 0; overflow-wrap: anywhere; }
