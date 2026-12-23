@@ -83,6 +83,44 @@ pub fn read_curve(tools: &Tools, path: &Path) -> Result<Curve> {
     Ok(steady(&readings))
 }
 
+/// Where "LEVEL COMPLETE" and then the end screen's "Attempts:" and "Jumps:"
+/// appear, at half size.
+const BANNER: &str = "fps=3,scale=1920:1080,crop=1500:330:210:270,scale=750:165";
+const BANNER_SIZE: (usize, usize) = (750, 165);
+/// The finish comes near the end of a saved replay.
+const BANNER_WITHIN: &str = "-30";
+
+/// Whether the end of the clip says the level was completed. The percentage on
+/// screen can't tell: on some levels it stops at 97 or 98 at the finish.
+pub fn shows_completion(tools: &Tools, path: &Path) -> Result<bool> {
+    let reader = ocr::Reader::new()?;
+    let mut child = command(&tools.ffmpeg)
+        .args(["-v", "error", "-sseof", BANNER_WITHIN, "-i"])
+        .arg(path)
+        .args(["-an", "-vf", BANNER, "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let mut frames = child.stdout.take().expect("stdout is piped");
+    let (width, height) = BANNER_SIZE;
+    let mut frame = vec![0u8; width * height];
+    let mut found = false;
+    while !found && frames.read_exact(&mut frame).is_ok() {
+        found = reader.read(&frame, width as i32, height as i32).is_ok_and(|text| says_complete(&text));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    Ok(found)
+}
+
+/// The banner, or the end screen when a texture pack's banner can't be read.
+/// "Attempt 5" at the start of a level has no colon.
+fn says_complete(text: &str) -> bool {
+    let upper = text.to_uppercase().replace('0', "O");
+    ["OMPLETE", "COMPLET", "JUMPS"].iter().any(|word| upper.contains(word))
+        || upper.split_once("ATTE").is_some_and(|(_, rest)| rest.chars().take(8).any(|c| c == ':'))
+}
+
 /// The percentage in recognised text: "41.99%", with the slips text recognition
 /// makes on this font ("%" as "0/0", a lost or doubled-up point).
 fn parse(text: &str) -> Option<f64> {
@@ -208,6 +246,15 @@ mod tests {
         assert_eq!(parse("100%"), Some(100.0));
         assert_eq!(parse("2024"), None);
         assert_eq!(parse("341.00%"), None);
+    }
+
+    #[test]
+    fn the_completion_banner_is_recognised() {
+        assert!(says_complete("LEVEL C0MPLETE!"));
+        assert!(says_complete("LEVE OMPLETE"));
+        assert!(says_complete("ATTERPTS: IS"));
+        assert!(!says_complete("Attempt 5"));
+        assert!(!says_complete("NEW BEST! 99%"));
     }
 
     #[test]

@@ -34,17 +34,25 @@ const BEFORE_DEATH = 0.7;
 export function spliceRun(clip: Clip, curve: PercentCurve): SpliceRun | null {
   const run = clip.run;
   const start = run?.startPercent ?? (run?.startPos ? null : 0);
-  const end = run?.result === "completed" ? 100 : (run?.endPercent ?? null);
-  const points = curve.points;
+  const completed = run?.result === "completed" || curve.completed === true;
+  const end = completed ? 100 : (run?.endPercent ?? null);
+  let points = curve.points;
   if (points.length > 1) {
     let from = points[0][1];
     let to = points[points.length - 1][1];
     // A curve covering little of the run was misread.
-    const believable = start === null || end === null || to - from >= (end - start) * 0.6;
+    // A finish seen only on screen says nothing of where the run began.
+    const told = run?.result === "completed" ? 100 : (run?.endPercent ?? null);
+    const believable = start === null || told === null || to - from >= (told - start) * 0.6;
     if (believable) {
+      // The number on screen can stop a few percent short at the finish.
+      if (end === 100) {
+        const finish = points.findIndex(([, p]) => p >= to);
+        points = [...points.slice(0, finish), [points[finish][0], 100]];
+        to = 100;
+      }
       // The first and last readings come a moment inside the run.
       if (start === 0 && from < 3) from = 0;
-      if (end === 100 && to > 98) to = 100;
       return { clip, from, to, points, estimated: false };
     }
   }
@@ -177,7 +185,8 @@ export function seconds(piece: Piece & { kind: "run" }, first: boolean, last: bo
   return { from, to };
 }
 
-const whole = (percent: number) => Math.round(percent);
+/** A percentage as the game shows it: rounded down, so 99.9 is not 100. */
+export const whole = (percent: number) => Math.floor(percent + 1e-6);
 
 export const gapText = (from: number, to: number) => `${whole(from)} to ${whole(to)}% missing`;
 

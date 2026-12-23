@@ -117,8 +117,10 @@ fn the_new_clip_is_no_run_and_failures_leave_nothing() {
     let dir = folder("library");
     let clips = dir.join("clips");
     std::fs::create_dir_all(&clips).unwrap();
-    let a = sample(&clips, "a.mp4", "320x240", 30, "yuv420p", 1, 48000);
-    let b = sample(&clips, "b.mp4", "320x240", 30, "yuv420p", 1, 48000);
+    let level = clips.join("level");
+    std::fs::create_dir_all(&level).unwrap();
+    let a = sample(&level, "a.mp4", "320x240", 30, "yuv420p", 1, 48000);
+    let b = sample(&level, "b.mp4", "320x240", 30, "yuv420p", 1, 48000);
     let library = Library::open(&dir.join("db.sqlite"), &dir.join("thumbs")).unwrap();
     library.set_source_dir(&clips).unwrap();
     clipdeck_core::scan::scan(&library, &tools, &clips, &|_| {}).unwrap();
@@ -139,14 +141,14 @@ fn the_new_clip_is_no_run_and_failures_leave_nothing() {
     assert_eq!(first.title, "My: runs?");
     assert_ne!(first.path, second.path, "an existing video is never overwritten");
     assert!(first.game.is_none() && first.run.is_none());
+    assert_eq!(Path::new(&first.path).parent(), Some(level.as_path()), "beside the clips it was made from");
     assert_eq!(std::fs::read(&a).unwrap(), before);
-    assert!(!clips.join("Joined").join(".joining").exists());
+    assert!(!clips.join("Joined").exists());
 
     // A deleted video's name is not reused: its row would hand over its tags.
     std::fs::remove_file(&second.path).unwrap();
     let third = library.get(run(&ids, false).unwrap()).unwrap().unwrap();
     assert_ne!(third.path, second.path);
-    assert!(library.suggest_games(&clips).unwrap().is_empty());
 
     std::fs::remove_file(&b).unwrap();
     let e = run(&ids, false).unwrap_err();
