@@ -28,6 +28,9 @@ using namespace geode::prelude;
 // An attempt shorter than this when the pause menu opens counts as an accidental
 // new start, so Capture takes the attempt before it.
 constexpr int64_t SHORT_ATTEMPT_MS = 3000;
+// Playtime is written this often, so little is lost if the game dies.
+constexpr int64_t PLAYED_EVERY_MS = 60000;
+constexpr int64_t MAX_TICK_MS = 1000;
 
 static int64_t nowMs() {
     using namespace std::chrono;
@@ -232,7 +235,35 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         bool practice = false;
         bool noclip = false;
         std::vector<Sample> samples;
+        // Time in the level not yet written, and when it was last counted.
+        int64_t unsentMs = 0;
+        int64_t tickedMs = 0;
     };
+
+    // Counts time actually playing: no updates run while paused, and the gap
+    // that leaves (like a freeze or a hidden window) is not counted.
+    void countPlaytime() {
+        auto f = m_fields.self();
+        auto now = nowMs();
+        if (f->tickedMs && now - f->tickedMs < MAX_TICK_MS) f->unsentMs += now - f->tickedMs;
+        f->tickedMs = now;
+        if (f->unsentMs >= PLAYED_EVERY_MS) this->writePlaytime();
+    }
+
+    void writePlaytime() {
+        auto f = m_fields.self();
+        if (!m_level || f->unsentMs <= 0) return;
+        appendLine(matjson::makeObject({
+            {"type", "played"},
+            {"level_id", m_level->m_levelID.value()},
+            {"level_name", m_level->m_levelName},
+            {"creator", m_level->m_creatorName},
+            {"ms", f->unsentMs},
+            {"attempts", m_level->m_attempts.value()},
+            {"at_ms", nowMs()},
+        }));
+        f->unsentMs = 0;
+    }
 
     void takeSample() {
         auto f = m_fields.self();
@@ -245,6 +276,7 @@ class $modify(LoggedPlayLayer, PlayLayer) {
     void postUpdate(float dt) {
         PlayLayer::postUpdate(dt);
         this->takeSample();
+        this->countPlaytime();
     }
 
     matjson::Value describe(char const* result, int endPercent, int64_t endMs) {
@@ -363,6 +395,7 @@ class $modify(LoggedPlayLayer, PlayLayer) {
 
     void onQuit() {
         if (m_fields->open) writeAttempt("quit", this->getCurrentPercentInt());
+        this->writePlaytime();
         appendLine(matjson::makeObject({{"type", "level_exit"}}));
         // A first completion can change the hardest beaten.
         savePlayerCard();

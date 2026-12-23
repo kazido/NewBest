@@ -243,6 +243,39 @@ pub fn saved_levels(path: &Path) -> Vec<GdLevel> {
     std::fs::read(path).ok().and_then(|bytes| decode_save(&bytes)).map(|xml| levels_in_save(&xml)).unwrap_or_default()
 }
 
+/// Every level in GD's save that has attempts or a name, from the played lists
+/// and the levels made on this PC. Only reads. Empty if unreadable.
+pub fn save_levels(game_manager: &Path) -> Vec<crate::gd_stats::SaveLevel> {
+    let read = |path: &Path| std::fs::read(path).ok().and_then(|bytes| decode_save(&bytes)).unwrap_or_default();
+    let played = read(game_manager);
+    let made = read(&game_manager.with_file_name("CCLocalLevels.dat"));
+    levels_with_attempts(&played, &made)
+}
+
+fn levels_with_attempts(played: &str, made: &str) -> Vec<crate::gd_stats::SaveLevel> {
+    let local = made.find("<k>LLM_01</k>").map_or("", |start| {
+        let end = made[start..].find("<k>LLM_02</k>").map_or(made.len(), |i| start + i);
+        &made[start..end]
+    });
+    PLAYED_LISTS
+        .into_iter()
+        .flat_map(|list| entries(played, list))
+        .chain(local.split("<k>kCEK</k>").skip(1))
+        .filter_map(|level| {
+            let number = |key: &str| value(level, key).and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+            let text = |key: &str| value(level, key).map(|v| unescape(&v)).unwrap_or_default();
+            let found = crate::gd_stats::SaveLevel {
+                id: number("k1"),
+                name: text("k2"),
+                creator: text("k5"),
+                attempts: number("k18"),
+                original: number("k42"),
+            };
+            (found.id > 0 || !found.name.is_empty()).then_some(found)
+        })
+        .collect()
+}
+
 /// GD saves are XOR 11, then URL-safe base64, then gzip.
 fn decode_save(bytes: &[u8]) -> Option<String> {
     use base64::engine::{general_purpose::GeneralPurpose, DecodePaddingMode, GeneralPurposeConfig};

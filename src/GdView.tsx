@@ -12,6 +12,7 @@ import {
   type GdOverview,
 } from "./api";
 import { GdAddLevel, GdProgress } from "./GdAddLevel";
+import { GdStats } from "./GdStats";
 import { GdConfirmLevel } from "./GdConfirmLevel";
 import { formatDate, formatDuration, clipNameInLevel, formatRun, isCompletion, plural } from "./format";
 import { GdBanner } from "./GdBanner";
@@ -237,6 +238,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             {level.level.levelId < 0 && <GdConfirmLevel level={level.level} faces={faces} onDone={onOpenPage} />}
             <Difficulty name={level.level.difficulty} faces={faces} />
             <BestBar percent={level.bestPercent} />
+            <GdStats key={page} levelId={level.level.levelId} clips={level.clips} onLinked={reload} />
             <span className="muted small">
               {[
                 level.clips > 0 && plural(level.clips, "clip"),

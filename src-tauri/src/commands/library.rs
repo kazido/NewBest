@@ -788,6 +788,42 @@ pub fn get_clip(state: State<'_, AppState>, id: i64) -> CommandResult<Clip> {
     state.library.get(id).map_err(e)?.ok_or_else(|| "Clip not found.".to_string())
 }
 
+/// What GD's save holds, for attempts.
+fn gd_save_levels() -> Vec<clipdeck_core::gd_stats::SaveLevel> {
+    use clipdeck_core::gd_import::{save_levels, save_path};
+    save_path().map(|p| save_levels(&p)).unwrap_or_default()
+}
+
+/// A level's attempts and playtime, with its copies.
+#[tauri::command]
+pub async fn gd_level_stats(state: State<'_, AppState>, level_id: i64) -> CommandResult<clipdeck_core::gd_stats::GdLevelStats> {
+    let library = state.library.clone();
+    blocking(move || {
+        if let Some(log) = clipdeck_core::gd::log_path() {
+            library.read_gd_playtime(&log)?;
+        }
+        library.gd_level_stats(level_id, &gd_save_levels())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn gd_set_copy(
+    state: State<'_, AppState>,
+    level_id: i64,
+    copy: clipdeck_core::gd_stats::GdCopy,
+    linked: bool,
+) -> CommandResult<()> {
+    let library = state.library.clone();
+    blocking(move || library.set_gd_copy(level_id, &copy, linked)).await
+}
+
+#[tauri::command]
+pub async fn gd_set_attempts(state: State<'_, AppState>, level_id: i64, total: Option<i64>) -> CommandResult<()> {
+    let library = state.library.clone();
+    blocking(move || library.set_gd_attempts(level_id, total, &gd_save_levels())).await
+}
+
 /// The Geometry Dash section's front page: levels with clips, and unlinked GD clips.
 #[tauri::command]
 pub async fn gd_overview(state: State<'_, AppState>) -> CommandResult<clipdeck_core::library::GdOverview> {

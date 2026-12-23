@@ -14,6 +14,7 @@ pub mod gd_outlines;
 pub mod gd_pictures;
 pub mod gd_import;
 pub mod gd_profile;
+pub mod gd_stats;
 pub mod gd_search;
 pub mod join_runs;
 pub mod library;

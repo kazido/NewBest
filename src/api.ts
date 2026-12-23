@@ -230,6 +230,24 @@ export const gdSetProgress = (level: GdLevel, best: number, dateMs: number | nul
 export const gdClearProgress = (levelId: number) => invoke<void>("gd_clear_progress", { levelId });
 export const gdBeatenInGame = () => invoke<GdLevel[]>("gd_beaten_in_game");
 export const gdLookup = (ids: number[]) => invoke<GdLevel[]>("gd_lookup", { ids });
+export interface GdCopy {
+  sourceId: number;
+  name: string;
+  creator: string;
+  attempts: number;
+  playedMs: number;
+  byGame: boolean;
+}
+export interface GdLevelStats {
+  attempts: number | null;
+  corrected: boolean;
+  playedMs: number;
+  copies: GdCopy[];
+  suggestions: GdCopy[];
+}
+export const gdLevelStats = (levelId: number) => invoke<GdLevelStats>("gd_level_stats", { levelId });
+export const gdSetCopy = (levelId: number, copy: GdCopy, linked: boolean) => invoke<void>("gd_set_copy", { levelId, copy, linked });
+export const gdSetAttempts = (levelId: number, total: number | null) => invoke<void>("gd_set_attempts", { levelId, total });
 export const gdSetNoclip = (clipIds: number[], on: boolean) => invoke<void>("gd_set_noclip", { clipIds, on });
 export const gdLinkClips = (links: GdLink[]) => invoke<number>("gd_link_clips", { links });
 export const getSettings = () => invoke<Settings>("get_settings");

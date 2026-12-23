@@ -1,0 +1,405 @@
+//! Attempts and playtime per level. A level's totals add up the level itself and
+//! its copies (start position copies and the like), which the game counts
+//! separately.
+//!
+//! Attempts come from GD's save, which is only ever read. The game writes it when
+//! it closes, so the mod also reports each level's total as it is played.
+//! Playtime is only what the mod has counted.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
+
+use rusqlite::{params, OptionalExtension};
+use serde::{Deserialize, Serialize};
+
+use crate::library::{level_row, GdLevel, Library};
+use crate::Result;
+
+const LOG_OFFSET: &str = "gd_log_offset";
+const PLAYED_UNTIL_MS: &str = "gd_played_until_ms";
+/// Words that mark a level as a practice copy of another.
+const COPY_WORDS: &[&str] = &["sp", "startpos", "copy", "practice"];
+
+/// One level of GD's save. `id` is 0 for a level that only exists on this PC.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SaveLevel {
+    pub id: i64,
+    pub name: String,
+    pub creator: String,
+    pub attempts: i64,
+    /// The level the game says this was copied from, 0 if it doesn't say.
+    pub original: i64,
+}
+
+/// What a copy is told apart by: its ID, or its name for a local one.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+enum Key {
+    Online(i64),
+    Local(String),
+}
+
+impl Key {
+    fn of(id: i64, name: &str) -> Key {
+        if id > 0 {
+            Key::Online(id)
+        } else {
+            Key::Local(name.to_lowercase())
+        }
+    }
+}
+
+/// A copy of a level, or one that might be.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GdCopy {
+    /// 0 for a level that only exists on this PC.
+    pub source_id: i64,
+    pub name: String,
+    pub creator: String,
+    pub attempts: i64,
+    pub played_ms: i64,
+    /// Linked because the game records what it was copied from.
+    pub by_game: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GdLevelStats {
+    /// None when neither the game nor the mod says anything about the level.
+    pub attempts: Option<i64>,
+    /// The total was corrected by hand.
+    pub corrected: bool,
+    pub played_ms: i64,
+    pub copies: Vec<GdCopy>,
+    pub suggestions: Vec<GdCopy>,
+}
+
+/// A "played" line of the mod's log.
+#[derive(Deserialize)]
+struct PlayedLine {
+    #[serde(rename = "type")]
+    kind: String,
+    level_id: i64,
+    #[serde(default)]
+    level_name: String,
+    #[serde(default)]
+    creator: String,
+    /// Time in the level since the last such line, pauses left out.
+    ms: i64,
+    /// The game's total for the level.
+    #[serde(default)]
+    attempts: i64,
+    at_ms: i64,
+}
+
+impl Library {
+    /// Take in the playtime the mod has logged since the last time.
+    pub fn read_gd_playtime(&self, log: &Path) -> Result<()> {
+        let Ok(mut file) = std::fs::File::open(log) else { return Ok(()) };
+        let len = file.metadata().map(|m| m.len()).unwrap_or(0);
+        let number = |value: Option<String>| value.and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+        let mut offset = number(self.setting(LOG_OFFSET)?) as u64;
+        if len < offset {
+            offset = 0; // the log was cleared or replaced
+        }
+        let mut bytes = Vec::new();
+        if len == offset || file.seek(SeekFrom::Start(offset)).is_err() || file.read_to_end(&mut bytes).is_err() {
+            return Ok(());
+        }
+        // An unfinished last line waits for next time.
+        let Some(end) = bytes.iter().rposition(|&b| b == b'\n') else { return Ok(()) };
+        let text = String::from_utf8_lossy(&bytes[..=end]).into_owned();
+        // Guards against counting a line twice if the log is rewritten.
+        let counted_until = number(self.setting(PLAYED_UNTIL_MS)?);
+        let mut until = counted_until;
+        {
+            let mut conn = self.conn();
+            let tx = conn.transaction()?;
+            for line in text.lines().filter(|l| l.contains("\"played\"")) {
+                let Ok(p) = serde_json::from_str::<PlayedLine>(line) else { continue };
+                if p.kind != "played" || p.at_ms <= counted_until || p.ms < 0 {
+                    continue;
+                }
+                until = until.max(p.at_ms);
+                let (name, creator) =
+                    if p.level_id > 0 { ("", "") } else { (p.level_name.as_str(), p.creator.as_str()) };
+                tx.execute(
+                    "INSERT INTO gd_playtime (source_id, name, creator, ms, attempts) VALUES (?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT(source_id, name, creator) DO UPDATE SET
+                        ms = ms + excluded.ms, attempts = max(attempts, excluded.attempts)",
+                    params![p.level_id.max(0), name, creator, p.ms, p.attempts],
+                )?;
+            }
+            tx.commit()?;
+        }
+        self.set_setting(PLAYED_UNTIL_MS, &until.to_string())?;
+        self.set_setting(LOG_OFFSET, &(offset + end as u64 + 1).to_string())
+    }
+
+    /// A level's attempts and playtime with its copies, and likely copies not
+    /// linked yet. `save` is what GD's save holds.
+    pub fn gd_level_stats(&self, level_id: i64, save: &[SaveLevel]) -> Result<GdLevelStats> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let Some(level) = level_row(&tx, level_id)? else { return Ok(GdLevelStats::default()) };
+        // A level known by name only could be any level of that name.
+        if level.level_id < 0 && level.creator.is_empty() {
+            return Ok(GdLevelStats::default());
+        }
+        let fix: i64 = tx.query_row("SELECT attempts_fix FROM gd_levels WHERE level_id = ?1", [level_id], |r| r.get(0))?;
+
+        // Everything known about each level, from the save and the mod together.
+        let mut known: BTreeMap<Key, (GdCopy, i64)> = BTreeMap::new();
+        // The same online level can be in several of the save's lists, which
+        // would count twice; local levels that share a name really are several.
+        for s in save {
+            let (copy, original) = known.entry(Key::of(s.id, &s.name)).or_default();
+            fill(copy, s.id, &s.name, &s.creator);
+            copy.attempts = if s.id > 0 { copy.attempts.max(s.attempts) } else { copy.attempts + s.attempts };
+            if s.original != s.id {
+                *original = (*original).max(s.original);
+            }
+        }
+        let logged = tx
+            .prepare("SELECT source_id, name, creator, ms, attempts FROM gd_playtime")?
+            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?, r.get::<_, i64>(4)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        for (id, name, creator, ms, attempts) in logged {
+            let (copy, _) = known.entry(Key::of(id, &name)).or_default();
+            fill(copy, id, &name, &creator);
+            copy.attempts = copy.attempts.max(attempts);
+            copy.played_ms += ms;
+        }
+
+        let links: HashMap<Key, i64> = tx
+            .prepare("SELECT source_id, name, creator, target_id FROM gd_aliases")?
+            .query_map([], |r| {
+                let (id, name, creator): (i64, String, String) = (r.get(0)?, r.get(1)?, r.get(2)?);
+                Ok(((id, name, creator), r.get::<_, i64>(3)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?
+            .into_iter()
+            .map(|((id, name, creator), target)| {
+                let key = Key::of(id, &name);
+                // A copy linked before anything else is known about it.
+                let (copy, _) = known.entry(key.clone()).or_default();
+                fill(copy, id, &name, &creator);
+                (key, target)
+            })
+            .collect();
+        let refused: HashSet<Key> = tx
+            .prepare("SELECT source_id, name FROM gd_not_copies WHERE target_id = ?1")?
+            .query_map([level_id], |r| Ok(Key::of(r.get(0)?, &r.get::<_, String>(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+
+        let own = Key::of(level.level_id, &level.name);
+        let mut members: HashSet<Key> = HashSet::from([own.clone()]);
+        let mut copies = Vec::new();
+        // Again until nothing is added: the game can name a copy as the original.
+        loop {
+            let before = members.len();
+            for (key, (copy, original)) in &known {
+                if members.contains(key) || refused.contains(key) {
+                    continue;
+                }
+                let by_game = match links.get(key) {
+                    Some(&target) if target == level_id => false,
+                    Some(_) => continue,
+                    None if *original > 0 && members.contains(&Key::Online(*original)) => true,
+                    None => continue,
+                };
+                members.insert(key.clone());
+                copies.push(GdCopy { by_game, ..copy.clone() });
+            }
+            if members.len() == before {
+                break;
+            }
+        }
+
+        let suggestions = known
+            .iter()
+            .filter(|(key, (copy, _))| {
+                !members.contains(key)
+                    && !links.contains_key(key)
+                    && copy.attempts > 0
+                    && looks_like_copy(&level, copy)
+            })
+            .map(|(_, (copy, _))| copy.clone())
+            .collect();
+
+        let own_stats = known.get(&own).map(|(c, _)| c.clone()).unwrap_or_default();
+        let played_ms = own_stats.played_ms + copies.iter().map(|c| c.played_ms).sum::<i64>();
+        let counted = own_stats.attempts + copies.iter().map(|c| c.attempts).sum::<i64>();
+        copies.sort_by_key(|c| std::cmp::Reverse(c.attempts));
+        Ok(GdLevelStats {
+            attempts: (counted > 0 || fix != 0).then(|| (counted + fix).max(0)),
+            corrected: fix != 0,
+            played_ms,
+            copies,
+            suggestions,
+        })
+    }
+
+    /// Say that `copy` is, or is not, a copy of a level. Its clips move to the
+    /// level when linked, and stay there when unlinked.
+    pub fn set_gd_copy(&self, level_id: i64, copy: &GdCopy, linked: bool) -> Result<()> {
+        let source = copy.source_id.max(0);
+        let (name, creator) = if source > 0 { ("", "") } else { (copy.name.as_str(), copy.creator.as_str()) };
+        if !linked {
+            let conn = self.conn();
+            conn.execute(
+                "DELETE FROM gd_aliases WHERE target_id = ?1 AND source_id = ?2 AND name = ?3",
+                params![level_id, source, name],
+            )?;
+            conn.execute(
+                "INSERT OR REPLACE INTO gd_not_copies (source_id, name, target_id) VALUES (?1, ?2, ?3)",
+                params![source, name, level_id],
+            )?;
+            return Ok(());
+        }
+        // The copy may have clips, under its own level in the library.
+        let (level, clips) = {
+            let mut conn = self.conn();
+            let tx = conn.transaction()?;
+            let Some(level) = level_row(&tx, level_id)? else { return Ok(()) };
+            tx.execute(
+                "DELETE FROM gd_not_copies WHERE source_id = ?1 AND name = ?2 AND target_id = ?3",
+                params![source, name, level_id],
+            )?;
+            let own: Option<i64> = if source > 0 {
+                Some(source)
+            } else {
+                tx.query_row(
+                    "SELECT level_id FROM gd_levels WHERE level_id < 0 AND level_name = ?1 COLLATE NOCASE
+                     AND creator != '' AND (creator = ?2 COLLATE NOCASE OR ?2 = '')",
+                    [name, creator],
+                    |r| r.get(0),
+                )
+                .optional()?
+            };
+            let clips = tx
+                .prepare("SELECT clip_id FROM gd_runs WHERE level_id = ?1 AND level_id != ?2")?
+                .query_map(params![own, level_id], |r| r.get(0))?
+                .collect::<rusqlite::Result<Vec<i64>>>()?;
+            tx.commit()?;
+            (level, clips)
+        };
+        if !clips.is_empty() {
+            self.set_gd_level(&clips, &level, true)?;
+        }
+        // Also under the game's own name for it, which the mod will report.
+        self.conn().execute(
+            "INSERT OR REPLACE INTO gd_aliases (source_id, name, creator, target_id) VALUES (?1, ?2, ?3, ?4)",
+            params![source, name, creator, level_id],
+        )?;
+        Ok(())
+    }
+
+    /// Correct a level's total attempts, or with None go back to what was
+    /// counted. Kept as a difference, so later attempts still add to it.
+    pub fn set_gd_attempts(&self, level_id: i64, total: Option<i64>, save: &[SaveLevel]) -> Result<()> {
+        let fix = match total {
+            Some(total) => {
+                self.set_gd_attempts(level_id, None, save)?;
+                total.max(0) - self.gd_level_stats(level_id, save)?.attempts.unwrap_or(0)
+            }
+            None => 0,
+        };
+        self.conn().execute("UPDATE gd_levels SET attempts_fix = ?2 WHERE level_id = ?1", params![level_id, fix])?;
+        Ok(())
+    }
+}
+
+fn fill(copy: &mut GdCopy, id: i64, name: &str, creator: &str) {
+    copy.source_id = id.max(0);
+    if copy.name.is_empty() {
+        copy.name = name.to_string();
+    }
+    if copy.creator.is_empty() {
+        copy.creator = creator.to_string();
+    }
+}
+
+/// Named after the level, and either local or marked as a practice copy. Only
+/// ever a suggestion: many different levels share names.
+fn looks_like_copy(level: &GdLevel, copy: &GdCopy) -> bool {
+    let words = |name: &str| -> Vec<String> {
+        name.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_string).collect()
+    };
+    let (wanted, theirs) = (words(&level.name).concat(), words(&copy.name));
+    let joined = theirs.concat();
+    wanted.len() >= 3
+        && joined.contains(&wanted)
+        && (copy.source_id == 0 || joined.contains("startpos") || theirs.iter().any(|w| COPY_WORDS.contains(&w.as_str())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn saved(id: i64, name: &str, attempts: i64, original: i64) -> SaveLevel {
+        SaveLevel { id, name: name.into(), attempts, original, ..Default::default() }
+    }
+
+    #[test]
+    fn copies_add_up_once_and_stay_as_chosen() {
+        let dir = std::env::temp_dir().join(format!("clipdeck-gd-stats-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let library = Library::open(&dir.join("test.db"), &dir.join("thumbs")).unwrap();
+        let level = GdLevel {
+            level_id: 10,
+            name: "Frozen Cave".into(),
+            creator: "x".into(),
+            stars: 10,
+            length: 3,
+            difficulty: String::new(),
+            challenge: false,
+            aredl_rank: None,
+        };
+        library.set_gd_progress(&level, 50, None).unwrap();
+        let save = [
+            saved(10, "Frozen Cave", 100, 0),
+            saved(10, "Frozen Cave", 90, 0),
+            saved(11, "FC test", 20, 10),
+            saved(12, "Frozen Cave Startpos", 5, 0),
+            saved(0, "frozen cave sp", 3, 0),
+            saved(13, "Frozen Cave", 1000, 0),
+        ];
+        let stats = library.gd_level_stats(10, &save).unwrap();
+        assert_eq!(stats.attempts, Some(120));
+        assert!(stats.copies.len() == 1 && stats.copies[0].by_game);
+        // The unrelated level of the same name is not suggested.
+        let names: Vec<_> = stats.suggestions.iter().map(|c| c.source_id).collect();
+        assert_eq!(names, [12, 0]);
+
+        for copy in &stats.suggestions {
+            library.set_gd_copy(10, copy, true).unwrap();
+        }
+        assert_eq!(library.gd_level_stats(10, &save).unwrap().attempts, Some(128));
+        library.set_gd_copy(10, &stats.copies[0], false).unwrap();
+        assert_eq!(library.gd_level_stats(10, &save).unwrap().attempts, Some(108));
+
+        library.set_gd_attempts(10, Some(500), &save).unwrap();
+        let mut later = save.to_vec();
+        later[0].attempts = 101;
+        assert_eq!(library.gd_level_stats(10, &later).unwrap().attempts, Some(501));
+        library.set_gd_attempts(10, None, &save).unwrap();
+
+        // Playtime is counted once however often the log is read.
+        let log = dir.join("log.jsonl");
+        let line = |at: i64, id: i64, attempts: i64| {
+            format!(r#"{{"type":"played","level_id":{id},"level_name":"Frozen Cave Startpos","ms":1000,"attempts":{attempts},"at_ms":{at}}}"#) + "\n"
+        };
+        std::fs::write(&log, line(1, 10, 130) + &line(2, 12, 7)).unwrap();
+        library.read_gd_playtime(&log).unwrap();
+        library.read_gd_playtime(&log).unwrap();
+        let stats = library.gd_level_stats(10, &save).unwrap();
+        assert_eq!((stats.played_ms, stats.attempts), (2000, Some(130 + 7 + 3)));
+        std::fs::write(&log, line(2, 12, 7)).unwrap();
+        library.read_gd_playtime(&log).unwrap();
+        assert_eq!(library.gd_level_stats(10, &save).unwrap().played_ms, 2000);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

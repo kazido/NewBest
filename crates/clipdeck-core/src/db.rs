@@ -128,6 +128,23 @@ const MIGRATIONS: &[&str] = &[
     // 16: progress entered by hand, for levels without a clip of it
     "ALTER TABLE gd_levels ADD COLUMN own_best INTEGER;
     ALTER TABLE gd_levels ADD COLUMN own_ms INTEGER;",
+    // 17: attempts and playtime: what the mod counted, copies the player said
+    // no to, and a hand correction of a level's attempts
+    "ALTER TABLE gd_levels ADD COLUMN attempts_fix INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE gd_playtime (
+        source_id INTEGER NOT NULL,
+        name      TEXT NOT NULL COLLATE NOCASE DEFAULT '',
+        creator   TEXT NOT NULL COLLATE NOCASE DEFAULT '',
+        ms        INTEGER NOT NULL,
+        attempts  INTEGER NOT NULL,
+        PRIMARY KEY (source_id, name, creator)
+    );
+    CREATE TABLE gd_not_copies (
+        source_id INTEGER NOT NULL,
+        name      TEXT NOT NULL COLLATE NOCASE DEFAULT '',
+        target_id INTEGER NOT NULL,
+        PRIMARY KEY (source_id, name, target_id)
+    );",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

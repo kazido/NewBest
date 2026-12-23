@@ -131,3 +131,10 @@ interface NamedClip {
   titled: boolean;
   run: { level: { name: string }; result: string | null; startPercent: number | null; endPercent: number | null } | null;
 }
+
+/** Time spent, roughly: "3 h 12 min" or "12 min". */
+export function formatPlaytime(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  const hours = Math.floor(minutes / 60);
+  return hours > 0 ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
+}

@@ -427,7 +427,7 @@ impl Library {
             .flatten()
     }
 
-    fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
+    pub(crate) fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
         // A panic while holding the lock cannot leave SQLite half-written,
         // so a poisoned lock is safe to keep using.
         self.conn.lock().unwrap_or_else(|e| e.into_inner())
@@ -435,7 +435,7 @@ impl Library {
 
     // --- settings -----------------------------------------------------------
 
-    fn setting(&self, key: &str) -> Result<Option<String>> {
+    pub(crate) fn setting(&self, key: &str) -> Result<Option<String>> {
         Ok(self
             .conn()
             .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
@@ -444,7 +444,7 @@ impl Library {
             .optional()?)
     }
 
-    fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+    pub(crate) fn set_setting(&self, key: &str, value: &str) -> Result<()> {
         self.conn().execute(
             "INSERT INTO settings (key, value) VALUES (?1, ?2)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -1755,7 +1755,7 @@ fn level_from_row(row: &rusqlite::Row) -> rusqlite::Result<GdLevel> {
     })
 }
 
-fn level_row(tx: &rusqlite::Transaction, level_id: i64) -> Result<Option<GdLevel>> {
+pub(crate) fn level_row(tx: &rusqlite::Transaction, level_id: i64) -> Result<Option<GdLevel>> {
     let sql = format!("SELECT {LEVEL_COLUMNS} FROM gd_levels WHERE level_id = ?1");
     Ok(tx.query_row(&sql, [level_id], level_from_row).optional()?)
 }
