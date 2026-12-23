@@ -22,7 +22,7 @@ pub fn detect(app: &AppHandle) -> bool {
     takeover
 }
 
-/// True once, for the first "ready" after taking over.
+/// True once after taking over, when OBS first answers.
 pub fn take_quiet_ready() -> bool {
     QUIET_READY.swap(false, Ordering::SeqCst)
 }

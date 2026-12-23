@@ -93,6 +93,8 @@ pub fn connect(app: &AppHandle) {
     *slot = Some(ObsClient::start(config, move |event| {
         let _ = match event {
             ObsEvent::Status(status) => {
+                // Taken on the first answer from OBS, whatever its buffer is doing.
+                let quiet = matches!(status, ObsStatus::Connected { .. }) && crate::dev_restart::take_quiet_ready();
                 let ready = status == ObsStatus::Connected { replay_buffer_active: true };
                 let before = was_ready.lock().unwrap().replace(ready);
                 if ready && before != Some(true) {
@@ -101,7 +103,7 @@ pub fn connect(app: &AppHandle) {
                 match (before, ready) {
                     (Some(true), true) | (None | Some(false), false) => {}
                     // It never stopped if ClipDeck only restarted around it.
-                    (_, true) if crate::dev_restart::take_quiet_ready() => {}
+                    (_, true) if quiet => {}
                     (_, true) => toast::show(&emitter, Kind::Good, SoundEvent::Ready, "Ready to clip", "Replay buffer is running"),
                     (Some(true), false) => {
                         let why = match &status {

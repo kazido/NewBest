@@ -424,7 +424,7 @@ pub fn launch_obs(exe: &Path, extra: &[&str]) -> std::io::Result<()> {
 fn launch_outside_dev_job(exe: &Path, folder: &Path, args: &str) -> std::io::Result<()> {
     // 7: minimized, without taking the focus. The values go in through the
     // environment, so no path needs quoting inside the script.
-    const SCRIPT: &str = "$window = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]7 }; \
+    const SCRIPT: &str = "$ErrorActionPreference = 'Stop'; $window = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]7 }; \
         exit (Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $env:CLIPDECK_RUN; \
         CurrentDirectory = $env:CLIPDECK_RUN_IN; ProcessStartupInformation = $window }).ReturnValue";
     let status = crate::media::tools::command(Path::new("powershell"))

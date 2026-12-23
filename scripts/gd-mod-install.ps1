@@ -34,7 +34,8 @@ foreach ($mod in $waiting) {
     if (Test-Path $installed) {
         $backups = Join-Path $Root 'gd-mod\backups'
         New-Item -ItemType Directory -Force $backups | Out-Null
-        Copy-Item $installed (Join-Path $backups ("{0}-{1:yyyyMMdd-HHmmss}.geode" -f $mod.BaseName, (Get-Date)))
+        # Named after the old build's own time, so a retried install doesn't pile up copies.
+        Copy-Item $installed (Join-Path $backups ("{0}-{1:yyyyMMdd-HHmmss}.geode" -f $mod.BaseName, (Get-Item $installed).LastWriteTime)) -Force
     }
     Move-Item $mod.FullName $installed -Force
     if ($Queue) { "Installed $($mod.Name)." }
