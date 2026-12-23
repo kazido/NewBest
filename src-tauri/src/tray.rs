@@ -9,7 +9,7 @@ use std::time::Duration;
 use tauri::window::Color;
 use tauri::{App, AppHandle, Emitter, Manager, Window, WindowEvent};
 
-use crate::startup_log;
+use crate::{dev_restart, startup_log};
 
 pub fn create(app: &App) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open ClipDeck", true, None::<&str>)?;
@@ -96,6 +96,7 @@ pub fn show_main_window(app: &AppHandle) {
         let _ = window.show();
         let _ = window.set_focus();
     }
+    dev_restart::remember_hidden(app, false);
 }
 
 fn hide_main_window(app: &AppHandle) {
@@ -105,6 +106,7 @@ fn hide_main_window(app: &AppHandle) {
         let _ = window.emit("window-hidden", ());
         let _ = window.hide();
     }
+    dev_restart::remember_hidden(app, true);
 }
 
 /// Hide the window if it is in front; otherwise bring it to the front.

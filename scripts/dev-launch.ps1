@@ -43,7 +43,7 @@ try {
     # Also covers a dev version started by hand in a terminal that is still building.
     $folder = [regex]::Escape($root)
     if (-not $owned -or (Get-NodeProcess "$folder.*tauri(\.js)?`"?\s+dev")) {
-        Show-Message 'ClipDeck Dev is already starting. Give it a minute.'
+        Show-Message 'ClipDeck Dev is already starting or rebuilding. Give it a minute.'
         return
     }
     # A web server left over from an earlier run would keep port 1420 busy.
@@ -58,20 +58,33 @@ try {
     $dev = Start-Process cmd.exe -ArgumentList "/c npm run tauri dev > `"$log`" 2>&1" `
         -WorkingDirectory $root -NoNewWindow -PassThru
 
+    # A code change closes ClipDeck, rebuilds it and opens it again. ClipDeck's OBS keeps recording
+    # meanwhile. If it has not come back and nothing has been built for this long, stop waiting.
+    $giveUpAfter = [TimeSpan]::FromMinutes(15)
     $opened = $false
     $failed = $false
     $failures = 0
     while (-not $dev.HasExited) {
         Start-Sleep -Seconds 1
+        try { & "$PSScriptRoot\gd-mod-install.ps1" } catch { Write-Warning $_ }
         $count = @(Select-String -Path $log -Pattern 'could not compile' -ErrorAction SilentlyContinue).Count
         if (Get-App) {
             $opened = $true
             $failures = $count
-            $tray.Dispose()
+            $tray.Visible = $false
         }
-        # After a failed build, "tauri dev" stays open with no app, waiting for a fix. That also
-        # happens when a later code change does not compile.
+        # After a failed build, "tauri dev" stays open with no app, waiting for a fix.
         elseif ($count -gt $failures) {
+            $failures = $count
+            if (-not $opened) {
+                $failed = $true
+                break
+            }
+            $tray.Text = 'ClipDeck Dev: waiting for a fix'
+            $tray.Visible = $true
+            $tray.ShowBalloonTip(10000, 'ClipDeck Dev', 'The update did not build. OBS is still recording and Alt+S still saves clips. ClipDeck opens again once it is fixed.', 'Warning')
+        }
+        elseif ($opened -and ((Get-Date) - (Get-Item $log).LastWriteTime) -gt $giveUpAfter) {
             $failed = $true
             break
         }
@@ -93,6 +106,10 @@ finally {
     if ($dev -and -not $dev.HasExited) { & taskkill.exe /PID $dev.Id /T /F | Out-Null }
     if ($dev) {
         Get-NodeProcess "$([regex]::Escape($root))\\node_modules\\.*vite\.js" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        # Quitting ClipDeck closes its OBS itself. If it went away any other way (a build that was
+        # never fixed, a crash), close it here: it has no tray icon to do it from.
+        $exe = Join-Path $root 'src-tauri\target\debug\clipdeck.exe'
+        if (-not (Get-App) -and (Test-Path $exe)) { Start-Process $exe '--close-own-obs' -Wait }
     }
     if ($owned) { $mutex.ReleaseMutex() }
 }

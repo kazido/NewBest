@@ -10,6 +10,9 @@ set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 
 project(ClipDeckAttemptTest VERSION 0.1.0)
 
+# Building never touches the game: scripts\gd-mod-install.ps1 installs a build once GD is closed.
+set(GEODE_DONT_INSTALL_MODS ON)
+
 # Set up the mod binary
 add_library(${PROJECT_NAME} SHARED
     src/main.cpp

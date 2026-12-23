@@ -1,6 +1,7 @@
 //! The Tauri shell: wires the UI to `clipdeck-core`. Keep logic out of here.
 
 mod commands;
+mod dev_restart;
 mod gd;
 mod hotkey;
 mod live;
@@ -16,6 +17,13 @@ use tauri::Manager;
 
 /// Passed on the command line when Windows starts the app at login.
 const STARTED_AT_LOGIN: &str = "--hidden";
+
+/// `clipdeck.exe --close-own-obs`: see [`dev_restart::close_own_obs`].
+pub const CLOSE_OWN_OBS: &str = "--close-own-obs";
+
+pub fn close_own_obs() {
+    dev_restart::close_own_obs(&tauri::generate_context!().config().identifier);
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -70,6 +78,9 @@ pub fn run() {
                 data_dir.join("obs"),
             ));
 
+            // Before OBS is started below: is it still open from before a code change?
+            let takeover = dev_restart::detect(app.handle());
+
             // Start OBS while WebView2 initializes. Subscribe once the toast
             // window exists so early notifications have a destination.
             obs::autostart(app.handle());
@@ -91,7 +102,8 @@ pub fn run() {
             // Unless Windows launched us at login, the main window appears once
             // its page has drawn. Armed before the windows exist so the page
             // can't report "ready" too early.
-            let interactive = !std::env::args().any(|arg| arg == STARTED_AT_LOGIN);
+            let interactive = !std::env::args().any(|arg| arg == STARTED_AT_LOGIN)
+                && !(takeover && dev_restart::was_hidden(app.handle()));
             if interactive {
                 tray::show_when_ready();
             }
@@ -115,7 +127,7 @@ pub fn run() {
             gd::start(app.handle());
             stream_share::start(app.handle());
 
-            if interactive {
+            if interactive && !takeover {
                 // The opening sound is only for an interactive launch.
                 let state = app.state::<state::AppState>();
                 if state.library.startup_sound().unwrap_or(true) {

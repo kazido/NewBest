@@ -30,6 +30,10 @@ crates/*/Cargo.lock
 # mpv DLLs (downloaded by setup-lib)
 src-tauri/lib
 
+# GD mod builds waiting for the game to close, and the ones they replaced
+gd-mod/pending
+gd-mod/backups
+
 # FFmpeg for the installer (downloaded by setup-ffmpeg)
 src-tauri/bin/*.exe
 src-tauri/bin/*.dll

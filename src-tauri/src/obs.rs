@@ -100,6 +100,8 @@ pub fn connect(app: &AppHandle) {
                 }
                 match (before, ready) {
                     (Some(true), true) | (None | Some(false), false) => {}
+                    // It never stopped if ClipDeck only restarted around it.
+                    (_, true) if crate::dev_restart::take_quiet_ready() => {}
                     (_, true) => toast::show(&emitter, Kind::Good, SoundEvent::Ready, "Ready to clip", "Replay buffer is running"),
                     (Some(true), false) => {
                         let why = match &status {
