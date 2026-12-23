@@ -1,20 +1,72 @@
-// The front page banner's picture: a sharp clip picked at random, passing over
-// frames with little to look at.
+// The pictures of the Geometry Dash pages: frames with a lot going on, found
+// by the core (clipArt) in the clips themselves.
 
 import { useEffect, useState } from "react";
-import { clipBanner, fileUrl, type Clip } from "./api";
+import { clipArt, clipBanner, fileUrl, type Clip } from "./api";
 
 const MIN_BIT_RATE = 20_000_000;
-/** Full frames made before settling for the first one: each takes FFmpeg a moment. */
-const TRIES = 3;
+/** A frame this busy is good enough to stop looking at more clips. */
+const GOOD = 20;
+/** Clips looked at before settling for the busiest of them. */
+const BANNER_TRIES = 4;
+const ROW_TRIES = 3;
 
 export interface BannerPick {
   clip: Clip;
   url: string;
 }
 
-// What each page showed, so it stays the same while the app runs.
-const chosen = new Map<string, BannerPick>();
+interface Art {
+  clip: Clip;
+  path: string;
+  score: number;
+}
+
+// Asked for once per clip while the app runs; a trimmed clip counts as new.
+const known = new Map<string, Promise<Art>>();
+
+function artOf(clip: Clip): Promise<Art> {
+  const key = `${clip.id}:${clip.sizeBytes}`;
+  let found = known.get(key);
+  if (!found) {
+    found = clipArt(clip.id).then((art) => ({ clip, ...art }));
+    found.catch(() => known.delete(key)); // try again another time
+    known.set(key, found);
+  }
+  return found;
+}
+
+/** The first of `clips` that is busy enough, else the busiest looked at.
+ *  `wanted` turns false once the answer no longer matters, which stops the work. */
+async function busiest(clips: Clip[], tries: number, wanted: () => boolean): Promise<Art | null> {
+  let best: Art | null = null;
+  for (const clip of clips) {
+    if (tries <= 0 || !wanted()) break;
+    try {
+      const art = await artOf(clip);
+      if (!best || art.score > best.score) best = art;
+      if (art.score >= GOOD) break;
+      tries--;
+    } catch {
+      // The file is gone or unreadable: it does not count as a try.
+    }
+  }
+  return best;
+}
+
+/** The picture of a level's row, from the first of `clips` (best first) with
+ *  enough to see. Null until it is found. */
+export function useLevelArt(clips: Clip[]): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    busiest(clips, ROW_TRIES, () => live).then((art) => live && setUrl(art && fileUrl(art.path)));
+    return () => {
+      live = false;
+    };
+  }, [clips]);
+  return url;
+}
 
 /** Clips that will not look soft stretched across the page: 1440p, else 1080p, else any. */
 function sharpest(clips: Clip[]): Clip[] {
@@ -34,133 +86,37 @@ function shuffled<T>(items: T[]): T[] {
   return out;
 }
 
-/** Too dark, or too flat: hardly any edges. Measured on a small grey copy. */
-function isDull(img: HTMLImageElement): boolean {
-  const [w, h] = [64, 36];
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const draw = canvas.getContext("2d", { willReadFrequently: true });
-  if (!draw) return false;
-  draw.imageSmoothingQuality = "high";
-  draw.drawImage(img, 0, 0, w, h);
-  const { data } = draw.getImageData(0, 0, w, h);
-  const grey = (i: number) => 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
-  let light = 0;
-  let edges = 0;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      light += grey(y * w + x);
-      if (x > 0) edges += Math.abs(grey(y * w + x) - grey(y * w + x - 1));
-    }
-  }
-  return light / (w * h) < 16 || edges / ((w - 1) * h) < 8;
+// What each page showed last, so the next visit shows something else.
+const last = new Map<string, number>();
+
+async function pick(clips: Clip[], key: string, wanted: () => boolean): Promise<BannerPick | null> {
+  const fresh = clips.filter((c) => c.id !== last.get(key));
+  const art = await busiest(shuffled(fresh.length > 0 ? fresh : clips), BANNER_TRIES, wanted);
+  if (!art || !wanted()) return null;
+  return { clip: art.clip, url: fileUrl(await clipBanner(art.clip.id)) };
 }
 
-async function load(path: string) {
-  const img = new Image();
-  img.crossOrigin = "anonymous"; // so its pixels can be read
-  img.src = fileUrl(path);
-  await img.decode();
-  return img;
-}
-
-/** False only when the small thumbnail already shows there is little to see. */
-async function worthAFrame(clip: Clip): Promise<boolean> {
-  if (!clip.thumbPath) return true;
-  try {
-    return !isDull(await load(clip.thumbPath));
-  } catch {
-    return true;
-  }
-}
-
-async function frame(clip: Clip) {
-  const img = await load(await clipBanner(clip.id));
-  return { found: { clip, url: img.src }, img };
-}
-
-/** `wanted` turns false once another pick has taken over, which stops the work. */
-async function pick(candidates: Clip[], key: string, wanted: () => boolean): Promise<BannerPick | null> {
-  // The one already shown stays, and is not judged again.
-  const before = candidates.find((c) => c.id === chosen.get(key)?.clip.id);
-  let fallback: BannerPick | null = null;
-  let tries = 0;
-  for (const clip of before ? [before] : shuffled(candidates)) {
-    if (!before && !(await worthAFrame(clip))) continue;
-    if (!wanted()) return null;
-    try {
-      const { found, img } = await frame(clip);
-      fallback ??= found;
-      if (before || !isDull(img)) return found;
-    } catch {
-      // No frame from this one (the file is gone or unreadable): try the next.
-    }
-    if (++tries >= TRIES) break;
-  }
-  // Every thumbnail is dull: better any picture than none.
-  if (!fallback && candidates.length > 0 && wanted()) fallback = (await frame(candidates[0])).found;
-  return fallback;
-}
-
-/** `key` names the page; `clips` are all it could show. Null until one is ready. */
+/** A different picture on every visit to the page `key`; `clips` are all it
+ *  could show. Null until one is ready. */
 export function useBannerPick(clips: Clip[], key: string): BannerPick | null {
-  // The last one shown is there at once on the way back to the page.
-  const [shown, setShown] = useState(() => ({ key, pick: chosen.get(key) ?? null }));
-  const candidates = sharpest(clips);
-  // Changes when a clip comes, goes or is trimmed.
-  const version = candidates.map((c) => `${c.id}:${c.sizeBytes}`).join();
+  const [shown, setShown] = useState<{ key: string; pick: BannerPick } | null>(null);
+  const held = shown?.key === key ? shown.pick : null;
+  // Kept for the whole visit, unless its clip is removed or trimmed.
+  const stays = held !== null && clips.some((c) => c.id === held.clip.id && c.sizeBytes === held.clip.sizeBytes);
+  const any = clips.length > 0;
   useEffect(() => {
+    if (stays || !any) return;
     let live = true;
-    pick(candidates, key, () => live)
+    pick(sharpest(clips), key, () => live)
       .then((found) => {
-        if (!live) return;
-        if (found) chosen.set(key, found);
+        if (!live || !found) return;
+        last.set(key, found.clip.id);
         setShown({ key, pick: found });
       })
-      .catch(() => live && setShown({ key, pick: null }));
+      .catch(() => {}); // the banner stays plain
     return () => {
       live = false;
     };
-  }, [key, version]);
-  const held = shown.key === key ? shown.pick : (chosen.get(key) ?? null);
-  // The clip as it is now (renamed, moved, starred), or nothing once it is gone.
-  const clip = held && clips.find((c) => c.id === held.clip.id);
-  return held && clip ? { clip, url: held.url } : null;
-}
-
-// Whether each thumbnail looked at so far is worth showing.
-const judged = new Map<string, boolean>();
-const ROW_TRIES = 4;
-
-/** The first of `clips` whose thumbnail is not dull, or the first if they all
- *  are. Null while they are being looked at. */
-export function useFirstWorthShowing(clips: Clip[]): Clip | null {
-  const [found, setFound] = useState<Clip | null>(null);
-  useEffect(() => {
-    let live = true;
-    const look = async () => {
-      const shots = clips.filter((c) => c.thumbPath);
-      for (const clip of shots.slice(0, ROW_TRIES)) {
-        // A trim keeps the thumbnail's name, so the size is part of the key.
-        const key = `${clip.id}:${clip.sizeBytes}`;
-        let worth = judged.get(key);
-        if (worth === undefined) {
-          try {
-            worth = !isDull(await load(clip.thumbPath!));
-          } catch {
-            continue; // no picture to show; try again another time
-          }
-          judged.set(key, worth);
-        }
-        if (worth) return clip;
-      }
-      return shots[0] ?? null;
-    };
-    look().then((clip) => live && setFound(clip));
-    return () => {
-      live = false;
-    };
-  }, [clips]);
-  return found;
+  }, [key, stays, any]);
+  return stays ? held : null;
 }

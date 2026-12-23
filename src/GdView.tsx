@@ -14,7 +14,7 @@ import {
 import { GdConfirmLevel } from "./GdConfirmLevel";
 import { formatDate, formatDuration, clipNameInLevel, formatRun, isCompletion, plural } from "./format";
 import { GdBanner } from "./GdBanner";
-import { GdColumns } from "./GdColumns";
+import { GdColumns, hasSidePanels } from "./GdColumns";
 import { GdCoverageBar } from "./GdCoverageBar";
 import { coveredParts } from "./gdCoverage";
 import { isBeaten } from "./gdLevelSort";
@@ -148,7 +148,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     return (
       <div className={banner ? "gd gd-home" : "gd"}>
         {banner ? (
-          <GdBanner page={challenges ? "challenges" : "levels"} clips={mine} levels={levels} total={total} faces={faces} />
+          <GdBanner page={challenges ? "challenges" : "levels"} clips={mine} levels={levels} total={total} faces={faces} side={!empty && hasSidePanels(levels, completions)} />
         ) : (
           <header className="gd-head">
             <h1>{title}</h1>
