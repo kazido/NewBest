@@ -31,6 +31,7 @@ import { holdTransition, type GdPage } from "./navigation";
 // The level page sections that are open. Kept while the app runs, so watching a
 // clip and coming back does not close them.
 let rememberedOpen: ReadonlySet<string> = new Set();
+let rememberedPart: { page: number; part: Part } | null = null;
 
 interface Props {
   /** The level page open, "challenges", or null for the section's front page. */
@@ -99,10 +100,13 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
 
   const level = typeof page === "number" ? overview?.levels.find((l) => l.level.levelId === page) : undefined;
   const parts = useMemo(() => (typeof page === "number" ? coveredParts(clips ?? []) : []), [clips, page]);
-  // The part of the coverage bar being looked at, forgotten on another page.
-  const [pickedPart, setPickedPart] = useState<{ page: number; part: Part } | null>(null);
+  // The part of the coverage bar being looked at, kept while a clip is watched.
+  const [pickedPart, setPickedPart] = useState(rememberedPart);
   const picked = parts.find((p) => pickedPart?.page === page && p.from === pickedPart.part.from && p.to === pickedPart.part.to) ?? null;
-  const pickPart = (part: Part | null) => setPickedPart(part && typeof page === "number" ? { page, part } : null);
+  const pickPart = (part: Part | null) => {
+    rememberedPart = part && typeof page === "number" ? { page, part } : null;
+    setPickedPart(rememberedPart);
+  };
   // A picked part stands in for the sections: just the clips that pass through it.
   const groups = useMemo(
     () => (picked ? [{ title: partName(picked), all: picked.clips, best: picked.clips }] : groupRuns(clips ?? [])),
