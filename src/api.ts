@@ -117,8 +117,6 @@ export interface GdOverview {
   /** GD clips not linked to a level. */
   unlinked: number;
   unlinkedCover: string | null;
-  /** The newest full runs, at most three. */
-  latestCompletions: Clip[];
 }
 
 /** A clip saved with Alt+S while in a level only knows the level. */

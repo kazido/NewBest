@@ -128,7 +128,13 @@ export default function App() {
   if (place.clipId !== null) lastViewed.current = place.clipId;
   const openClip = place.clipId !== null ? (seenClips.current.get(place.clipId) ?? null) : null;
 
-  const openGdPage = useCallback((level: GdPage | null) => go({ ...GD_HOME, level }), [go]);
+  // A level opened from the challenges list, or from such a level, remembers it.
+  const fromChallenges = place.level === "challenges" || place.from === "challenges";
+  const openGdPage = useCallback(
+    (level: GdPage | null) =>
+      go({ ...GD_HOME, level, from: fromChallenges && typeof level === "number" ? "challenges" : undefined }),
+    [go, fromChallenges],
+  );
   const setShownOrder = useCallback((list: Clip[]) => (shownOrder.current = list), []);
 
   const showClip = (clip: Clip) => {
