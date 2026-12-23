@@ -1931,7 +1931,7 @@ fn move_runs(tx: &rusqlite::Transaction, clip_ids: &[i64], level: &GdLevel, reme
             clips.extend(theirs.iter().copied().filter(|c| !clips.contains(c)).collect::<Vec<_>>());
         }
         for clip in theirs.iter().filter(|c| clips.contains(c)) {
-            tx.execute("UPDATE gd_runs SET start_pos = 1 WHERE clip_id = ?1", [clip])?;
+            tx.execute("UPDATE gd_runs SET start_pos = 1, local_copy = 1 WHERE clip_id = ?1", [clip])?;
             tx.execute(
                 "DELETE FROM clip_tags WHERE clip_id = ?1 AND tag_id IN (SELECT id FROM tags WHERE name = 'Completion')",
                 [clip],
@@ -2202,6 +2202,11 @@ mod gd_tests {
         library.set_gd_percent(id, Some((80, 100))).unwrap();
         assert_eq!((got().title.as_str(), best(), done()), ("Wave 80-100%", None, 0));
         assert!(library.set_gd_percent(id, Some((50, 50))).is_err());
+
+        // A run from a local copy of the level never counts.
+        library.conn().execute("UPDATE gd_runs SET local_copy = 1", []).unwrap();
+        library.set_gd_percent(id, Some((0, 100))).unwrap();
+        assert_eq!((best(), done()), (None, 0));
 
         library.set_gd_percent(id, None).unwrap();
         let run = got().run.unwrap();

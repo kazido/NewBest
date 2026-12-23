@@ -7,13 +7,13 @@ export function GdSetPercentDialog({ clip, onClose, onDone }: { clip: Clip; onCl
   useDialog(onClose);
   const run = clip.run;
   const end = run?.result === "completed" ? 100 : run?.endPercent;
-  const [from, setFrom] = useState(String(run?.startPercent ?? 0));
+  const [from, setFrom] = useState(run?.startPercent != null ? String(run.startPercent) : run?.startPos ? "" : "0");
   const [to, setTo] = useState(end == null ? "" : String(end));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   const whole = (text: string) => (/^\d{1,3}$/.test(text.trim()) && Number(text) <= 100 ? Number(text) : null);
-  const [a, b] = [whole(from || "0"), whole(to)];
+  const [a, b] = [whole(from), whole(to)];
   const valid = a !== null && b !== null && a < b;
 
   async function save(percent: [number, number] | null) {
@@ -49,7 +49,7 @@ export function GdSetPercentDialog({ clip, onClose, onDone }: { clip: Clip; onCl
           </label>
         </div>
         <p className="muted small">
-          {!valid ? "0 to 100, with To after From." : b === 100 && a === 0 ? "Counts as a completion." : a > 0 ? "A run from a start position." : "A run from 0."}
+          {!valid ? "0 to 100, with To after From." : b === 100 && a === 0 ? (run?.practice || run?.noclip ? "Practice and noclip runs never count." : "Counts as a completion.") : a > 0 ? "A run from a start position." : "A run from 0."}
         </p>
         {problem && <p className="bad">{problem}</p>}
         <div className="modal-actions">

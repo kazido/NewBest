@@ -30,11 +30,15 @@ const TAIL = 1.5;
 /** How long before a run's death the video leaves it, in seconds. */
 const BEFORE_DEATH = 0.7;
 
+/** How far a curve may be from percentages set by hand and still be used. */
+const BY_HAND_SLACK = 5;
+
 /** A run with its percentages, or null when the clip says nothing about them. */
 export function spliceRun(clip: Clip, curve: PercentCurve): SpliceRun | null {
   const run = clip.run;
   const start = run?.startPercent ?? (run?.startPos ? null : 0);
-  const completed = run?.result === "completed" || curve.completed === true;
+  const byHand = run?.byHand === true;
+  const completed = run?.result === "completed" || (!byHand && curve.completed === true);
   const end = completed ? 100 : (run?.endPercent ?? null);
   let points = curve.points;
   if (points.length > 1) {
@@ -43,7 +47,10 @@ export function spliceRun(clip: Clip, curve: PercentCurve): SpliceRun | null {
     // A curve covering little of the run was misread.
     // A finish seen only on screen says nothing of where the run began.
     const told = run?.result === "completed" ? 100 : (run?.endPercent ?? null);
-    const believable = start === null || told === null || to - from >= (told - start) * 0.6;
+    // A player who set the percentages may be correcting a misread, so then both ends must agree.
+    const believable = byHand
+      ? Math.abs(from - (start ?? from)) <= BY_HAND_SLACK && Math.abs(to - (told ?? to)) <= BY_HAND_SLACK
+      : start === null || told === null || to - from >= (told - start) * 0.6;
     if (believable) {
       // The number on screen can stop a few percent short at the finish.
       if (end === 100) {

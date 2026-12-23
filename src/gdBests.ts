@@ -46,7 +46,7 @@ export function planBests(clips: Clip[], curves: ReadonlyMap<number, PercentCurv
     const curve = curves.get(clip.id);
     const run = curve ? spliceRun(clip, curve) : null;
     // A clip that only knows its level can still show the finish.
-    const completed = isCompletion(clip) || (curve?.completed === true && run?.from === 0 && !clip.run?.practice && !clip.run?.noclip);
+    const completed = isCompletion(clip) || (curve?.completed === true && !clip.run?.byHand && run?.from === 0 && !clip.run?.practice && !clip.run?.noclip);
     const end = completed ? 100 : (clip.run?.endPercent ?? null);
     const found = !!run && !run.estimated && (end === null || Math.abs(run.to - end) <= SAME_RUN);
     const death = options.deaths.get(clip.id) ?? (found ? timeAt(run, run.to) : Math.max(length - GUESS, length / 2));

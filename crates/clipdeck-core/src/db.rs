@@ -135,11 +135,14 @@ const MIGRATIONS: &[&str] = &[
     // read through the view, so the player's own always win.
     "ALTER TABLE gd_runs ADD COLUMN hand_start INTEGER;
     ALTER TABLE gd_runs ADD COLUMN hand_end INTEGER;
+    -- A run on a local copy of a level never counts, whatever its percentages.
+    ALTER TABLE gd_runs ADD COLUMN local_copy INTEGER NOT NULL DEFAULT 0;
+    UPDATE gd_runs SET local_copy = 1 WHERE start_pos = 1 AND COALESCE(start_percent, 0) = 0;
     CREATE VIEW gd_shown AS SELECT clip_id, level_id, attempt,
         CASE WHEN hand_end IS NULL THEN start_percent ELSE hand_start END AS start_percent,
         COALESCE(hand_end, end_percent) AS end_percent,
         practice,
-        CASE WHEN hand_end IS NULL THEN start_pos ELSE hand_start > 0 END AS start_pos,
+        CASE WHEN hand_end IS NULL THEN start_pos ELSE hand_start > 0 OR local_copy END AS start_pos,
         CASE WHEN hand_end IS NULL THEN result WHEN hand_end = 100 THEN 'completed' ELSE 'died' END AS result,
         CASE WHEN hand_end IS NULL THEN new_best ELSE 0 END AS new_best,
         noclip,
