@@ -15,6 +15,8 @@ import { GdConfirmLevel } from "./GdConfirmLevel";
 import { formatDate, formatDuration, clipNameInLevel, formatRun, isCompletion, plural } from "./format";
 import { GdBanner } from "./GdBanner";
 import { GdColumns } from "./GdColumns";
+import { GdCoverage } from "./GdCoverageBar";
+import { coveredParts, partName, type Part } from "./gdCoverage";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { GdTimeline } from "./GdTimeline";
 import { groupRuns, progressTimeline, type RunGroup } from "./gdRunGroups";
@@ -30,6 +32,7 @@ import { holdTransition, type GdPage } from "./navigation";
 // The level page sections that are open. Kept while the app runs, so watching a
 // clip and coming back does not close them.
 let rememberedOpen: ReadonlySet<string> = new Set();
+let rememberedPart: { page: number; part: Part } | null = null;
 
 interface Props {
   /** The level page open, "challenges", or null for the section's front page. */
@@ -97,7 +100,19 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   }, [page, reloads]);
 
   const level = typeof page === "number" ? overview?.levels.find((l) => l.level.levelId === page) : undefined;
-  const groups = useMemo(() => groupRuns(clips ?? []), [clips]);
+  const parts = useMemo(() => (typeof page === "number" ? coveredParts(clips ?? []) : []), [clips, page]);
+  // The part of the coverage bar being looked at, kept while a clip is watched.
+  const [pickedPart, setPickedPart] = useState(rememberedPart);
+  const picked = parts.find((p) => pickedPart?.page === page && p.from === pickedPart.part.from && p.to === pickedPart.part.to) ?? null;
+  const pickPart = (part: Part | null) => {
+    rememberedPart = part && typeof page === "number" ? { page, part } : null;
+    setPickedPart(rememberedPart);
+  };
+  // A picked part stands in for the sections: just the clips that pass through it.
+  const groups = useMemo(
+    () => (picked ? [{ title: partName(picked), all: picked.clips, best: picked.clips }] : groupRuns(clips ?? [])),
+    [clips, picked?.from, picked?.to, parts],
+  );
 
   const timeline = useMemo(() => (typeof page === "number" ? progressTimeline(clips ?? []) : []), [clips, page]);
 
@@ -237,6 +252,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         )}
       </header>
       {groups.length === 0 && <p className="gd-empty muted">No clips here anymore.</p>}
+      {parts.length > 0 && <GdCoverage parts={parts} picked={picked} onPick={pickPart} />}
       {timeline.length > 1 && (
         <GdTimeline
           steps={timeline}
