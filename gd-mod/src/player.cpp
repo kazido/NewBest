@@ -24,6 +24,12 @@ std::string hex(ccColor3B c) {
     return fmt::format("#{:02x}{:02x}{:02x}", c.r, c.g, c.b);
 }
 
+bool swapIn(std::filesystem::path const& aside, std::filesystem::path const& file) {
+    std::error_code ec;
+    std::filesystem::rename(aside, file, ec);
+    return !ec;
+}
+
 // One icon as the game draws it (texture packs included), on a clear background.
 bool drawIcon(Icon const& icon, ccColor3B primary, ccColor3B secondary, std::optional<ccColor3B> glow,
               std::filesystem::path const& file) {
@@ -45,14 +51,18 @@ bool drawIcon(Icon const& icon, ccColor3B primary, ccColor3B secondary, std::opt
 
     auto image = target->newCCImage(true);
     if (!image) return false;
+    // Written aside and swapped in, like the card, so ClipDeck never loads half a
+    // picture. The name still ends in .png: that is how the format is chosen.
+    auto aside = file;
+    aside.replace_extension(".tmp.png");
     bool saved = false;
     // string() throws for a path the system code page can't spell, and an
     // uncaught throw here would take the game down.
     try {
-        saved = image->saveToFile(file.string().c_str(), false);
+        saved = image->saveToFile(aside.string().c_str(), false);
     } catch (std::system_error const&) {}
     image->release();
-    return saved;
+    return saved && swapIn(aside, file);
 }
 
 // The demon tiers from easiest to hardest; -1 for anything that isn't a demon.
@@ -119,8 +129,7 @@ void replaceFile(std::filesystem::path const& file, std::string const& text) {
         out << text;
         if (!out) return;
     }
-    std::error_code ec;
-    std::filesystem::rename(aside, file, ec);
+    swapIn(aside, file);
 }
 
 } // namespace
