@@ -3,15 +3,19 @@ import { fileUrl, type GdLevelSummary } from "./api";
 import { useGameIcons } from "./GameIcons";
 import { GdCardDialog } from "./GdCardDialog";
 import type { Faces } from "./GdDifficulty";
-import { hardestBeaten } from "./gdLevelSort";
+import { hardestBeaten, isBeaten } from "./gdLevelSort";
+import { sameName } from "./gdLevelMatch";
 import { useGdProfile, useTypedName } from "./gdProfile";
 
 /** The bar over the level list and side panels: the player as the game shows
  *  them. */
-export function GdPlayerBar({ levels, faces }: {
+export function GdPlayerBar({ levels, others, faces, onOpen }: {
   levels: GdLevelSummary[];
+  /** Levels with a page but no progress. */
+  others: GdLevelSummary[];
   /** The game's pictures, for the totals. */
   faces: Faces | null;
+  onOpen: (levelId: number) => void;
 }) {
   const { icon } = useGameIcons();
   const profile = useGdProfile();
@@ -22,7 +26,11 @@ export function GdPlayerBar({ levels, faces }: {
   const [, setLoaded] = useState(0);
   const [sharing, setSharing] = useState(false);
   // For when the game has not said what the hardest is.
-  const hardest = profile?.hardest || hardestBeaten(levels)?.level.name;
+  const own = profile?.hardest ? undefined : hardestBeaten(levels);
+  const hardest = profile?.hardest || own?.level.name;
+  // The game only says the name, so of several levels with it a beaten one is meant.
+  const named = profile?.hardest ? [...levels, ...others].filter((l) => sameName(l.level, profile.hardest!)) : [];
+  const linked = own ?? named.find(isBeaten) ?? named[0];
   const gameIcon = icon("Geometry Dash");
   const icons = profile?.iconPaths ?? [];
 
@@ -33,7 +41,14 @@ export function GdPlayerBar({ levels, faces }: {
           {profile?.name ? <span className="gd-card-name">{profile.name}</span> : <PlayerName />}
           {hardest && (
             <span className="profile-hardest">
-              Hardest: <strong>{hardest}</strong>
+              Hardest:{" "}
+              <strong>
+                {linked ? (
+                  <button className="gd-name-link" onClick={() => onOpen(linked.level.levelId)}>{hardest}</button>
+                ) : (
+                  hardest
+                )}
+              </strong>
             </span>
           )}
         </div>
