@@ -1,28 +1,36 @@
 /* The page background (Backdrop.tsx): behind the page's own content, above its
    plain color. Never over the video: the player has no backdrop. */
 .content { position: relative; isolation: isolate; }
-.backdrop { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+/* The shapes' color: the level's on a level page (the GD page sets
+   --level-accent-rgb), else the theme's accent. Every color is brought to the
+   same lightness, so a near-white or near-black level is just as faint. */
+@property --shape-color { syntax: "<color>"; inherits: true; initial-value: #808080; }
+.backdrop {
+  position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+  --shape-color: oklch(from rgb(var(--level-accent-rgb, var(--accent-rgb))) 0.66 min(c, 0.17) h);
+  transition: --shape-color 0.6s ease;
+}
 .backdrop-depth {
   position: absolute; inset: 0;
   /* No transition: it would repaint every frame of a fast screen. */
   translate: calc(var(--drift-x, 0px) * var(--follow)) calc(var(--drift-y, 0px) * var(--follow));
 }
 .backdrop-shape {
-  position: absolute; background: var(--accent-bright); opacity: var(--faint);
+  position: absolute; background: var(--shape-color); opacity: var(--faint);
   mask-size: contain; mask-position: center; mask-repeat: no-repeat;
 }
 /* A second, brighter copy of the shapes, seen only around the mouse. */
 .backdrop-light {
   position: absolute; inset: 0;
-  opacity: 0; transition: opacity 0.4s ease; filter: brightness(1.3) drop-shadow(0 0 4px var(--accent-bright));
+  opacity: 0; transition: opacity 0.4s ease; filter: brightness(1.3) drop-shadow(0 0 4px var(--shape-color));
   mask-image: radial-gradient(circle 220px at var(--light-x, 0) var(--light-y, 0), #000 30%, transparent);
 }
 .backdrop.lit .backdrop-light { opacity: 1; }
 .backdrop-light .backdrop-shape { opacity: calc(var(--faint) * 3); }
 @media (prefers-reduced-motion: reduce) {
-  .backdrop-light { transition: none; }
+  .backdrop, .backdrop-light { transition: none; }
 }
-:root[data-motion="off"] .backdrop-light { transition: none; }
+:root[data-motion="off"] :is(.backdrop, .backdrop-light) { transition: none; }
 /* The Cleanup start and done screens are plain by default. */
 .cleanup-start { background: transparent; }
 
