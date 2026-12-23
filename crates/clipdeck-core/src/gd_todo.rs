@@ -51,11 +51,41 @@ impl Library {
         taken.extend(overview.todo.iter().map(|l| l.level.level_id));
         taken.extend(overview.levels.iter().chain(&overview.others).filter(|l| l.beaten()).map(|l| l.level.level_id));
         let mut choices = known_levels(self.gd_levels()?, saved);
+        // Listed once, as known, even when the demon list has it too.
+        let known: HashSet<i64> = choices.iter().map(|l| l.level_id).collect();
         choices.retain(|l| {
             l.level_id > 0 && !taken.contains(&l.level_id) && l.challenge == challenges && (challenges || l.stars > 0)
         });
         choices.sort_by_cached_key(|l| (l.stars == 0, l.name.to_lowercase()));
+        if !challenges {
+            choices.extend(self.demon_list()?.into_iter().filter(|l| !known.contains(&l.level_id) && !taken.contains(&l.level_id)));
+        }
         Ok(choices)
+    }
+
+    /// The saved extreme demon list, hardest first, ones without a rank last.
+    /// A level also ranked for two players is listed once, as played alone.
+    fn demon_list(&self) -> Result<Vec<GdLevel>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare("SELECT level_id, name, rank FROM aredl_ranks WHERE name <> '' ORDER BY two_player")?;
+        let rows = stmt.query_map([], |row| {
+            let name: String = row.get(1)?;
+            Ok(GdLevel {
+                level_id: row.get(0)?,
+                name: name.strip_suffix(" (Solo)").unwrap_or(&name).to_string(),
+                creator: String::new(),
+                stars: 10,
+                length: 0,
+                difficulty: "Extreme Demon".into(),
+                challenge: false,
+                aredl_rank: row.get(2)?,
+            })
+        })?;
+        let mut levels = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut seen = HashSet::new();
+        levels.retain(|l| seen.insert(l.level_id));
+        levels.sort_by_key(|l| (l.aredl_rank.is_none(), l.aredl_rank));
+        Ok(levels)
     }
 
     /// Drop unrated levels nothing is kept about any more, such as one whose
@@ -207,6 +237,15 @@ mod tests {
             aredl_rank: None,
         };
         let none = HashSet::new();
+        // The demon list adds what isn't known, once each, hardest first.
+        library
+            .conn()
+            .execute_batch(
+                "INSERT INTO aredl_ranks (level_id, two_player, rank, name) VALUES
+                    (200, 1, 1, 'Duo (2P)'), (200, 0, 9, 'Duo (Solo)'), (201, 0, NULL, 'Old'),
+                    (202, 0, 3, 'Hard'), (2, 0, 4, 'Known'), (7, 0, 5, 'Beaten')",
+            )
+            .unwrap();
         library.set_gd_progress(&level(1, 8), 100, None).unwrap();
         library.set_gd_progress(&level(2, 8), 40, None).unwrap();
         library.set_gd_progress(&level(3, 0), 40, None).unwrap();
@@ -217,8 +256,17 @@ mod tests {
             .unwrap()
             .iter()
             .map(|l| l.level_id)
-            .filter(|&id| id > 100 || (1..10).contains(&id) && id != 3)
+            .filter(|&id| (1..10).contains(&id))
             .collect();
+        assert_eq!(ids.iter().filter(|&&id| id == 2).count(), 1);
+        let demons: Vec<(i64, String)> = library
+            .gd_todo_choices(Vec::new(), &HashSet::from([7]), false)
+            .unwrap()
+            .into_iter()
+            .filter(|l| l.level_id >= 200)
+            .map(|l| (l.level_id, l.name))
+            .collect();
+        assert_eq!(demons, [(202, "Hard".into()), (200, "Duo".into()), (201, "Old".into())]);
         // Not the beaten (1, 7), listed (4) or unrated (6) ones.
         assert!(ids.contains(&2) && ids.contains(&5));
         assert!(![1, 4, 6, 7].iter().any(|id| ids.contains(id)));
