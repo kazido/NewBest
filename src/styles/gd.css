@@ -59,13 +59,20 @@
   position: relative; isolation: isolate; overflow: hidden;
   display: grid; grid-template-columns: 52px 42px minmax(0, 1fr) auto; align-items: center; gap: 12px;
   padding: 6px 14px 6px 8px; text-align: left; border-color: transparent; background: var(--panel-2);
-  transition: scale 0.18s ease;
 }
 .gd-row:hover:not(:disabled) { background: var(--panel-2); border-color: transparent; }
-.gd-row:is(:hover, :focus-visible) { scale: 1.015; z-index: 1; }
 .gd-row:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: -2px; }
-/* A shot from the level in the empty middle, gone before the names and the percent. */
-.gd-row-picture { position: absolute; z-index: -1; left: 26%; top: 0; width: 52%; height: 100%; object-fit: cover; opacity: 0.65; filter: brightness(1.15); pointer-events: none; mask-image: linear-gradient(to right, transparent, #000 35%, #000 65%, transparent); }
+/* A shot from the level in the empty middle, gone before the names and the
+   percent. Dim at rest; hovered it lights up and spreads a little wider. Only
+   the picture changes: nothing moves or changes size. */
+@property --spread { syntax: "<percentage>"; inherits: false; initial-value: 34%; }
+.gd-row-picture {
+  position: absolute; z-index: -1; left: 18%; top: 0; width: 64%; height: 100%; object-fit: cover; pointer-events: none;
+  opacity: 0.4; filter: brightness(0.9);
+  mask-image: linear-gradient(to right, transparent calc(50% - var(--spread)), #000 calc(50% - var(--spread) / 4), #000 calc(50% + var(--spread) / 4), transparent calc(50% + var(--spread)));
+  transition: opacity 0.3s ease, filter 0.3s ease, --spread 0.3s ease;
+}
+.gd-row:is(:hover, :focus-visible) .gd-row-picture { --spread: 50%; opacity: 0.85; filter: brightness(1.2); }
 .gd-row-rank, .gd-row-text { text-shadow: 0 1px 3px rgb(0 0 0 / 0.9); }
 .gd-row-rank { font-family: var(--font-heading); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .gd-row-face { display: flex; justify-content: center; overflow: hidden; }
@@ -79,8 +86,8 @@
 .gd-row-best.none { color: var(--muted); }
 .gd-row-best.done { color: var(--good); }
 .gd-row.unlinked .gd-row-name { color: var(--muted); }
-:root[data-motion="off"] :is(.gd-row, .gd-group-toggle, .gd-side-name) { transition: none; }
-@media (prefers-reduced-motion: reduce) { .gd-row, .gd-group-toggle, .gd-side-name { transition: none; } }
+:root[data-motion="off"] :is(.gd-row-picture, .gd-group-toggle, .gd-side-name) { transition: none; }
+@media (prefers-reduced-motion: reduce) { .gd-row-picture, .gd-group-toggle, .gd-side-name { transition: none; } }
 .gd-list-none { margin: 12px 8px; }
 
 /* Best % bar */

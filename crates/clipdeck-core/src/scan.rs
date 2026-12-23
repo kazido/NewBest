@@ -209,6 +209,17 @@ pub(crate) fn index_one(
     let info = probe(tools, path)?;
     let id = library.upsert(&info, stamp.mtime_ms, stamp.created_ms)?;
 
+    // A frame the player picked outlives changes to the file, a trim included.
+    let picked = library
+        .get(id)?
+        .and_then(|c| c.thumb_path)
+        .map(PathBuf::from)
+        .filter(|t| thumbnail::chosen_at_ms(t).is_some() && t.is_file());
+    if let Some(thumb) = picked {
+        library.mark_ready(id, Some(&thumb))?;
+        return Ok(id);
+    }
+
     let thumb = library.thumb_path(id);
     let at = thumbnail::pick_timestamp_secs(info.duration_ms);
     let made = thumbnail::generate(tools, path, &thumb, at, thumbnail::DEFAULT_WIDTH);

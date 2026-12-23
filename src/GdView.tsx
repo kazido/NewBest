@@ -15,14 +15,14 @@ import { GdAddLevel, GdProgress } from "./GdAddLevel";
 import { GdConfirmLevel } from "./GdConfirmLevel";
 import { formatDate, formatDuration, clipNameInLevel, formatRun, isCompletion, plural } from "./format";
 import { GdBanner } from "./GdBanner";
-import { levelColor, useLevelAccent, type Color } from "./gdBannerPick";
+import { knownLevelColor, prepareLevelColors, useLevelAccent, type Color } from "./gdBannerPick";
 import { GdColumns } from "./GdColumns";
 import { GdCoverageBar } from "./GdCoverageBar";
 import { coveredParts } from "./gdCoverage";
 import { isBeaten } from "./gdLevelSort";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { GdTimeline } from "./GdTimeline";
-import { bestFirst, groupRuns, progressTimeline, type RunGroup } from "./gdRunGroups";
+import { groupRuns, progressTimeline, type RunGroup } from "./gdRunGroups";
 import { GdLevelList } from "./GdLevelList";
 import { GdLevelMenu } from "./GdLevelMenu";
 import { JoinRunsButton } from "./JoinRuns";
@@ -54,7 +54,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const [clips, setClips] = useState<Clip[] | null>(null);
   // The clips the front page's banner picks from, newest first. Kept while a
   // level page is open, so the banner is already there on the way back.
-  const [newest, setNewest] = useState<Clip[]>([]);
+  const [newest, setNewest] = useState<Clip[] | null>(null);
   const [faces, setFaces] = useState<Faces | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
@@ -88,18 +88,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const levelId = front ? undefined : page === "none" ? null : page;
     const load = async () => {
       const o = await gdOverview();
-      if (levelId !== undefined) {
-        const c = await gdLevelClips(levelId);
-        if (typeof levelId === "number") {
-          const color = levelColor(bestFirst(c)).then((color) => {
-            if (current) setAccent({ page: levelId, color });
-          });
-          // The page waits for it, so it arrives already in its colour. A
-          // level never seen before can take longer than that is worth.
-          await Promise.race([color, new Promise((resolve) => setTimeout(resolve, COLOR_WAIT_MS))]);
-        }
-        return { o, c, all: null };
-      }
+      if (levelId !== undefined) return { o, c: await gdLevelClips(levelId), all: null };
       return { o, c: null, all: await allGdClips() };
     };
     load()
@@ -107,6 +96,12 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         if (!current) return;
         setOverview(o);
         setClips(c);
+        if (typeof levelId === "number") {
+          // Only what is ready now: the colour never changes on an open page.
+          const color = knownLevelColor(levelId);
+          setAccent((old) => (old?.page === levelId ? old : { page: levelId, color }));
+        } else setAccent(null);
+        void prepareLevelColors(all ?? c ?? []);
         if (all) setNewest(all);
         setProblem(null);
       })
@@ -134,6 +129,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
 
   const changeClip = (updated: Clip) => {
     setClips((all) => all && all.map((c) => (c.id === updated.id ? updated : c)));
+    setNewest((all) => all && all.map((c) => (c.id === updated.id ? updated : c)));
     onClipChange(updated);
     // "No level" lists by game, so a clip given another game has to drop off.
     if (page === "none") reload();
@@ -158,7 +154,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const challengeIds = new Set(overview.levels.filter((l) => l.level.challenge).map((l) => l.level.levelId));
     const levels = overview.levels.filter((l) => challengeIds.has(l.level.levelId) === challenges);
     const unlinked = challenges ? 0 : overview.unlinked;
-    const mine = newest.filter((c) => (c.run !== null && challengeIds.has(c.run.level.levelId)) === challenges);
+    const mine = (newest ?? []).filter((c) => (c.run !== null && challengeIds.has(c.run.level.levelId)) === challenges);
     const completions = mine.filter((c) => c.run && isCompletion(c.run)).slice(0, LATEST_COMPLETIONS);
     const banner = mine.length > 0 || levels.length > 0;
     const title = challenges ? "Challenges" : "Geometry Dash";
@@ -167,7 +163,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     return (
       <div className={banner ? "gd gd-home" : "gd"}>
         {banner ? (
-          <GdBanner page={challenges ? "challenges" : "levels"} clips={mine} levelIds={levels.map((l) => l.level.levelId)} />
+          <GdBanner page={challenges ? "challenges" : "levels"} clips={mine} levelIds={newest ? levels.map((l) => l.level.levelId) : []} />
         ) : (
           <header className="gd-head">
             <h1>{title}</h1>
@@ -204,7 +200,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               key={title}
               challenges={challenges}
               levels={levels}
-              clips={newest}
+              clips={newest ?? []}
               unlinked={unlinked}
               faces={faces}
               onOpenPage={onOpenPage}
@@ -345,8 +341,6 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
 }
 
 const LATEST_COMPLETIONS = 3;
-/** Within the longest a page transition waits (navigation.ts). */
-const COLOR_WAIT_MS = 500;
 
 /** Every GD clip in the library, newest first: the ones the overview counts. */
 async function allGdClips(): Promise<Clip[]> {

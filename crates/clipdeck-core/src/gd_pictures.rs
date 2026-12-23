@@ -65,15 +65,20 @@ pub fn level_picture(dir: &Path, level_id: i64) -> Result<Option<PathBuf>> {
             std::fs::rename(&part, &picture)?;
             Ok(Some(picture))
         }
-        Err(ureq::Error::StatusCode(404)) => {
-            std::fs::write(dir.join(format!("{level_id}.none")), "")?;
-            Ok(None)
-        }
-        _ => {
+        // An answer about this level only: not asked again for a while.
+        Ok(_) => remember_missing(dir, level_id),
+        Err(ureq::Error::StatusCode(code)) if code < 500 && code != 429 => remember_missing(dir, level_id),
+        // The service is down, busy or out of reach.
+        Err(_) => {
             *failed = Some(Instant::now());
             Ok(None)
         }
     }
+}
+
+fn remember_missing(dir: &Path, level_id: i64) -> Result<Option<PathBuf>> {
+    std::fs::write(dir.join(format!("{level_id}.none")), "")?;
+    Ok(None)
 }
 
 fn is_webp(bytes: &[u8]) -> bool {

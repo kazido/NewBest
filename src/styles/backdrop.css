@@ -8,7 +8,6 @@
 .backdrop {
   position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
   --shape-color: oklch(from rgb(var(--level-accent-rgb, var(--accent-rgb))) 0.66 min(c, 0.17) h);
-  transition: --shape-color 0.6s ease;
 }
 .backdrop-depth {
   position: absolute; inset: 0;
@@ -28,9 +27,9 @@
 .backdrop.lit .backdrop-light { opacity: 1; }
 .backdrop-light .backdrop-shape { opacity: calc(var(--faint) * 3); }
 @media (prefers-reduced-motion: reduce) {
-  .backdrop, .backdrop-light { transition: none; }
+  .backdrop-light { transition: none; }
 }
-:root[data-motion="off"] :is(.backdrop, .backdrop-light) { transition: none; }
+:root[data-motion="off"] .backdrop-light { transition: none; }
 /* The Cleanup start and done screens are plain by default. */
 .cleanup-start { background: transparent; }
 

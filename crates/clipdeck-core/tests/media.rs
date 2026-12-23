@@ -110,10 +110,10 @@ fn probe_and_thumbnail() {
     let clip = dir.join("sample.mp4");
     let banners = dir.join("banners");
     std::fs::create_dir_all(&banners).unwrap();
-    let first = thumbnail::banner(&tools, &clip, 3000, &banners, 7, 100).unwrap();
+    let first = thumbnail::banner(&tools, &clip, 3000, None, &banners, 7, 100).unwrap();
     assert_eq!(probe(&tools, &first).unwrap().video.width, 1280);
-    assert_eq!(thumbnail::banner(&tools, &clip, 3000, &banners, 7, 100).unwrap(), first);
-    let second = thumbnail::banner(&tools, &clip, 3000, &banners, 7, 200).unwrap();
+    assert_eq!(thumbnail::banner(&tools, &clip, 3000, None, &banners, 7, 100).unwrap(), first);
+    let second = thumbnail::banner(&tools, &clip, 3000, None, &banners, 7, 200).unwrap();
     assert!(second.is_file());
     assert!(!first.exists());
 

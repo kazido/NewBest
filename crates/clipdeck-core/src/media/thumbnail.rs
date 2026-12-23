@@ -253,7 +253,10 @@ pub fn banner(tools: &Tools, input: &Path, duration_ms: u64, chosen_ms: Option<u
             remove_older(dir, clip_id, old);
         }
         let width = format!("'min({BANNER_MAX_WIDTH},iw)'");
-        let at_secs = chosen_ms.map_or_else(|| pick_timestamp_secs(duration_ms), |ms| ms as f64 / 1000.0);
+        // A trim may have left the clip shorter than the picked moment.
+        let at_secs = chosen_ms
+            .filter(|&ms| ms < duration_ms)
+            .map_or_else(|| pick_timestamp_secs(duration_ms), |ms| ms as f64 / 1000.0);
         frame(tools, input, &path, at_secs, &width, 2)?;
     }
     Ok(path)
