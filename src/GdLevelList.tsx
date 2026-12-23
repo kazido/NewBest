@@ -128,7 +128,7 @@ export function GdLevelList({
     <section className="gd-list" aria-label={challenges ? "Challenges" : "Levels"}>
       <div className="gd-list-tools">
         <GdTabs tabs={TABS} value={view.search.trim() ? "all" : shownTab(levels, view)} onChange={(tab) => change({ tab, search: "" })} />
-        <input type="search" placeholder={challenges ? "Search challenges or creators" : "Search levels or creators"} value={view.search} onChange={(e) => change({ search: e.target.value })} />
+        <input type="search" placeholder="Name or creator" value={view.search} onChange={(e) => change({ search: e.target.value })} />
         <FilterButton view={view} change={change} active={active} tiers={difficultyTiers(levels)} faces={faces} />
         <button
           className={view.recent ? "gd-tool on" : "gd-tool"}

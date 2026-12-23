@@ -484,7 +484,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
       )}
       {level && entering === "attempts" && stats.stats && (
         <GdStatsDialog
-          key={page}
+          key={`copies-${page}`}
           levelId={level.level.levelId}
           stats={stats.stats}
           onClose={() => setEntering(null)}
@@ -495,7 +495,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         />
       )}
       {level && entering === "join" && (
-        <JoinRunsDialog key={page} clips={clips ?? []} levelName={level.level.name} onClose={() => setEntering(null)} />
+        <JoinRunsDialog key={`join-${page}`} clips={clips ?? []} levelName={level.level.name} onClose={() => setEntering(null)} />
       )}
       {level && entering === "youtube" && (
         <GdYoutubeDialog
@@ -528,7 +528,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         />
       )}
       {timeline.length > 1 && (
-        <div key={page} className={historyOpen ? "gd-history open" : "gd-history"}>
+        <div key={`history-${page}`} className={historyOpen ? "gd-history open" : "gd-history"}>
           <div>
             <GdTimeline
               steps={timeline}
