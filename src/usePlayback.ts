@@ -13,6 +13,8 @@ export function usePlayback(clip: Clip, onUnavailable: (reason: string) => void)
   // Starts on the first track, which is what mpv plays by default.
   const [audioChoice, setAudioChoice] = useState("0");
   const defaultAudioApplied = useRef(false);
+  // The previous file's tracks, which the default track must not be applied to.
+  const staleTracks = useRef<mpv.AudioTrack[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   // Track names as written by the recorder (e.g. OBS). mpv doesn't read the
   // place MP4 files keep them, so they come from our own probe of the file.
@@ -40,6 +42,8 @@ export function usePlayback(clip: Clip, onUnavailable: (reason: string) => void)
     let unwatch = () => {};
     setAudioChoice("0");
     defaultAudioApplied.current = false;
+    staleTracks.current = state.audioTracks;
+    patch({ audioTracks: [] });
     mpv
       .startMpv()
       .then(() => mpv.watchPlayer((p) => active && patch(p)))
@@ -98,7 +102,7 @@ export function usePlayback(clip: Clip, onUnavailable: (reason: string) => void)
 
   // Use the audio track picked in Settings as soon as a clip's tracks are known.
   useEffect(() => {
-    if (defaultAudioApplied.current || state.audioTracks.length < 2) return;
+    if (defaultAudioApplied.current || state.audioTracks === staleTracks.current || state.audioTracks.length < 2) return;
     defaultAudioApplied.current = true;
     let pref = "first";
     try {

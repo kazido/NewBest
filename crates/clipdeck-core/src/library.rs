@@ -1313,6 +1313,14 @@ impl Library {
         Ok(())
     }
 
+    /// Whether any clip, including a missing one, is stored at this path.
+    pub fn has_path(&self, path: &str) -> Result<bool> {
+        let count: i64 = self
+            .conn()
+            .query_row("SELECT COUNT(*) FROM clips WHERE path = ?1", [path], |row| row.get(0))?;
+        Ok(count > 0)
+    }
+
     /// Record that a clip's file now lives at `path` (the file itself was moved elsewhere).
     pub fn set_path(&self, id: i64, path: &str, file_name: &str) -> Result<()> {
         self.conn()
@@ -1622,11 +1630,13 @@ fn resolve_level(tx: &rusqlite::Transaction, level: &GdLevel) -> Result<GdLevel>
 
 /// The name-only row of one local copy (name and creator).
 fn local_copy(tx: &rusqlite::Transaction, level: &GdLevel) -> Result<GdLevel> {
+    // Without a creator it would pass for an importer's bare name.
+    let creator = if level.creator.is_empty() { "you".to_string() } else { level.creator.clone() };
     let found: Option<i64> = tx
         .query_row(
             "SELECT level_id FROM gd_levels WHERE level_id < 0
              AND level_name = ?1 COLLATE NOCASE AND creator = ?2 COLLATE NOCASE",
-            [&level.name, &level.creator],
+            [&level.name, &creator],
             |row| row.get(0),
         )
         .optional()?;
@@ -1634,8 +1644,6 @@ fn local_copy(tx: &rusqlite::Transaction, level: &GdLevel) -> Result<GdLevel> {
         Some(id) => id,
         None => next_name_only_id(tx)?,
     };
-    // Without a creator it would pass for an importer's bare name.
-    let creator = if level.creator.is_empty() { "you".to_string() } else { level.creator.clone() };
     Ok(GdLevel { level_id, creator, ..level.clone() })
 }
 

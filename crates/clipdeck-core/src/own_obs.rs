@@ -106,6 +106,8 @@ impl OwnObs {
 
         // curl and tar come with Windows 10 and 11.
         let mut download = command(Path::new("curl.exe"))
+            // Give up on a connection that goes quiet instead of waiting for ever.
+            .args(["--connect-timeout", "30", "--speed-limit", "1000", "--speed-time", "60"])
             .args(["--location", "--fail", "--silent", "--show-error", "--output"])
             .arg(&zip)
             .arg(URL)
@@ -224,7 +226,8 @@ impl OwnObs {
             return Ok(());
         }
         crate::obs::close_obs_window(&self.root);
-        if crate::games::wait_for_exit(&ids, Duration::from_secs(5)) {
+        // Long enough for it to finish writing a large clip or a recording.
+        if crate::games::wait_for_exit(&ids, Duration::from_secs(30)) {
             return Ok(());
         }
         // Still open (e.g. a question on screen): end it. Its settings are saved on disk.

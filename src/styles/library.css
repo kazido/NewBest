@@ -60,12 +60,6 @@
 }
 .card:where(:hover) .card-thumb { outline-color: var(--border); }
 .card-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.badge {
-  position: absolute; bottom: 6px; padding: 1px 6px; border-radius: var(--radius);
-  background: rgba(0, 0, 0, 0.75); color: white; font-size: 12px; font-variant-numeric: tabular-nums;
-}
-.badge.duration { right: 6px; }
-.badge.tracks { left: 6px; }
 .card-title { margin-top: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-meta { margin-top: 2px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .clip-meta { display: flex; gap: 8px; align-items: baseline; }
@@ -133,8 +127,6 @@
 .card:focus .card-thumb, .card:focus-visible .folder-art { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
 
 /* Game icon in front of a clip's title (instead of a tag over the thumbnail) */
-.card-title-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; min-height: 20px; min-width: 0; }
-.card-title-row .card-title { margin-top: 0; flex: 1; min-width: 0; }
 .title-game { flex: none; display: grid; place-items: center; }
 .title-game img { width: 20px; height: 20px; border-radius: var(--radius); object-fit: contain; }
 .title-game i { width: 20px; height: 20px; border-radius: var(--radius); display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 800; color: #0b0d12; }

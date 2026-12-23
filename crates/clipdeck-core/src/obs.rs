@@ -159,6 +159,9 @@ impl Connection {
     }
 
     fn set_status(&self, status: ObsStatus) {
+        if self.stopped() {
+            return; // a replaced connection must not report over the new one
+        }
         let mut current = self.status.lock().unwrap();
         if *current != status {
             *current = status.clone();

@@ -43,7 +43,7 @@ export function usePlayerShortcuts({ clip, state, trim, setTrim, confirmDelete, 
     }
     if (typing || e.ctrlKey || e.altKey || e.metaKey) return;
     // A confirmation or other dialog on top keeps its own keys.
-    if (confirmDelete || document.querySelector('.modal, [aria-modal="true"]')) return;
+    if (confirmDelete || document.querySelector('.modal, [aria-modal="true"], dialog[open]')) return;
     // A focused control keeps the keys it uses itself: Space presses buttons and ticks boxes, arrows move sliders.
     const t = e.target;
     if (e.key === " " && (t instanceof HTMLButtonElement || t instanceof HTMLInputElement)) return;

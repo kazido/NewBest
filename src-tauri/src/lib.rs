@@ -155,7 +155,6 @@ pub fn run() {
             commands::library::start_scan,
             commands::library::list_clips,
             commands::library::list_folders,
-            commands::library::list_dirs,
             commands::library::create_folder,
             commands::library::move_clips,
             commands::library::get_clip,

@@ -56,6 +56,9 @@ pub fn cut(tools: &Tools, input: &Path, output: &Path, start: f64, end: f64, pre
         Some("mp4") | Some("m4v") => Some("mp4"),
         Some("mov") => Some("mov"),
         Some("webm") => Some("webm"),
+        Some("flv") => Some("flv"),
+        Some("ts") => Some("mpegts"),
+        Some("avi") => Some("avi"),
         _ => None,
     };
     if let Some(format) = format {

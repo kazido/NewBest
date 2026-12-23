@@ -263,9 +263,13 @@ export function CleanupView({
     try {
       // The player may still have a file open, which would block deleting it.
       if (waiting.current > 0) await mpv.stop().catch(() => {});
-      const result = await finishPendingDeletes();
+      // From here the backend carries them out, even if this screen is left.
       settled.current = true;
       waiting.current = 0;
+      const result = await finishPendingDeletes().catch((e) => {
+        settled.current = false;
+        throw e;
+      });
       if (result.failed.length > 0) {
         // Those stay in the library, visible again.
         const unhidden = await discardPendingDeletes().then(

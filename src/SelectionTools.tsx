@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNotice } from "./Notice";
 import * as mpv from "./mpv";
 import { ConfirmDelete, GameDialog, SelectionBar, TagDialog } from "./BulkActions";
-import { deleteClips, errorMessage, setClipGame, setClipTags, type Clip } from "./api";
+import { deleteClips, errorMessage, getClip, setClipGame, setClipTags, type Clip } from "./api";
 import { GdSetLevelDialog } from "./GdSetLevelDialog";
 import { isGdClip } from "./gdLevelMatch";
 import type { useClipSelection } from "./useClipSelection";
@@ -30,7 +30,15 @@ export function SelectionTools({
   async function remove(clips: Clip[], force?: boolean) {
     // The player may still have the file open, which would block the delete.
     await mpv.stop().catch(() => {});
-    await deleteClips(clips.map((c) => c.id), force);
+    try {
+      await deleteClips(clips.map((c) => c.id), force);
+    } catch (e) {
+      // Some may be gone already: keep the dialog to the ones that are left.
+      const left = await Promise.all(clips.map((c) => getClip(c.id).then((now) => (now.path === c.path ? now : null), () => null)));
+      setToDelete(left.filter((c) => c !== null));
+      onRefresh();
+      throw e;
+    }
     setToDelete(null);
     setSelected(new Set());
     onRefresh();

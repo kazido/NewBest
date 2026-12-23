@@ -101,6 +101,7 @@ export function useClipSelection(shownClips: Clip[], rootDir: string, currentDir
       const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLSelectElement;
       // defaultPrevented: that Escape already closed a menu or dialog.
       if (e.defaultPrevented || typing || selected.size === 0) return;
+      if (document.querySelector('.modal, [aria-modal="true"], dialog[open]')) return; // the dialog has the keys
       if (e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "c" && !window.getSelection()?.toString()) {
         e.preventDefault();
         copyClips(chosen.map((c) => c.id));
