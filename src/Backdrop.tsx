@@ -65,7 +65,7 @@ let loading: Promise<string[]> | null = null;
 function loadOutlines(): Promise<string[]> {
   loading ??= gdOutlines()
     .then((paths) => Promise.all(paths.map(fetchOutline)))
-    .catch(() => [])
+    .catch((): (string | null)[] => [])
     .then((urls) => {
       loaded = urls.filter((url): url is string => url !== null);
       if (loaded.length === 0) loading = null; // ask again next time: the game may be found later
