@@ -12,8 +12,9 @@ import { flushSync } from "react-dom";
 export type View = "gd" | "library" | "settings" | "cleanup" | "storage" | "guide";
 
 /** In the Geometry Dash section: a level's ID, "none" for GD clips without a
- *  level, or "import" for linking those clips to levels. */
-export type GdPage = number | "none" | "import";
+ *  level, "import" for linking those clips to levels, or "challenges" for the
+ *  list of challenge levels. */
+export type GdPage = number | "none" | "import" | "challenges";
 
 export interface Place {
   view: View;
@@ -189,7 +190,10 @@ export function useNavigation() {
       // Leaving Settings, Cleanup, ... goes back to the section you came from.
       const leavingPage = current.view !== "library" && current.view !== "gd" && current.clipId === null;
       const backToSection = leavingPage && previous && previous.clipId === null && (previous.view === "library" || previous.view === "gd");
-      if (previous && (same(previous, target) || backToSection)) window.history.back();
+      // A challenge level was opened from the challenges list: go back there.
+      const backToChallenges =
+        typeof current.level === "number" && current.clipId === null && previous?.level === "challenges" && previous.clipId === null;
+      if (previous && (same(previous, target) || backToSection || backToChallenges)) window.history.back();
       else go(target);
     },
     [go, start],

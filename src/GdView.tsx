@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   errorMessage,
   fileUrl,
@@ -16,14 +16,19 @@ import { formatDate, formatDuration, formatRun, isCompletion, plural } from "./f
 import { GdBanner } from "./GdBanner";
 import { GdColumns } from "./GdColumns";
 import { Difficulty, type Faces } from "./GdDifficulty";
+import { groupRuns, visibleClips } from "./gdRunGroups";
 import { GdLevelList } from "./GdLevelList";
 import { SelectionTools } from "./SelectionTools";
 import { useClipActions } from "./useClipActions";
 import { useClipSelection, type Selection } from "./useClipSelection";
 import { holdTransition, type GdPage } from "./navigation";
 
+// The runs whose tucked-away clips are open. Kept while the app runs, so
+// watching one and coming back does not close them.
+let rememberedOpen: ReadonlySet<number> = new Set();
+
 interface Props {
-  /** The level page open, or null for the section's front page. */
+  /** The level page open, "challenges", or null for the section's front page. */
   page: Exclude<GdPage, "import"> | null;
   onOpenPage: (page: GdPage | null) => void;
   onOpenClip: (clip: Clip) => void;
@@ -34,7 +39,7 @@ interface Props {
   onClipChange: (clip: Clip) => void;
 }
 
-/** The Geometry Dash section: a list of levels, and a page per level with its runs. */
+/** The Geometry Dash section: a list of levels, one of challenges, and a page per level with its runs. */
 export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipChange }: Props) {
   const [overview, setOverview] = useState<GdOverview | null>(null);
   const [clips, setClips] = useState<Clip[] | null>(null);
@@ -44,11 +49,14 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const [faces, setFaces] = useState<Faces | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
+  const [opened, setOpened] = useState(rememberedOpen);
 
   // On their own, so the first time (when they are made) never holds up the page.
   useEffect(() => {
     gdFaces().then(setFaces).catch(() => setFaces({}));
   }, []);
+
+  const front = page === null || page === "challenges";
 
   // New clips (a Capture, Alt+S in a level) show up without leaving the page.
   useEffect(() => {
@@ -62,18 +70,18 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     let current = true;
     // A page transition waits for this, so the new page slides in already filled.
     const release = holdTransition();
-    const levelId = page === null ? undefined : page === "none" ? null : page;
+    const levelId = front ? undefined : page === "none" ? null : page;
     const load = async () => {
       const o = await gdOverview();
-      if (levelId !== undefined) return { o, c: await gdLevelClips(levelId), front: null };
-      return { o, c: null, front: await allGdClips() };
+      if (levelId !== undefined) return { o, c: await gdLevelClips(levelId), all: null };
+      return { o, c: null, all: await allGdClips() };
     };
     load()
-      .then(({ o, c, front }) => {
+      .then(({ o, c, all }) => {
         if (!current) return;
         setOverview(o);
         setClips(c);
-        if (front) setNewest(front);
+        if (all) setNewest(all);
         setProblem(null);
       })
       .catch((e) => current && setProblem(errorMessage(e)))
@@ -87,7 +95,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const level = typeof page === "number" ? overview?.levels.find((l) => l.level.levelId === page) : undefined;
   const groups = useMemo(() => groupRuns(clips ?? []), [clips]);
 
-  const shownClips = useMemo(() => (page === null ? [] : groups.flatMap((g) => g.clips)), [groups, page]);
+  const shownClips = useMemo(() => (front ? [] : visibleClips(groups, opened)), [groups, front, opened]);
   useEffect(() => {
     onOrder(shownClips);
   }, [shownClips, onOrder]);
@@ -99,39 +107,63 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     if (page === "none") reload();
   };
   const reload = () => setReloads((n) => n + 1);
+  const toggleOpen = (id: number) => {
+    const next = new Set(opened);
+    if (!next.delete(id)) next.add(id);
+    rememberedOpen = next;
+    setOpened(next);
+  };
   const selectionTools = useClipSelection(shownClips, rootDir, rootDir, onOpenClip, changeClip, reload);
 
   if (problem) return <div className="gd"><p className="muted">{problem}</p></div>;
   if (!overview) return <div className="gd" />;
 
-  if (page === null) {
-    const latest = newest.length > 0 ? newest[0] : null;
-    const picture = bannerClip(newest);
+  if (page === null || page === "challenges") {
+    // Challenges have their own page, so each page shows only its own levels and clips.
+    const challenges = page === "challenges";
+    const challengeIds = new Set(overview.levels.filter((l) => l.level.challenge).map((l) => l.level.levelId));
+    const levels = overview.levels.filter((l) => challengeIds.has(l.level.levelId) === challenges);
+    const unlinked = challenges ? 0 : overview.unlinked;
+    const mine = newest.filter((c) => (c.run !== null && challengeIds.has(c.run.level.levelId)) === challenges);
+    const completions = mine.filter((c) => c.run && isCompletion(c.run)).slice(0, LATEST_COMPLETIONS);
+    const latest = mine.length > 0 ? mine[0] : null;
+    const picture = bannerClip(mine);
+    const title = challenges ? "Challenges" : "Geometry Dash";
     // The player's previous/next then walk these clips.
     const watchLatest = (clip: Clip) => {
-      onOrder(newest);
+      onOrder(mine);
       onOpenClip(clip);
     };
-    const empty = overview.levels.length === 0 && overview.unlinked === 0;
+    const empty = levels.length === 0 && unlinked === 0;
+    const total = levels.reduce((n, l) => n + l.clips, 0) + unlinked;
     return (
       <div className={latest ? "gd gd-home" : "gd"}>
         {latest && picture ? (
-          <GdBanner latest={latest} picture={picture} total={totalClips(overview)} levelCount={overview.levels.length} onWatch={() => watchLatest(latest)} />
+          <GdBanner title={title} latest={latest} picture={picture} total={total} levelCount={levels.length} onWatch={() => watchLatest(latest)} />
         ) : (
           <header className="gd-head">
-            <h1>Geometry Dash</h1>
+            <h1>{title}</h1>
           </header>
         )}
         {empty ? (
-          <p className="gd-empty muted">
-            No Geometry Dash clips yet. Pause after a good run and press <strong>Capture</strong>, or press your
-            clip hotkey while you play a level.
-          </p>
+          <div className="gd-empty muted">
+            {challenges ? (
+              <>
+                <p>No challenges yet. Open a level and tick <strong>Challenge</strong> to list it here.</p>
+                <button onClick={() => onOpenPage(null)}>Back to levels</button>
+              </>
+            ) : (
+              <p>
+                No Geometry Dash clips yet. Pause after a good run and press <strong>Capture</strong>, or press your
+                clip hotkey while you play a level.
+              </p>
+            )}
+          </div>
         ) : (
           <GdColumns
             className={latest ? "gd-home-body" : undefined}
-            levels={overview.levels}
-            completions={overview.latestCompletions}
+            levels={levels}
+            completions={completions}
             faces={faces}
             onOpenLevel={onOpenPage}
             onOpenClip={(clip, list) => {
@@ -139,7 +171,14 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               onOpenClip(clip);
             }}
           >
-          <GdLevelList levels={overview.levels} unlinked={overview.unlinked} faces={faces} onOpenLevel={onOpenPage} />
+            <GdLevelList
+              key={title}
+              challenges={challenges}
+              levels={levels}
+              unlinked={unlinked}
+              faces={faces}
+              onOpenPage={onOpenPage}
+            />
           </GdColumns>
         )}
       </div>
@@ -189,12 +228,33 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
       {groups.map((g) => (
         <section key={g.title} className="gd-group">
           <h2>
-            {g.title} <span className="muted small">{g.clips.length}</span>
+            {g.title} <span className="muted small">{g.stacks.reduce((n, s) => n + 1 + s.rest.length, 0)}</span>
           </h2>
           <div className="gd-clips">
-            {g.clips.map((c) => (
-              <RunCard key={c.id} clip={c} onOpen={onOpenClip} onChange={changeClip} selection={selectionTools.selection} />
-            ))}
+            {g.stacks.map(({ best, rest }) => {
+              const open = opened.has(best.id);
+              const card = (c: Clip) => (
+                <RunCard clip={c} onOpen={onOpenClip} onChange={changeClip} selection={selectionTools.selection} />
+              );
+              return (
+                <Fragment key={best.id}>
+                  <div className="gd-run-cell">
+                    {card(best)}
+                    {rest.length > 0 && (
+                      <button className="gd-more" onClick={() => toggleOpen(best.id)} aria-expanded={open}>
+                        {open ? "Hide" : "Show"} {rest.length} more
+                      </button>
+                    )}
+                  </div>
+                  {open &&
+                    rest.map((c) => (
+                      <div key={c.id} className="gd-run-cell tucked">
+                        {card(c)}
+                      </div>
+                    ))}
+                </Fragment>
+              );
+            })}
           </div>
         </section>
       ))}
@@ -203,7 +263,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   );
 }
 
-const totalClips = (o: GdOverview) => o.levels.reduce((n, l) => n + l.clips, 0) + o.unlinked;
+const LATEST_COMPLETIONS = 3;
 
 /** Every GD clip in the library, newest first: the ones the overview counts. */
 async function allGdClips(): Promise<Clip[]> {
@@ -218,24 +278,6 @@ function bannerClip(clips: Clip[]): Clip | null {
   return sharp(1440) ?? sharp(1080) ?? (clips.length > 0 ? clips[0] : null);
 }
 const BANNER_MIN_BIT_RATE = 20_000_000;
-
-/** Completions first, then runs best first, then clips that only know their level. */
-function groupRuns(clips: Clip[]): { title: string; clips: Clip[] }[] {
-  // Practice and start-position completions are runs, not completions of the level.
-  const completions = clips.filter((c) => c.run && isCompletion(c.run));
-  const runs = clips
-    .filter((c) => c.run && !completions.includes(c) && (c.run.endPercent !== null || c.run.result === "completed"))
-    .sort((a, b) => runEnd(b) - runEnd(a) || b.createdAtMs - a.createdAtMs);
-  const shown = new Set([...completions, ...runs]);
-  const other = clips.filter((c) => !shown.has(c));
-  return [
-    { title: "Completions", clips: completions },
-    { title: "Runs", clips: runs },
-    { title: completions.length + runs.length > 0 ? "Other clips" : "Clips", clips: other },
-  ].filter((g) => g.clips.length > 0);
-}
-
-const runEnd = (c: Clip) => (c.run?.result === "completed" ? 100 : (c.run?.endPercent ?? 0));
 
 function BestBar({ percent }: { percent: number | null }) {
   if (percent === null) return null;

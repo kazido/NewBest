@@ -6,44 +6,43 @@ import { Difficulty, type Faces } from "./GdDifficulty";
 import { DEFAULT_VIEW, difficultyTiers, shownLevels, type LevelListView } from "./gdLevelSort";
 
 // Kept while the app runs, so opening a level or a clip does not reset the list.
-let remembered = DEFAULT_VIEW;
+const remembered = { levels: DEFAULT_VIEW, challenges: DEFAULT_VIEW };
 
 const COMPLETION = [
   { key: "all", label: "All" },
+  { key: "open", label: "In progress" },
   { key: "completed", label: "Completed" },
-  { key: "open", label: "Not completed" },
 ] as const;
 
-const CHALLENGE = [
-  { key: "all", label: "All" },
-  { key: "only", label: "Challenges" },
-  { key: "none", label: "No challenges" },
-] as const;
-
-/** The front page's levels, one per row, with search, filters and a choice of order. */
+/** Levels one per row, with search, filters and a choice of order: the front
+ *  page's list, and the same for challenges. */
 export function GdLevelList({
+  challenges,
   levels,
   unlinked,
   faces,
-  onOpenLevel,
+  onOpenPage,
 }: {
+  /** The challenges list, rather than the levels one. */
+  challenges: boolean;
   levels: GdLevelSummary[];
   /** GD clips not linked to a level, listed last. */
   unlinked: number;
   faces: Faces | null;
-  onOpenLevel: (page: number | "none") => void;
+  onOpenPage: (page: number | "none" | "challenges" | null) => void;
 }) {
-  const [view, setView] = useState(remembered);
-  const change = (next: Partial<LevelListView>) => setView((v) => (remembered = { ...v, ...next }));
+  const kept = challenges ? "challenges" : "levels";
+  const [view, setView] = useState(remembered[kept]);
+  const change = (next: Partial<LevelListView>) => setView((v) => (remembered[kept] = { ...v, ...next }));
   const shown = shownLevels(levels, view);
-  const active = view.tiers.length + (view.completion !== "all" ? 1 : 0) + (view.challenge !== "all" ? 1 : 0);
+  const active = view.tiers.length + (view.completion !== "all" ? 1 : 0);
   const narrowed = active > 0 || view.search.trim() !== "";
 
   return (
-    <section className="gd-list" aria-label="Levels">
+    <section className="gd-list" aria-label={challenges ? "Challenges" : "Levels"}>
       <div className="gd-list-tools">
-        <input type="search" placeholder="Search levels or creators" value={view.search} onChange={(e) => change({ search: e.target.value })} />
-        <FilterButton view={view} change={change} active={active} tiers={difficultyTiers(levels)} />
+        <input type="search" placeholder={challenges ? "Search challenges or creators" : "Search levels or creators"} value={view.search} onChange={(e) => change({ search: e.target.value })} />
+        <FilterButton view={view} change={change} active={active} tiers={difficultyTiers(levels)} faces={faces} />
         <button
           className={view.recent ? "gd-tool on" : "gd-tool"}
           onClick={() => change({ recent: !view.recent })}
@@ -55,10 +54,13 @@ export function GdLevelList({
             <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" />
           </svg>
         </button>
+        <button className="gd-tool" onClick={() => onOpenPage(challenges ? null : "challenges")}>
+          {challenges ? "All levels" : "Challenges"}
+        </button>
       </div>
 
       {shown.map(({ level, clips, completions, bestPercent }) => (
-        <button key={level.levelId} className="gd-row" onClick={() => onOpenLevel(level.levelId)}>
+        <button key={level.levelId} className="gd-row" onClick={() => onOpenPage(level.levelId)}>
           <span className="gd-row-rank">{level.aredlRank != null && `#${level.aredlRank}`}</span>
           <span className="gd-row-face">
             <Difficulty name={level.difficulty} faces={faces} />
@@ -76,10 +78,10 @@ export function GdLevelList({
         </button>
       ))}
 
-      {shown.length === 0 && narrowed && <p className="gd-list-none muted">No levels match.</p>}
+      {shown.length === 0 && narrowed && <p className="gd-list-none muted">{challenges ? "No challenges match." : "No levels match."}</p>}
 
       {unlinked > 0 && !narrowed && (
-        <button className="gd-row unlinked" onClick={() => onOpenLevel("none")}>
+        <button className="gd-row unlinked" onClick={() => onOpenPage("none")}>
           <span className="gd-row-rank" />
           <span className="gd-row-face" />
           <span className="gd-row-text">
@@ -100,11 +102,13 @@ function FilterButton({
   change,
   active,
   tiers,
+  faces,
 }: {
   view: LevelListView;
   change: (next: Partial<LevelListView>) => void;
   active: number;
   tiers: string[];
+  faces: Faces | null;
 }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -141,15 +145,16 @@ function FilterButton({
             {options.map((tier) => (
               <label key={tier}>
                 <input type="checkbox" checked={view.tiers.includes(tier)} onChange={() => toggle(tier)} />
+                <span className="gd-filter-face" aria-hidden="true">
+                  <Difficulty name={tier} faces={faces} />
+                </span>
                 {tier}
               </label>
             ))}
             <h4>Completion</h4>
             <Segmented label="Completion" options={[...COMPLETION]} value={view.completion} onChange={(completion) => change({ completion })} />
-            <h4>Challenges</h4>
-            <Segmented label="Challenges" options={[...CHALLENGE]} value={view.challenge} onChange={(challenge) => change({ challenge })} />
             {active > 0 && (
-              <button style={{ marginTop: 8 }} onClick={() => change({ tiers: [], completion: "all", challenge: "all" })}>
+              <button style={{ marginTop: 8 }} onClick={() => change({ tiers: [], completion: "all" })}>
                 Clear filters
               </button>
             )}

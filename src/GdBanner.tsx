@@ -5,12 +5,14 @@ import { plural, timeAgo } from "./format";
 
 /** The big picture at the top of the Geometry Dash page: its newest sharp clip and "Watch latest". */
 export function GdBanner({
+  title,
   latest,
   picture: source,
   total,
   levelCount,
   onWatch,
 }: {
+  title: string;
   latest: Clip;
   /** The clip the picture is taken from, which may be older than `latest`. */
   picture: Clip;
@@ -37,10 +39,10 @@ export function GdBanner({
   const image = sharp?.id === source.id ? sharp.url : source.thumbPath ? fileUrl(source.thumbPath) : null;
 
   return (
-    <section className="gd-hero" aria-label="Geometry Dash">
+    <section className="gd-hero" aria-label={title}>
       {image && <img className="gd-hero-img" src={image} alt="" draggable={false} />}
       <div className="gd-hero-text">
-        <h1>Geometry Dash</h1>
+        <h1>{title}</h1>
         <p className="gd-hero-sub">
           {gameIcon && <img src={gameIcon} alt="" />}
           {plural(total, "clip")}
