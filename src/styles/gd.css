@@ -121,8 +121,8 @@
 .gd-group-toggle[aria-expanded="true"] svg { rotate: 90deg; }
 
 /* A level's settings button (GdLevelMenu.tsx) */
-.gd-level-menu { position: absolute; top: 0; right: 0; }
-.gd-level-menu > .gd-tool { height: 36px; }
+.gd-actions { position: absolute; top: 0; right: 0; display: flex; gap: 9px; }
+.gd-actions > button, .gd-level-menu > .gd-tool { height: 36px; }
 
 /* The level page's progress bar (GdCoverageBar.tsx), after the game's: a white
    rim between black edges. It stays in view while the clips scroll. */

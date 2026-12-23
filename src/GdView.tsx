@@ -267,21 +267,23 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             )}
           </div>
         )}
-        {level && <button onClick={() => setEntering("video")}>Add video</button>}
-        {level && <JoinRunsButton key={`join-${page}`} clips={clips ?? []} levelName={level.level.name} />}
-        {level && (
-          <GdLevelMenu
-            key={page}
-            challenge={level.level.challenge ?? false}
-            onChallenge={(on) =>
-              gdSetChallenge(level.level.levelId, on)
-                .then(reload)
-                .catch((err) => setProblem(errorMessage(err)))
-            }
-            onChangeLevel={clips && clips.length > 0 ? () => selectionTools.setToLevel(clips) : undefined}
-            onProgress={level.level.levelId > 0 ? () => setEntering("progress") : undefined}
-          />
-        )}
+        <div className="gd-actions">
+          {level && <button className="gd-tool" onClick={() => setEntering("video")}>Add video</button>}
+          {level && <JoinRunsButton key={`join-${page}`} clips={clips ?? []} levelName={level.level.name} />}
+          {level && (
+            <GdLevelMenu
+              key={page}
+              challenge={level.level.challenge ?? false}
+              onChallenge={(on) =>
+                gdSetChallenge(level.level.levelId, on)
+                  .then(reload)
+                  .catch((err) => setProblem(errorMessage(err)))
+              }
+              onChangeLevel={clips && clips.length > 0 ? () => selectionTools.setToLevel(clips) : undefined}
+              onProgress={level.level.levelId > 0 ? () => setEntering("progress") : undefined}
+            />
+          )}
+        </div>
         {page === "none" && (
           <div className="gd-level-facts">
             <span className="muted">Geometry Dash clips that aren't linked to a level yet.</span>
