@@ -209,9 +209,14 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   // Shown at once, then read again from the library.
   const mark = (levelId: number, change: Partial<GdLevelSummary>, save: Promise<void>) => {
     setOverview((o) => o && { ...o, levels: o.levels.map((l) => (l.level.levelId === levelId ? { ...l, ...change } : l)) });
-    return save.then(reload).catch((err) => setProblem(errorMessage(err)));
+    // Whether it was saved.
+    return save.then(
+      () => (reload(), true),
+      (err) => (setProblem(errorMessage(err)), false),
+    );
   };
-  const setWorking = (levelId: number, on: boolean) => mark(levelId, { working: on }, gdSetWorking(levelId, on));
+  // Null hands the choice back to the runs; the reload says which tab that is.
+  const setWorking = (levelId: number, on: boolean | null) => mark(levelId, on === null ? {} : { working: on }, gdSetWorking(levelId, on));
   const setFavorite = (levelId: number, on: boolean) => mark(levelId, { favorite: on }, gdSetFavorite(levelId, on));
   // From the latest set: a section finishes closing a moment after its click.
   const toggleSection = (g: RunGroup) =>
@@ -367,14 +372,14 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         label: "Working on",
         hint: "Off lists it under For fun",
         on: level.working,
-        onChange: (on) => setWorking(level.level.levelId, on),
+        onChange: async (on) => void (await setWorking(level.level.levelId, on)),
       });
     if (level.clips > 0 || level.ownBest != null)
       switches.push({
         label: "Favorite",
         hint: "Marked with a star in the level list",
         on: level.favorite,
-        onChange: (on) => setFavorite(level.level.levelId, on),
+        onChange: async (on) => void (await setFavorite(level.level.levelId, on)),
       });
     switches.push({
       label: "Challenge",

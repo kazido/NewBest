@@ -221,6 +221,8 @@ pub struct GdLevelSummary {
     /// Being worked on, rather than played for fun: what the player chose,
     /// else whether there is a best % (a normal run from 0, or one entered).
     pub working: bool,
+    /// The same as chosen by hand; None while it goes by the runs.
+    pub working_chosen: Option<bool>,
     /// When the newest clip of the level was recorded; without clips, the
     /// day entered by hand, or 0.
     pub latest_ms: i64,
@@ -812,6 +814,7 @@ impl Library {
                     cover: row.get(10)?,
                     own_best,
                     own_ms: row.get(14)?,
+                    working_chosen: row.get(15)?,
                     working: row.get::<_, Option<bool>>(15)?.unwrap_or(row.get::<_, Option<i64>>(7)?.is_some()),
                     played_ms: row.get(19)?,
                     rating: row.get(20)?,
@@ -1105,13 +1108,14 @@ impl Library {
         forget_unused_level(&conn, level_id)
     }
 
-    /// Choose "Working on" or "For fun" for a level.
     pub fn set_gd_favorite(&self, level_id: i64, on: bool) -> Result<()> {
         self.conn().execute("UPDATE gd_levels SET level_favorite = ?2 WHERE level_id = ?1", params![level_id, on])?;
         Ok(())
     }
 
-    pub fn set_gd_working(&self, level_id: i64, on: bool) -> Result<()> {
+    /// Choose "Working on" or "For fun" for a level, or with None go back to
+    /// going by its runs.
+    pub fn set_gd_working(&self, level_id: i64, on: Option<bool>) -> Result<()> {
         self.conn().execute("UPDATE gd_levels SET working = ?2 WHERE level_id = ?1", params![level_id, on])?;
         Ok(())
     }
@@ -2194,11 +2198,11 @@ mod gd_tests {
         library.set_gd_run(clip, &part, 1).unwrap();
         let working = || library.gd_overview().unwrap().levels[0].working;
         assert!(!working());
-        library.set_gd_working(5, true).unwrap();
+        library.set_gd_working(5, Some(true)).unwrap();
         assert!(working());
         let clip = add_clip(&library, "C:\\clips\\b.mp4");
         library.set_gd_run(clip, &run(5, Some(40)), 2).unwrap();
-        library.set_gd_working(5, false).unwrap();
+        library.set_gd_working(5, Some(false)).unwrap();
         assert!(!working());
         let _ = std::fs::remove_dir_all(&root);
     }

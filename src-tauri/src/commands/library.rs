@@ -921,7 +921,7 @@ pub async fn gd_set_challenge(state: State<'_, AppState>, level_id: i64, on: boo
 }
 
 #[tauri::command]
-pub async fn gd_set_working(state: State<'_, AppState>, level_id: i64, on: bool) -> CommandResult<()> {
+pub async fn gd_set_working(state: State<'_, AppState>, level_id: i64, on: Option<bool>) -> CommandResult<()> {
     let library = state.library.clone();
     blocking(move || library.set_gd_working(level_id, on)).await
 }

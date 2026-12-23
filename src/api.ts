@@ -118,6 +118,8 @@ export interface GdLevelSummary {
   completions: number;
   /** Being worked on, rather than played for fun. */
   working: boolean;
+  /** The same as chosen by hand; null while it goes by the runs. */
+  workingChosen: boolean | null;
   latestMs: number;
   cover: string | null;
   /** Your enjoyment rating, 1 to 10. */
@@ -276,7 +278,8 @@ export const gdConfirmLevel = (nameOnlyId: number, level: GdLevel) => retagging(
 /** Put clips under another level. `remember` when theirs is a copy of it, so it keeps going there. */
 export const gdSetLevel = (clipIds: number[], level: GdLevel, remember: boolean) =>
   retagging(invoke<number>("gd_set_level", { clipIds, level, remember }));
-export const gdSetWorking = (levelId: number, on: boolean) => invoke<void>("gd_set_working", { levelId, on });
+/** Null goes back to going by the level's runs. */
+export const gdSetWorking = (levelId: number, on: boolean | null) => invoke<void>("gd_set_working", { levelId, on });
 export const gdSetChallenge = (levelId: number, on: boolean) => invoke<void>("gd_set_challenge", { levelId, on });
 /** `percent` is [from, to]; null goes back to the automatic one. */
 export const gdSetPercent = (clipId: number, percent: [number, number] | null) =>

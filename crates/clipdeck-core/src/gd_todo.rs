@@ -236,6 +236,16 @@ mod tests {
             challenge: false,
             aredl_rank: None,
         };
+        // A favorite is kept, unrated and unused as it may be.
+        let tidy = |id| library.conn().query_row("SELECT COUNT(*) FROM gd_levels WHERE level_id = ?1", [id], |r| r.get::<_, i64>(0)).unwrap();
+        library.set_gd_progress(&level(9, 0), 40, None).unwrap();
+        library.set_gd_favorite(9, true).unwrap();
+        library.conn().execute("UPDATE gd_levels SET own_best = NULL, own_ms = NULL WHERE level_id = 9", []).unwrap();
+        library.forget_unrated_leftovers().unwrap();
+        assert_eq!(tidy(9), 1);
+        library.set_gd_favorite(9, false).unwrap();
+        library.forget_unrated_leftovers().unwrap();
+        assert_eq!(tidy(9), 0);
         let none = HashSet::new();
         // The demon list adds what isn't known, once each, hardest first.
         library

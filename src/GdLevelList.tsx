@@ -54,7 +54,8 @@ export function GdLevelList({
   onOpenPage: (page: number | "none") => void;
   /** Add a level without a clip. */
   onAdd?: () => void;
-  onWorking: (levelId: number, on: boolean) => void;
+  /** Resolves to whether it was saved; null goes by the runs again. */
+  onWorking: (levelId: number, on: boolean | null) => Promise<boolean>;
   onFavorite: (levelId: number, on: boolean) => void;
   /** The levels on the wishlist. */
   wished: Set<number>;
@@ -101,12 +102,13 @@ export function GdLevelList({
   const notify = useNotice();
   /** The row sliding out on its way to the other tab. */
   const [leaving, setLeaving] = useState<number | null>(null);
-  const move = ({ level, working }: GdLevelSummary) => {
+  const move = ({ level, working, workingChosen }: GdLevelSummary) => {
     const tab = view.search.trim() ? "all" : shownTab(levels, view);
     const done = () => {
       setLeaving(null);
-      onWorking(level.levelId, !working);
-      notify(`Moved ${level.name} to ${working ? "For fun" : "Working on"}`, "good", { label: "Undo", run: () => onWorking(level.levelId, working) });
+      void onWorking(level.levelId, !working).then((saved) => {
+        if (saved) notify(`Moved ${level.name} to ${working ? "For fun" : "Working on"}`, "good", { label: "Undo", run: () => void onWorking(level.levelId, workingChosen) });
+      });
     };
     // Stay on this tab, even once its last level has left.
     setView((v) => (remembered[kept] = { ...v, tab: shownTab(levels, v) }));
