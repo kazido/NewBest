@@ -240,12 +240,10 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
             max={state.duration || 1}
             step={0.001}
             value={Math.min(time, state.duration || 1)}
-            onChange={(e) => scrub(Number(e.target.value), false)}
-            onPointerUp={(e) => {
-              scrub(Number(e.currentTarget.value), true);
-              // Hand the keyboard back to the player, so Space and the arrows work right away.
-              e.currentTarget.blur();
-            }}
+            // Not onChange: that also hears the browser's "change" event, which arrives after
+            // release and would start a drag that never ends, leaving the video paused.
+            onInput={(e) => scrub(Number(e.currentTarget.value), false)}
+            onPointerUp={(e) => scrub(Number(e.currentTarget.value), true)}
             onKeyUp={(e) => scrub(Number(e.currentTarget.value), true)}
             aria-label="Seek"
           />
