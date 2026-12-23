@@ -241,7 +241,11 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
             step={0.001}
             value={Math.min(time, state.duration || 1)}
             onChange={(e) => scrub(Number(e.target.value), false)}
-            onPointerUp={(e) => scrub(Number(e.currentTarget.value), true)}
+            onPointerUp={(e) => {
+              scrub(Number(e.currentTarget.value), true);
+              // Hand the keyboard back to the player, so Space and the arrows work right away.
+              e.currentTarget.blur();
+            }}
             onKeyUp={(e) => scrub(Number(e.currentTarget.value), true)}
             aria-label="Seek"
           />
