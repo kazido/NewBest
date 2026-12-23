@@ -1,36 +1,36 @@
 /* The page background (Backdrop.tsx): behind the page's own content, above its
    plain color. Never over the video: the player has no backdrop. */
 .content { position: relative; isolation: isolate; }
+/* The shapes' color: the level's on a level page (the GD page sets
+   --level-accent-rgb), else the theme's accent. Every color is brought to the
+   same lightness, so a near-white or near-black level is just as faint. */
+@property --shape-color { syntax: "<color>"; inherits: true; initial-value: #808080; }
 .backdrop {
   position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
-  background:
-    radial-gradient(70% 45% at 50% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 75%),
-    radial-gradient(35% 60% at 0% 55%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 75%),
-    radial-gradient(35% 60% at 100% 65%, color-mix(in srgb, var(--accent-bright) 9%, transparent), transparent 75%);
+  --shape-color: oklch(from rgb(var(--level-accent-rgb, var(--accent-rgb))) 0.66 min(c, 0.17) h);
+  transition: --shape-color 0.6s ease;
 }
-/* Everything but the top left quarter; the two gradients add up to the other three. */
-.backdrop-field {
+.backdrop-depth {
   position: absolute; inset: 0;
-  mask-image: linear-gradient(to right, transparent 45%, #000 58%), linear-gradient(to bottom, transparent 40%, #000 55%);
+  /* No transition: it would repaint every frame of a fast screen. */
+  translate: calc(var(--drift-x, 0px) * var(--follow)) calc(var(--drift-y, 0px) * var(--follow));
 }
-/* Drawn past the box's edges (overflow), so drifting never uncovers a cut edge. */
-.backdrop-shapes {
-  position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: var(--accent-bright); stroke-width: 2;
-  translate: var(--drift-x, 0) var(--drift-y, 0); transition: translate 0.2s ease;
+.backdrop-shape {
+  position: absolute; background: var(--shape-color); opacity: var(--faint);
+  mask-size: contain; mask-position: center; mask-repeat: no-repeat;
 }
 /* A second, brighter copy of the shapes, seen only around the mouse. */
 .backdrop-light {
   position: absolute; inset: 0;
-  opacity: 0; transition: opacity 0.4s ease; filter: brightness(1.3) drop-shadow(0 0 6px var(--accent-bright));
+  opacity: 0; transition: opacity 0.4s ease; filter: brightness(1.3) drop-shadow(0 0 4px var(--shape-color));
   mask-image: radial-gradient(circle 220px at var(--light-x, 0) var(--light-y, 0), #000 30%, transparent);
 }
 .backdrop.lit .backdrop-light { opacity: 1; }
-/* Each shape's own opacity is faint; the copy is made stronger. */
-.backdrop-light g { opacity: 0.6; }
+.backdrop-light .backdrop-shape { opacity: calc(var(--faint) * 3); }
 @media (prefers-reduced-motion: reduce) {
-  .backdrop-shapes, .backdrop-light { transition: none; }
+  .backdrop, .backdrop-light { transition: none; }
 }
-:root[data-motion="off"] :is(.backdrop-shapes, .backdrop-light) { transition: none; }
+:root[data-motion="off"] :is(.backdrop, .backdrop-light) { transition: none; }
 /* The Cleanup start and done screens are plain by default. */
 .cleanup-start { background: transparent; }
 

@@ -232,6 +232,7 @@ pub fn run() {
             commands::app::local_font,
             commands::library::gd_overview,
             commands::library::gd_faces,
+            commands::library::gd_outlines,
             commands::library::gd_level_clips,
             commands::library::gd_profile,
             commands::library::gd_bar_art,

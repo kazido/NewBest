@@ -193,6 +193,8 @@ export const localFont = () => invoke<ArrayBuffer>("local_font");
 export const gdOverview = () => invoke<GdOverview>("gd_overview");
 /** GD's difficulty faces: picture paths by difficulty name. Empty if the game isn't found. */
 export const gdFaces = () => invoke<Record<string, string>>("gd_faces");
+/** Outlines of `count` different GD cubes and ships: picture paths. Empty if the game isn't found. */
+export const gdOutlines = (count: number) => invoke<string[]>("gd_outlines", { count });
 /** The player as the game's mod last saw them. */
 export interface GdProfile {
   name: string;
