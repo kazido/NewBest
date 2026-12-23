@@ -7,6 +7,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
+use serde::Deserialize;
+
 use crate::library::Library;
 use crate::media::join::Part;
 use crate::media::Tools;
@@ -20,6 +22,18 @@ const MAX_NAME: usize = 100;
 /// folder watcher and scans pass over it.
 const WORK: &str = ".joining";
 
+/// What the new video is made of, in order.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Item {
+    /// A whole clip.
+    Whole { id: i64 },
+    /// Some seconds of a clip, with a label.
+    Stretch { id: i64, from: f64, to: f64, label: String },
+    /// A card saying what is missing.
+    Gap { text: String },
+}
+
 /// Remove what a join that was cut off (a crash, a power cut) left behind.
 pub fn clean_up(library: &Library) -> Result<()> {
     if let Some(root) = library.source_dir()? {
@@ -30,27 +44,38 @@ pub fn clean_up(library: &Library) -> Result<()> {
     Ok(())
 }
 
-/// Join the clips `ids`, in order, into a new clip called `name`. Returns its id.
+/// Make a new clip called `name` out of `items`. Returns its id.
 pub fn join_runs(
     library: &Library,
     tools: &Tools,
-    ids: &[i64],
+    items: &[Item],
     name: &str,
     cancel: &AtomicBool,
     progress: &dyn Fn(f64),
 ) -> Result<i64> {
-    if ids.len() < 2 {
+    if items.iter().filter(|i| !matches!(i, Item::Gap { .. })).count() == 0
+        || matches!(items, [Item::Whole { .. }])
+    {
         return Err(Error::Join("Pick at least two clips to join.".into()));
     }
-    let parts = ids
+    let path_of = |id: i64| {
+        let clip = library.get(id)?.ok_or_else(|| Error::Join("One of these clips is no longer in the library.".into()))?;
+        let path = PathBuf::from(&clip.path);
+        if !path.is_file() {
+            return Err(Error::Join(format!("The file for \"{}\" is missing. Take it out and try again.", clip.title)));
+        }
+        Ok(path)
+    };
+    let parts = items
         .iter()
-        .map(|&id| {
-            let clip = library.get(id)?.ok_or_else(|| Error::Join("One of these clips is no longer in the library.".into()))?;
-            let path = PathBuf::from(&clip.path);
-            if !path.is_file() {
-                return Err(Error::Join(format!("The file for \"{}\" is missing. Take it out and try again.", clip.title)));
-            }
-            Ok(Part { path, range: None })
+        .map(|item| {
+            Ok(match item {
+                Item::Whole { id } => Part::Clip { path: path_of(*id)?, range: None, label: None },
+                Item::Stretch { id, from, to, label } => {
+                    Part::Clip { path: path_of(*id)?, range: Some((*from, *to)), label: Some(label.clone()) }
+                }
+                Item::Gap { text } => Part::Card(text.clone()),
+            })
         })
         .collect::<Result<Vec<_>>>()?;
 

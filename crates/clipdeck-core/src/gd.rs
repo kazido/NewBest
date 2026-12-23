@@ -64,6 +64,9 @@ pub struct Capture {
     pub noclip: bool,
     #[serde(default)]
     pub difficulty: String,
+    /// (ms since `start_ms`, percent), about four a second.
+    #[serde(default)]
+    pub samples: Vec<(i64, f64)>,
 }
 
 impl Capture {

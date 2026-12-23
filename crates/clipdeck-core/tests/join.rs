@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
 
+use clipdeck_core::join_runs::Item;
 use clipdeck_core::library::Library;
 use clipdeck_core::media::join::{join, Part};
 use clipdeck_core::media::{probe, Tools};
@@ -36,7 +37,7 @@ fn folder(name: &str) -> PathBuf {
 }
 
 fn whole(paths: &[&PathBuf]) -> Vec<Part> {
-    paths.iter().map(|p| Part { path: (*p).clone(), range: None }).collect()
+    paths.iter().map(|p| Part::Clip { path: (*p).clone(), range: None, label: None }).collect()
 }
 
 /// Video frames, and the seconds of each audio track.
@@ -91,11 +92,21 @@ fn matching_clips_are_copied_and_different_ones_are_brought_together() {
     assert!((358..=362).contains(&frames), "{frames}");
     assert!(audio.iter().all(|d| (d - 6.0).abs() < 0.1), "{audio:?}");
 
-    // A stretch of a clip, as a splice will want.
+    // Stretches of clips with labels, and a card for a gap, as a splice uses.
     let cut = dir.join("cut.mp4");
-    let parts = [Part { path: a.clone(), range: Some((0.5, 1.0)) }, Part { path: a.clone(), range: Some((1.0, 9.0)) }];
+    let stretch = |range, label: &str| Part::Clip { path: a.clone(), range: Some(range), label: Some(label.into()) };
+    let parts = [stretch((0.513, 1.004), "Run 1: 0-18%"), Part::Card("18 to 25% missing: it's gone".into()), stretch((1.0, 9.0), "Run 2: 25-59%")];
     join(&tools, &parts, &work, &cut, &go, &|_| {}).unwrap();
-    assert_eq!(measure(&tools, &cut).0, 45);
+    assert_clean(&tools, &cut);
+    // Every frame follows the one before by the same step, across the joins too.
+    let times = Command::new(&tools.ffprobe)
+        .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=dts", "-of", "csv=p=0"])
+        .arg(&cut)
+        .output()
+        .unwrap();
+    let times: Vec<i64> = String::from_utf8_lossy(&times.stdout).lines().filter_map(|l| l.trim_end_matches(',').parse().ok()).collect();
+    assert!(times.windows(2).all(|w| w[1] - w[0] == times[1] - times[0]), "{times:?}");
+    assert_eq!(measure(&tools, &cut).0, 90);
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -115,7 +126,8 @@ fn the_new_clip_is_no_run_and_failures_leave_nothing() {
     assert_eq!(ids.len(), 2);
     let before = std::fs::read(&a).unwrap();
     let run = |ids: &[i64], stop: bool| {
-        clipdeck_core::join_runs::join_runs(&library, &tools, ids, "My: runs?", &AtomicBool::new(stop), &|_| {})
+        let items: Vec<Item> = ids.iter().map(|&id| Item::Whole { id }).collect();
+        clipdeck_core::join_runs::join_runs(&library, &tools, &items, "My: runs?", &AtomicBool::new(stop), &|_| {})
     };
 
     assert!(matches!(run(&ids[..1], false), Err(Error::Join(_))));
