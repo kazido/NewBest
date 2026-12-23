@@ -50,7 +50,18 @@ label[data-hint]:hover::after { top: auto; bottom: calc(100% + 6px); }
 .menu-back { position: fixed; inset: 0; z-index: 90; }
 .menu { position: fixed; z-index: 100; max-height: calc(100vh - 12px); overflow-y: auto; min-width: 180px; padding: 4px; background: var(--pop); border: 1px solid var(--pop-border); border-radius: var(--radius-lg); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55); display: grid; }
 .menu button { text-align: left; background: transparent; border-color: transparent; padding: 7px 10px; }
-.menu button:hover:not(:disabled) { background: var(--panel-2); border-color: transparent; }
+.menu button:hover:not(:disabled), .menu button:focus-visible { background: var(--panel-2); border-color: transparent; outline: none; }
+.menu:focus { outline: none; }
+.menu-icons { display: flex; gap: 2px; }
+.menu .menu-icons button { display: grid; place-items: center; width: 38px; height: 32px; padding: 0; }
+.menu .menu-icons button.danger-item { margin-left: auto; }
+.menu-switches { display: grid; margin-top: 4px; }
+.menu .menu-switch { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 5px 10px; font-size: 12px; color: var(--muted); }
+.menu-knob { position: relative; width: 26px; height: 14px; border-radius: 7px; background: var(--border); transition: background 0.15s; }
+.menu-knob::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); transition: transform 0.15s ease-out, background 0.15s; }
+.menu-switch[aria-checked="true"] { color: var(--text); }
+.menu-switch[aria-checked="true"] .menu-knob { background: var(--text); }
+.menu-switch[aria-checked="true"] .menu-knob::after { transform: translateX(12px); background: var(--pop); }
 .modal-back { position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; }
 .modal { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 18px 20px; width: min(640px, 90vw); }
 .clip-form { display: grid; gap: 8px; }
@@ -112,3 +123,4 @@ kbd { display: inline-block; min-width: 20px; padding: 0 6px; border: 1px solid 
 /* Quiet text button (Close, Cancel). */
 .text-btn { background: transparent; border-color: transparent; color: var(--muted); }
 .text-btn:hover:not(:disabled) { background: transparent; border-color: transparent; color: var(--text); }
+.menu .menu-icons button[aria-pressed="true"] { color: var(--star); }

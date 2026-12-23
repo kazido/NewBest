@@ -960,10 +960,19 @@ impl Library {
 
     /// Mark or unmark runs as made with noclip, and retag them to match.
     pub fn set_gd_noclip(&self, clip_ids: &[i64], on: bool) -> Result<()> {
+        self.mark_gd_runs("UPDATE gd_runs SET noclip = ?2 WHERE clip_id = ?1", clip_ids, on)
+    }
+
+    /// The same for practice. The player's choice wins over what the mod said.
+    pub fn set_gd_practice(&self, clip_ids: &[i64], on: bool) -> Result<()> {
+        self.mark_gd_runs("UPDATE gd_runs SET hand_practice = ?2 WHERE clip_id = ?1", clip_ids, on)
+    }
+
+    fn mark_gd_runs(&self, update: &str, clip_ids: &[i64], on: bool) -> Result<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         for &clip in clip_ids {
-            if tx.execute("UPDATE gd_runs SET noclip = ?2 WHERE clip_id = ?1", params![clip, on])? == 0 {
+            if tx.execute(update, params![clip, on])? == 0 {
                 continue;
             }
             tx.execute(
@@ -2431,6 +2440,10 @@ mod gd_tests {
         library.set_gd_run(id, &full, 2).unwrap();
         assert!(clip().run.unwrap().noclip);
         library.set_gd_noclip(&[id], false).unwrap();
+        library.set_gd_practice(&[id], true).unwrap();
+        assert!(clip().run.unwrap().practice);
+        library.set_gd_practice(&[id], false).unwrap();
+        assert!(!clip().run.unwrap().practice);
         assert_eq!((totals(), clip().tags), ((Some(100), 1), vec!["Completion".to_string()]));
 
         for (title, typed) in [("Wave 100%", false), ("Replay 2026-11-08 23-05-49", false), ("Geometry Dash 2026.11.04 - 21.45.09.02", false), ("verify 2026-12-01", true), ("first try", true), ("Wave 99%", true)] {

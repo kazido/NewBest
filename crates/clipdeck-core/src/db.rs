@@ -178,6 +178,19 @@ const MIGRATIONS: &[&str] = &[
         target_id INTEGER NOT NULL,
         PRIMARY KEY (source_id, name, target_id)
     );",
+    // 22: practice can be set by hand too
+    "ALTER TABLE gd_runs ADD COLUMN hand_practice INTEGER;
+    DROP VIEW gd_shown;
+    CREATE VIEW gd_shown AS SELECT clip_id, level_id, attempt,
+        CASE WHEN hand_end IS NULL THEN start_percent ELSE hand_start END AS start_percent,
+        COALESCE(hand_end, end_percent) AS end_percent,
+        COALESCE(hand_practice, practice) AS practice,
+        CASE WHEN hand_end IS NULL THEN start_pos ELSE hand_start > 0 OR local_copy END AS start_pos,
+        CASE WHEN hand_end IS NULL THEN result WHEN hand_end = 100 THEN 'completed' ELSE 'died' END AS result,
+        CASE WHEN hand_end IS NULL THEN new_best ELSE 0 END AS new_best,
+        noclip,
+        hand_end IS NOT NULL AS by_hand
+    FROM gd_runs;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
