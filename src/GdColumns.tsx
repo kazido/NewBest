@@ -72,7 +72,7 @@ export function GdColumns({ className, levels, completions, todo, faces, onOpenL
       }),
     });
   }
-  if (todo) panels.push({ id: "todo", title: "Wish list 🌠", rows: todo });
+  if (todo) panels.push({ id: "todo", title: "Wish list ✨", rows: todo });
   const side = panels.length > 0;
 
   return (
