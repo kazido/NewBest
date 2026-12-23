@@ -6,9 +6,9 @@ Everything is stored on your PC: no account, no cloud, no telemetry.
 
 New Best used to be called ClipDeck. Some internal names, and this repository, still use the old one.
 
-![The Geometry Dash tracker](docs/screenshots/tracker.webp)
+![The Geometry Dash tracker](docs/screenshots/tracker.png)
 
-![A level's page, with its runs](docs/screenshots/level.webp)
+![A level's page, with its runs](docs/screenshots/level.png)
 
 ## Geometry Dash
 
@@ -36,7 +36,7 @@ download. Without it you can still add levels by hand and save clips with your s
 - **Cleanup and Storage:** go through old clips one at a time, and see what takes up space.
 - **Popups and sounds** when a clip is saved.
 
-![The clip library](docs/screenshots/clips.webp)
+![The clip library](docs/screenshots/clips.png)
 
 OBS does the recording. New Best talks to it on your own computer, and its **Guide** sets OBS up for
 clipping, including how to stream at the same time.
