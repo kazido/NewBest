@@ -2,6 +2,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
+use clipdeck_core::gd;
+use clipdeck_core::gd_profile::{self, Profile};
 use clipdeck_core::library::{Clip, ClipQuery, Folder};
 use clipdeck_core::media::{probe, ClipInfo};
 use clipdeck_core::scan::{scan, ScanProgress, ScanSummary};
@@ -72,9 +74,13 @@ pub async fn list_clips(state: State<'_, AppState>, query: ClipQuery) -> Command
 
 /// Subfolders of `parent` that contain clips.
 #[tauri::command]
-pub async fn list_folders(state: State<'_, AppState>, parent: String) -> CommandResult<Vec<Folder>> {
+pub async fn list_folders(
+    state: State<'_, AppState>,
+    parent: String,
+    outside_levels: bool,
+) -> CommandResult<Vec<Folder>> {
     let library = state.library.clone();
-    blocking(move || library.folders(&parent)).await
+    blocking(move || library.folders(&parent, outside_levels)).await
 }
 
 /// Full, freshly probed details for one clip, including every audio track.
@@ -620,6 +626,12 @@ pub struct ProgramInfo {
 }
 
 /// Where icons taken from games are kept.
+/// Where Geometry Dash is, if ClipDeck has seen it.
+fn gd_exe(library: &clipdeck_core::library::Library) -> clipdeck_core::Result<Option<String>> {
+    let game = library.game_programs()?.into_iter().find(|p| p.exe.eq_ignore_ascii_case(crate::gd::GAME_EXE));
+    Ok(game.and_then(|g| g.path))
+}
+
 fn icons_dir(library: &clipdeck_core::library::Library) -> PathBuf {
     library.thumbs_dir().with_file_name("game-icons")
 }
@@ -753,11 +765,28 @@ pub async fn gd_faces(app: AppHandle, state: State<'_, AppState>) -> CommandResu
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
     let library = state.library.clone();
     blocking(move || {
-        let game = library.game_programs()?.into_iter().find(|p| p.exe.eq_ignore_ascii_case(crate::gd::GAME_EXE));
-        match game.and_then(|g| g.path) {
+        match gd_exe(&library)? {
             Some(exe) => clipdeck_core::gd_faces::faces(&tools, Path::new(&exe), &icons_dir(&library).join("gd-faces")),
             None => Ok(HashMap::new()),
         }
+    })
+    .await
+}
+
+/// The groove of the game's progress bar, copied from the player's own install.
+/// None if the game isn't found.
+#[tauri::command]
+pub async fn gd_bar_art(state: State<'_, AppState>) -> CommandResult<Option<PathBuf>> {
+    let library = state.library.clone();
+    blocking(move || {
+        let exe = gd_exe(&library)?;
+        let copy = icons_dir(&library).join("gd-bar.png");
+        if let Some(exe) = exe {
+            let art = Path::new(&exe).with_file_name("Resources").join("slidergroove2-uhd.png");
+            // A copy made before still serves when this one fails.
+            let _ = std::fs::copy(art, &copy);
+        }
+        Ok(copy.is_file().then_some(copy))
     })
     .await
 }
@@ -767,6 +796,13 @@ pub async fn gd_faces(app: AppHandle, state: State<'_, AppState>) -> CommandResu
 pub async fn gd_level_clips(state: State<'_, AppState>, level_id: Option<i64>) -> CommandResult<Vec<Clip>> {
     let library = state.library.clone();
     blocking(move || library.gd_level_clips(level_id)).await
+}
+
+/// The player card's details from the game, once the mod has written them.
+#[tauri::command]
+pub async fn gd_profile(state: State<'_, AppState>) -> CommandResult<Option<Profile>> {
+    let library = state.library.clone();
+    blocking(move || Ok(gd::log_path().and_then(|log| gd_profile::read(log.parent()?, &library)))).await
 }
 
 /// What the importer shows: unlinked GD clips with suggestions, and the levels

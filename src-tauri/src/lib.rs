@@ -56,6 +56,10 @@ pub fn run() {
             if let Some(dir) = &source_dir {
                 scope.allow_directory(dir, true)?;
             }
+            // The player's icons, as the mod draws them.
+            if let Some(dir) = clipdeck_core::gd::log_path().and_then(|log| Some(log.parent()?.join(clipdeck_core::gd_profile::ICON_DIR))) {
+                scope.allow_directory(dir, true)?;
+            }
 
             // Notification sounds live in a folder the user can add .wav files to.
             let sounds_dir = data_dir.join("sounds");
@@ -212,9 +216,12 @@ pub fn run() {
             commands::app::get_app_prefs,
             commands::app::main_window_ready,
             commands::app::main_window_painted,
+            commands::app::local_font,
             commands::library::gd_overview,
             commands::library::gd_faces,
             commands::library::gd_level_clips,
+            commands::library::gd_profile,
+            commands::library::gd_bar_art,
             commands::library::gd_import,
             commands::library::gd_search,
             commands::library::gd_confirm_level,

@@ -374,6 +374,19 @@ mod tests {
     }
 
     #[test]
+    fn extra_fields_from_the_mod_are_ignored() {
+        let (mut tail, path, dir) = tail_with("extra", "");
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        let samples = r#""samples":[[0,0.0],[250,3.14]]"#;
+        writeln!(f, r#"{{"type":"attempt","level_id":7,{samples}}}"#).unwrap();
+        writeln!(f, r#"{{"type":"capture","start_ms":1,"end_ms":2,{samples}}}"#).unwrap();
+        assert_eq!(tail.poll().len(), 1);
+        assert_eq!(tail.current_level().map(|l| l.level_id), Some(7));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn tracks_the_current_level() {
         let (mut tail, path, dir) = tail_with(
             "level",

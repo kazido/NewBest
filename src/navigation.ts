@@ -1,13 +1,15 @@
-// In-app navigation that behaves like a web browser's.
+// In-app navigation.
 //
-// Every place the user goes (a page, a folder, an open clip) is a step in the
-// window's history. Back and forward - the mouse side buttons, Alt+Left and
-// Alt+Right - then work without any extra code, and new pages get them for
-// free. Escape is different: it always goes "up" one level, towards the top
-// of the library.
+// Back goes *up* the app, never through history: a clip closes to the page it
+// was opened from, a page goes to the one that leads to it, and everything
+// else goes home (the page ClipDeck opens on), where back stops. Escape, the
+// mouse back button, Alt+Left and the on-screen buttons are all this one step.
+// Forward (the mouse button, Alt+Right) only undoes the back steps just made,
+// and is forgotten as soon as something else is opened.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { gdOverview, getClip, listFolders } from "./api";
 
 export type View = "gd" | "library" | "settings" | "cleanup" | "storage" | "guide";
 
@@ -58,16 +60,54 @@ export const startPlace = (): Place => (storedStartPage() === "library" ? HOME :
 const same = (a: Place, b: Place) =>
   a.view === b.view && a.folder === b.folder && a.clipId === b.clipId && (a.level ?? null) === (b.level ?? null);
 
-/** The place one level up from `place`, or null at the top of the library or GD section. */
-export function parentOf(place: Place, rootDir: string | null, start: Place = HOME): Place | null {
+/** The place one level up from `place`, or null at home. */
+export function parentOf(place: Place, rootDir: string | null, home: Place): Place | null {
   if (place.clipId !== null) return { ...place, clipId: null };
-  if (place.view === "gd") return (place.level ?? null) === null ? null : { ...place, level: place.from ?? null, from: undefined };
-  if (place.view !== "library") return start.view === "gd" ? start : { view: "library", folder: place.folder, clipId: null };
-  if (place.folder === null) return null;
-  const cut = Math.max(place.folder.lastIndexOf("\\"), place.folder.lastIndexOf("/"));
-  const parent = cut > 0 ? place.folder.slice(0, cut) : null;
-  const insideRoot = parent !== null && rootDir !== null && parent.length > rootDir.length;
-  return { ...place, folder: insideRoot ? parent : null };
+  if (place.view === "gd" && (place.level ?? null) !== null) return { ...place, level: place.from ?? null, from: undefined };
+  if (place.view === "library" && place.folder !== null) {
+    const parent = folderAbove(place.folder);
+    const insideRoot = parent !== null && rootDir !== null && parent.length > rootDir.length;
+    return { ...place, folder: insideRoot ? parent : null };
+  }
+  return same(place, home) ? null : home;
+}
+
+function folderAbove(folder: string): string | null {
+  const cut = Math.max(folder.lastIndexOf("\\"), folder.lastIndexOf("/"));
+  return cut > 0 ? folder.slice(0, cut) : null;
+}
+
+/** Whether there is still something to show at `place`: not a deleted clip, or an emptied level or folder. */
+async function stillThere(place: Place): Promise<boolean> {
+  if (place.clipId !== null) return getClip(place.clipId).then((c) => c.status !== "missing", () => false);
+  try {
+    if (place.view === "gd" && (typeof place.level === "number" || place.level === "none")) {
+      const overview = await gdOverview();
+      return place.level === "none" ? overview.unlinked > 0 : overview.levels.some((l) => l.level.levelId === place.level);
+    }
+    const above = place.view === "library" && place.folder !== null ? folderAbove(place.folder) : null;
+    if (above !== null) return (await listFolders(above, true)).some((f) => f.path === place.folder);
+  } catch {
+    // Could not ask: go there and let the page report the problem.
+  }
+  return true;
+}
+
+// ----- Scroll positions, so back and forward return to where you were -----
+const SCROLLERS = ".content :is(.grid-scroll, .gd, .settings, .guide, .storage)";
+const scrolled = new Map<string, number>();
+const pageKey = (p: Place) => JSON.stringify([p.view, p.folder, p.level ?? null]);
+
+function rememberScroll(place: Place) {
+  // With a clip open the page behind it is gone, and was remembered on the way in.
+  if (place.clipId !== null) return;
+  scrolled.set(pageKey(place), document.querySelector(SCROLLERS)?.scrollTop ?? 0);
+}
+
+function restoreScroll(place: Place) {
+  const top = place.clipId === null ? scrolled.get(pageKey(place)) : undefined;
+  const scroller = top ? document.querySelector(SCROLLERS) : null;
+  if (scroller) scroller.scrollTop = top!;
 }
 
 // ----- Transitions between places -----
@@ -94,6 +134,12 @@ export function holdTransition(): () => void {
     holds -= 1;
     if (holds === 0) for (const wake of [...waiters]) wake();
   };
+}
+
+/** Once everything has loaded, and a moment more for it to be drawn. */
+async function settled() {
+  await waitForHolds();
+  await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 function waitForHolds(): Promise<void> {
@@ -126,86 +172,133 @@ function isUp(current: Place, next: Place): boolean {
 
 let latestTransition = 0;
 
-function transition(update: () => void, direction: Direction) {
+/** Puts a new place on screen. `arrived` runs once it has loaded. */
+function transition(update: () => void, direction: Direction, arrived?: () => void) {
   const root = document.documentElement;
-  if (!("startViewTransition" in document) || root.dataset.motion === "off") return update();
+  if (!("startViewTransition" in document) || root.dataset.motion === "off") {
+    flushSync(update);
+    if (arrived) void settled().then(arrived);
+    return;
+  }
   const id = ++latestTransition;
   root.dataset.nav = direction;
   const t = document.startViewTransition(async () => {
     flushSync(update);
-    await waitForHolds();
+    if (arrived) {
+      await settled();
+      arrived();
+    } else await waitForHolds();
   });
   t.finished.finally(() => {
     if (id === latestTransition) delete root.dataset.nav;
   });
 }
 
+/** The back button is Escape, so it also closes menus and dialogs first, and Cleanup can ask before leaving. */
+function pressBack() {
+  // A browser dialog only closes itself for a real Escape.
+  const dialog = document.querySelector<HTMLDialogElement>("dialog[open]");
+  if (dialog) return dialog.close();
+  const target = document.activeElement ?? document.body;
+  target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+}
+
 export function useNavigation() {
-  const [start] = useState(startPlace);
-  const [place, setPlace] = useState<Place>(start);
-  // Our own record of the history steps we created, so "up" can tell whether
-  // the previous step is the place it wants (and simply go back to it).
-  const steps = useRef<Place[]>([start]);
-  const position = useRef(0);
+  const [place, setPlace] = useState<Place>(startPlace);
+  // The place being shown or about to be: `place` lags behind during a transition.
+  const here = useRef(place);
+  // Places left by going back, for forward. The nearest is last.
+  const ahead = useRef<Place[]>([]);
+  // Back and forward may have to ask the backend; presses take their turn.
+  const queue = useRef(Promise.resolve());
+
+  const show = useCallback((next: Place, direction: Direction, returning = false) => {
+    const from = here.current;
+    rememberScroll(from);
+    here.current = next;
+    // Closing a clip in the library, the grid finds that clip itself.
+    if (from.clipId !== null && next.view === "library") returning = false;
+    transition(() => setPlace(next), direction, returning ? () => restoreScroll(next) : undefined);
+  }, []);
+
+  /** Go somewhere new. */
+  const go = useCallback(
+    (next: Place) => {
+      const current = here.current;
+      if (same(current, next)) return;
+      ahead.current = [];
+      // Going up a level (a parent folder, say) slides like going back.
+      show(next, isUp(current, next) ? "back" : "forward");
+    },
+    [show],
+  );
+
+  /** Go up one level. Does nothing at home. */
+  const back = useCallback(
+    (rootDir: string | null) => {
+      queue.current = queue.current.then(async () => {
+        const from = here.current;
+        const home = startPlace();
+        let target = parentOf(from, rootDir, home);
+        while (target && !(await stillThere(target))) target = parentOf(target, rootDir, home);
+        if (!target || here.current !== from) return;
+        ahead.current.push(from);
+        show(target, "back", true);
+      });
+    },
+    [show],
+  );
+
+  const forward = useCallback(() => {
+    queue.current = queue.current.then(async () => {
+      const from = here.current;
+      let next: Place | undefined;
+      // Anything deleted since is skipped. `go` empties the list, which ends this too.
+      while ((next = ahead.current.pop())) {
+        if (!(await stillThere(next))) continue;
+        if (here.current === from) show(next, "forward", true);
+        return;
+      }
+    });
+  }, [show]);
 
   useEffect(() => {
-    window.history.replaceState({ position: 0, place: start }, "");
-
-    const onPopState = (e: PopStateEvent) => {
-      const next: Place | undefined = e.state?.place;
-      const nextPosition = next ? (e.state.position ?? 0) : 0;
-      const direction: Direction = nextPosition < position.current ? "back" : "forward";
-      position.current = nextPosition;
-      transition(() => setPlace(next ?? start), direction);
+    const goForward = () => {
+      if (!document.querySelector('.modal, [aria-modal="true"], dialog[open]')) forward();
     };
-    // Some setups deliver the mouse side buttons as plain clicks instead.
+    // The mouse side buttons.
     const onMouseUp = (e: MouseEvent) => {
-      if (e.button === 3) window.history.back();
-      else if (e.button === 4) window.history.forward();
+      if (e.button === 3) pressBack();
+      else if (e.button === 4) goForward();
       else return;
       e.preventDefault();
     };
-    window.addEventListener("popstate", onPopState);
-    window.addEventListener("mouseup", onMouseUp);
-    return () => {
-      window.removeEventListener("popstate", onPopState);
-      window.removeEventListener("mouseup", onMouseUp);
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+      // A hotkey being recorded may well be one of these.
+      if (document.querySelector(".hotkey.recording")) return;
+      // Before the player sees the arrow and seeks.
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.repeat) return;
+      if (e.key === "ArrowLeft") pressBack();
+      else goForward();
     };
-  }, [start]);
+    window.addEventListener("mouseup", onMouseUp);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("mouseup", onMouseUp);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [forward]);
 
-  /** Go somewhere new, as a fresh history step. */
-  const go = useCallback((next: Place) => {
-    const current = steps.current[position.current] ?? start;
-    if (same(current, next)) return;
-    position.current += 1;
-    steps.current = [...steps.current.slice(0, position.current), next];
-    window.history.pushState({ position: position.current, place: next }, "");
-    // Going up a level (Escape, or a parent folder) slides like going back.
-    transition(() => setPlace(next), isUp(current, next) ? "back" : "forward");
-  }, [start]);
-
-  /** Go up one level (Escape). Does nothing at the top of the library or GD section. */
-  const up = useCallback(
-    (rootDir: string | null) => {
-      const current = steps.current[position.current] ?? start;
-      const target = parentOf(current, rootDir, start);
-      if (!target) return;
-      const previous = steps.current[position.current - 1];
-      // Leaving Settings, Cleanup, ... goes back to the section you came from.
-      const leavingPage = current.view !== "library" && current.view !== "gd" && current.clipId === null;
-      const backToSection = leavingPage && previous && previous.clipId === null && (previous.view === "library" || previous.view === "gd");
-      if (previous && (same(previous, target) || backToSection)) window.history.back();
-      else go(target);
-    },
-    [go, start],
-  );
-
-  /** Forget the history and start again at `next` (e.g. after changing the clips folder). */
+  /** Forget where you have been and start again at `next` (e.g. after changing the clips folder). */
   const reset = useCallback((next: Place) => {
-    steps.current[position.current] = next;
-    window.history.replaceState({ position: position.current, place: next }, "");
+    ahead.current = [];
+    scrolled.clear();
+    here.current = next;
     setPlace(next);
   }, []);
 
-  return { place, go, up, reset };
+  return { place, go, back, reset };
 }

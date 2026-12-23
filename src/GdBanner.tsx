@@ -46,7 +46,8 @@ export function GdBanner({
         {profile && profile.iconPaths.length > 0 ? (
           <span className="gd-card-icons">
             {profile.iconPaths.map((path) => (
-              <img key={path} src={fileUrl(path)} alt="" />
+              // The game reuses the file names, so its write time is part of the address.
+              <img key={path} src={`${fileUrl(path)}?v=${profile.updatedMs}`} alt="" />
             ))}
           </span>
         ) : (

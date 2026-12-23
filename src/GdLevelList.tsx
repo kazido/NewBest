@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Clip, GdLevelSummary } from "./api";
 import { GdRowPicture } from "./GdRowPicture";
-import { GdCoverageStrip } from "./GdCoverageBar";
 import { Segmented } from "./FilterMenu";
 import { plural } from "./format";
 import { useEscapeCloses } from "./useEscapeCloses";
@@ -81,7 +80,6 @@ export function GdLevelList({
       {shown.map(({ level, clips, completions, bestPercent }) => (
         <button key={level.levelId} className="gd-row" onClick={() => onOpenPage(level.levelId)}>
           <GdRowPicture clips={byLevel.get(level.levelId) ?? NO_CLIPS} />
-          <GdCoverageStrip clips={byLevel.get(level.levelId) ?? NO_CLIPS} />
           <span className="gd-row-rank">{level.aredlRank != null && `#${level.aredlRank}`}</span>
           <span className="gd-row-face">
             <Difficulty name={level.difficulty} faces={faces} />

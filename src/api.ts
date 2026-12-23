@@ -188,9 +188,24 @@ export const mainWindowReady = () => invoke<void>("main_window_ready");
 /** Tell it the page is on screen, so the window can be see-through for the player. */
 export const mainWindowPainted = () => invoke<void>("main_window_painted");
 export const checkTools = () => invoke<ToolStatus>("check_tools");
+/** The font file kept on this PC only; empty when there is none. */
+export const localFont = () => invoke<ArrayBuffer>("local_font");
 export const gdOverview = () => invoke<GdOverview>("gd_overview");
 /** GD's difficulty faces: picture paths by difficulty name. Empty if the game isn't found. */
 export const gdFaces = () => invoke<Record<string, string>>("gd_faces");
+/** The player as the game's mod last saw them. */
+export interface GdProfile {
+  name: string;
+  /** Pictures of the equipped icons, made by the game on this PC; the one in use first. */
+  iconPaths: string[];
+  /** The hardest level beaten, by name. */
+  hardest: string | null;
+  /** Changes when the pictures are rewritten. */
+  updatedMs: number;
+}
+export const gdProfile = () => invoke<GdProfile | null>("gd_profile");
+/** The game's progress bar picture, if the game is installed. */
+export const gdBarArt = () => invoke<string | null>("gd_bar_art");
 /** The clips of a level, or with null the GD clips not linked to one. */
 export const gdLevelClips = (levelId: number | null) => invoke<Clip[]>("gd_level_clips", { levelId });
 export const gdImport = () => invoke<{ rows: ImportRow[]; levels: GdLevel[] }>("gd_import");
@@ -208,10 +223,11 @@ export const getSettings = () => invoke<Settings>("get_settings");
 export const setSourceDir = (path: string) => invoke<void>("set_source_dir", { path });
 export const setSortByGame = (enabled: boolean) => invoke<void>("set_sort_by_game", { enabled });
 export const startScan = () => invoke<void>("start_scan");
-/** Clips directly inside `folder`, or everything beneath it when `recursive`. */
-export const listClips = (query: ClipQuery, folder: string | null, recursive: boolean) =>
-  invoke<Clip[]>("list_clips", { query: { ...query, folder, recursive } });
-export const listFolders = (parent: string) => invoke<Folder[]>("list_folders", { parent });
+/** Clips directly inside `folder`, or everything beneath it when `recursive`.
+ *  `outsideLevels` leaves out clips linked to a Geometry Dash level. */
+export const listClips = (query: ClipQuery, folder: string | null, recursive: boolean, outsideLevels = false) =>
+  invoke<Clip[]>("list_clips", { query: { ...query, folder, recursive, outsideLevels } });
+export const listFolders = (parent: string, outsideLevels: boolean) => invoke<Folder[]>("list_folders", { parent, outsideLevels });
 export const renameClip = (id: number, title: string) => invoke<Clip>("rename_clip", { id, title });
 export const setClipGame = (id: number, game: string | null) => invoke<Clip>("set_clip_game", { id, game });
 export const revealInFolder = (path: string) => invoke<void>("reveal_in_folder", { path });
