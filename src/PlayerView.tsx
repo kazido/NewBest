@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { deleteClips, errorMessage, revealInFolder, createTag, setClipNotes, type Clip } from "./api";
 import { useCopyClips, useNotice } from "./Notice";
 import { ConfirmDelete } from "./BulkActions";
@@ -62,6 +62,24 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   const copyClips = useCopyClips();
   const [notes, setNotes] = useState(clip.notes);
   useEffect(() => setNotes(clip.notes), [clip.id, clip.notes]);
+  const saveNotes = () => {
+    if (notes.trim() !== clip.notes) {
+      setClipNotes(clip.id, notes).then(onChange).catch((e) => notify(errorMessage(e), "bad"));
+    }
+  };
+  // Closing removes the textarea before it can lose focus, so save here too.
+  const closeDetails = () => {
+    saveNotes();
+    setShowDetails(false);
+  };
+  // The clip on screen, or null once the player is gone, for work that finishes late.
+  const shownClip = useRef<number | null>(clip.id);
+  useEffect(() => {
+    shownClip.current = clip.id;
+    return () => {
+      shownClip.current = null;
+    };
+  }, [clip.id]);
   useEffect(() => {
     setShareOpen(false);
     setConfirmDelete(null);
@@ -105,7 +123,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
           <div className="details-wrap">
             <button
               className={showDetails ? "head-icon on" : "head-icon"}
-              onClick={() => setShowDetails(!showDetails)}
+              onClick={() => (showDetails ? closeDetails() : setShowDetails(true))}
               aria-expanded={showDetails}
               title="Details, notes and tags"
               aria-label="Details"
@@ -117,7 +135,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
             </button>
             {showDetails && (
               <>
-                <div className="filter-back" onMouseDown={() => setShowDetails(false)} />
+                <div className="filter-back" onMouseDown={closeDetails} />
                 <aside className="player-side details-pop">
                   <p className="muted file-name">{clip.fileName}</p>
                   <button className="file-path" title="Show this file in its folder" onClick={() => revealInFolder(clip.path).catch((e) => notify(errorMessage(e), "bad"))}>
@@ -131,11 +149,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
                     value={notes}
                     placeholder="Add a note about this clip"
                     onChange={(e) => setNotes(e.target.value)}
-                    onBlur={() => {
-                      if (notes.trim() !== clip.notes) {
-                        setClipNotes(clip.id, notes).then(onChange).catch((e) => notify(errorMessage(e), "bad"));
-                      }
-                    }}
+                    onBlur={saveNotes}
                     onKeyDown={(e) => e.stopPropagation()}
                   />
                   <div className="notes-count muted small">
@@ -147,7 +161,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
                       className="link"
                       title="Edit tags (colors, rename, delete)"
                       onClick={() => {
-                        setShowDetails(false);
+                        closeDetails();
                         setManagingTags(true);
                       }}
                     >
@@ -224,12 +238,13 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
               onOpenClip={onOpenClip}
               onBeforeReplace={() => mpv.stop().catch(() => {})}
               onReplaced={(made) => {
-                setTrim(null);
                 onChange(made);
+                if (shownClip.current !== clip.id) return;
+                setTrim(null);
                 run(mpv.loadFile(made.path));
               }}
               onReplaceFailed={() => {
-                run(mpv.loadFile(clip.path));
+                if (shownClip.current === clip.id) run(mpv.loadFile(clip.path));
               }}
             />
           )}

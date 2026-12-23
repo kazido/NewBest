@@ -253,14 +253,18 @@ pub async fn delete_clips(
 ) -> CommandResult<Vec<i64>> {
     let library = state.library.clone();
     blocking(move || {
+        // Every clip is tried, so the ones still in the library afterwards are
+        // exactly the ones that failed: "delete permanently" can only reach those.
         let mut done = Vec::new();
+        let mut failed = Vec::new();
         for id in ids {
             let Some(clip) = library.get(id)? else { continue };
-            if Path::new(&clip.path).exists() {
-                if permanent == Some(true) {
-                    delete_for_good(Path::new(&clip.path))?;
-                } else {
-                    move_to_bin(Path::new(&clip.path))?;
+            let path = Path::new(&clip.path);
+            if path.exists() {
+                let removed = if permanent == Some(true) { delete_for_good(path) } else { move_to_bin(path) };
+                if let Err(e) = removed {
+                    failed.push(e);
+                    continue;
                 }
             }
             if let Some(thumb) = &clip.thumb_path {
@@ -269,7 +273,14 @@ pub async fn delete_clips(
             library.delete(id)?;
             done.push(id);
         }
-        Ok(done)
+        match failed.len() {
+            0 => Ok(done),
+            1 => Err(failed.remove(0)),
+            n => {
+                let first = failed.remove(0);
+                Err(clipdeck_core::Error::Io(std::io::Error::other(format!("{n} clips could not be deleted. First problem: {first}"))))
+            }
+        }
     })
     .await
 }
@@ -687,13 +698,6 @@ fn clips_root(state: &AppState) -> Result<PathBuf, String> {
         .source_dir()
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "Choose a clips folder first.".to_string())
-}
-
-/// Every folder inside the clips folder, for the "move to" picker.
-#[tauri::command]
-pub async fn list_dirs(state: State<'_, AppState>) -> CommandResult<Vec<String>> {
-    let root = clips_root(&state)?;
-    blocking(move || Ok(clipdeck_core::organize::list_dirs(&root))).await
 }
 
 /// Make a folder inside `parent`. Returns its path.

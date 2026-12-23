@@ -228,6 +228,11 @@ pub fn export_trim(
 
     let final_path = match replace {
         Some(remove_original) => {
+            // Never give up the original for a cut that can't be read.
+            if let Err(e) = probe(tools, &output) {
+                let _ = std::fs::remove_file(&output);
+                return Err(e);
+            }
             if let Err(e) = remove_original(input).and_then(|_| Ok(std::fs::rename(&output, input)?)) {
                 // Keep the original if it is still there; drop the unfinished cut.
                 if input.exists() {

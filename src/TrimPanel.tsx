@@ -247,7 +247,7 @@ export function TrimPanel({
           {saving ? "Saving..." : "Replace clip"}
         </button>
         <button disabled={blocked} onClick={() => save(true)}>Save as new</button>
-        <dialog ref={confirmation} className="trim-confirm" aria-label="Replace clip" aria-modal="true">
+        <dialog ref={confirmation} className="trim-confirm" aria-label="Replace clip">
           <p>Replace this clip with the trim? The original will go to the Windows Recycle Bin.</p>
           <button autoFocus onClick={() => confirmation.current?.close()}>Cancel</button>
           <button className="primary" onClick={() => { confirmation.current?.close(); void save(false); }}>Replace clip</button>
