@@ -1,16 +1,16 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { fileUrl, gdFaces, gdOverview } from "./api";
+import { useState, type ReactNode } from "react";
+import { fileUrl, type GdLevelSummary } from "./api";
 import { useGameIcons } from "./GameIcons";
 import type { Faces } from "./GdDifficulty";
 import { hardestBeaten } from "./gdLevelSort";
 import { useGdProfile, useTypedName } from "./gdProfile";
 
-/** The bar across the top: the player as the game shows them, with `notices` to
- *  the left and `children` (OBS) to the right. */
-export function TopBar({ page, notices, children }: {
-  /** Changes with the page, so the hardest beaten is read again. */
-  page: unknown;
-  notices: ReactNode;
+/** The bar over the level list and side panels: the player as the game shows
+ *  them, with `children` (OBS) at its right end. */
+export function GdPlayerBar({ levels, faces, children }: {
+  levels: GdLevelSummary[];
+  /** The game's pictures, for the totals. */
+  faces: Faces | null;
   children: ReactNode;
 }) {
   const { icon } = useGameIcons();
@@ -18,23 +18,14 @@ export function TopBar({ page, notices, children }: {
   // The cube's picture, as the measure for all of them.
   const [cube, setCube] = useState(0);
   const [, setLoaded] = useState(0);
-  const [faces, setFaces] = useState<Faces | null>(null);
   // For when the game has not said what the hardest is.
-  const [fallback, setFallback] = useState<string>();
-  const hardest = profile?.hardest || fallback;
+  const hardest = profile?.hardest || hardestBeaten(levels)?.level.name;
   const gameIcon = icon("Geometry Dash");
   const icons = profile?.iconPaths ?? [];
 
-  useEffect(() => {
-    gdFaces().then(setFaces).catch(() => {}); // names are shown instead
-  }, []);
-  useEffect(() => {
-    gdOverview().then((o) => setFallback(hardestBeaten(o.levels)?.level.name)).catch(() => {});
-  }, [page]);
-
   return (
-    <header className="topbar">
-      <div className="topbar-notices">{notices}</div>
+    <header className="player-bar">
+      <span />
       <div className="profile">
         <div className="profile-name">
           {profile?.name ? <span className="gd-card-name">{profile.name}</span> : <PlayerName />}
@@ -70,7 +61,7 @@ export function TopBar({ page, notices, children }: {
           </span>
         )}
       </div>
-      <div className="topbar-side">{children}</div>
+      <div className="player-bar-side">{children}</div>
     </header>
   );
 }

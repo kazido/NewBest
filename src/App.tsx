@@ -30,7 +30,6 @@ import { ClipPreview } from "./Player";
 import { DEFAULT_FILTERS, type Filters } from "./Library";
 import { MenuProvider } from "./ContextMenu";
 import { GameIconProvider } from "./GameIcons";
-import { TopBar } from "./TopBar";
 import { SideRail } from "./SideRail";
 import { TagColorProvider } from "./TagColors";
 import { NoticeProvider } from "./Notice";
@@ -374,6 +373,25 @@ export default function App() {
     );
   }
 
+  // OBS and anything going on: in the player's bar on the Geometry Dash front
+  // page, at the foot of the rail everywhere else.
+  const status = (
+    <>
+      {scanning && (
+        <div className="scan">
+          <div>Scanning{progress.total > 0 ? ` ${progress.done} / ${progress.total}` : "…"}</div>
+          <progress value={progress.done} max={Math.max(progress.total, 1)} />
+        </div>
+      )}
+      {toolError && <div className="bad small">FFmpeg not found</div>}
+      <ObsStatusPanel status={obs.status} problem={obs.problem} onError={setError} onSettings={() => {
+        setSettingsPage("recording");
+        openView("settings");
+      }} />
+    </>
+  );
+  const barShown = !inPlayer && view === "gd" && (place.level === undefined || place.level === null || place.level === "challenges");
+
   return (
     <GameIconProvider>
     <TagColorProvider>
@@ -383,27 +401,10 @@ export default function App() {
     {tourOn && <Tour onClose={() => setTourOn(false)} onGoTo={(v) => { if (view !== v) go(v === "library" ? HOME : { view: v, folder: place.folder, clipId: null }); }} />}
     <div className="shell">
     <TitleBar onClose={inPlayer ? goBack : undefined} />
-    {!showingVideo && (
-    <TopBar
-      page={place}
-      notices={<>
-      {scanning && (
-        <div className="scan">
-          <div>Scanning{progress.total > 0 ? ` ${progress.done} / ${progress.total}` : "…"}</div>
-          <progress value={progress.done} max={Math.max(progress.total, 1)} />
-        </div>
-      )}
-      {toolError && <div className="bad small">FFmpeg not found</div>}
-      </>}
-    >
-      <ObsStatusPanel status={obs.status} problem={obs.problem} onError={setError} onSettings={() => {
-        setSettingsPage("recording");
-        openView("settings");
-      }} />
-    </TopBar>
-    )}
     <div className="app">
-      <SideRail view={view} onProgress={() => go(GD_HOME)} onClips={() => go(HOME)} onOpen={openView} />
+      <SideRail view={view} onProgress={() => go(GD_HOME)} onClips={() => go(HOME)} onOpen={openView}>
+        {!barShown && status}
+      </SideRail>
 
       <main className={showingVideo ? "content player-open" : "content"}>
         {/* The Geometry Dash front pages have no shapes, so their pictures stand alone. */}
@@ -480,6 +481,7 @@ export default function App() {
         {!inPlayer && view === "gd" && place.level === "import" && <GdImport onDone={() => openGdPage(null)} />}
         {!inPlayer && view === "gd" && place.level !== "import" && (
           <GdView
+            status={status}
             page={place.level ?? null}
             onOpenPage={openGdPage}
             onOpenClip={showClip}

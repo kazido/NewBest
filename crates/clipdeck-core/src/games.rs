@@ -157,18 +157,18 @@ pub fn sorted_file_name(game: &str, original: &str) -> String {
     }
 }
 
-/// Save a program's icon as a small PNG. Windows only; an error elsewhere.
+/// Save a program's icon as a PNG, at the largest size Windows offers (256px),
+/// so it stays sharp on a scaled display. Windows only; an error elsewhere.
 pub fn extract_icon(exe: &Path, out: &Path) -> crate::Result<()> {
     if let Some(parent) = out.parent() {
         std::fs::create_dir_all(parent)?;
     }
     let quote = |p: &Path| crate::media::tools::ps_escape(&p.to_string_lossy());
+    // ExtractAssociatedIcon only gives 32px; it is the fallback.
     let script = format!(
-        "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.Drawing; \
-         $i = [System.Drawing.Icon]::ExtractAssociatedIcon('{}'); \
-         $b = $i.ToBitmap(); $b.Save('{}', [System.Drawing.Imaging.ImageFormat]::Png)",
-        quote(exe),
-        quote(out)
+        r#"$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.Drawing; Add-Type -Namespace ClipDeck -Name Icons -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern uint PrivateExtractIcons(string f, int i, int cx, int cy, System.IntPtr[] h, uint[] id, uint n, uint flags);'; $h = New-Object IntPtr[] 1; $null = [ClipDeck.Icons]::PrivateExtractIcons('{exe}', 0, 256, 256, $h, $null, 1, 0); $i = if ($h[0] -ne [IntPtr]::Zero) {{ [System.Drawing.Icon]::FromHandle($h[0]) }} else {{ [System.Drawing.Icon]::ExtractAssociatedIcon('{exe}') }}; $i.ToBitmap().Save('{out}', [System.Drawing.Imaging.ImageFormat]::Png)"#,
+        exe = quote(exe),
+        out = quote(out)
     );
     crate::media::tools::run(
         "powershell",

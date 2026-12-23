@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   errorMessage,
   fileUrl,
@@ -15,6 +15,7 @@ import { GdAddLevel, GdProgress } from "./GdAddLevel";
 import { GdConfirmLevel } from "./GdConfirmLevel";
 import { formatDate, formatDuration, clipNameInLevel, formatRun, isCompletion, plural } from "./format";
 import { GdBanner } from "./GdBanner";
+import { GdPlayerBar } from "./GdPlayerBar";
 import { levelColor, useLevelAccent, type Color } from "./gdBannerPick";
 import { GdColumns } from "./GdColumns";
 import { GdCoverageBar } from "./GdCoverageBar";
@@ -46,10 +47,12 @@ interface Props {
   /** The clips folder, for "Move to…". */
   rootDir: string;
   onClipChange: (clip: Clip) => void;
+  /** OBS and notices, for the player's bar. */
+  status: ReactNode;
 }
 
 /** The Geometry Dash section: a list of levels, one of challenges, and a page per level with its runs. */
-export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipChange }: Props) {
+export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipChange, status }: Props) {
   const [overview, setOverview] = useState<GdOverview | null>(null);
   const [clips, setClips] = useState<Clip[] | null>(null);
   // The clips the front page's banner picks from, newest first. Kept while a
@@ -173,6 +176,9 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             <h1>{title}</h1>
           </header>
         )}
+        <div className={banner ? "gd-home-body gd-bar-over" : "gd-bar-box"}>
+          <GdPlayerBar levels={overview.levels} faces={faces}>{status}</GdPlayerBar>
+        </div>
         {empty ? (
           <div className="gd-empty muted">
             {!challenges && <button onClick={() => setEntering("add")}>Add level</button>}

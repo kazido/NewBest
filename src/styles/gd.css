@@ -255,3 +255,14 @@ button.gd-match { padding: 0; background: transparent; border: none; text-align:
   position: sticky; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 16px;
   max-width: 1200px; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--border);
 }
+
+/* The player's bar over the list and side panels, lined up with their edges. */
+.gd-home-body.gd-bar-over { position: relative; z-index: 1; margin-top: -72px; }
+.gd-bar-over, .gd-bar-box { container-type: inline-size; margin-bottom: 20px; }
+.player-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; min-height: 88px; padding: 0 20px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); white-space: nowrap; }
+.player-bar-side { justify-self: end; display: flex; align-items: center; gap: 12px; min-width: 0; }
+@container (max-width: 940px) {
+  .player-bar { grid-template-columns: minmax(0, 1fr) auto; }
+  .player-bar > span:first-child, .profile-icons img + img { display: none; }
+  .player-bar .profile { justify-self: start; gap: 14px; min-width: 0; overflow: hidden; }
+}

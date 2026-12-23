@@ -663,7 +663,7 @@ fn program_infos(library: &clipdeck_core::library::Library) -> clipdeck_core::Re
     for program in library.game_programs()? {
         let mut icon_path = None;
         if let Some(path) = program.path.as_deref().filter(|p| Path::new(p).is_file()) {
-            let file = folder.join(format!("{}.png", program.exe.replace(|c: char| !c.is_alphanumeric(), "_")));
+            let file = folder.join(format!("{}@256.png", program.exe.replace(|c: char| !c.is_alphanumeric(), "_")));
             let stale = std::fs::metadata(&file)
                 .and_then(|m| m.modified())
                 .ok()

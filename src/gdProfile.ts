@@ -40,11 +40,6 @@ function stored(): string {
 
 export function useTypedName() {
   const [name, setName] = useState(stored);
-  useEffect(() => {
-    const read = () => setName(stored());
-    window.addEventListener("gd-name", read);
-    return () => window.removeEventListener("gd-name", read);
-  }, []);
   const rename = (next: string) => {
     setName(next.trim());
     try {
@@ -52,7 +47,6 @@ export function useTypedName() {
     } catch {
       // Not saved: it has to be typed again next time.
     }
-    window.dispatchEvent(new Event("gd-name"));
   };
   return [name, rename] as const;
 }

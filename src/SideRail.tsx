@@ -53,11 +53,13 @@ const ITEMS: { view: View; label: string; icon: ReactNode }[] = [
 ];
 
 /** The slim bar down the left: Geometry Dash first, then everything else. */
-export function SideRail({ view, onProgress, onClips, onOpen }: {
+export function SideRail({ view, onProgress, onClips, onOpen, children }: {
   view: View;
   onProgress: () => void;
   onClips: () => void;
   onOpen: (view: View) => void;
+  /** Shown under the buttons. */
+  children?: ReactNode;
 }) {
   const gameIcon = useGameIcons().icon("Geometry Dash");
   return (
@@ -84,6 +86,7 @@ export function SideRail({ view, onProgress, onClips, onOpen }: {
           {item.label}
         </button>
       ))}
+      {children}
     </nav>
   );
 }
