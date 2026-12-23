@@ -392,15 +392,17 @@ pub fn launch_obs(exe: &Path, extra: &[&str]) -> std::io::Result<()> {
     let folder = exe.parent().unwrap_or(Path::new("."));
     #[cfg(windows)]
     {
+        let args = format!(
+            "--startreplaybuffer --minimize-to-tray --disable-shutdown-check {}",
+            extra.iter().map(|a| format!("\"{a}\"")).collect::<Vec<_>>().join(" ")
+        );
+        if cfg!(debug_assertions) {
+            return launch_outside_dev_job(exe, folder, &args);
+        }
         use std::os::windows::process::CommandExt;
         // `/D` starts OBS in its own folder, which is where it finds its files.
         let mut command = crate::media::tools::command(Path::new("cmd"));
-        command.raw_arg(format!(
-            "/C start \"\" /MIN /D \"{}\" \"{}\" --startreplaybuffer --minimize-to-tray --disable-shutdown-check {}",
-            folder.display(),
-            exe.display(),
-            extra.iter().map(|a| format!("\"{a}\"")).collect::<Vec<_>>().join(" ")
-        ));
+        command.raw_arg(format!("/C start \"\" /MIN /D \"{}\" \"{}\" {args}", folder.display(), exe.display()));
         command.spawn().map(|_| ())
     }
     #[cfg(not(windows))]
@@ -411,6 +413,28 @@ pub fn launch_obs(exe: &Path, extra: &[&str]) -> std::io::Result<()> {
             .args(extra)
             .spawn()
             .map(|_| ())
+    }
+}
+
+/// Under `tauri dev`, `cargo run` ends everything ClipDeck started when a code
+/// change restarts it, which would take OBS and its replay buffer along. So a
+/// development build asks Windows' management service to start OBS instead.
+#[cfg(windows)]
+fn launch_outside_dev_job(exe: &Path, folder: &Path, args: &str) -> std::io::Result<()> {
+    // 7: minimized, without taking the focus. The values go in through the
+    // environment, so no path needs quoting inside the script.
+    const SCRIPT: &str = "$window = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]7 }; \
+        exit (Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $env:CLIPDECK_RUN; \
+        CurrentDirectory = $env:CLIPDECK_RUN_IN; ProcessStartupInformation = $window }).ReturnValue";
+    let status = crate::media::tools::command(Path::new("powershell"))
+        .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
+        .env("CLIPDECK_RUN", format!("\"{}\" {args}", exe.display()))
+        .env("CLIPDECK_RUN_IN", folder)
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!("Windows would not start it ({status})")))
     }
 }
 
