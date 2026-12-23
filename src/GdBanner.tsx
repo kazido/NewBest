@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useBannerPick } from "./gdBannerPick";
-import type { Clip, GdLevelSummary } from "./api";
+import { fileUrl, type Clip, type GdLevelSummary } from "./api";
 import { useGameIcons } from "./GameIcons";
 import { plural } from "./format";
 import { hardestBeaten } from "./gdLevelSort";
-import { usePlayerName } from "./gdPlayer";
+import { useGdProfile, useTypedName } from "./gdProfile";
 
 /** The big picture at the top of the Geometry Dash pages: the player's card over
  *  a frame from one of the clips. Clicking the picture plays that clip. */
@@ -25,7 +25,9 @@ export function GdBanner({
   const { icon } = useGameIcons();
   const picture = useBannerPick(clips, page);
   const gameIcon = icon(clips[0]?.game ?? null);
-  const hardest = hardestBeaten(levels);
+  const profile = useGdProfile();
+  // The game's hardest is over every level, so it is only for the main page.
+  const hardest = (page === "levels" && profile?.hardest) || hardestBeaten(levels)?.level.name;
   const counted = plural(levels.length, page === "challenges" ? "challenge" : "level");
 
   return (
@@ -41,12 +43,20 @@ export function GdBanner({
         </button>
       )}
       <div className="gd-card">
-        {gameIcon && <img className="gd-card-icon" src={gameIcon} alt="" />}
+        {profile && profile.iconPaths.length > 0 ? (
+          <span className="gd-card-icons">
+            {profile.iconPaths.map((path) => (
+              <img key={path} src={fileUrl(path)} alt="" />
+            ))}
+          </span>
+        ) : (
+          gameIcon && <img className="gd-card-icon" src={gameIcon} alt="" />
+        )}
         <div className="gd-card-text">
-          <PlayerName />
+          {profile?.name ? <span className="gd-card-name">{profile.name}</span> : <PlayerName />}
           {hardest && (
             <span>
-              Hardest beaten: <strong>{hardest.level.name}</strong>
+              Hardest beaten: <strong>{hardest}</strong>
             </span>
           )}
           <span className="gd-card-counts">
@@ -61,7 +71,7 @@ export function GdBanner({
 
 /** Click to type or change it. */
 function PlayerName() {
-  const [name, rename] = usePlayerName();
+  const [name, rename] = useTypedName();
   const [editing, setEditing] = useState(false);
   if (!editing) {
     return (
