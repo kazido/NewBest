@@ -3,14 +3,14 @@
 	"gd": { "win": "2.2091" },
 	"id": "clipdeck.attempt_log_test",
 	"name": "ClipDeck Attempt Log (test)",
-	"version": "v0.4.0",
+	"version": "v0.5.0",
 	"developer": "clipdeck",
-	"description": "Local test only: logs each attempt so ClipDeck can auto-clip it.",
+	"description": "Local test only: logs each attempt so ClipDeck can auto-clip it, and saves your player card for ClipDeck.",
 	"settings": {
 		"show-status": {
 			"type": "bool",
-			"name": "ClipDeck status light",
-			"description": "The light in the top right corner, on every screen. It is part of the game's picture, so it also shows in clips and streams.",
+			"name": "Clipping status text",
+			"description": "A faint line of text in the top right corner, on every screen. It is part of the game's picture, so it also shows in clips and streams.",
 			"default": true
 		}
 	}
