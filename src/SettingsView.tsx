@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { UI_SCALES } from "./useUiScale";
 import { Select, type SelectOption } from "./Select";
-import { FONTS, THEMES, THEME_GROUPS, type FxQuality, type ThemeName } from "./useTheme";
+import { useFontChoices, THEMES, THEME_GROUPS, type FxQuality, type ThemeName } from "./useTheme";
 import { assignGames, pickProgramFile, suggestGames, type GameSuggestion } from "./api";
 import { useGameIcons } from "./GameIcons";
 import { plural } from "./format";
@@ -75,6 +75,7 @@ export const SETTINGS_PAGES: { key: SettingsPage; label: string }[] = [
 ];
 
 export function SettingsView(props: Props) {
+  const fontOptions = useFontChoices().map((f) => ({ value: f.key, label: f.label }));
   const { settings, tools, toolError, lastScan, scanning } = props;
   return (
     <div className="settings">
@@ -157,8 +158,8 @@ export function SettingsView(props: Props) {
           <Select value={props.theme} options={THEME_OPTIONS} onChange={props.onThemeChange} />
         </Line>
 
-        <Line label="Font" hint="Use one font everywhere, or let each theme pick its own look for headings.">
-          <Select value={props.font} options={FONT_OPTIONS} onChange={props.onFontChange} />
+        <Line label="Font" hint="Let each theme pick its own look, or choose one. Those marked headings leave small text as it is.">
+          <Select value={props.font} options={fontOptions} onChange={props.onFontChange} />
         </Line>
 
         <Line label="Animations" hint="Fades, slides and hover shines. Turn off to keep everything still.">
@@ -196,7 +197,6 @@ export function SettingsView(props: Props) {
 const THEME_OPTIONS: SelectOption<ThemeName>[] = THEME_GROUPS.flatMap((group) =>
   THEMES.filter((t) => t.group === group).map((t) => ({ value: t.key, label: t.label, group })),
 );
-const FONT_OPTIONS: SelectOption<string>[] = FONTS.map((f) => ({ value: f.key, label: f.label }));
 const FX_OPTIONS: SelectOption<FxQuality>[] = [
   { value: "high", label: "High (60 fps, extra particles)" },
   { value: "balanced", label: "Balanced (30 fps, standard particles)" },
@@ -348,14 +348,17 @@ function GamesList({ onChanged }: { onChanged: () => void }) {
               >
                 Link program…
               </button>
-              <button
-                onClick={() => {
-                  setEditing(game);
-                  setName(game);
-                }}
-              >
-                Rename
-              </button>
+              {/* Level linking finds its clips by this name, so it stays. */}
+              {game !== "Geometry Dash" && (
+                <button
+                  onClick={() => {
+                    setEditing(game);
+                    setName(game);
+                  }}
+                >
+                  Rename
+                </button>
+              )}
             </span>
           </div>
         ),

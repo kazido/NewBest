@@ -167,13 +167,13 @@ fn scan_and_query() {
     assert_eq!(in_folder(&clips, true), ["Alpha win", "beta 100%", "gamma"]);
     assert_eq!(in_folder(&clips.join("sub"), false), ["gamma"]);
 
-    let folders = library.folders(&clips.to_string_lossy()).unwrap();
+    let folders = library.folders(&clips.to_string_lossy(), false).unwrap();
     assert_eq!(folders.len(), 1);
     assert_eq!(folders[0].name, "sub");
     assert_eq!(folders[0].clip_count, 1);
     assert_eq!(Path::new(&folders[0].path), clips.join("sub"));
     assert_eq!(folders[0].thumbs.len(), 1);
-    assert!(library.folders(&clips.join("sub").to_string_lossy()).unwrap().is_empty());
+    assert!(library.folders(&clips.join("sub").to_string_lossy(), false).unwrap().is_empty());
 
     // Renaming clips and games.
     let first = library.list(&ClipQuery::default()).unwrap()[0].id;
@@ -301,7 +301,7 @@ fn scan_and_query() {
     let now = library.get(gamma.id).unwrap().unwrap();
     assert_eq!(Path::new(&now.path), folder.join("My clip.mp4"));
     assert!(Path::new(&now.path).exists() && !gamma_path.exists());
-    assert_eq!(library.folders(&clips.to_string_lossy()).unwrap().iter().filter(|f| f.name == "Level 1").count(), 1);
+    assert_eq!(library.folders(&clips.to_string_lossy(), false).unwrap().iter().filter(|f| f.name == "Level 1").count(), 1);
     std::fs::write(clips.join("My clip.mp4"), b"x").unwrap();
     let again = clipdeck_core::organize::move_clips(&library, &clips, &[gamma.id], &clips).unwrap();
     assert_eq!(again.len(), 1);

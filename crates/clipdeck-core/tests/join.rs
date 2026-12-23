@@ -1,0 +1,143 @@
+//! Joining clips, against a real FFmpeg. Skipped when FFmpeg is absent.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::AtomicBool;
+
+use clipdeck_core::library::Library;
+use clipdeck_core::media::join::{join, Part};
+use clipdeck_core::media::{probe, Tools};
+use clipdeck_core::Error;
+
+/// A two second test clip with `audio` tracks.
+fn sample(dir: &Path, name: &str, size: &str, fps: u32, pix: &str, audio: usize, hz: u32) -> PathBuf {
+    let out = dir.join(name);
+    let mut cmd = Command::new("ffmpeg");
+    cmd.args(["-v", "error", "-y", "-f", "lavfi", "-i", &format!("testsrc2=size={size}:rate={fps}:duration=2")]);
+    for n in 0..audio {
+        cmd.args(["-f", "lavfi", "-i", &format!("sine=frequency={}:sample_rate={hz}:duration=2", 300 + n * 200)]);
+    }
+    for n in 0..=audio {
+        cmd.args(["-map", &n.to_string()]);
+    }
+    for n in 0..audio {
+        cmd.args([format!("-metadata:s:a:{n}"), format!("handler_name=Track {}", n + 1)]);
+    }
+    cmd.args(["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", pix, "-c:a", "aac"]).arg(&out);
+    assert!(cmd.status().expect("run ffmpeg").success());
+    out
+}
+
+fn folder(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("clipdeck-join-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("work")).unwrap();
+    dir
+}
+
+fn whole(paths: &[&PathBuf]) -> Vec<Part> {
+    paths.iter().map(|p| Part { path: (*p).clone(), range: None }).collect()
+}
+
+/// Video frames, and the seconds of each audio track.
+fn measure(tools: &Tools, path: &Path) -> (usize, Vec<f64>) {
+    let ask = |args: &[&str]| {
+        let out = Command::new(&tools.ffprobe).args(["-v", "error", "-of", "csv=p=0"]).args(args).arg(path).output().unwrap();
+        String::from_utf8_lossy(&out.stdout).lines().map(|l| l.trim_end_matches(',').to_string()).collect::<Vec<_>>()
+    };
+    let frames = ask(&["-select_streams", "v:0", "-show_entries", "packet=pts"]).len();
+    let audio = ask(&["-select_streams", "a", "-show_entries", "stream=duration"]);
+    (frames, audio.iter().map(|d| d.parse().unwrap()).collect())
+}
+
+/// The file decodes from start to end without a complaint.
+fn assert_clean(tools: &Tools, path: &Path) {
+    let out = Command::new(&tools.ffmpeg).args(["-v", "error", "-i"]).arg(path).args(["-map", "0", "-f", "null", "-"]).output().unwrap();
+    let errors = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success() && errors.trim().is_empty(), "{errors}");
+}
+
+#[test]
+fn matching_clips_are_copied_and_different_ones_are_brought_together() {
+    let Ok(tools) = Tools::locate(&[]) else { return };
+    let dir = folder("mix");
+    let work = dir.join("work");
+    let a = sample(&dir, "it's a é.mp4", "640x360", 30, "yuv420p", 2, 48000);
+    let b = sample(&dir, "b.mkv", "640x360", 30, "yuv420p", 2, 48000);
+    let small = sample(&dir, "small.mp4", "320x240", 60, "yuv444p", 1, 44100);
+    let silent = sample(&dir, "silent.mp4", "640x360", 30, "yuv420p", 0, 48000);
+    let go = AtomicBool::new(false);
+
+    let same = dir.join("same.mp4");
+    let seen = std::cell::RefCell::new(Vec::new());
+    join(&tools, &whole(&[&a, &a, &a]), &work, &same, &go, &|f| seen.borrow_mut().push(f)).unwrap();
+    assert_clean(&tools, &same);
+    let (frames, audio) = measure(&tools, &same);
+    assert_eq!(frames, 180);
+    assert_eq!(audio.len(), 2);
+    assert!(audio.iter().all(|d| (d - 6.0).abs() < 0.05), "{audio:?}");
+    let seen = seen.into_inner();
+    assert!(seen.windows(2).all(|w| w[0] <= w[1] + 1e-9) && seen.last() == Some(&1.0), "{seen:?}");
+
+    // Different size, rate, pixel format and audio: the largest size and fastest rate.
+    let mixed = dir.join("mixed.mp4");
+    join(&tools, &whole(&[&b, &small, &silent]), &work, &mixed, &go, &|_| {}).unwrap();
+    assert_clean(&tools, &mixed);
+    let info = probe(&tools, &mixed).unwrap();
+    assert_eq!((info.video.width, info.video.height, info.audio.len()), (640, 360, 2));
+    assert_eq!(info.audio[1].title.as_deref(), Some("Track 2"));
+    assert!((info.video.fps() - 60.0).abs() < 0.1, "{}", info.video.fps());
+    let (frames, audio) = measure(&tools, &mixed);
+    assert!((358..=362).contains(&frames), "{frames}");
+    assert!(audio.iter().all(|d| (d - 6.0).abs() < 0.1), "{audio:?}");
+
+    // A stretch of a clip, as a splice will want.
+    let cut = dir.join("cut.mp4");
+    let parts = [Part { path: a.clone(), range: Some((0.5, 1.0)) }, Part { path: a.clone(), range: Some((1.0, 9.0)) }];
+    join(&tools, &parts, &work, &cut, &go, &|_| {}).unwrap();
+    assert_eq!(measure(&tools, &cut).0, 45);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_new_clip_is_no_run_and_failures_leave_nothing() {
+    let Ok(tools) = Tools::locate(&[]) else { return };
+    let dir = folder("library");
+    let clips = dir.join("clips");
+    std::fs::create_dir_all(&clips).unwrap();
+    let a = sample(&clips, "a.mp4", "320x240", 30, "yuv420p", 1, 48000);
+    let b = sample(&clips, "b.mp4", "320x240", 30, "yuv420p", 1, 48000);
+    let library = Library::open(&dir.join("db.sqlite"), &dir.join("thumbs")).unwrap();
+    library.set_source_dir(&clips).unwrap();
+    clipdeck_core::scan::scan(&library, &tools, &clips, &|_| {}).unwrap();
+    let ids: Vec<i64> = library.list(&Default::default()).unwrap().iter().map(|c| c.id).collect();
+    assert_eq!(ids.len(), 2);
+    let before = std::fs::read(&a).unwrap();
+    let run = |ids: &[i64], stop: bool| {
+        clipdeck_core::join_runs::join_runs(&library, &tools, ids, "My: runs?", &AtomicBool::new(stop), &|_| {})
+    };
+
+    assert!(matches!(run(&ids[..1], false), Err(Error::Join(_))));
+    assert!(matches!(run(&ids, true), Err(Error::Cancelled)));
+    assert!(!clips.join("Joined").exists(), "a cancelled join leaves nothing behind");
+
+    let first = library.get(run(&ids, false).unwrap()).unwrap().unwrap();
+    let second = library.get(run(&ids, false).unwrap()).unwrap().unwrap();
+    assert_eq!(first.title, "My: runs?");
+    assert_ne!(first.path, second.path, "an existing video is never overwritten");
+    assert!(first.game.is_none() && first.run.is_none());
+    assert_eq!(std::fs::read(&a).unwrap(), before);
+    assert!(!clips.join("Joined").join(".joining").exists());
+
+    // A deleted video's name is not reused: its row would hand over its tags.
+    std::fs::remove_file(&second.path).unwrap();
+    let third = library.get(run(&ids, false).unwrap()).unwrap().unwrap();
+    assert_ne!(third.path, second.path);
+    assert!(library.suggest_games(&clips).unwrap().is_empty());
+
+    std::fs::remove_file(&b).unwrap();
+    let e = run(&ids, false).unwrap_err();
+    assert!(e.to_string().contains("missing"), "{e}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

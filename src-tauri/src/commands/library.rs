@@ -2,6 +2,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
+use clipdeck_core::gd;
+use clipdeck_core::gd_profile::{self, Profile};
 use clipdeck_core::library::{Clip, ClipQuery, Folder};
 use clipdeck_core::media::{probe, ClipInfo};
 use clipdeck_core::scan::{scan, ScanProgress, ScanSummary};
@@ -72,9 +74,13 @@ pub async fn list_clips(state: State<'_, AppState>, query: ClipQuery) -> Command
 
 /// Subfolders of `parent` that contain clips.
 #[tauri::command]
-pub async fn list_folders(state: State<'_, AppState>, parent: String) -> CommandResult<Vec<Folder>> {
+pub async fn list_folders(
+    state: State<'_, AppState>,
+    parent: String,
+    outside_levels: bool,
+) -> CommandResult<Vec<Folder>> {
     let library = state.library.clone();
-    blocking(move || library.folders(&parent)).await
+    blocking(move || library.folders(&parent, outside_levels)).await
 }
 
 /// Full, freshly probed details for one clip, including every audio track.
@@ -767,6 +773,13 @@ pub async fn gd_faces(app: AppHandle, state: State<'_, AppState>) -> CommandResu
 pub async fn gd_level_clips(state: State<'_, AppState>, level_id: Option<i64>) -> CommandResult<Vec<Clip>> {
     let library = state.library.clone();
     blocking(move || library.gd_level_clips(level_id)).await
+}
+
+/// The player card's details from the game, once the mod has written them.
+#[tauri::command]
+pub async fn gd_profile(state: State<'_, AppState>) -> CommandResult<Option<Profile>> {
+    let library = state.library.clone();
+    blocking(move || Ok(gd::log_path().and_then(|log| gd_profile::read(log.parent()?, &library)))).await
 }
 
 /// What the importer shows: unlinked GD clips with suggestions, and the levels

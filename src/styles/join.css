@@ -1,0 +1,22 @@
+/* In a level page's header, just left of its settings button. */
+.gd-head > .join-open { position: absolute; top: 0; right: 46px; height: 36px; }
+.gd-head:has(> .join-open) h1 { padding-right: 160px; }
+.join { max-height: 88vh; overflow-y: auto; }
+.join fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.join h3 { font-size: 13px; margin: 14px 0 6px; }
+.join-order, .join-others { list-style: none; margin: 0; padding: 0; }
+.join ul.join-others { padding-left: 0; max-height: 210px; overflow-y: auto; }
+/* 46px and 6px: JoinRuns.tsx counts on a row every 52px. */
+.join-row { display: grid; grid-template-columns: 64px 1fr auto auto; align-items: center; gap: 10px; height: 46px; margin-bottom: 6px; padding: 0 8px; box-sizing: border-box; background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); animation: join-in 0.18s ease-out; }
+.join-row img { width: 64px; height: 36px; object-fit: cover; border-radius: var(--radius); }
+.join-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.join-order .join-row { cursor: grab; touch-action: none; user-select: none; }
+/* Only while dragging: on drop the list is re-ordered and must not slide back. */
+.join-order.dragging .join-row { transition: transform 0.16s ease; }
+.join-order .join-row.held { transition: none; position: relative; z-index: 1; cursor: grabbing; border-color: var(--accent); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); }
+.join-name { display: grid; gap: 4px; margin-top: 12px; }
+.join-total { margin-right: auto; align-self: center; }
+.join .modal-actions { align-items: center; }
+.join-progress { height: 6px; margin-top: 12px; background: var(--panel-2); border-radius: var(--radius); overflow: hidden; }
+.join-progress span { display: block; height: 100%; background: var(--accent); transform-origin: left; transition: transform 0.3s linear; }
+@keyframes join-in { from { opacity: 0; translate: 0 6px; } }
