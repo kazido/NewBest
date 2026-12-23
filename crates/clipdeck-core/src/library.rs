@@ -1361,9 +1361,17 @@ impl Library {
     /// Rename a game on all its clips, and for future clips from its programs.
     /// Returns how many clips changed.
     pub fn rename_game(&self, old: &str, new: &str) -> Result<usize> {
-        let conn = self.conn();
-        conn.execute("UPDATE games SET name = ?2 WHERE name = ?1", params![old, new])?;
-        Ok(conn.execute("UPDATE clips SET game = ?2 WHERE game = ?1", params![old, new])?)
+        // Level linking and the Geometry Dash pages find their clips by this name.
+        if old == crate::gd::GAME_NAME && new != old {
+            let why = format!("{old} can't be renamed: its levels and runs are linked by that name.");
+            return Err(crate::Error::Io(std::io::Error::other(why)));
+        }
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        tx.execute("UPDATE games SET name = ?2 WHERE name = ?1", params![old, new])?;
+        let changed = tx.execute("UPDATE clips SET game = ?2 WHERE game = ?1", params![old, new])?;
+        tx.commit()?;
+        Ok(changed)
     }
 
     /// True if this exact file (same path, size and modified time) is already
@@ -2048,6 +2056,16 @@ mod gd_tests {
         library.new_folders.lock().unwrap().push(dir.join("Levels"));
         assert_eq!(names(true), ["Other"]);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn geometry_dash_keeps_its_name() {
+        let dir = std::env::temp_dir().join(format!("clipdeck-gdname-{}", std::process::id()));
+        let library = Library::open(&dir.join("t.db"), &dir.join("thumbs")).unwrap();
+        assert!(library.rename_game(crate::gd::GAME_NAME, "GD").is_err());
+        assert!(library.rename_game("Valorant", "Val").is_ok());
+        drop(library);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

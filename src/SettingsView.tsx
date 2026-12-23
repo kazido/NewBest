@@ -348,14 +348,17 @@ function GamesList({ onChanged }: { onChanged: () => void }) {
               >
                 Link program…
               </button>
-              <button
-                onClick={() => {
-                  setEditing(game);
-                  setName(game);
-                }}
-              >
-                Rename
-              </button>
+              {/* Level linking finds its clips by this name, so it stays. */}
+              {game !== "Geometry Dash" && (
+                <button
+                  onClick={() => {
+                    setEditing(game);
+                    setName(game);
+                  }}
+                >
+                  Rename
+                </button>
+              )}
             </span>
           </div>
         ),
