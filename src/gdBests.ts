@@ -2,7 +2,7 @@
 // that beat the level plays all the way through.
 
 import type { Clip, JoinItem, PercentCurve } from "./api";
-import { spliceRun, timeAt } from "./gdSplice";
+import { spliceRun, timeAt, whole } from "./gdSplice";
 
 /** How long a short piece stays after the death, in seconds. */
 const AFTER_DEATH = 1;
@@ -28,6 +28,8 @@ export interface BestPiece {
   /** When it dies, and whether that was found rather than guessed. */
   death: number;
   found: boolean;
+  /** The card on screen. */
+  label: string;
 }
 
 export interface BestOptions {
@@ -43,14 +45,17 @@ export function planBests(clips: Clip[], curves: ReadonlyMap<number, PercentCurv
     const length = clip.durationMs / 1000;
     const curve = curves.get(clip.id);
     const run = curve ? spliceRun(clip, curve) : null;
-    const end = isCompletion(clip) ? 100 : (clip.run?.endPercent ?? null);
+    // A clip that only knows its level can still show the finish.
+    const completed = isCompletion(clip) || (curve?.completed === true && run?.from === 0 && !clip.run?.practice && !clip.run?.noclip);
+    const end = completed ? 100 : (clip.run?.endPercent ?? null);
     const found = !!run && !run.estimated && (end === null || Math.abs(run.to - end) <= SAME_RUN);
     const death = options.deaths.get(clip.id) ?? (found ? timeAt(run, run.to) : Math.max(length - GUESS, length / 2));
-    const full = options.fulls.get(clip.id) ?? (isCompletion(clip) || (options.lastInFull && i === clips.length - 1));
+    const full = options.fulls.get(clip.id) ?? (completed || (options.lastInFull && i === clips.length - 1));
     // In full: from where this attempt began, leaving out any before it.
     const from = full ? (found ? Math.max(0, run.points[0][0] - LEAD_IN) : 0) : Math.max(0, death - options.lead);
     const to = full ? length : Math.min(length, death + AFTER_DEATH);
-    return { clip, full, from, to, death, found };
+    const shows = found ? `: ${clip.run?.startPercent ?? whole(run.from)}-${whole(run.to)}%` : end !== null ? `: ${clip.run?.startPercent ?? 0}-${end}%` : "";
+    return { clip, full, from, to, death, found, label: `Run ${i + 1}${shows}` };
   });
 }
 
@@ -61,6 +66,7 @@ export function bestsItems(pieces: BestPiece[]): JoinItem[] {
     id: p.clip.id,
     from: p.from,
     to: p.to,
+    label: p.label,
     fadeIn: true,
     fadeOut: i < pieces.length - 1,
   }));

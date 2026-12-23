@@ -14,6 +14,7 @@ import {
   spliceRun,
   type Nudge,
   type Piece,
+  whole,
 } from "./gdSplice";
 import { Select } from "./Select";
 
@@ -59,7 +60,7 @@ export function SpliceView({ clips, onItems }: { clips: Clip[]; onItems: (items:
       ) : (
         <>
           <p className="muted small">
-            {Math.floor(covered)}% of the level in {runPieces.length} {runPieces.length === 1 ? "run" : "runs"}.
+            {whole(covered)}% of the level in {runPieces.length} {runPieces.length === 1 ? "run" : "runs"}.
             {unknown > 0 && ` ${unknown} left out: no percentage known.`}
           </p>
           <div className="splice-bar" aria-hidden="true">
@@ -95,7 +96,7 @@ export function SpliceView({ clips, onItems }: { clips: Clip[]; onItems: (items:
                   <div className="splice-head">
                     <strong>Run {n + 1}</strong>
                     <span className="muted small">
-                      {Math.round(piece.from)}-{Math.round(piece.to)}%
+                      {whole(piece.from)}-{whole(piece.to)}%
                     </span>
                     {options.length > 1 ? (
                       <Select

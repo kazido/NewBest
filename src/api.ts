@@ -309,6 +309,8 @@ export interface PercentCurve {
   source: "mod" | "screen" | "none";
   /** [seconds into the clip, percent], both rising. */
   points: [number, number][];
+  /** The video shows the level being completed; null when not looked for. */
+  completed?: boolean | null;
 }
 export const clipPercent = (id: number) => invoke<PercentCurve>("clip_percent", { id });
 /** One stretch of a new video. */

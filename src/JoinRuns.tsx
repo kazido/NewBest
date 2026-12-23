@@ -15,9 +15,13 @@ const ROW = 52;
 
 type Mode = "bests" | "splice";
 const MODES: [Mode, string][] = [
-  ["bests", "Best runs in order"],
-  ["splice", "Full level (0 to 100)"],
+  ["bests", "Progress video"],
+  ["splice", "Level in runs"],
 ];
+const ABOUT: Record<Mode, string> = {
+  bests: "Your best runs in order, each cut to its death. A run that beat the level plays in full.",
+  splice: "The whole level from 0 to 100, stitched together from as few runs as possible.",
+};
 
 /** The button on a level page that opens the dialog. */
 export function JoinRunsButton({ clips, levelName }: { clips: Clip[]; levelName: string }) {
@@ -107,7 +111,7 @@ function JoinDialog({ clips, levelName, onClose }: { clips: Clip[]; levelName: s
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className="modal join" role="dialog" aria-modal="true" aria-label="Make level video">
         <h2>Make level video</h2>
-        <p className="muted small">Makes one video from this level's runs, saved in your clips folder under Joined. Your clips stay as they are.</p>
+        <p className="muted small">{ABOUT[mode]} It's saved with this level's clips, and your clips stay as they are.</p>
 
         <fieldset disabled={busy}>
           <div className="join-modes">
