@@ -4,6 +4,7 @@
 #include <Geode/modify/MenuLayer.hpp>
 #include <chrono>
 #include <fstream>
+#include <map>
 #include <set>
 #include <system_error>
 #include <vector>
@@ -121,6 +122,33 @@ int demonTier(GJGameLevel* level) {
     }
 }
 
+// Calls `visit` with every level in one of the game's saved lists. Some lists are
+// keyed by text and some by number.
+template <class F>
+void eachLevel(CCDictionary* saved, F visit) {
+    if (!saved) return;
+    for (auto key : CCArrayExt<CCObject*>(saved->allKeys())) {
+        auto text = typeinfo_cast<CCString*>(key);
+        auto object = text ? saved->objectForKey(text->getCString())
+                           : saved->objectForKey(static_cast<CCInteger*>(key)->getValue());
+        if (auto level = typeinfo_cast<GJGameLevel*>(object)) visit(level);
+    }
+}
+
+// The game keeps a beaten level's progress but usually drops its name and
+// creator, so look for them in every list that might still hold a copy.
+std::map<int, std::pair<std::string, std::string>> knownNames(GameLevelManager* manager) {
+    std::map<int, std::pair<std::string, std::string>> names;
+    for (auto saved : {manager->m_onlineLevels, manager->m_dailyLevels, manager->m_gauntletLevels,
+                       manager->m_downloadedLevels, manager->m_localLeaderboardLevels}) {
+        eachLevel(saved, [&](GJGameLevel* level) {
+            std::string name = level->m_levelName;
+            if (!name.empty()) names[level->m_levelID.value()] = {name, std::string(level->m_creatorName)};
+        });
+    }
+    return names;
+}
+
 // Every beaten demon of the highest tier beaten. The game doesn't order demons
 // within a tier, so ClipDeck picks the hardest by its own ranking.
 matjson::Value hardestBeaten() {
@@ -128,6 +156,8 @@ matjson::Value hardestBeaten() {
     std::string difficulty;
     std::set<int> seen;
     auto levels = matjson::Value::array();
+    auto manager = GameLevelManager::get();
+    auto names = knownNames(manager);
     auto consider = [&](GJGameLevel* level) {
         if (!level || level->m_normalPercent.value() < 100) return;
         int tier = demonTier(level);
@@ -139,23 +169,20 @@ matjson::Value hardestBeaten() {
             levels = matjson::Value::array();
         }
         if (!seen.insert(level->m_levelID.value()).second) return;
+        // Empty when the game no longer has them; ClipDeck can still go by the id.
+        std::pair<std::string, std::string> named{level->m_levelName, level->m_creatorName};
+        if (named.first.empty()) {
+            if (auto found = names.find(level->m_levelID.value()); found != names.end()) named = found->second;
+        }
         levels.push(matjson::makeObject({
             {"level_id", level->m_levelID.value()},
-            {"level_name", level->m_levelName},
-            {"creator", level->m_creatorName},
+            {"level_name", named.first},
+            {"creator", named.second},
         }));
     };
 
-    auto manager = GameLevelManager::get();
     for (auto saved : {manager->m_onlineLevels, manager->m_dailyLevels, manager->m_gauntletLevels}) {
-        if (!saved) continue;
-        // Some of these lists are keyed by text and some by number.
-        for (auto key : CCArrayExt<CCObject*>(saved->allKeys())) {
-            auto text = typeinfo_cast<CCString*>(key);
-            auto level = text ? saved->objectForKey(text->getCString())
-                              : saved->objectForKey(static_cast<CCInteger*>(key)->getValue());
-            consider(static_cast<GJGameLevel*>(level));
-        }
+        eachLevel(saved, consider);
     }
     // Clubstep, Theory of Everything 2 and Deadlocked: the built-in demons.
     for (int id : {14, 18, 20}) consider(manager->getMainLevel(id, true));
