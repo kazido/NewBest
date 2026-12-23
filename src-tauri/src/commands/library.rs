@@ -773,14 +773,14 @@ pub async fn gd_faces(app: AppHandle, state: State<'_, AppState>) -> CommandResu
     .await
 }
 
-/// Outlines of some of GD's cubes and ships, for the page background. Empty
-/// when ClipDeck doesn't know where the game is.
+/// Outlines of `count` of GD's cubes and ships, picked at random, for the page
+/// background. Empty when ClipDeck doesn't know where the game is.
 #[tauri::command]
-pub async fn gd_outlines(app: AppHandle, state: State<'_, AppState>) -> CommandResult<Vec<PathBuf>> {
+pub async fn gd_outlines(app: AppHandle, state: State<'_, AppState>, count: usize) -> CommandResult<Vec<PathBuf>> {
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
     let library = state.library.clone();
     blocking(move || match gd_exe(&library)? {
-        Some(exe) => clipdeck_core::gd_outlines::outlines(&tools, Path::new(&exe), &icons_dir(&library).join("gd-outlines-v1")),
+        Some(exe) => clipdeck_core::gd_outlines::outlines(&tools, Path::new(&exe), &icons_dir(&library).join("gd-outlines-v1"), count),
         None => Ok(Vec::new()),
     })
     .await

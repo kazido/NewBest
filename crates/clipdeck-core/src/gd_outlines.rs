@@ -1,16 +1,17 @@
-//! Outlines of some of Geometry Dash's cubes and ships, for ClipDeck's page
+//! Outlines of Geometry Dash's cubes and ships, for ClipDeck's page
 //! background. Made from the player's own copy of the game: they are its
 //! artwork, so ClipDeck does not ship them.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::gd_faces::{modified, Sprite};
 use crate::media::tools::{command, run, Tools};
 use crate::Result;
 
-const ICONS: &[&str] =
-    &["player_01", "player_05", "player_07", "player_13", "player_23", "player_35", "ship_01", "ship_05"];
+/// How many pictures are made at once.
+const TOGETHER: usize = 8;
 
 /// An icon is drawn in layers, bottom first.
 const LAYERS: &[&str] = &["_001", "_2_001", "_3_001", "_extra_001"];
@@ -18,26 +19,76 @@ const LAYERS: &[&str] = &["_001", "_2_001", "_3_001", "_extra_001"];
 /// Keeps only an icon's dark lines, as white on see-through.
 const OUTLINE: &str = "geq=r=255:g=255:b=255:a='alpha(X,Y)*clip((110-(r(X,Y)+g(X,Y)+b(X,Y))/3)/60,0,1)'";
 
-/// The outline pictures, made in `dir` on first use and again after the game's
-/// artwork changes. (Use a new `dir` when the way they are made changes.) `exe` is the game's program. An icon that can't be made is
-/// left out, unless it was made before.
-pub fn outlines(tools: &Tools, exe: &Path, dir: &Path) -> Result<Vec<PathBuf>> {
+/// Up to `count` outline pictures, each a different icon, drawn at random from
+/// every cube and ship the game has. Made in `dir` the first time an icon comes
+/// up and again after the game's artwork changes. (Use a new `dir` when the way
+/// they are made changes.) `exe` is the game's program. An icon that can't be
+/// made is left out, unless it was made before; with the game's icons gone,
+/// the pictures already made serve.
+pub fn outlines(tools: &Tools, exe: &Path, dir: &Path, count: usize) -> Result<Vec<PathBuf>> {
     // Two pages asking at once must not write the same files.
     static MAKING: Mutex<()> = Mutex::new(());
     let _making = MAKING.lock().unwrap_or_else(|e| e.into_inner());
 
     std::fs::create_dir_all(dir)?;
     let icons = exe.with_file_name("Resources").join("icons");
+    let mut names = icon_names(&icons, "-uhd.plist");
+    if names.is_empty() {
+        names = icon_names(dir, ".png");
+    }
+    let seed = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1);
+    shuffle(&mut names, seed);
+    names.truncate(count);
+
     let mut made = Vec::new();
-    for name in ICONS {
-        let picture = dir.join(format!("{name}.png"));
-        // A failure leaves any picture made before in place.
-        let _ = make(tools, &icons, name, &picture);
-        if picture.is_file() {
-            made.push(picture);
-        }
+    for group in names.chunks(TOGETHER) {
+        std::thread::scope(|scope| {
+            let making: Vec<_> = group
+                .iter()
+                .map(|name| {
+                    let icons = &icons;
+                    scope.spawn(move || {
+                        let picture = dir.join(format!("{name}.png"));
+                        // A failure leaves any picture made before in place.
+                        let _ = make(tools, icons, name, &picture);
+                        picture.is_file().then_some(picture)
+                    })
+                })
+                .collect();
+            made.extend(making.into_iter().filter_map(|icon| icon.join().ok().flatten()));
+        });
     }
     Ok(made)
+}
+
+/// The cubes and ships that have a file ending in `suffix` in `folder`.
+fn icon_names(folder: &Path, suffix: &str) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    entries
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter_map(|file| file.strip_suffix(suffix).filter(|name| is_cube_or_ship(name)).map(str::to_string))
+        .collect()
+}
+
+/// `player_12` or `ship_07`, not `player_ball_01` or any other kind.
+fn is_cube_or_ship(name: &str) -> bool {
+    ["player_", "ship_"]
+        .iter()
+        .filter_map(|kind| name.strip_prefix(kind))
+        .any(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Fisher-Yates with a xorshift generator: plenty for picking decorations.
+fn shuffle<T>(items: &mut [T], seed: u64) {
+    let mut state = seed | 1;
+    for i in (1..items.len()).rev() {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        items.swap(i, (state % (i as u64 + 1)) as usize);
+    }
 }
 
 fn make(tools: &Tools, icons: &Path, name: &str, picture: &Path) -> Result<()> {
@@ -87,6 +138,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn takes_only_cubes_and_ships() {
+        for name in ["player_01", "player_485", "ship_169"] {
+            assert!(is_cube_or_ship(name), "{name}");
+        }
+        for name in ["player_ball_01", "bird_01", "ship_", "player_01.making", "dart_02"] {
+            assert!(!is_cube_or_ship(name), "{name}");
+        }
+    }
+
+    #[test]
     fn stacks_the_layers_the_list_has() {
         let entry = |key: &str, size: &str| {
             format!(
@@ -110,7 +171,9 @@ mod tests {
     fn real_outlines() {
         let var = |name| PathBuf::from(std::env::var_os(name).unwrap());
         let tools = Tools::locate(&[]).unwrap();
-        let made = outlines(&tools, &var("GD_EXE"), &var("OUTLINES_DIR")).unwrap();
-        assert_eq!(made.len(), ICONS.len());
+        let mut made = outlines(&tools, &var("GD_EXE"), &var("OUTLINES_DIR"), 54).unwrap();
+        made.sort();
+        made.dedup();
+        assert_eq!(made.len(), 54);
     }
 }

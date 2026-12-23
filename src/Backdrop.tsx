@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { fileUrl, gdOutlines } from "./api";
 
-/** Small faint outlines behind every page, spread out at three depths: plain
- *  shapes, plus cubes and ships from the player's own copy of Geometry Dash.
+/** Small faint outlines behind every page, spread out at three depths: cubes
+ *  and ships from the player's own copy of Geometry Dash, each one different,
+ *  or plain shapes without the game.
  *  Near the mouse they light up, and they drift a little against it, the near
  *  ones furthest. Nothing runs while the mouse is still. Colors come from the
  *  theme; see styles/backdrop.css. */
@@ -21,9 +22,9 @@ const COLUMNS = 9;
 const ROWS = 6;
 /** Far, middle and near: how small, how faint, and how much it follows the drift. */
 const DEPTHS = [
-  { size: [9, 12], opacity: 0.18, follow: 0.35 },
-  { size: [18, 26], opacity: 0.23, follow: 0.8 },
-  { size: [38, 46], opacity: 0.29, follow: 1.5 },
+  { size: [9, 12], opacity: 0.13, follow: 0.35 },
+  { size: [18, 26], opacity: 0.17, follow: 0.8 },
+  { size: [38, 46], opacity: 0.21, follow: 1.5 },
 ];
 
 interface Shape {
@@ -32,8 +33,8 @@ interface Shape {
   y: number;
   size: number;
   turn: number;
-  /** Which picture, as a fraction of however many there are. */
-  pick: number;
+  /** Its grid cell, which is also its picture. */
+  cell: number;
 }
 
 /** The same scatter every time. */
@@ -49,21 +50,20 @@ function scatter(): Shape[][] {
       const depth = at < 0.45 ? 0 : at < 0.8 ? 1 : 2;
       const [least, most] = DEPTHS[depth].size;
       const size = least + random() * (most - least);
-      const pick = random();
-      layers[depth].push({ x, y, size, pick, turn: Math.round(random() * 60 - 30) });
+      layers[depth].push({ x, y, size, cell: row * COLUMNS + column, turn: Math.round(random() * 60 - 30) });
     }
   }
   return layers;
 }
 const LAYERS = scatter();
 
-/** The game's outlines, fetched once and kept for the run (the page background
+/** The game's outlines, one for each shape: fetched once and kept for the run (the page background
  *  comes and goes with the video player). Blob links, which a CSS mask takes
  *  without cross-origin rules getting in the way. */
 let loaded: string[] = [];
 let loading: Promise<string[]> | null = null;
 function loadOutlines(): Promise<string[]> {
-  loading ??= gdOutlines()
+  loading ??= gdOutlines(COLUMNS * ROWS)
     .then((paths) => Promise.all(paths.map(fetchOutline)))
     .catch((): (string | null)[] => [])
     .then((urls) => {
@@ -90,11 +90,12 @@ const DRIFT = 12;
 export function Backdrop() {
   const root = useRef<HTMLDivElement>(null);
   useMouseReaction(root);
-  const [icons, setIcons] = useState(loaded);
+  // Null until known, so plain shapes don't show for a moment first.
+  const [icons, setIcons] = useState(loaded.length > 0 ? loaded : null);
   useEffect(() => {
     void loadOutlines().then(setIcons);
   }, []);
-  const shapes = useMemo(() => <Shapes pictures={[...PLAIN, ...icons]} />, [icons]);
+  const shapes = useMemo(() => icons && <Shapes pictures={icons.length > 0 ? icons : PLAIN} />, [icons]);
   return (
     <div ref={root} className="backdrop" aria-hidden="true">
       {shapes}
@@ -123,7 +124,7 @@ function Shapes({ pictures }: { pictures: string[] }) {
                 width: shape.size,
                 height: shape.size,
                 rotate: `${shape.turn}deg`,
-                maskImage: `url("${pictures[Math.floor(shape.pick * pictures.length)]}")`,
+                maskImage: `url("${pictures[shape.cell % pictures.length]}")`,
               }}
             />
           ))}
