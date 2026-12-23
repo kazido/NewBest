@@ -53,6 +53,12 @@ fn tier_of(difficulty: &str) -> Option<usize> {
 impl Library {
     /// Pick the all-time favorite level, or with None have none.
     pub fn set_gd_card_favorite(&self, level: Option<&GdLevel>) -> Result<()> {
+        // The level search can offer one, and the card would then drop it.
+        if let Some(level) = level {
+            if self.gd_levels()?.iter().any(|l| l.challenge && l.level_id == level.level_id) {
+                return Err(crate::Error::GdProgress("Challenges can't go on the card.".into()));
+            }
+        }
         let value = level.map(|l| serde_json::to_string(l).unwrap_or_default()).unwrap_or_default();
         self.set_setting(FAVORITE, &value)
     }
@@ -172,6 +178,14 @@ mod tests {
         assert_eq!(favorite(&library).unwrap().name, "Not in the library");
         library.set_gd_card_favorite(None).unwrap();
         assert!(favorite(&library).is_none());
+
+        // A challenge never counts, and can't be picked over the favorite.
+        library.set_gd_card_favorite(Some(&demon(1, "Easy one", "Easy Demon"))).unwrap();
+        library.add_gd_todo(&demons[1], &HashSet::new()).unwrap();
+        library.set_gd_challenge(2, true).unwrap();
+        assert!(library.set_gd_card_favorite(Some(&demons[1])).is_err());
+        assert_eq!(favorite(&library).unwrap().name, "Easy one");
+        assert_eq!(library.gd_card(&demons, &save, None).unwrap().tiers[4].count, 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
