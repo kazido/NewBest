@@ -62,11 +62,13 @@ interface TextStyle {
   align?: "left" | "center" | "right";
   /** The widest it may be; it shrinks, then is cut short. */
   max?: number;
+  /** Without the soft dark edge that lifts it off a picture. */
+  flat?: boolean;
 }
 
 /** Writes one line and says how wide it came out. */
 function text(ctx: Ctx, value: string, x: number, y: number, size: number, style: TextStyle = {}): number {
-  const { color = TEXT, align = "left", max = Infinity } = style;
+  const { color = TEXT, align = "left", max = Infinity, flat = false } = style;
   const smallest = Math.max(18, size * 0.55);
   let at = size;
   ctx.font = font(at);
@@ -82,8 +84,10 @@ function text(ctx: Ctx, value: string, x: number, y: number, size: number, style
   const left = align === "center" ? x - width / 2 : align === "right" ? x - width : x;
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
-  ctx.fillStyle = "rgba(0,0,0,0.5)";
-  ctx.fillText(shown, left + 1, y + size * 0.07);
+  if (!flat) {
+    ctx.fillStyle = "rgba(0,0,0,0.5)";
+    ctx.fillText(shown, left + 1, y + size * 0.07);
+  }
   ctx.fillStyle = color;
   ctx.fillText(shown, left, y);
   return width;
@@ -275,16 +279,17 @@ function tile(ctx: Ctx, spot: Spot, label: string, color: string, level: CardLev
   if (art) {
     cover(ctx, art, x, y, w, h);
     fade(ctx, [x, y, w, 70], [0, y, 0, y + 70], [[0, shaded(0.85)], [1, CLEAR]]);
-    fade(ctx, [x, y + 111, w, h - 111], [0, y + 111, 0, y + h], [[0, CLEAR], [1, shaded(0.95)]]);
+    // Black under the names, over the lower half.
+    fade(ctx, [x, y + h * 0.4, w, h * 0.6], [0, y + h * 0.4, 0, y + h], [[0, "rgba(0,0,0,0)"], [0.45, "rgba(0,0,0,0.82)"], [1, "rgba(0,0,0,0.96)"]]);
   }
   ctx.restore();
   outline(ctx, x, y, w, h);
 
   const bottom = y + h;
-  text(ctx, label, x + 22, y + 35, 23, { color });
-  text(ctx, level.name, x + 22, bottom - 50, 36, { max: w - 44 });
-  const rank = level.rank === null ? 0 : text(ctx, `#${level.rank}`, x + w - 22, bottom - 17, 30, { align: "right" }) + 16;
-  if (level.creator) text(ctx, `by ${level.creator}`, x + 22, bottom - 17, 21, { color: SOFT, max: w - 44 - rank });
+  text(ctx, label, x + 22, y + 35, 23, { color, flat: true });
+  text(ctx, level.name, x + 22, bottom - 50, 36, { max: w - 44, flat: true });
+  const rank = level.rank === null ? 0 : text(ctx, `#${level.rank}`, x + w - 22, bottom - 17, 30, { align: "right", flat: true }) + 16;
+  if (level.creator) text(ctx, `by ${level.creator}`, x + 22, bottom - 17, 21, { color: SOFT, max: w - 44 - rank, flat: true });
 }
 
 /** Demons beaten by difficulty, over the hardest and the all-time favorite. */

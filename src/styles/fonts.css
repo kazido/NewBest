@@ -3,16 +3,14 @@
    font-size-adjust keeps every font at about the same visual size, so switching never makes text jump. */
 /* Game Shelf fonts: Bricolage Grotesque for headings, Geist for everything else (both SIL OFL, see src/assets/fonts). */
 @font-face { font-family: "Bricolage Grotesque"; src: url("../assets/fonts/BricolageGrotesque.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
-/* Pusab (Flat-it, freeware), the font Geometry Dash's titles use, for the Dash theme. */
-@font-face { font-family: Pusab; src: url("../assets/fonts/Pusab.otf") format("opentype"); font-display: swap; }
+/* Pusab (Flat-it, freeware), the font Geometry Dash's titles use: a font choice. Its # is drawn as something else, so that comes from the next font. */
+@font-face { font-family: Pusab; src: url("../assets/fonts/Pusab.otf") format("opentype"); font-display: swap; unicode-range: U+0-22, U+24-10FFFF; }
 /* TeX Gyre Heros (GUST Font License), the lettering of the shareable player cards. */
 @font-face { font-family: "Card Heros"; src: url("../assets/fonts/TeXGyreHeros-BoldItalic.otf") format("opentype"); font-weight: 700; font-style: italic; }
 @font-face { font-family: Geist; src: url("../assets/fonts/Geist.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 
 h1, h2, h3, .cu-big, .cu-num, .age-size, .toast-title, .cu-round-name { font-family: var(--font-heading); font-size-adjust: 0.5; }
 /* Gabriola is small on the line { font-size: 34px; }
-
-:root[data-theme="dash"] { --font-heading: Pusab, Geist, "Segoe UI", sans-serif; }
 :root[data-font="custom"] { --font-body: var(--font-override); --font-heading: var(--font-override); font-size-adjust: 0.5; }
 
 /* A font for headings, level names and percentages only (Geometry Dash, Bry). */

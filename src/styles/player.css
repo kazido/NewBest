@@ -22,9 +22,7 @@
 .note { font-size: 12px; margin: 10px 0 0; }
 
 /* Player (mpv) */
-/* Progress and trim bars; Dash uses its green "go" bars. */
-.player-view { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr; --progress: var(--accent); }
-:root[data-theme="dash"] .player-view { --progress: var(--good); }
+.player-view { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr; }
 .player-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .player-head { display: flex; align-items: center; gap: 14px; padding: 10px 16px; background: var(--bg); border-bottom: 1px solid var(--border); }
 .player-head h2 { margin: 0; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -38,7 +36,7 @@
 .video-area { flex: 1; min-height: 0; background: transparent; cursor: pointer; }
 .controls { background: var(--panel); border-top: 1px solid var(--border); padding: 8px 16px 12px; display: grid; gap: 8px; }
 .controls input[type="range"] { padding: 0; border: none; background: transparent; accent-color: var(--accent); }
-.controls input.seek { width: 100%; accent-color: var(--progress); }
+.controls input.seek { width: 100%; }
 .control-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .control-row .play { width: 44px; display: grid; place-items: center; }
 .clip-actions { display: flex; gap: 6px; margin-left: auto; }
@@ -107,10 +105,10 @@
 .strip-frames { position: absolute; inset: 0; display: flex; overflow: hidden; border-radius: var(--radius); pointer-events: none; }
 .strip-frames > div { flex: none; height: 100%; }
 .trim-shade { position: absolute; top: 0; bottom: 0; background: rgb(0 0 0 / 0.6); pointer-events: none; }
-.trim-range { position: absolute; top: 0; bottom: 0; border-top: 2px solid var(--progress); border-bottom: 2px solid var(--progress); pointer-events: none; }
+.trim-range { position: absolute; top: 0; bottom: 0; border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); pointer-events: none; }
 .trim-tick { position: absolute; bottom: 0; width: 1px; height: 8px; background: var(--text); opacity: 0.6; pointer-events: none; }
 .trim-playhead { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--media-gold); pointer-events: none; }
-.trim-handle { position: absolute; top: -4px; bottom: -4px; width: 12px; margin-left: -12px; background: var(--progress); border-radius: var(--radius) 0 0 var(--radius); cursor: ew-resize; }
+.trim-handle { position: absolute; top: -4px; bottom: -4px; width: 12px; margin-left: -12px; background: var(--accent); border-radius: var(--radius) 0 0 var(--radius); cursor: ew-resize; }
 .trim-handle.end { margin-left: 0; border-radius: 0 var(--radius) var(--radius) 0; }
 .trim-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 34px; }
 .trim-mode { display: flex; align-items: center; gap: 6px; color: var(--muted); }

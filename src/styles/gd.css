@@ -100,7 +100,7 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 .gd-row-face .gd-face { height: 34px; }
 .gd-row-face > span { font-size: 10px; line-height: 1.15; text-align: center; }
 .gd-row-text { display: grid; gap: 1px; min-width: 0; }
-.gd-row-end { display: grid; justify-items: end; min-width: 76px; }
+.gd-row-end { display: grid; justify-items: end; width: 100px; }
 .gd-row-name { font-family: var(--font-heading); font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gd-row-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gd-row-best { font-weight: 600; font-size: 21px; line-height: 1.2; font-variant-numeric: tabular-nums; }
@@ -110,10 +110,11 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 :root[data-motion="off"] :is(.gd-row-picture, .gd-group-toggle, .gd-side-name) { transition: none; }
 @media (prefers-reduced-motion: reduce) { .gd-row-picture, .gd-group-toggle, .gd-side-name { transition: none; } }
 .gd-row-box { position: relative; display: grid; min-width: 0; }
-/* Room on the right for the options button, which only shows on the row in hand. */
-.gd-list .gd-row { padding-right: 46px; }
-.gd-row-more { position: absolute; z-index: 1; right: 7px; top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--muted); opacity: 0; }
+/* The options button only shows on the row in hand, over the row just left of its numbers. */
+.gd-row-more { position: absolute; z-index: 1; right: 118px; top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--muted); opacity: 0; }
 .gd-row-box:hover .gd-row-more, .gd-row-more:focus-visible { opacity: 1; }
+/* A long name fades out under the options button. */
+.gd-row-box:has(.gd-row-more):hover .gd-row-text, .gd-row-box:has(.gd-row-more:focus-visible) .gd-row-text { mask-image: linear-gradient(to left, transparent 24px, #000 56px); }
 .gd-row-star { margin-left: 6px; font-size: 13px; color: var(--star); }
 .gd-row-tries { font-size: 11px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000, 0 0 6px rgb(0 0 0 / 0.9); }
 .gd-row-box.leaving { pointer-events: none; animation: gd-row-leave 0.2s ease-in forwards; }
@@ -316,6 +317,10 @@ button.gd-match { padding: 0; background: transparent; border: none; text-align:
 /* One height for every page, so the buttons don't move between them. */
 .gd-share-frame { --card-height: min(62vh, 620px); flex: 1; min-width: 0; height: var(--card-height); display: flex; align-items: center; justify-content: center; }
 .gd-share-card { position: relative; }
+/* The card window only fades. */
+.modal-back:has(> .gd-share) { transition: opacity 0.18s ease; }
+.modal.gd-share { animation: none; }
+.modal-back.closing { opacity: 0; }
 .gd-share-card canvas { display: block; width: 100%; height: 100%; border-radius: var(--radius); }
 /* The favorite on the card is the button that picks it. */
 .gd-share-spot { position: absolute; padding: 0; background: transparent; border-color: transparent; border-radius: var(--radius); }

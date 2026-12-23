@@ -1,21 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
 import { localFont } from "./api";
 
-export type ThemeName =
-  | "midnight" | "dash" | "black" | "nord" | "dracula" | "obsidian" | "mocha"
- ;
+export type ThemeName = "midnight" | "black" | "nord";
 
-export const THEME_GROUPS = ["Dark", "Premium"] as const;
+/** Themes that were taken out, and the closest one that stayed. */
+const REPLACED: Record<string, ThemeName> = {
+  dash: "midnight", dracula: "midnight", storm: "black", 
+};
+
+export const THEME_GROUPS = ["Basic", "Premium"] as const;
 
 /** `tint` colors the theme's name in the lists. It is shown on every theme's menu, so keep it light. */
 export const THEMES: { key: ThemeName; label: string; group: (typeof THEME_GROUPS)[number]; tint: string }[] = [
-  { key: "midnight", label: "Midnight", group: "Dark", tint: "#9dbcff" },
-  { key: "dash", label: "Dash", group: "Dark", tint: "#a4ee6c" },
-  { key: "black", label: "Black", group: "Dark", tint: "#ffffff" },
-  { key: "nord", label: "Nord", group: "Dark", tint: "#a5d3e0" },
-  { key: "dracula", label: "Dracula", group: "Dark", tint: "#d6bcff" },
-  { key: "obsidian", label: "Obsidian", group: "Dark", tint: "#e9c95a" },
-  { key: "mocha", label: "Mocha", group: "Dark", tint: "#e8bb8b" },
+  { key: "midnight", label: "Midnight", group: "Basic", tint: "#dbe3ff" },
+  { key: "black", label: "Black", group: "Basic", tint: "#ffffff" },
+  { key: "nord", label: "Nord", group: "Basic", tint: "#a5d3e0" },
 ];
 
 /** The themes as choices for a list. */
@@ -25,7 +24,8 @@ export const THEME_OPTIONS = THEME_GROUPS.flatMap((group) =>
 
 export function storedTheme(): ThemeName {
   try {
-    const v = localStorage.getItem("theme");
+    const saved = localStorage.getItem("theme") ?? "";
+    const v = REPLACED[saved] ?? saved;
     return THEMES.some((t) => t.key === v) ? (v as ThemeName) : "midnight";
   } catch {
     return "midnight";
