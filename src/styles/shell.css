@@ -6,8 +6,8 @@
 .profile-name { display: grid; justify-items: start; gap: 2px; }
 .profile-hardest { font-size: 12px; color: var(--muted); }
 .profile-hardest strong { color: var(--text); }
-.profile-icons { display: flex; align-items: center; gap: 10px; }
-.profile-icons img { max-height: 56px; object-fit: contain; }
+.profile-icons { --cube: 44px; display: flex; align-items: center; gap: 10px; }
+.profile-icons img { max-height: calc(var(--cube) * 1.27); object-fit: contain; }
 .profile-game { width: 52px; height: 52px; }
 .profile-stats { display: flex; gap: 16px; font-size: 18px; font-weight: 700; }
 .profile-stats > span { display: flex; align-items: center; gap: 2px; }

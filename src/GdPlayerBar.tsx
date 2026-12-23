@@ -14,7 +14,9 @@ export function GdPlayerBar({ levels, faces }: {
 }) {
   const { icon } = useGameIcons();
   const profile = useGdProfile();
-  // The cube's picture, as the measure for all of them.
+  // The cube's picture, as the measure for all of them. They are cut to what is
+  // drawn and share one scale, whatever the game's texture quality; --cube (CSS)
+  // is how wide the cube is drawn.
   const [cube, setCube] = useState(0);
   const [, setLoaded] = useState(0);
   // For when the game has not said what the hardest is.
@@ -44,7 +46,7 @@ export function GdPlayerBar({ levels, faces }: {
                 draggable={false}
                 onLoad={(e) => (i === 0 ? setCube(e.currentTarget.naturalWidth) : setLoaded((n) => n + 1))}
                 ref={(img) => {
-                  if (img && cube && img.naturalWidth) img.style.width = `${(img.naturalWidth * CUBE_WIDTH) / cube}px`;
+                  if (img && cube && img.naturalWidth) img.style.width = `calc(var(--cube) * ${img.naturalWidth / cube})`;
                 }}
               />
             ))}
@@ -62,10 +64,6 @@ export function GdPlayerBar({ levels, faces }: {
     </header>
   );
 }
-
-/** The cube's width in the bar. The pictures are cut to what is drawn and share
- *  one scale, whatever the game's texture quality, so the rest follow from it. */
-const CUBE_WIDTH = 44;
 
 /** A count with the game's picture for it, or its name without the game. */
 function Total({ name, count, picture }: { name: string; count: number | null; picture?: string }) {
