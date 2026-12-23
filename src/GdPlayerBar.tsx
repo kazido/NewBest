@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { fileUrl, type GdLevelSummary } from "./api";
 import { useGameIcons } from "./GameIcons";
+import { GdCardDialog } from "./GdCardDialog";
 import type { Faces } from "./GdDifficulty";
 import { hardestBeaten } from "./gdLevelSort";
 import { useGdProfile, useTypedName } from "./gdProfile";
@@ -19,6 +20,7 @@ export function GdPlayerBar({ levels, faces }: {
   // is how wide the cube is drawn.
   const [cube, setCube] = useState(0);
   const [, setLoaded] = useState(0);
+  const [sharing, setSharing] = useState(false);
   // For when the game has not said what the hardest is.
   const hardest = profile?.hardest || hardestBeaten(levels)?.level.name;
   const gameIcon = icon("Geometry Dash");
@@ -61,6 +63,10 @@ export function GdPlayerBar({ levels, faces }: {
           </span>
         )}
       </div>
+      <button className="player-bar-card" title="Player card to share" onClick={() => setSharing(true)}>
+        Card
+      </button>
+      {sharing && <GdCardDialog faces={faces} onClose={() => setSharing(false)} />}
     </header>
   );
 }

@@ -749,7 +749,7 @@ pub fn get_clip(state: State<'_, AppState>, id: i64) -> CommandResult<Clip> {
 }
 
 /// What GD's save holds, for attempts.
-fn gd_save_levels() -> Vec<clipdeck_core::gd_stats::SaveLevel> {
+pub(super) fn gd_save_levels() -> Vec<clipdeck_core::gd_stats::SaveLevel> {
     use clipdeck_core::gd_import::{save_levels, save_path};
     save_path().map(|p| save_levels(&p)).unwrap_or_default()
 }

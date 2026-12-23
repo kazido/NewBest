@@ -230,6 +230,33 @@ export interface GdProfile {
   updatedMs: number;
 }
 export const gdProfile = () => invoke<GdProfile | null>("gd_profile");
+/** A level as the profile card shows it. */
+export interface CardLevel {
+  levelId: number;
+  name: string;
+  creator: string;
+  difficulty: string;
+  rank: number | null;
+  attempts: number | null;
+  /** A clip's thumbnail, for a level without a picture of its own. */
+  cover: string | null;
+}
+/** The profile card's numbers; null is a stat nothing is known of. */
+export interface GdCard {
+  hardest: CardLevel | null;
+  /** Beaten demons, easiest tier first. */
+  tiers: { name: string; count: number }[];
+  /** The one level the player picked. */
+  favorite: { level: CardLevel; rating: number | null } | null;
+  choke: { level: CardLevel; percent: number; beaten: boolean; daysToBeat: number | null } | null;
+  fluke: { level: CardLevel; from: number } | null;
+  grind: CardLevel | null;
+  closest: { level: CardLevel; percent: number } | null;
+  mostClipped: [CardLevel, number] | null;
+}
+export const gdCard = () => invoke<GdCard>("gd_card");
+export const gdCardFavorite = (level: GdLevel | null) => invoke<void>("gd_card_favorite", { level });
+export const gdCardSave = (path: string, png: Uint8Array) => invoke<void>("gd_card_save", { path, png: Array.from(png) });
 /** The game's progress bar picture, if the game is installed. */
 export const gdBarArt = () => invoke<string | null>("gd_bar_art");
 /** The clips of a level, or with null the GD clips not linked to one. */

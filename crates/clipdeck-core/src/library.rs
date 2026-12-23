@@ -179,7 +179,7 @@ macro_rules! run_label_sql {
 }
 
 /// A Geometry Dash level, known by its ID (names are not unique).
-#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdLevel {
     pub level_id: i64,
