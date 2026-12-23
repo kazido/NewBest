@@ -58,27 +58,49 @@ pub fn import_video(library: &Library, tools: &Tools, root: &Path, file: &Path, 
         target = folder.join(format!("{stem} ({copy}).{extension}"));
         copy += 1;
     }
+    library.set_importing(&target, true);
+    let added = copy_in(library, tools, file, &source, &target, game);
+    library.set_importing(&target, false);
+    added
+}
+
+fn copy_in(library: &Library, tools: &Tools, file: &Path, source: &FileStamp, target: &Path, game: &str) -> Result<i64> {
     // Copied under another extension, so the watcher only sees the whole file.
     let partial = target.with_extension("adding");
-    let copied = std::fs::copy(file, &partial).and_then(|_| std::fs::rename(&partial, &target));
+    let copied = std::fs::copy(file, &partial)
+        // Dated by when the original was recorded, on the file too, so it stays
+        // that way if the clip is ever read again.
+        .and_then(|_| set_created(&partial, source.created_ms.min(source.mtime_ms)))
+        .and_then(|_| std::fs::rename(&partial, target));
     if let Err(e) = copied {
         let _ = std::fs::remove_file(&partial);
         return Err(e.into());
     }
-    // Dated by when the original was recorded, not by when it was copied.
-    let mut stamp = FileStamp::of(&std::fs::metadata(&target)?);
-    stamp.created_ms = source.created_ms.min(source.mtime_ms);
-    match index_one(library, tools, &target, &stamp) {
+    let stamp = FileStamp::of(&std::fs::metadata(target)?);
+    match index_one(library, tools, target, &stamp) {
         Ok(id) => {
             library.set_game(id, Some(game))?;
             Ok(id)
         }
         Err(e) => {
             // Our own copy: nothing is lost by taking it back.
-            let _ = std::fs::remove_file(&target);
+            let _ = std::fs::remove_file(target);
             Err(e)
         }
     }
+}
+
+#[cfg(windows)]
+fn set_created(path: &Path, ms: i64) -> std::io::Result<()> {
+    use std::os::windows::fs::FileTimesExt;
+    let at = std::time::UNIX_EPOCH + std::time::Duration::from_millis(ms.max(0) as u64);
+    let file = std::fs::File::options().write(true).open(path)?;
+    file.set_times(std::fs::FileTimes::new().set_created(at))
+}
+
+#[cfg(not(windows))]
+fn set_created(_: &Path, _: i64) -> std::io::Result<()> {
+    Ok(())
 }
 
 /// Make a folder called `name` inside `parent` (which must be `root` or inside it).

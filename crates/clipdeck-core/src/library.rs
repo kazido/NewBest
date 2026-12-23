@@ -104,6 +104,8 @@ pub struct Library {
     /// Folders made in ClipDeck since it started. Shown even while empty; other empty
     /// folders on the drive are not, as programs keep their own folders in Videos.
     new_folders: Mutex<Vec<PathBuf>>,
+    /// Videos being copied in right now, which the watcher leaves alone.
+    importing: Mutex<Vec<PathBuf>>,
 }
 
 /// One indexed clip, as sent to the UI.
@@ -401,6 +403,7 @@ impl Library {
             conn: Mutex::new(db::open(db_path)?),
             thumbs_dir: thumbs_dir.to_path_buf(),
             new_folders: Mutex::new(Vec::new()),
+            importing: Mutex::new(Vec::new()),
         })
     }
 
@@ -733,7 +736,8 @@ impl Library {
         // Whether a clip's date is when it was recorded: the mod saw the run, or
         // the clip was indexed within a day of its file being made. An old video
         // brought in later carries whatever date its file happens to have.
-        let dated = "(r.attempt IS NOT NULL OR c.imported_at_ms - c.created_at_ms < 86400000)";
+        let dated = "(r.attempt IS NOT NULL OR (c.imported_at_ms - c.created_at_ms < 86400000
+                      AND c.created_at_ms - c.file_mtime_ms < 86400000))";
         let mut stmt = conn.prepare(&format!(
             "SELECT l.level_id, l.level_name, l.creator, l.stars, l.level_length, l.difficulty,
                     COUNT(c.id),
@@ -1448,6 +1452,18 @@ impl Library {
     }
 
     /// Whether any clip, including a missing one, is stored at this path.
+    pub(crate) fn set_importing(&self, path: &Path, on: bool) {
+        let mut importing = self.importing.lock().unwrap();
+        importing.retain(|p| p != path);
+        if on {
+            importing.push(path.to_path_buf());
+        }
+    }
+
+    pub(crate) fn is_importing(&self, path: &Path) -> bool {
+        self.importing.lock().unwrap().iter().any(|p| p == path)
+    }
+
     pub fn id_of_path(&self, path: &str) -> Result<Option<i64>> {
         Ok(self
             .conn()
@@ -1943,6 +1959,14 @@ fn move_runs(tx: &rusqlite::Transaction, clip_ids: &[i64], level: &GdLevel, reme
             params![source, target.level_id],
         )?;
     }
+    // A date set on a level whose clips all moved goes with them.
+    for &source in &sources {
+        tx.execute(
+            "UPDATE gd_levels SET beaten_date = COALESCE(beaten_date, (SELECT beaten_date FROM gd_levels WHERE level_id = ?1))
+             WHERE level_id = ?2 AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)",
+            params![source, target.level_id],
+        )?;
+    }
     // Name-only rows nothing points at would linger in the level lists.
     tx.execute(
         "DELETE FROM gd_levels WHERE level_id < 0 AND creator = ''
@@ -1983,6 +2007,13 @@ fn absorb_name_only(tx: &rusqlite::Transaction, l: &GdLevel) -> Result<()> {
     tx.execute(
         "UPDATE gd_aliases SET target_id = ?1 WHERE target_id IN
             (SELECT level_id FROM gd_levels WHERE level_id < 0 AND creator = '' AND level_name = ?2 COLLATE NOCASE)",
+        params![l.level_id, l.name],
+    )?;
+    tx.execute(
+        "UPDATE gd_levels SET beaten_date = COALESCE(beaten_date,
+            (SELECT beaten_date FROM gd_levels WHERE level_id < 0 AND creator = '' AND level_name = ?2 COLLATE NOCASE
+              AND beaten_date IS NOT NULL LIMIT 1))
+         WHERE level_id = ?1",
         params![l.level_id, l.name],
     )?;
     tx.execute("DELETE FROM gd_levels WHERE level_id < 0 AND creator = '' AND level_name = ?1 COLLATE NOCASE", [&l.name])?;
@@ -2075,7 +2106,7 @@ mod gd_tests {
         let date = || library.gd_overview().unwrap().levels[0].beaten_date.clone();
         let complete = |path: &str, ms: i64| {
             let clip = add_clip(&library, path);
-            library.conn().execute("UPDATE clips SET created_at_ms = ?2, imported_at_ms = ?2 WHERE id = ?1", params![clip, ms]).unwrap();
+            library.conn().execute("UPDATE clips SET created_at_ms = ?2, imported_at_ms = ?2, file_mtime_ms = ?2 WHERE id = ?1", params![clip, ms]).unwrap();
             let mut done = run(5, Some(100));
             done.result = Some("completed".into());
             library.set_gd_run(clip, &done, ms).unwrap();

@@ -134,8 +134,9 @@ export function GdProgress({
 
   async function save() {
     if (beaten) {
-      await gdSetProgress(level, 100, null);
-      await gdSetBeatenDate(level.levelId, beatenDate);
+      await gdSetProgress(level, 100, own?.ownBest === 100 ? own.ownMs : null);
+      // Left blank from the start, the videos still say when.
+      if (beatenDate || own?.beatenDate) await gdSetBeatenDate(level.levelId, beatenDate);
       return;
     }
     const [y, m, d] = date.split("-").map(Number);

@@ -1,4 +1,4 @@
-import { formatRoughDate, roughDateMs } from "./format";
+import { formatRoughDate, roughDateEndMs, roughDateMs } from "./format";
 // How a level page arranges its clips: a section shows only its best runs until
 // it is opened. Nothing is left out or removed.
 
@@ -89,9 +89,11 @@ export function progressTimeline(clips: Clip[], beatenDate: string | null = null
   }
   if (!beatenDate) return steps;
   // The 100% goes on the day given, and nothing after it was a new best.
-  const ms = roughDateMs(beatenDate);
+  const end = roughDateEndMs(beatenDate);
   const done = steps.find((s) => s.percent === 100);
-  return [...steps.filter((s) => s.percent < 100 && s.ms < ms), { clip: done?.clip, ms, percent: 100, date: formatRoughDate(beatenDate) }];
+  const before = steps.filter((s) => s.percent < 100 && s.ms <= end);
+  const ms = Math.max(roughDateMs(beatenDate), before.at(-1)?.ms ?? 0);
+  return [...before, { clip: done?.clip, ms, percent: 100, date: formatRoughDate(beatenDate) }];
 }
 
 /** The stretch of the level each clip shows, where its start is known. */

@@ -139,6 +139,13 @@ export function roughDateMs(date: string): number {
   return new Date(y, (m ?? 1) - 1, d ?? 1, 12).getTime();
 }
 
+/** The last moment of the year, month or day given. */
+export function roughDateEndMs(date: string): number {
+  const [y, m, d] = date.split("-").map(Number);
+  const next = d ? new Date(y, m - 1, d + 1) : m ? new Date(y, m, 1) : new Date(y + 1, 0, 1);
+  return next.getTime() - 1;
+}
+
 /** As exact as it was given: "2025", "March 2025" or a full day. */
 export function formatRoughDate(date: string): string {
   const parts = date.split("-").length;

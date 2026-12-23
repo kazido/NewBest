@@ -67,7 +67,9 @@ export function GdBeatenDate({
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    void save(date);
+    // Unchanged, it stays going by the videos.
+    if (date === (beatenDate ?? "")) onClose();
+    else void save(date);
   }
 
   return (

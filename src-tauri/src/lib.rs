@@ -248,8 +248,6 @@ pub fn run() {
             commands::library::gd_clear_progress,
             commands::library::gd_set_beaten_date,
             commands::library::gd_add_video,
-            commands::library::gd_set_beaten_date,
-            commands::library::gd_add_video,
             commands::library::gd_beaten_in_game,
             commands::library::gd_lookup,
             obs::own_obs_status,
