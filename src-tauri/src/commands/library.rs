@@ -944,6 +944,12 @@ pub async fn gd_set_noclip(state: State<'_, AppState>, clip_ids: Vec<i64>, on: b
     blocking(move || library.set_gd_noclip(&clip_ids, on)).await
 }
 
+#[tauri::command]
+pub async fn gd_set_practice(state: State<'_, AppState>, clip_ids: Vec<i64>, on: bool) -> CommandResult<()> {
+    let library = state.library.clone();
+    blocking(move || library.set_gd_practice(&clip_ids, on)).await
+}
+
 /// `percent` is (from, to); None goes back to the automatic one.
 #[tauri::command]
 pub async fn gd_set_percent(state: State<'_, AppState>, clip_id: i64, percent: Option<(i64, i64)>) -> CommandResult<()> {

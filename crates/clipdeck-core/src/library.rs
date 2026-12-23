@@ -959,10 +959,19 @@ impl Library {
 
     /// Mark or unmark runs as made with noclip.
     pub fn set_gd_noclip(&self, clip_ids: &[i64], on: bool) -> Result<()> {
+        self.mark_gd_runs("UPDATE gd_runs SET noclip = ?2 WHERE clip_id = ?1", clip_ids, on)
+    }
+
+    /// The same for practice. The player's choice wins over what the mod said.
+    pub fn set_gd_practice(&self, clip_ids: &[i64], on: bool) -> Result<()> {
+        self.mark_gd_runs("UPDATE gd_runs SET hand_practice = ?2 WHERE clip_id = ?1", clip_ids, on)
+    }
+
+    fn mark_gd_runs(&self, update: &str, clip_ids: &[i64], on: bool) -> Result<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         for &clip in clip_ids {
-            tx.execute("UPDATE gd_runs SET noclip = ?2 WHERE clip_id = ?1", params![clip, on])?;
+            tx.execute(update, params![clip, on])?;
         }
         tx.commit()?;
         Ok(())
@@ -992,6 +1001,40 @@ impl Library {
         }
         if let (Some(before), Some(after)) = (before, name(&tx)?) {
             tx.execute("UPDATE clips SET title = ?3 WHERE id = ?1 AND title = ?2", params![clip_id, before, after])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Put a copy's clips back where they were before it was linked to a
+    /// level. Clips given another level, percentages or a noclip mark since
+    /// stay as they are now.
+    pub(crate) fn restore_gd_copy(&self, level_id: i64, source_id: i64, name: &str) -> Result<()> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let moved = tx
+            .prepare(
+                "SELECT m.clip_id, m.source_id, m.start_pos, m.local_copy, m.game_set, m.had_completion, m.had_run
+                 FROM gd_moved m JOIN gd_runs r ON r.clip_id = m.clip_id JOIN gd_levels l ON l.level_id = m.source_id
+                 WHERE m.target_id = ?1 AND r.level_id = ?1 AND r.noclip = m.noclip
+                   AND r.hand_start IS m.hand_start AND r.hand_end IS m.hand_end
+                   AND CASE WHEN ?2 > 0 THEN l.level_id = ?2
+                            ELSE l.level_id < 0 AND l.creator != '' AND l.level_name = ?3 COLLATE NOCASE END",
+            )?
+            .query_map(params![level_id, source_id, name], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, bool>(2)?, r.get::<_, bool>(3)?,
+                    r.get::<_, bool>(4)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        for (clip, source, start_pos, local_copy, game_set) in moved {
+            tx.execute(
+                "UPDATE gd_runs SET level_id = ?2, start_pos = ?3, local_copy = ?4 WHERE clip_id = ?1",
+                params![clip, source, start_pos, local_copy],
+            )?;
+            if game_set {
+                tx.execute("UPDATE clips SET game = NULL WHERE id = ?1 AND game = ?2", params![clip, crate::gd::GAME_NAME])?;
+            }
+            tx.execute("DELETE FROM gd_moved WHERE clip_id = ?1", [clip])?;
         }
         tx.commit()?;
         Ok(())
@@ -1073,7 +1116,12 @@ impl Library {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         let mut run = run.clone();
+        // Where it would be filed if it weren't a linked copy.
+        let mut copy_of = None;
         if let Some(target) = alias_of(&tx, &run.level)? {
+            let source = if run.level.level_id <= 0 { local_copy(&tx, &run.level)? } else { run.level.clone() };
+            upsert_gd_level(&tx, &source, 0)?;
+            copy_of = Some((source.level_id, run.start_pos));
             run.level = target;
             run.start_pos = true; // a copy never completes the real level
         } else if run.level.level_id <= 0 {
@@ -1081,6 +1129,14 @@ impl Library {
             run.level = local_copy(&tx, &run.level)?;
         }
         write_gd_run(&tx, clip_id, &run, played_ms)?;
+        tx.execute("DELETE FROM gd_moved WHERE clip_id = ?1", [clip_id])?;
+        if let Some((source, start_pos)) = copy_of {
+            tx.execute(
+                "INSERT INTO gd_moved SELECT clip_id, level_id, ?2, ?3, 0, hand_start, hand_end, noclip, 0, 0, 0
+                 FROM gd_runs WHERE clip_id = ?1",
+                params![clip_id, source, start_pos],
+            )?;
+        }
         absorb_name_only(&tx, &run.level)?;
         tx.commit()?;
         Ok(run.level)
@@ -1892,6 +1948,10 @@ fn move_runs(tx: &rusqlite::Transaction, clip_ids: &[i64], level: &GdLevel, reme
         let Some(source) = source.filter(|&s| s != target.level_id && !sources.contains(&s)) else { continue };
         sources.push(source);
     }
+    // A clip given a level anew is no longer just where a link put it.
+    for &clip in clip_ids {
+        tx.execute("DELETE FROM gd_moved WHERE clip_id = ?1", [clip])?;
+    }
     for &source in &sources {
         let Some(row) = level_row(tx, source)? else { continue };
         // Name-only with a creator: a local copy, so its runs are practice.
@@ -1912,6 +1972,15 @@ fn move_runs(tx: &rusqlite::Transaction, clip_ids: &[i64], level: &GdLevel, reme
             // Copies remembered as belonging to this one follow it along.
             tx.execute("UPDATE gd_aliases SET target_id = ?2 WHERE target_id = ?1", params![source, target.level_id])?;
             clips.extend(theirs.iter().copied().filter(|c| !clips.contains(c)).collect::<Vec<_>>());
+            for &clip in &theirs {
+                tx.execute(
+                    "INSERT OR REPLACE INTO gd_moved
+                     SELECT r.clip_id, ?2, r.level_id, r.start_pos, r.local_copy, r.hand_start, r.hand_end, r.noclip,
+                            c.game IS NULL, 0, 0
+                     FROM gd_runs r JOIN clips c ON c.id = r.clip_id WHERE r.clip_id = ?1",
+                    params![clip, target.level_id],
+                )?;
+            }
         }
         for clip in theirs.iter().filter(|c| clips.contains(c)) {
             tx.execute("UPDATE gd_runs SET start_pos = 1, local_copy = 1 WHERE clip_id = ?1", [clip])?;
@@ -2133,7 +2202,7 @@ mod gd_tests {
         library.set_gd_run(a, &run(-1, Some(100)), 1).unwrap();
         library.set_gd_run(b, &run(-1, Some(40)), 2).unwrap();
         let tags = |id| library.get(id).unwrap().unwrap().tags;
-        assert_eq!((tags(a), tags(b)), (vec!["Completion".to_string()], vec!["Run".to_string()]));
+        assert!(tags(a).contains(&"Completion".to_string()) && !tags(b).contains(&"Completion".to_string()));
         // Only the run is still up for cleanup.
         assert_eq!(library.cleanup_remaining().unwrap(), 1);
 
@@ -2165,7 +2234,7 @@ mod gd_tests {
         library.set_gd_level(&ids[..1], &real, true).unwrap();
         let moved = level_of(ids[0]);
         assert!(moved.level.level_id == 7 && moved.level.challenge && moved.start_pos);
-        assert_eq!(library.get(ids[0]).unwrap().unwrap().tags, vec!["Run".to_string()]);
+        assert!(library.get(ids[0]).unwrap().unwrap().tags.is_empty());
         // The next clip of that copy goes straight to the real level.
         library.set_gd_run(ids[2], &copy, 3).unwrap();
         assert_eq!(level_of(ids[2]).level.level_id, 7);
@@ -2194,6 +2263,56 @@ mod gd_tests {
     }
 
     #[test]
+    fn tags_follow_each_levels_history() {
+        let root = std::env::temp_dir().join(format!("clipdeck-autotags-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let library = Library::open(&root.join("t.db"), &root.join("thumbs")).unwrap();
+        // A clip of a level recorded on a given day, as the mod saw it.
+        let play = |level: i64, day: i64, start: i64, end: i64| {
+            let id = add_clip(&library, &format!("C:\\clips\\{level}-{day}-{start}-{end}.mp4"));
+            library.conn().execute("UPDATE clips SET created_at_ms = ?2 WHERE id = ?1", params![id, day * 86_400_000]).unwrap();
+            let mut run = run(level, Some(end));
+            run.start_percent = Some(start);
+            run.start_pos = start > 0;
+            run.result = Some(if end == 100 { "completed" } else { "died" }.into());
+            library.set_gd_run(id, &run, day).unwrap();
+            id
+        };
+        let tags = |id| library.get(id).unwrap().unwrap().tags;
+
+        let (early, win) = (play(1, 10, 0, 40), play(1, 20, 0, 100));
+        assert_eq!(tags(early), ["New best"]);
+        assert_eq!(tags(win), ["Completion", "Fluke", "New best"]);
+        // Beating it again is neither.
+        assert_eq!(tags(play(1, 30, 0, 100)), ["Completion"]);
+        // A practice run is no progress, and marking one corrects the others.
+        library.set_gd_practice(&[early], true).unwrap();
+        assert!(tags(early).is_empty());
+        assert_eq!(tags(win), ["Completion", "New best"], "no earlier best is known");
+
+        // From 50% or more it is no fluke; dying at 90% or later is a choke.
+        let close = play(2, 10, 0, 93);
+        assert_eq!(tags(close), ["New best", "Choke"]);
+        assert_eq!(tags(play(2, 20, 0, 100)), ["Completion", "New best"]);
+        assert_eq!(tags(play(2, 30, 60, 95)), ["Start position"]);
+
+        // An older video's date says nothing about the order.
+        let (first, last) = (play(3, 10, 0, 20), play(3, 20, 0, 100));
+        library.conn().execute("UPDATE gd_runs SET attempt = NULL, new_best = 0 WHERE clip_id = ?1", [first]).unwrap();
+        library.conn().execute("UPDATE clips SET imported_at_ms = 999999999999 WHERE id = ?1", [first]).unwrap();
+        assert!(tags(first).is_empty());
+        assert_eq!(tags(last), ["Completion", "New best"]);
+
+        // Tags from before stay hidden, and still keep a clip out of cleanup.
+        let before = library.cleanup_remaining().unwrap();
+        library.conn().execute_batch("INSERT INTO tags (name) VALUES ('Funny');").unwrap();
+        library.conn().execute("INSERT INTO clip_tags SELECT ?1, id FROM tags WHERE name = 'Funny'", [close]).unwrap();
+        assert_eq!(library.cleanup_remaining().unwrap(), before - 1);
+        assert!(!tags(close).contains(&"Funny".to_string()));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn percentages_set_by_hand_win_until_cleared() {
         let root = std::env::temp_dir().join(format!("clipdeck-percent-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -2207,7 +2326,7 @@ mod gd_tests {
 
         library.set_gd_percent(id, Some((0, 100))).unwrap();
         assert_eq!((got().title.as_str(), got().titled, best(), done()), ("Wave 100%", false, Some(100), 1));
-        assert_eq!(got().tags, ["Completion"]);
+        assert_eq!(got().tags, ["Completion", "New best"]);
         // A later automatic read does not take it back.
         library.set_gd_run(id, &run(7, Some(60)), 2).unwrap();
         assert_eq!(got().run.unwrap().end_percent, Some(100));
@@ -2224,6 +2343,40 @@ mod gd_tests {
         library.set_gd_percent(id, None).unwrap();
         let run = got().run.unwrap();
         assert_eq!((run.start_percent, run.end_percent, run.by_hand, best()), (Some(0), Some(60), false, Some(60)));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn unlinking_a_copy_puts_its_clips_back() {
+        let root = std::env::temp_dir().join(format!("clipdeck-unlink-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let library = Library::open(&root.join("t.db"), &root.join("thumbs")).unwrap();
+        let (a, b) = (add_clip(&library, "C:\\clips\\a.mp4"), add_clip(&library, "C:\\clips\\b.mp4"));
+        let c = add_clip(&library, "C:\\clips\\c.mp4");
+        library.set_gd_run(c, &run(7, Some(49)), 10).unwrap();
+        let level = library.get(c).unwrap().unwrap().run.unwrap().level;
+        library.set_gd_run(a, &run(8, Some(100)), 20).unwrap();
+        library.set_gd_run(b, &run(8, Some(30)), 30).unwrap();
+        let state = |id| {
+            let clip = library.get(id).unwrap().unwrap();
+            let run = clip.run.unwrap();
+            let mut tags = clip.tags.clone();
+            tags.sort();
+            (run.level.level_id, run.start_pos, format!("{tags:?}"), clip.game)
+        };
+        let before = (state(a), state(b));
+        let copy = crate::gd_stats::GdCopy { source_id: 8, ..Default::default() };
+
+        library.set_gd_copy(level.level_id, &copy, true).unwrap();
+        assert_eq!((state(a).0, state(a).1), (7, true));
+        // One recorded while linked goes to the copy too; a hand change stays.
+        let d = add_clip(&library, "C:\\clips\\d.mp4");
+        library.set_gd_run(d, &run(8, Some(60)), 40).unwrap();
+        library.set_gd_percent(b, Some((10, 30))).unwrap();
+        library.set_gd_copy(level.level_id, &copy, false).unwrap();
+        assert_eq!(state(a), before.0);
+        assert_eq!(state(b).0, 7);
+        assert_eq!((state(d).0, state(d).1), (8, false));
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -2270,12 +2423,17 @@ mod gd_tests {
 
         library.set_gd_noclip(&[id], true).unwrap();
         assert_eq!(totals(), (None, 0));
-        assert_eq!(clip().tags, vec!["Run".to_string()]);
+        assert_eq!(clip().tags, Vec::<String>::new());
         // Saving the run again keeps the mark.
         library.set_gd_run(id, &full, 2).unwrap();
         assert!(clip().run.unwrap().noclip);
         library.set_gd_noclip(&[id], false).unwrap();
-        assert_eq!((totals(), clip().tags), ((Some(100), 1), vec!["Completion".to_string()]));
+        library.set_gd_practice(&[id], true).unwrap();
+        assert!(clip().run.unwrap().practice);
+        library.set_gd_practice(&[id], false).unwrap();
+        assert!(!clip().run.unwrap().practice);
+        assert_eq!(totals(), (Some(100), 1));
+        assert!(clip().tags.contains(&"Completion".to_string()));
 
         for (title, typed) in [("Wave 100%", false), ("Replay 2026-11-08 23-05-49", false), ("Geometry Dash 2026.11.04 - 21.45.09.02", false), ("verify 2026-12-01", true), ("first try", true), ("Wave 99%", true)] {
             library.set_title(id, title).unwrap();

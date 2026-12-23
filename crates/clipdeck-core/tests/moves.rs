@@ -43,7 +43,7 @@ fn renamed_and_moved_clips_keep_their_details() {
     let second = find("second.mp4");
     library.set_title(first.id, "My best one").unwrap();
     library.set_favorite(first.id, true).unwrap();
-    library.set_tags(first.id, &["keeper".to_string()]).unwrap();
+    library.set_notes(first.id, "keeper").unwrap();
 
     // A renamed folder, found by a rescan. A file-named title follows the file.
     std::fs::rename(clips.join("Old"), clips.join("New")).unwrap();
@@ -52,7 +52,7 @@ fn renamed_and_moved_clips_keep_their_details() {
     assert_eq!((summary.indexed, summary.missing), (0, 0));
     let now = find("first.mp4");
     assert_eq!((now.id, now.title.as_str(), now.favorite), (first.id, "My best one", true));
-    assert_eq!(now.tags, ["keeper"]);
+    assert_eq!(now.notes, "keeper");
     assert_eq!(find("renamed.mp4").id, second.id);
     assert_eq!(find("renamed.mp4").title, "renamed");
 

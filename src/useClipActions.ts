@@ -4,7 +4,7 @@ import { useCopyClips, useNotice } from "./Notice";
 import { isGdClip } from "./gdLevelMatch";
 import { clipName } from "./format";
 import { errorMessage, hasPickedThumbnail, renameClip, revealInFolder, setClipThumbnail, setFavorite, type Clip } from "./api";
-import type { Selection } from "./useClipSelection";
+import type { RunMark, Selection } from "./useClipSelection";
 
 /** What every clip tile can do: the right-click menu, F2 / Delete, favorite and rename in place. */
 export function useClipActions(
@@ -40,38 +40,47 @@ export function useClipActions(
   const toggleFavorite = () =>
     setFavorite(clip.id, !clip.favorite).then(onChange).catch((e) => notify(errorMessage(e), "bad"));
 
-  const onContextMenu = (e: React.MouseEvent) =>
-    showMenu(e, [
-      { label: "Open", onClick: () => onOpen(clip), hint: "Enter" },
-      { label: "Copy clip", onClick: () => copyClips([clip.id]) },
-      { label: clip.favorite ? "Remove favorite" : "Favorite", onClick: toggleFavorite, divider: true },
-      { label: "Rename", onClick: startRename, hint: "F2" },
-      { label: isSelected ? "Deselect" : "Select", onClick: () => selection.toggle(clip) },
-      // The frame is picked on the video, so this opens the clip.
-      {
-        label: "Change thumbnail…",
-        onClick: () => {
-          onOpen(clip);
-          notify("Pause on the frame you want, then right-click the video.");
+  const onContextMenu = (e: React.MouseEvent) => {
+    const many = isSelected && selection.ids.size > 1;
+    const runSwitch = (label: string, hint: string, mark: RunMark) => ({
+      label,
+      hint,
+      on: selection.marked(clip, mark),
+      onChange: (on: boolean) => selection.setMark(clip, mark, on),
+    });
+    showMenu(e, {
+      icons: [
+        { label: clip.favorite ? "Remove favorite" : "Favorite", icon: "star", on: clip.favorite, onClick: toggleFavorite },
+        { label: "Copy clip", icon: "copy", onClick: () => copyClips([clip.id]) },
+        // The frame is picked on the video, so this opens the clip.
+        {
+          label: "Change thumbnail",
+          icon: "image",
+          onClick: () => {
+            onOpen(clip);
+            notify("Pause on the frame you want, then right-click the video.");
+          },
         },
-      },
-      ...(hasPickedThumbnail(clip)
-        ? [{ label: "Reset thumbnail", onClick: () => setClipThumbnail(clip.id, null).then(onChange).catch((err) => notify(errorMessage(err), "bad")) }]
-        : []),
-      { label: "Move to…", onClick: () => selection.askMove(clip) },
-      ...(isGdClip(clip) ? [{ label: clip.run ? "Change level…" : "Set level…", onClick: () => selection.askLevel(clip) }] : []),
-      // A percentage is of a level, so that comes first.
-      ...(clip.run ? [{ label: "Set percent…", onClick: () => selection.askPercent(clip) }] : []),
-      ...(clip.run ? [{ label: selection.marked(clip) ? "Remove noclip mark" : "Mark as noclip", onClick: () => selection.toggleNoclip(clip) }] : []),
-      { label: "Show in folder", onClick: () => revealInFolder(clip.path).catch((err) => notify(errorMessage(err), "bad")) },
-      {
-        label: isSelected && selection.ids.size > 1 ? `Delete ${selection.ids.size} selected…` : "Delete…",
-        onClick: () => selection.askDelete(clip),
-        divider: true,
-        danger: true,
-        hint: "Del",
-      },
-    ]);
+        { label: many ? `Delete ${selection.ids.size} selected (Del)` : "Delete (Del)", icon: "trash", danger: true, onClick: () => selection.askDelete(clip) },
+      ],
+      switches: clip.run
+        ? [runSwitch("No clip", "Made with noclip, so it never counts", "noclip"), runSwitch("Practice", "Made in practice mode, so it never counts", "practice")]
+        : [],
+      items: [
+        { label: "Open", onClick: () => onOpen(clip), hint: "Enter" },
+        { label: "Rename", onClick: startRename, hint: "F2" },
+        { label: isSelected ? "Deselect" : "Select", onClick: () => selection.toggle(clip) },
+        ...(isGdClip(clip) ? [{ label: clip.run ? "Change level…" : "Set level…", onClick: () => selection.askLevel(clip), divider: true }] : []),
+        // A percentage is of a level, so that comes first.
+        ...(clip.run ? [{ label: "Set percent…", onClick: () => selection.askPercent(clip) }] : []),
+        { label: "Move to…", onClick: () => selection.askMove(clip), divider: true },
+        { label: "Show in folder", onClick: () => revealInFolder(clip.path).catch((err) => notify(errorMessage(err), "bad")) },
+        ...(hasPickedThumbnail(clip)
+          ? [{ label: "Reset thumbnail", onClick: () => setClipThumbnail(clip.id, null).then(onChange).catch((err) => notify(errorMessage(err), "bad")) }]
+          : []),
+      ],
+    });
+  };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.target !== e.currentTarget) return;

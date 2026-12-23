@@ -183,35 +183,13 @@ fn scan_and_query() {
     assert_eq!(library.games().unwrap(), ["Old"]);
     assert_eq!(library.rename_game("Old", "New").unwrap(), 1);
     assert_eq!(library.get(first).unwrap().unwrap().game.as_deref(), Some("New"));
-    library.set_tags(first, &["Funny".into(), " funny ".into(), "clutch".into(), "".into()]).unwrap();
-    assert_eq!(library.get(first).unwrap().unwrap().tags, ["clutch", "Funny"]);
-    assert_eq!(library.tags().unwrap(), ["clutch", "Funny"]);
-    let found = |text: &str| {
-        library
-            .list(&ClipQuery { search: Some(text.into()), ..Default::default() })
-            .unwrap()
-            .len()
-    };
-    assert_eq!(found("clutc"), 1);
-    library.set_tags(first, &["clutch".into()]).unwrap();
-    // A tag stays after the last clip loses it, until it is deleted
-    assert_eq!(library.tags().unwrap(), ["clutch", "Funny"]);
-    library.create_tag("  Solo ").unwrap();
-    library.create_tag("solo").unwrap();
-    assert_eq!(library.tags().unwrap(), ["clutch", "Funny", "Solo"]);
-    library.delete_tag("Funny").unwrap();
-    library.delete_tag("Solo").unwrap();
-    assert_eq!(library.tags().unwrap(), ["clutch"]);
     let remaining = library.cleanup_remaining().unwrap();
     assert!(remaining >= 1);
     let batch = library.cleanup_batch(2).unwrap();
     assert!(!batch.is_empty() && batch.len() <= 2 && batch.iter().all(|c| !c.favorite && !c.reviewed));
-    // A tagged clip has already been looked at, so cleanup leaves it out.
-    assert!(batch.iter().all(|c| c.id != first));
-    library.set_tags(first, &[]).unwrap();
-    assert_eq!(library.cleanup_remaining().unwrap(), remaining + 1);
     library.set_reviewed(first, true).unwrap();
     assert!(library.get(first).unwrap().unwrap().reviewed);
+    let remaining = remaining - 1;
     assert_eq!(library.cleanup_remaining().unwrap(), remaining);
     let visible = library.list(&ClipQuery::default()).unwrap().len();
     library.set_pending_delete(first, true).unwrap();
@@ -250,18 +228,6 @@ fn scan_and_query() {
     assert_eq!(library.game_for_exe("MyGame.exe").unwrap().as_deref(), Some("My Game"));
     library.reset_reviewed().unwrap();
     assert_eq!(library.cleanup_remaining().unwrap(), remaining + 1);
-    // Tag colors, renaming (with merging) and deleting
-    library.set_tags(first, &["Alpha".into(), "Beta".into()]).unwrap();
-    library.set_tag_color("Alpha", Some("#ff6b6b")).unwrap();
-    let infos = library.tag_infos().unwrap();
-    assert_eq!(infos.iter().map(|t| (t.name.as_str(), t.clips)).collect::<Vec<_>>(), [("Alpha", 1), ("Beta", 1), ("clutch", 0)]);
-    assert_eq!(infos[0].color.as_deref(), Some("#ff6b6b"));
-    library.rename_tag("Beta", "Gamma").unwrap();
-    assert_eq!(library.get(first).unwrap().unwrap().tags, ["Alpha", "Gamma"]);
-    library.rename_tag("Gamma", "alpha").unwrap(); // merges into Alpha
-    assert_eq!(library.get(first).unwrap().unwrap().tags, ["Alpha"]);
-    library.delete_tag("Alpha").unwrap();
-    assert!(library.get(first).unwrap().unwrap().tags.is_empty());
     library.set_notes(first, &"x".repeat(900)).unwrap();
     assert_eq!(library.get(first).unwrap().unwrap().notes.chars().count(), 500);
     library.set_notes(first, "").unwrap();

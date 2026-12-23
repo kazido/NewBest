@@ -26,10 +26,11 @@ pub(crate) const VIEWS: &str = concat!(
             r.practice = 0 AND r.start_pos = 0 AND r.noclip = 0 AND COALESCE(r.start_percent, 0) = 0 AS from_zero,
             ", dated_sql!(), " AS dated,
             -- The game itself said this was no new best when the mod saw it.
-            r.attempt IS NOT NULL AND NOT r.by_hand AND NOT r.new_best AS game_says_old,
+            r.attempt IS NOT NULL AND NOT r.by_hand AND NOT r.new_best
+              AND g.hand_practice IS NULL AS game_says_old,
             c.created_at_ms AS at_ms,
             strftime('%Y-%m-%d', c.created_at_ms / 1000, 'unixepoch', 'localtime') AS day
-     FROM gd_shown r JOIN clips c ON c.id = r.clip_id
+     FROM gd_shown r JOIN clips c ON c.id = r.clip_id JOIN gd_runs g ON g.clip_id = r.clip_id
      WHERE c.pending_delete = 0;
 
      -- Runs from zero whose place in a level's history can be trusted, and that

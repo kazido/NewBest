@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useCopyClips, useNotice } from "./Notice";
-import { errorMessage, gdSetNoclip, getClip, setFavorite, type Clip } from "./api";
+import { errorMessage, gdSetNoclip, gdSetPractice, getClip, setFavorite, type Clip } from "./api";
 import { useClipMoves } from "./useClipMoves";
 
 /** What the cards need to take part in selecting clips. */
@@ -15,13 +15,15 @@ export interface Selection {
   askLevel: (clip: Clip) => void;
   /** Always the one clip: each run has its own. */
   askPercent: (clip: Clip) => void;
-  /** Mark this run (or the selected ones) as noclip, or take the mark off. */
-  toggleNoclip: (clip: Clip) => void;
-  /** Whether `toggleNoclip` would take the mark off. */
-  marked: (clip: Clip) => boolean;
+  /** Set noclip or practice on this run (or the selected ones). */
+  setMark: (clip: Clip, mark: RunMark, on: boolean) => Promise<void>;
+  /** Whether every run `setMark` would change has the mark. */
+  marked: (clip: Clip, mark: RunMark) => boolean;
   /** Begin dragging this clip (or the whole selection) towards a folder. */
   startDrag: (clip: Clip, e: React.MouseEvent) => void;
 }
+
+export type RunMark = "noclip" | "practice";
 
 export function useClipSelection(shownClips: Clip[], rootDir: string, currentDir: string,
   onOpen: (clip: Clip) => void, onClipChange: (clip: Clip) => void, onRefresh: () => void) {
@@ -34,21 +36,25 @@ export function useClipSelection(shownClips: Clip[], rootDir: string, currentDir
   const copyClips = useCopyClips();
   const notify = useNotice();
 
-  const allMarked = (clips: Clip[]) => clips.every((c) => !c.run || c.run.noclip);
+  const allMarked = (clips: Clip[], mark: RunMark) => clips.every((c) => !c.run || c.run[mark]);
 
-  /** Marks all of them, unless they are all marked already. Clips with no run are left alone. */
-  async function markNoclip(clips: Clip[]) {
+  /** Clips with no run are left alone. Throws, so a switch can flip back. */
+  async function markRuns(clips: Clip[], mark: RunMark, on: boolean) {
     const ids = clips.filter((c) => c.run).map((c) => c.id);
     if (ids.length === 0) return;
     try {
-      await gdSetNoclip(ids, !allMarked(clips));
+      await (mark === "noclip" ? gdSetNoclip : gdSetPractice)(ids, on);
       for (const id of ids) onClipChange(await getClip(id));
       // Bests and completions change with it.
       onRefresh();
     } catch (e) {
       notify(errorMessage(e), "bad");
+      throw e;
     }
   }
+  /** Marks all of them, unless they are all marked already. */
+  const markNoclip = (clips: Clip[]) => markRuns(clips, "noclip", !allMarked(clips, "noclip")).catch(() => {});
+  const targets = (clip: Clip) => (selected.has(clip.id) ? chosen : [clip]);
 
   const { drag, startDrag, chooseAndMove, moveInto } = useClipMoves(rootDir, currentDir, selected, () => {
     setSelected(new Set());
@@ -95,8 +101,8 @@ export function useClipSelection(shownClips: Clip[], rootDir: string, currentDir
     askMove: (clip) => chooseAndMove(selected.has(clip.id) ? chosen : [clip]),
     askLevel: (clip) => setToLevel(selected.has(clip.id) ? chosen : [clip]),
     askPercent: setToPercent,
-    toggleNoclip: (clip) => markNoclip(selected.has(clip.id) ? chosen : [clip]),
-    marked: (clip) => allMarked(selected.has(clip.id) ? chosen : [clip]),
+    setMark: (clip, mark, on) => markRuns(targets(clip), mark, on),
+    marked: (clip, mark) => allMarked(targets(clip), mark),
     startDrag,
   };
 
