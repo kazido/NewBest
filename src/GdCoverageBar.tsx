@@ -1,58 +1,59 @@
-import { useMemo } from "react";
-import type { Clip } from "./api";
-import { coveredParts, partName, type Part } from "./gdCoverage";
+import { useEffect, useState, type CSSProperties } from "react";
+import { fileUrl, gdBarArt, type Clip } from "./api";
+import { partName, type Part } from "./gdCoverage";
 import { plural } from "./format";
 
-const position = ({ from, to }: Part) => ({ left: `${from}%`, width: `${to - from}%` });
+/** Where the bar stays on a level's page: "bottom" or "top". */
+const PLACE: "bottom" | "top" = "bottom";
 
-/** The thin strip along a level's row. */
-export function GdCoverageStrip({ clips }: { clips: Clip[] }) {
-  const parts = useMemo(() => coveredParts(clips), [clips]);
-  if (parts.length === 0) return null;
-  return (
-    <span className="gd-strip" aria-hidden="true">
-      {parts.map((p) => (
-        <span key={p.from} style={position(p)} />
-      ))}
-    </span>
-  );
+// The game's art for the bar, asked for once.
+let art: Promise<string | null> | null = null;
+
+/** Null without the game, which leaves the bar drawn in CSS. */
+function useBarArt(): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    art ??= gdBarArt()
+      .then((path) => (path ? fileUrl(path) : null))
+      .catch(() => null)
+      .then((found) => {
+        if (!found) art = null; // asked again on the next level page
+        return found;
+      });
+    art.then(setUrl);
+  }, []);
+  return url;
 }
 
-/** A level page's bar: brighter where more clips pass through. A part, clicked,
- *  shows its clips. */
-export function GdCoverage({ parts, picked, onPick }: { parts: Part[]; picked: Part | null; onPick: (part: Part | null) => void }) {
-  const most = Math.max(...parts.map((p) => p.clips.length));
+/** A level page's progress bar, after the game's own: filled where the clips
+ *  show the level. A part, clicked, plays its longest run. */
+export function GdCoverageBar({ parts, onOpen }: { parts: Part[]; onOpen: (clip: Clip) => void }) {
+  const picture = useBarArt();
+  const covered = parts.reduce((sum, p) => sum + p.to - p.from, 0);
   return (
-    <section className="gd-coverage" aria-label="Coverage">
-      <h2>
-        Coverage
-        {picked && (
-          <button className="gd-coverage-all" onClick={() => onPick(null)}>
-            Show all clips
-          </button>
-        )}
-      </h2>
-      <div className="gd-coverage-bar">
-        {parts.map((p) => {
-          const chosen = picked?.from === p.from && picked.to === p.to;
-          const label = `${partName(p)} · ${plural(p.clips.length, "clip")}`;
-          return (
-            <button
-              key={p.from}
-              className={chosen ? "on" : undefined}
-              style={{ ...position(p), ["--strength" as string]: 0.35 + (0.65 * p.clips.length) / most }}
-              onClick={() => onPick(chosen ? null : p)}
-              aria-pressed={chosen}
-              aria-label={label}
-              title={label}
-            />
-          );
-        })}
+    <section className={`gd-cover ${PLACE}`} aria-label={`Coverage: your clips show ${covered}% of the level`}>
+      <div
+        className={picture ? "gd-cover-groove art" : "gd-cover-groove"}
+        style={picture ? ({ "--groove": `url("${picture}")` } as CSSProperties) : undefined}
+      >
+        <div className="gd-cover-track">
+          {parts.map((p) => {
+            const label = `${partName(p)} · ${plural(p.clips.length, "clip")}`;
+            return (
+              <button
+                key={p.from}
+                style={{ left: `${p.from}%`, width: `${p.to - p.from}%` }}
+                onClick={() => onOpen(p.clips[0])}
+                aria-label={`Play ${label}`}
+                title={label}
+              />
+            );
+          })}
+        </div>
       </div>
-      <div className="gd-coverage-ends muted small">
-        <span>0%</span>
-        <span>100%</span>
-      </div>
+      <span className="gd-cover-percent" aria-hidden="true">
+        {covered}%
+      </span>
     </section>
   );
 }
