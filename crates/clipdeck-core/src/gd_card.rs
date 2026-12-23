@@ -95,9 +95,10 @@ impl Library {
         self.set_setting(FAVORITE, &value)
     }
 
-    /// `demons` are those the game's save shows as beaten, `save` its attempts,
-    /// and `hardest` the name the game gave for the hardest.
-    pub fn gd_card(&self, demons: &[GdLevel], save: &[SaveLevel], hardest: Option<&str>) -> Result<GdCard> {
+    /// `demons` and `in_game` are what the game's save shows as beaten (the
+    /// demons whole, then the ID of every level), `save` its attempts, and
+    /// `hardest` the name the game gave for the hardest.
+    pub fn gd_card(&self, demons: &[GdLevel], in_game: &HashSet<i64>, save: &[SaveLevel], hardest: Option<&str>) -> Result<GdCard> {
         let overview = self.gd_overview()?;
         let listed: Vec<&GdLevelSummary> = overview.levels.iter().chain(&overview.others).collect();
         let by_id: HashMap<i64, &GdLevelSummary> = listed.iter().map(|s| (s.level.level_id, *s)).collect();
@@ -127,6 +128,8 @@ impl Library {
                 beaten.push(demon);
             }
         }
+
+        let is_beaten = |id: i64| seen.contains(&id) || in_game.contains(&id);
 
         let mut tiers = TIERS.map(|name| Tier { name, count: 0 });
         for level in &beaten {
@@ -181,7 +184,7 @@ impl Library {
         let favorite = match picked {
             Some(mut level) => {
                 level.aredl_rank = self.aredl_rank(level.level_id);
-                let rating = by_id.get(&level.level_id).and_then(|s| s.rating);
+                let rating = by_id.get(&level.level_id).filter(|s| s.beaten()).and_then(|s| s.rating);
                 let level = match listed_level(level.level_id)? {
                     Some(listed) => listed,
                     None => card_level(&level)?,
@@ -191,11 +194,16 @@ impl Library {
             None => None,
         };
 
-        let choke: Option<(i64, i64, String)> = self
+        // A run from after the win is no choke. A day is only told from a date
+        // that can be trusted.
+        let choke: Option<(i64, i64, Option<String>)> = self
             .conn()
             .query_row(
-                "SELECT f.level_id, f.reached, f.day FROM auto_tags t JOIN run_facts f USING (clip_id)
-                 WHERE t.tag = 'Choke' ORDER BY f.reached DESC, f.at_ms DESC LIMIT 1",
+                "SELECT f.level_id, f.reached, CASE WHEN f.dated THEN f.day END
+                 FROM auto_tags t JOIN run_facts f USING (clip_id) JOIN gd_levels l ON l.level_id = f.level_id
+                 WHERE t.tag = 'Choke'
+                   AND NOT (f.dated AND COALESCE(l.beaten_date, '') != '' AND l.beaten_date < substr(f.day, 1, length(l.beaten_date)))
+                 ORDER BY f.reached DESC, f.at_ms DESC LIMIT 1",
                 [],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
@@ -204,8 +212,8 @@ impl Library {
             Some((level_id, percent, day)) => {
                 let summary = by_id.get(&level_id);
                 let beaten_date = summary.and_then(|s| s.beaten_date.as_deref()).filter(|d| d.len() == 10);
-                let days: Option<i64> = match beaten_date {
-                    Some(date) => self.conn().query_row(
+                let days: Option<i64> = match beaten_date.zip(day) {
+                    Some((date, day)) => self.conn().query_row(
                         "SELECT CAST(julianday(?1) - julianday(?2) AS INTEGER)",
                         params![date, day],
                         |r| r.get(0),
@@ -215,7 +223,7 @@ impl Library {
                 listed_level(level_id)?.map(|level| Choke {
                     level,
                     percent,
-                    beaten: summary.is_some_and(|s| s.beaten()),
+                    beaten: is_beaten(level_id),
                     days_to_beat: days.filter(|&d| d >= 0),
                 })
             }
@@ -227,10 +235,11 @@ impl Library {
             .conn()
             .query_row(
                 "SELECT level_id, best FROM (
-                     SELECT f.level_id, f.at_ms, COALESCE(f.best_before,
-                              (SELECT MAX(o.reached) FROM run_facts o WHERE o.level_id = f.level_id
-                                 AND o.from_zero AND o.dated AND o.at_ms < f.at_ms),
-                              l.own_best) AS best
+                     SELECT f.level_id, f.at_ms, COALESCE(f.best_before, NULLIF(MAX(
+                              COALESCE((SELECT MAX(o.reached) FROM run_facts o WHERE o.level_id = f.level_id
+                                          AND o.from_zero AND o.dated AND o.at_ms < f.at_ms), 0),
+                              CASE WHEN l.own_best < 100 AND date(l.own_ms / 1000, 'unixepoch', 'localtime') < f.day
+                                   THEN l.own_best ELSE 0 END), 0)) AS best
                      FROM auto_tags t JOIN run_facts f USING (clip_id) JOIN gd_levels l ON l.level_id = f.level_id
                      WHERE t.tag = 'Fluke')
                  WHERE best IS NOT NULL ORDER BY best, at_ms DESC LIMIT 1",
@@ -259,7 +268,7 @@ impl Library {
         let closest = overview
             .levels
             .iter()
-            .filter(|s| !s.beaten() && !seen.contains(&s.level.level_id))
+            .filter(|s| !is_beaten(s.level.level_id))
             .filter_map(|s| Some((s.best_percent.filter(|&p| p > 0 && p < 100)?, s)))
             .max_by_key(|(percent, s)| (*percent, s.latest_ms));
         let closest = match closest {
@@ -291,18 +300,18 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let library = Library::open(&dir.join("test.db"), &dir.join("thumbs")).unwrap();
 
-        let empty = library.gd_card(&[], &[], None).unwrap();
+        let empty = library.gd_card(&[], &HashSet::new(), &[], None).unwrap();
         assert!(empty.hardest.is_none() && empty.grind.is_none() && empty.choke.is_none() && empty.fluke.is_none());
         assert!(empty.tiers.iter().all(|t| t.count == 0));
 
         // Beaten only in the game: still counts, with the save's attempts.
         let demons = [demon(1, "Easy one", "Easy Demon"), demon(2, "Big one", "Extreme Demon")];
         let save = [SaveLevel { id: 2, attempts: 40, ..SaveLevel::default() }];
-        let card = library.gd_card(&demons, &save, None).unwrap();
+        let card = library.gd_card(&demons, &HashSet::new(), &save, None).unwrap();
         assert_eq!(card.tiers.iter().map(|t| t.count).collect::<Vec<_>>(), [1, 0, 0, 0, 1]);
         let hardest = card.hardest.unwrap();
         assert_eq!((hardest.name.as_str(), hardest.attempts), ("Big one", Some(40)));
-        let named = library.gd_card(&demons, &save, Some("Easy one")).unwrap();
+        let named = library.gd_card(&demons, &HashSet::new(), &save, Some("Easy one")).unwrap();
         assert_eq!(named.hardest.unwrap().name, "Easy one");
         assert!(named_card(&library).favorite.is_none());
         library.set_gd_card_favorite(Some(&demon(7, "Not in the library", "Hard Demon"))).unwrap();
@@ -313,6 +322,6 @@ mod tests {
     }
 
     fn named_card(library: &Library) -> GdCard {
-        library.gd_card(&[], &[], None).unwrap()
+        library.gd_card(&[], &HashSet::new(), &[], None).unwrap()
     }
 }

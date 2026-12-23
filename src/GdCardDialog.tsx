@@ -29,7 +29,8 @@ const pictureOf = async (level: CardLevel | null | undefined) =>
 async function knownLevels(): Promise<GdLevel[]> {
   const { levels, others, todo } = await gdOverview();
   const byId = new Map([...levels, ...others, ...todo].map((l) => [l.level.levelId, l.level]));
-  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+  // Not the name-only ones: they become another level once confirmed.
+  return [...byId.values()].filter((l) => l.levelId > 0).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 const png = (canvas: HTMLCanvasElement) =>
@@ -50,6 +51,8 @@ export function GdCardDialog({ faces, onClose }: { faces: Faces | null; onClose:
   const [changes, setChanges] = useState(0);
   const card = CARDS[page];
 
+  // Read again only when the game says something new, not on every return.
+  const player = JSON.stringify(profile);
   useEffect(() => {
     let live = true;
     const read = async () => {
@@ -79,7 +82,7 @@ export function GdCardDialog({ faces, onClose }: { faces: Faces | null; onClose:
     return () => {
       live = false;
     };
-  }, [profile, typedName, faces, notify, changes]);
+  }, [player, typedName, faces, notify, changes]);
 
   useEffect(() => {
     const ctx = canvas.current?.getContext("2d");
@@ -88,7 +91,13 @@ export function GdCardDialog({ faces, onClose }: { faces: Faces | null; onClose:
     setSpot(card.draw(ctx, data, true));
   }, [card, data]);
 
-  const turn = (by: number) => setPage((p) => (p + by + CARDS.length) % CARDS.length);
+  const tabs = useRef<HTMLDivElement>(null);
+  /** Focus goes along, so only one page looks chosen. */
+  function turn(by: number) {
+    const next = (page + by + CARDS.length) % CARDS.length;
+    setPage(next);
+    (tabs.current?.children[next] as HTMLElement | undefined)?.focus();
+  }
 
   /** The card as it is shared: without the invitation to pick a favorite. */
   function picture(): Promise<Blob> {
@@ -148,7 +157,7 @@ export function GdCardDialog({ faces, onClose }: { faces: Faces | null; onClose:
           turn(e.key === "ArrowLeft" ? -1 : 1);
         }}
       >
-        <div className="gd-share-pages">
+        <div className="gd-share-pages" ref={tabs}>
           {CARDS.map((c, i) => (
             <button key={c.id} className={i === page ? "chip on" : "chip"} aria-pressed={i === page} autoFocus={i === 0} onClick={() => setPage(i)}>
               {c.name}

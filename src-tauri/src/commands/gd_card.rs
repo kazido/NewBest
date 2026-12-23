@@ -20,7 +20,7 @@ pub async fn gd_card(state: State<'_, AppState>) -> CommandResult<GdCard> {
         let hardest = clipdeck_core::gd::log_path()
             .and_then(|log| clipdeck_core::gd_profile::read(log.parent()?, &library))
             .and_then(|profile| profile.hardest);
-        library.gd_card(&demons, &super::library::gd_save_levels(), hardest.as_deref())
+        library.gd_card(&demons, &super::gd_todo::beaten_in_game(), &super::library::gd_save_levels(), hardest.as_deref())
     })
     .await
 }
