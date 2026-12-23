@@ -16,6 +16,18 @@ pub(super) fn beaten_in_game() -> Arc<HashSet<i64>> {
     save_path().map(|p| beaten_levels(&p)).unwrap_or_default()
 }
 
+/// The levels to offer when adding to the list. Asks no server.
+#[tauri::command]
+pub async fn gd_todo_choices(state: State<'_, AppState>, challenges: bool) -> CommandResult<Vec<GdLevel>> {
+    use clipdeck_core::gd_import::{save_path, saved_levels};
+    let library = state.library.clone();
+    blocking(move || {
+        let saved = save_path().map(|p| saved_levels(&p)).unwrap_or_default();
+        library.gd_todo_choices(saved, &beaten_in_game(), challenges)
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn gd_todo_add(state: State<'_, AppState>, level: GdLevel) -> CommandResult<()> {
     let library = state.library.clone();

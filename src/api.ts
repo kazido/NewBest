@@ -248,6 +248,7 @@ export const gdSetPercent = (clipId: number, percent: [number, number] | null) =
   invoke<void>("gd_set_percent", { clipId, percent });
 export const gdSetProgress = (level: GdLevel, best: number, dateMs: number | null) =>
   invoke<void>("gd_set_progress", { level, best, dateMs });
+export const gdTodoChoices = (challenges: boolean) => invoke<GdLevel[]>("gd_todo_choices", { challenges });
 export const gdTodoAdd = (level: GdLevel) => invoke<void>("gd_todo_add", { level });
 export const gdTodoRemove = (levelId: number) => invoke<void>("gd_todo_remove", { levelId });
 export const gdTodoOrder = (levelIds: number[]) => invoke<void>("gd_todo_order", { levelIds });

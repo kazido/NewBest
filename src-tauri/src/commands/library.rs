@@ -835,6 +835,7 @@ pub async fn gd_overview(state: State<'_, AppState>) -> CommandResult<clipdeck_c
             use clipdeck_core::gd_import::{save_path, saved_levels};
             let _ = library.fill_gd_difficulties(|| save_path().map(|p| saved_levels(&p)).unwrap_or_default());
         });
+        library.forget_unrated_leftovers()?;
         let mut overview = library.gd_overview()?;
         overview.leave_out_beaten(super::gd_todo::beaten_in_game);
         Ok(overview)
@@ -913,24 +914,11 @@ pub struct GdImport {
 
 #[tauri::command]
 pub async fn gd_import(state: State<'_, AppState>) -> CommandResult<GdImport> {
-    use clipdeck_core::gd_import::{official_levels, save_path, saved_levels, suggest};
+    use clipdeck_core::gd_import::{known_levels, save_path, saved_levels, suggest};
     let library = state.library.clone();
     blocking(move || {
-        let mut levels = library.gd_levels()?;
         let saved = save_path().map(|p| saved_levels(&p)).unwrap_or_default();
-        for level in saved {
-            // A saved level replaces a name-only one of the same name (its real ID).
-            match levels.iter().position(|l| l.level_id == level.level_id || (l.level_id < 0 && l.name.eq_ignore_ascii_case(&level.name))) {
-                Some(i) if levels[i].level_id < 0 => levels[i] = level,
-                Some(_) => {}
-                None => levels.push(level),
-            }
-        }
-        for level in official_levels() {
-            if !levels.iter().any(|l| l.level_id == level.level_id) {
-                levels.push(level);
-            }
-        }
+        let levels = known_levels(library.gd_levels()?, saved);
         let rows = suggest(library.gd_level_clips(None)?, &levels);
         Ok(GdImport { rows, levels })
     })

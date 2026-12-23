@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use rusqlite::params;
 
+use crate::gd_import::known_levels;
 use crate::library::{forget_unused_level, upsert_gd_level, GdLevel, GdLevelSummary, GdOverview, Library};
 use crate::{Error, Result};
 
@@ -42,6 +43,39 @@ pub fn youtube_url(text: &str) -> Option<&str> {
 }
 
 impl Library {
+    /// The levels to offer for the to-beat list: known, not beaten, not listed.
+    /// On the levels side only rated ones; challenges are mostly unrated.
+    pub fn gd_todo_choices(&self, saved: Vec<GdLevel>, beaten_in_game: &HashSet<i64>, challenges: bool) -> Result<Vec<GdLevel>> {
+        let overview = self.gd_overview()?;
+        let mut taken: HashSet<i64> = beaten_in_game.clone();
+        taken.extend(overview.todo.iter().map(|l| l.level.level_id));
+        taken.extend(overview.levels.iter().chain(&overview.others).filter(|l| l.beaten()).map(|l| l.level.level_id));
+        let mut choices = known_levels(self.gd_levels()?, saved);
+        choices.retain(|l| {
+            l.level_id > 0 && !taken.contains(&l.level_id) && l.challenge == challenges && (challenges || l.stars > 0)
+        });
+        choices.sort_by_cached_key(|l| (l.stars == 0, l.name.to_lowercase()));
+        Ok(choices)
+    }
+
+    /// Drop unrated levels nothing is kept about any more, such as one whose
+    /// clips were all deleted. Rated ones stay, to be offered by name.
+    pub fn forget_unrated_leftovers(&self) -> Result<()> {
+        self.conn().execute(
+            "DELETE FROM gd_levels WHERE stars = 0 AND difficulty LIKE 'Unrated%'
+                AND own_best IS NULL AND own_ms IS NULL AND rating IS NULL AND youtube = ''
+                AND working IS NULL AND beaten_date IS NULL AND attempts_fix = 0
+                AND level_id NOT IN (SELECT level_id FROM gd_runs)
+                AND level_id NOT IN (SELECT level_id FROM gd_todo)
+                AND level_id NOT IN (SELECT target_id FROM gd_aliases)
+                AND level_id NOT IN (SELECT source_id FROM gd_aliases)
+                AND level_id NOT IN (SELECT target_id FROM gd_moved)
+                AND level_id NOT IN (SELECT source_id FROM gd_moved)",
+            [],
+        )?;
+        Ok(())
+    }
+
     /// Put a level at the end of the to-beat list, adding the level if needed.
     pub fn add_gd_todo(&self, level: &GdLevel, beaten_in_game: &HashSet<i64>) -> Result<()> {
         if level.level_id <= 0 {
@@ -117,11 +151,16 @@ mod tests {
         GdLevel { level_id, name: format!("L{level_id}"), creator: "c".into(), stars: 0, length: 0, difficulty: String::new(), challenge: false, aredl_rank: None }
     }
 
-    #[test]
-    fn to_beat_list_keeps_its_order_and_drops_beaten_levels() {
-        let root = std::env::temp_dir().join(format!("clipdeck-gdtodo-{}", std::process::id()));
+    fn test_library(name: &str) -> (std::path::PathBuf, Library) {
+        let root = std::env::temp_dir().join(format!("clipdeck-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let library = Library::open(&root.join("t.db"), &root.join("thumbs")).unwrap();
+        (root, library)
+    }
+
+    #[test]
+    fn to_beat_list_keeps_its_order_and_drops_beaten_levels() {
+        let (root, library) = test_library("gdtodo");
         let none = HashSet::new();
         for id in [1, 2, 3] {
             library.add_gd_todo(&level(id), &none).unwrap();
@@ -151,6 +190,43 @@ mod tests {
         // With nothing left to remember, the level is forgotten.
         library.remove_gd_todo(3).unwrap();
         assert!(library.gd_levels().unwrap().iter().all(|l| l.level_id != 3));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn only_rated_or_used_levels_are_kept_and_offered() {
+        let (root, library) = test_library("choices");
+        let level = |id: i64, stars: i64| GdLevel {
+            level_id: id,
+            name: format!("L{id}"),
+            creator: "c".into(),
+            stars,
+            length: 0,
+            difficulty: if stars > 0 { "Insane".into() } else { "Unrated Insane".into() },
+            challenge: false,
+            aredl_rank: None,
+        };
+        let none = HashSet::new();
+        library.set_gd_progress(&level(1, 8), 100, None).unwrap();
+        library.set_gd_progress(&level(2, 8), 40, None).unwrap();
+        library.set_gd_progress(&level(3, 0), 40, None).unwrap();
+        library.add_gd_todo(&level(4, 8), &none).unwrap();
+        let saved = vec![level(5, 8), level(6, 0), level(7, 8)];
+        let ids: Vec<i64> = library
+            .gd_todo_choices(saved, &HashSet::from([7]), false)
+            .unwrap()
+            .iter()
+            .map(|l| l.level_id)
+            .filter(|&id| id > 100 || (1..10).contains(&id) && id != 3)
+            .collect();
+        // Not the beaten (1, 7), listed (4) or unrated (6) ones.
+        assert!(ids.contains(&2) && ids.contains(&5));
+        assert!(![1, 4, 6, 7].iter().any(|id| ids.contains(id)));
+        // Clearing the only thing kept about an unrated level lets it go.
+        library.conn().execute("UPDATE gd_levels SET own_best = NULL, own_ms = NULL WHERE level_id IN (2, 3)", []).unwrap();
+        library.forget_unrated_leftovers().unwrap();
+        let kept: Vec<i64> = library.gd_levels().unwrap().iter().map(|l| l.level_id).collect();
+        assert!(kept.contains(&2) && !kept.contains(&3));
         let _ = std::fs::remove_dir_all(&root);
     }
 

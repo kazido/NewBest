@@ -14,6 +14,7 @@ import {
   type GdOverview,
   type GdLevelSummary,
   gdTodoAdd,
+  gdTodoChoices,
   gdTodoOrder,
   gdTodoRemove,
 } from "./api";
@@ -84,6 +85,21 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   // The dialog open: adding a level (listed, or to beat), or the progress, date
   // or video of the one on the page.
   const [entering, setEntering] = useState<"add" | "progress" | "todo" | "date" | "video" | null>(null);
+
+  // The known levels offered when adding one to beat.
+  const [choices, setChoices] = useState<GdLevel[]>([]);
+  useEffect(() => {
+    if (entering !== "todo") return;
+    let current = true;
+    setChoices([]);
+    gdTodoChoices(challenges)
+      // Only a suggestion: without it there is still the search.
+      .then((found) => current && setChoices(found))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [entering, challenges]);
 
   // On their own, so the first time (when they are made) never holds up the page.
   useEffect(() => {
@@ -289,6 +305,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         {entering === "todo" && (
           <GdLevelSearch
             title="To beat"
+            known={choices}
             name=""
             faces={faces}
             onClose={() => setEntering(null)}
