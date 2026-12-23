@@ -9,6 +9,7 @@ pub mod db;
 pub mod error;
 pub mod games;
 pub mod gd;
+pub mod gd_card;
 pub mod gd_curve;
 pub mod gd_faces;
 pub mod gd_outlines;

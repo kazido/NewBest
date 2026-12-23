@@ -302,6 +302,18 @@ button.gd-match { padding: 0; background: transparent; border: none; text-align:
 .gd-bar-over, .gd-bar-box { container-type: inline-size; margin-bottom: 20px; }
 .player-bar { display: flex; align-items: center; min-height: 88px; padding: 0 20px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); white-space: nowrap; }
 .player-bar .profile { min-width: 0; }
+.player-bar-card { margin-left: auto; flex: none; }
+.gd-share { width: min(860px, 92vw); display: grid; gap: 12px; }
+.gd-share-pages { display: flex; justify-content: center; gap: 6px; }
+.gd-share-view { display: flex; align-items: center; gap: 8px; }
+.gd-share-view > button { flex: none; font-size: 24px; line-height: 1; }
+/* One height for every page, so the buttons don't move between them. */
+.gd-share-frame { --card-height: min(62vh, 620px); flex: 1; min-width: 0; height: var(--card-height); display: flex; align-items: center; justify-content: center; }
+.gd-share-card { position: relative; }
+.gd-share-card canvas { display: block; width: 100%; height: 100%; border-radius: var(--radius); }
+/* The favorite on the card is the button that picks it. */
+.gd-share-spot { position: absolute; padding: 0; background: transparent; border-color: transparent; border-radius: var(--radius); }
+.gd-share-spot:hover, .gd-share-spot:focus-visible { background: rgba(255, 211, 77, 0.12); border-color: #ffd34d; }
 /* A narrow window draws the icons smaller, so they and the totals all fit; at a
    large UI scale the totals move under them. */
 @container (max-width: 900px) {
