@@ -333,6 +333,8 @@ pub async fn clip_banner(app: AppHandle, state: State<'_, AppState>, id: i64) ->
 pub struct ClipArt {
     path: String,
     score: f64,
+    /// The clip's colour as red, green, blue, if it has a clear one.
+    color: Option<[u8; 3]>,
 }
 
 #[tauri::command]
@@ -343,7 +345,7 @@ pub async fn clip_art(app: AppHandle, state: State<'_, AppState>, id: i64) -> Co
         let clip = library
             .get(id)?
             .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
-        let (path, score) = clipdeck_core::media::thumbnail::art(
+        let (path, moment) = clipdeck_core::media::thumbnail::art(
             &tools,
             Path::new(&clip.path),
             clip.duration_ms,
@@ -351,7 +353,7 @@ pub async fn clip_art(app: AppHandle, state: State<'_, AppState>, id: i64) -> Co
             clip.id,
             clip.size_bytes,
         )?;
-        Ok(ClipArt { path: path.to_string_lossy().into_owned(), score })
+        Ok(ClipArt { path: path.to_string_lossy().into_owned(), score: moment.score, color: moment.color })
     })
     .await
 }

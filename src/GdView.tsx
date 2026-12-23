@@ -14,13 +14,14 @@ import {
 import { GdConfirmLevel } from "./GdConfirmLevel";
 import { formatDate, formatDuration, clipNameInLevel, formatRun, isCompletion, plural } from "./format";
 import { GdBanner } from "./GdBanner";
+import { useLevelAccent } from "./gdBannerPick";
 import { GdColumns, hasSidePanels } from "./GdColumns";
 import { GdCoverageBar } from "./GdCoverageBar";
 import { coveredParts } from "./gdCoverage";
 import { isBeaten } from "./gdLevelSort";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { GdTimeline } from "./GdTimeline";
-import { groupRuns, progressTimeline, type RunGroup } from "./gdRunGroups";
+import { bestFirst, groupRuns, progressTimeline, type RunGroup } from "./gdRunGroups";
 import { GdLevelList } from "./GdLevelList";
 import { GdLevelMenu } from "./GdLevelMenu";
 import { JoinRunsButton } from "./JoinRuns";
@@ -103,6 +104,9 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const parts = useMemo(() => (typeof page === "number" ? coveredParts(clips ?? []) : []), [clips, page]);
   const groups = useMemo(() => groupRuns(clips ?? []), [clips]);
 
+  // Only this level's: `clips` still holds the last page's for a moment.
+  const accentClips = useMemo(() => bestFirst((clips ?? []).filter((c) => c.run?.level.levelId === page)), [clips, page]);
+  useLevelAccent(accentClips);
   const timeline = useMemo(() => (typeof page === "number" ? progressTimeline(clips ?? []) : []), [clips, page]);
 
   const sectionKey = (g: RunGroup) => `${page}:${g.title}`;

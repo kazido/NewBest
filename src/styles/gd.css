@@ -6,6 +6,13 @@
   flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden;
   padding: 28px var(--gd-gutter) 56px;
 }
+/* The page's colour: the open level's (useLevelAccent), else the theme's. It
+   fades when it changes. Green that means "completed" stays green. */
+@property --page-accent { syntax: "<color>"; inherits: true; initial-value: #4fd18b; }
+.gd { --page-accent: var(--level-accent, var(--good)); transition: --page-accent 0.5s ease; }
+:root[data-level-accent] .gd { --accent: var(--page-accent); --accent-bright: var(--page-accent); --accent-rgb: var(--level-accent-rgb); --on-accent: #0b0b0b; }
+:root[data-motion="off"] .gd { transition: none; }
+@media (prefers-reduced-motion: reduce) { .gd { transition: none; } }
 /* The front page: the banner runs edge to edge, the list keeps the gutter. */
 .gd.gd-home { padding: 0 0 56px; }
 .gd-home-body { padding: 0 var(--gd-gutter); }
@@ -105,7 +112,7 @@
 /* Best % bar */
 .gd-best { display: flex; align-items: center; gap: 10px; min-width: 160px; }
 .gd-best-track { flex: 1; height: 6px; border-radius: var(--radius); background: var(--panel-2); overflow: hidden; }
-.gd-best-fill { display: block; height: 100%; background: var(--good); }
+.gd-best-fill { display: block; height: 100%; background: var(--page-accent); }
 .gd-best-label { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; }
 .gd-complete { gap: 6px; color: var(--good); font-size: 13px; font-weight: 600; }
 .gd-complete .gd-best-label { margin-left: auto; }
@@ -148,8 +155,8 @@
 .gd-cover-track button { min-width: 4px; padding: 0; border: none; border-radius: 0; }
 /* The line where one part ends and another begins. */
 .gd-cover-track > :not([data-start]) { box-shadow: inset 2px 0 #000; }
-.gd-cover-track button, .gd-cover-track button:hover:not(:disabled) { background: var(--good); }
-.gd-cover-track button:hover:not(:disabled) { background: color-mix(in srgb, var(--good), #fff 45%); }
+.gd-cover-track button, .gd-cover-track button:hover:not(:disabled) { background: var(--page-accent); }
+.gd-cover-track button:hover:not(:disabled) { background: color-mix(in srgb, var(--page-accent), #fff 45%); }
 .gd-cover-track > :focus-visible { outline: 3px solid var(--accent-bright); outline-offset: -3px; }
 /* With the game installed, its own groove is laid over the fill. The picture is
    drawn at half size: the pill is 21px of its 32, the opening 10px. */
@@ -173,11 +180,11 @@
 .gd-graph svg { display: block; }
 .gd-graph text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .gd-graph-grid { stroke: var(--border); }
-.gd-graph-line { fill: none; stroke: var(--good); stroke-width: 2; stroke-linejoin: round; }
+.gd-graph-line { fill: none; stroke: var(--page-accent); stroke-width: 2; stroke-linejoin: round; }
 /* A 24px target around a 10px dot. */
 .gd-dot { position: absolute; width: 24px; height: 24px; min-width: 0; padding: 0; translate: -50% -50%; background: transparent; }
 .gd-dot, .gd-dot:hover:not(:disabled) { background: transparent; border-color: transparent; }
-.gd-dot::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: var(--good); transition: scale 0.15s ease; }
+.gd-dot::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: var(--page-accent); transition: scale 0.15s ease; }
 .gd-dot:hover::before, .gd-dot:focus-visible::before { scale: 1.5; }
 .gd-dot span { position: absolute; left: 50%; bottom: 100%; translate: -50% 4px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; }
 .gd-dot.done span { color: var(--good); }

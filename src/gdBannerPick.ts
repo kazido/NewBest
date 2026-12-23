@@ -20,6 +20,7 @@ interface Art {
   clip: Clip;
   path: string;
   score: number;
+  color: [number, number, number] | null;
 }
 
 // Asked for once per clip while the app runs; a trimmed clip counts as new.
@@ -66,6 +67,28 @@ export function useLevelArt(clips: Clip[]): string | null {
     };
   }, [clips]);
   return url;
+}
+
+/** While a level page is open, gives the app that level's colour (from the same
+ *  clip as its row picture) as --level-accent and --level-accent-rgb. Without a
+ *  clear colour the theme's stays. `clips` are the level's, best first. */
+export function useLevelAccent(clips: Clip[]) {
+  useEffect(() => {
+    let live = true;
+    const root = document.documentElement;
+    busiest(clips, ROW_TRIES, () => live).then((art) => {
+      if (!live || !art?.color) return;
+      root.style.setProperty("--level-accent", `rgb(${art.color.join(" ")})`);
+      root.style.setProperty("--level-accent-rgb", art.color.join(" "));
+      root.dataset.levelAccent = "";
+    });
+    return () => {
+      live = false;
+      root.style.removeProperty("--level-accent");
+      root.style.removeProperty("--level-accent-rgb");
+      delete root.dataset.levelAccent;
+    };
+  }, [clips]);
 }
 
 /** Clips that will not look soft stretched across the page: 1440p, else 1080p, else any. */
