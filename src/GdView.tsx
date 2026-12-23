@@ -330,7 +330,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         )}
         {entering === "todo" && (
           <GdLevelSearch
-            title="Wish list 🌠"
+            title="Wish list ✨"
             known={choices}
             name=""
             faces={faces}
