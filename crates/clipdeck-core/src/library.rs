@@ -408,6 +408,20 @@ impl Library {
             .flatten()
     }
 
+    /// A level's name by its ID, from the levels kept here, else the demon list.
+    pub(crate) fn gd_level_name(&self, level_id: i64) -> Option<String> {
+        self.conn()
+            .query_row(
+                "SELECT COALESCE(
+                     (SELECT level_name FROM gd_levels WHERE level_id = ?1 AND level_name <> ''),
+                     (SELECT name FROM aredl_ranks WHERE level_id = ?1 AND name <> '' ORDER BY two_player LIMIT 1))",
+                params![level_id],
+                |row| row.get(0),
+            )
+            .ok()
+            .flatten()
+    }
+
     fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
         // A panic while holding the lock cannot leave SQLite half-written,
         // so a poisoned lock is safe to keep using.
@@ -689,8 +703,8 @@ impl Library {
             tx.execute("DELETE FROM aredl_ranks", [])?;
             for e in entries {
                 tx.execute(
-                    "INSERT OR REPLACE INTO aredl_ranks (level_id, two_player, rank) VALUES (?1, ?2, ?3)",
-                    params![e.level_id, e.two_player, e.rank],
+                    "INSERT OR REPLACE INTO aredl_ranks (level_id, two_player, rank, name) VALUES (?1, ?2, ?3, ?4)",
+                    params![e.level_id, e.two_player, e.rank, e.name],
                 )?;
             }
             tx.commit()?;
@@ -1991,7 +2005,7 @@ mod gd_tests {
         let rank = || library.get(id).unwrap().unwrap().run.unwrap().level.aredl_rank;
         assert_eq!(rank(), None);
 
-        let entry = |two_player, rank| crate::aredl::Entry { level_id: 7, two_player, rank };
+        let entry = |two_player, rank| crate::aredl::Entry { level_id: 7, name: "Seven".into(), two_player, rank };
         library.set_aredl_ranks(&[entry(true, Some(900)), entry(false, Some(85))], day).unwrap();
         assert_eq!(rank(), Some(85), "solo, not two-player");
         assert_eq!(library.gd_overview().unwrap().levels[0].level.aredl_rank, Some(85));

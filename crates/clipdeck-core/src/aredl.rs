@@ -19,6 +19,7 @@ const MAX_AGE_MS: i64 = 24 * 60 * 60 * 1000;
 #[derive(Debug, PartialEq)]
 pub struct Entry {
     pub level_id: i64,
+    pub name: String,
     pub two_player: bool,
     /// None when the level is not ranked (moved to the legacy list, say).
     pub rank: Option<i64>,
@@ -28,6 +29,8 @@ fn parse(body: &str) -> serde_json::Result<Vec<Entry>> {
     #[derive(Deserialize)]
     struct Level {
         level_id: i64,
+        #[serde(default)]
+        name: String,
         two_player: bool,
         position: Option<i64>,
         status: String,
@@ -37,6 +40,7 @@ fn parse(body: &str) -> serde_json::Result<Vec<Entry>> {
         .into_iter()
         .map(|l| Entry {
             level_id: l.level_id,
+            name: l.name,
             two_player: l.two_player,
             // Legacy levels keep a position on the site, but it is not a rank.
             rank: l.position.filter(|_| l.status == "MainList"),
@@ -81,8 +85,11 @@ mod tests {
             {"name":"Old","level_id":5,"two_player":true,"position":1680,"status":"Legacy"},
             {"name":"Unplaced","level_id":6,"two_player":false,"position":null,"status":"Pending"}
         ]"#;
-        let entry = |level_id, two_player, rank| Entry { level_id, two_player, rank };
-        assert_eq!(parse(body).unwrap(), vec![entry(149992717, false, Some(1)), entry(5, true, None), entry(6, false, None)]);
+        let entry = |level_id, name: &str, two_player, rank| Entry { level_id, name: name.into(), two_player, rank };
+        assert_eq!(
+            parse(body).unwrap(),
+            vec![entry(149992717, "GRIEF", false, Some(1)), entry(5, "Old", true, None), entry(6, "Unplaced", false, None)]
+        );
         assert!(parse("<html>down</html>").is_err());
     }
 }

@@ -122,6 +122,9 @@ const MIGRATIONS: &[&str] = &[
           AND id IN (SELECT clip_id FROM gd_runs WHERE start_percent > 0 AND end_percent = 100);",
     // 14: a run made with noclip, marked by hand
     "ALTER TABLE gd_runs ADD COLUMN noclip INTEGER NOT NULL DEFAULT 0;",
+    // 15: the demon list's names, fetched again at once to fill them
+    "ALTER TABLE aredl_ranks ADD COLUMN name TEXT NOT NULL DEFAULT '';
+    DELETE FROM settings WHERE key = 'aredl_fetched_ms';",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
