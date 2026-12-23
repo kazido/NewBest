@@ -46,7 +46,7 @@ export function ToastWindow() {
         <div className="toast-title">{toast.title}</div>
         <div className="toast-body">{toast.body}</div>
       </div>
-      <canvas ref={canvas} className="toast-fx" aria-hidden />
+      {premium && <canvas ref={canvas} className="toast-fx" aria-hidden />}
     </div>
   );
 }
