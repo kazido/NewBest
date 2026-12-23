@@ -253,7 +253,7 @@ export interface GdCard {
   favorite: CardLevel | null;
 }
 export const gdCard = () => invoke<GdCard>("gd_card");
-export const gdCardFavorite = (level: GdLevel | null) => invoke<void>("gd_card_favorite", { level });
+export const gdCardFavorite = (level: GdLevel) => invoke<void>("gd_card_favorite", { level });
 export const gdCardSave = (path: string, png: Uint8Array) => invoke<void>("gd_card_save", { path, png: Array.from(png) });
 /** The game's progress bar picture, if the game is installed. */
 export const gdBarArt = () => invoke<string | null>("gd_bar_art");

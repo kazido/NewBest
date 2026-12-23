@@ -20,7 +20,6 @@ export function ToastWindow() {
     const w = el.width;
     const h = el.height;
     fx.emit(30, h / 2, 26, "burst");
-    fx.strike(w * 0.45, h * 0.55);
     let n = 0;
     const timer = setInterval(() => {
       n++;

@@ -9,6 +9,7 @@ import { GdLevelSearch } from "./GdLevelSearch";
 import { useGdProfile, useTypedName } from "./gdProfile";
 import { useNotice } from "./Notice";
 import { useDialog } from "./useDialog";
+import { storedMotion } from "./useTheme";
 
 /** A picture ready to draw, or null if it can't be had. Fetched rather than put
  *  in an <img>, so the canvas can still be read back. */
@@ -44,7 +45,19 @@ const png = (canvas: HTMLCanvasElement) =>
   new Promise<Blob>((done, fail) => canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error("Couldn't make the picture."))), "image/png"));
 
 /** The shareable profile cards, one per page, each shared on its own. */
-export function GdCardDialog({ faces, onClose }: { faces: Faces | null; onClose: () => void }) {
+export function GdCardDialog({ faces, onClose: closed }: { faces: Faces | null; onClose: () => void }) {
+  // Closing fades the window out first (0.18s, in gd.css).
+  const [closing, setClosing] = useState(false);
+  const onClose = () => setClosing(true);
+  const closedRef = useRef(closed);
+  closedRef.current = closed;
+  const closingRef = useRef(false);
+  closingRef.current = closing;
+  useEffect(() => {
+    if (!closing) return;
+    const timer = setTimeout(() => closedRef.current(), storedMotion() ? 180 : 0);
+    return () => clearTimeout(timer);
+  }, [closing]);
   const [known, setKnown] = useState<GdLevel[] | null>(null);
   // While the level picker is open, Escape is its own.
   useDialog(known ? () => {} : onClose);
@@ -118,9 +131,9 @@ export function GdCardDialog({ faces, onClose }: { faces: Faces | null; onClose:
     return png(clean);
   }
 
-  const choose = () => void knownLevels().then(setKnown).catch((e) => notify(errorMessage(e), "bad"));
+  const choose = () => void knownLevels().then((all) => closingRef.current || setKnown(all)).catch((e) => notify(errorMessage(e), "bad"));
 
-  function favorite(level: GdLevel | null) {
+  function favorite(level: GdLevel) {
     setKnown(null);
     gdCardFavorite(level)
       .then(() => setChanges((n) => n + 1))
@@ -153,7 +166,7 @@ export function GdCardDialog({ faces, onClose }: { faces: Faces | null; onClose:
   // On the page itself: the bar it opens from would otherwise hold it in.
   return createPortal(
     <>
-    <div className="modal-back" onMouseDown={onClose}>
+    <div className={closing ? "modal-back closing" : "modal-back"} onMouseDown={onClose}>
       <div
         className="modal gd-share"
         role="dialog"
@@ -198,7 +211,6 @@ export function GdCardDialog({ faces, onClose }: { faces: Faces | null; onClose:
         </div>
         <div className="modal-actions">
           <button onClick={onClose}>Close</button>
-          {data?.stats.favorite && <button onClick={() => favorite(null)}>Clear favorite</button>}
           <button disabled={!data} onClick={() => void saveFile()}>
             Save
           </button>

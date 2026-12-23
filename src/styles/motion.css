@@ -16,6 +16,8 @@
 button:active:not(:disabled) { transform: scale(0.97); }
 /* Buttons joined in a row (and tabs) look broken when one shrinks. */
 :is(.segmented, .gd-tabs) button:active:not(:disabled) { transform: none; }
+/* A level just opens. */
+:is(.gd-row, .gd-side-row):active:not(:disabled) { transform: none; }
 
 /* Moving between pages, folders and clips (navigation.ts): only the content
    area moves; the title bar and side bar stay still. */
