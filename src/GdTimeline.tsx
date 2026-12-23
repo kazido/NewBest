@@ -28,11 +28,11 @@ export function GdTimeline({ steps, onOpen }: { steps: ProgressStep[]; onOpen: (
     return () => watch.disconnect();
   }, []);
 
-  const first = steps[0].clip.createdAtMs;
-  const last = steps[steps.length - 1].clip.createdAtMs;
+  const first = steps[0].ms;
+  const last = steps[steps.length - 1].ms;
   const right = width - PAD.right;
   const xs = spreadOut(
-    steps.map((s) => PAD.left + ((s.clip.createdAtMs - first) / Math.max(1, last - first)) * (right - PAD.left)),
+    steps.map((s) => PAD.left + ((s.ms - first) / Math.max(1, last - first)) * (right - PAD.left)),
     DOT_GAP,
     PAD.left,
     right,
@@ -44,13 +44,13 @@ export function GdTimeline({ steps, onOpen }: { steps: ProgressStep[]; onOpen: (
   const format = oneDay ? dayAndTime : day;
   const gap = oneDay ? TIME_GAP : DAY_GAP;
   const end = xs[xs.length - 1];
-  const labels = [{ x: xs[0], text: format(first) }];
-  steps.forEach(({ clip }, i) => {
-    const text = format(clip.createdAtMs);
+  const labels = [{ x: xs[0], text: steps[0].date ?? format(first) }];
+  steps.forEach(({ ms, date }, i) => {
+    const text = date ?? format(ms);
     const before = labels[labels.length - 1];
     if (i < steps.length - 1 && text !== before.text && xs[i] - before.x >= gap && end - xs[i] >= gap) labels.push({ x: xs[i], text });
   });
-  if (end - xs[0] >= gap) labels.push({ x: end, text: format(last) });
+  if (end - xs[0] >= gap) labels.push({ x: end, text: steps[steps.length - 1].date ?? format(last) });
 
   return (
     <section className="gd-graph" aria-label="History">
@@ -70,18 +70,21 @@ export function GdTimeline({ steps, onOpen }: { steps: ProgressStep[]; onOpen: (
                 <text key={l.x} x={l.x} y={HEIGHT - 6} textAnchor={i === 0 ? "start" : l.x === end ? "end" : "middle"}>{l.text}</text>
               ))}
             </svg>
-            {steps.map(({ clip, percent }, i) => (
-              <button
-                key={clip.id}
-                className={percent === 100 ? "gd-dot done" : "gd-dot"}
-                style={{ left: xs[i], top: y(percent) }}
-                onClick={() => onOpen(clip)}
-                title={`${percent}% · ${dayAndTime(clip.createdAtMs)}`}
-                aria-label={`Play the ${percent}% run from ${dayAndTime(clip.createdAtMs)}`}
-              >
-                <span>{percent}%</span>
-              </button>
-            ))}
+            {steps.map(({ clip, ms, percent, date }, i) => {
+              const when = date ?? dayAndTime(ms);
+              return (
+                <button
+                  key={i}
+                  className={percent === 100 ? "gd-dot done" : "gd-dot"}
+                  style={{ left: xs[i], top: y(percent) }}
+                  onClick={() => clip && onOpen(clip)}
+                  title={`${percent}% · ${when}`}
+                  aria-label={clip ? `Play the ${percent}% run from ${when}` : `${percent}% on ${when}`}
+                >
+                  <span>{percent}%</span>
+                </button>
+              );
+            })}
           </>
         )}
       </div>

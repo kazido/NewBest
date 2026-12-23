@@ -38,7 +38,7 @@ export function JoinRunsButton({ clips, levelName }: { clips: Clip[]; levelName:
 
 function JoinDialog({ clips, levelName, onClose }: { clips: Clip[]; levelName: string; onClose: () => void }) {
   // Each new best from 0, lowest first.
-  const [picked, setPicked] = useState(() => progressTimeline(clips).map((s) => s.clip.id));
+  const [picked, setPicked] = useState(() => progressTimeline(clips).flatMap((s) => s.clip?.id ?? []));
   const [mode, setMode] = useState<Mode>("bests");
   // Null until the name is typed over: each mode suggests its own.
   const [typed, setTyped] = useState<string | null>(null);

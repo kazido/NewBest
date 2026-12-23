@@ -55,8 +55,8 @@ export function MenuProvider({ children }: { children: React.ReactNode }) {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!menu || !el) return;
-    el.style.left = `${Math.min(menu.x, window.innerWidth - el.offsetWidth - 6)}px`;
-    el.style.top = `${Math.min(menu.y, window.innerHeight - el.offsetHeight - 6)}px`;
+    el.style.left = `${Math.max(6, Math.min(menu.x, window.innerWidth - el.offsetWidth - 6))}px`;
+    el.style.top = `${Math.max(6, Math.min(menu.y, window.innerHeight - el.offsetHeight - 6))}px`;
   }, [menu]);
 
   return (

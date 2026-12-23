@@ -125,8 +125,8 @@
 .gd-group-toggle[aria-expanded="true"] svg { rotate: 90deg; }
 
 /* A level's settings button (GdLevelMenu.tsx) */
-.gd-level-menu { position: absolute; top: 0; right: 0; }
-.gd-level-menu > .gd-tool { height: 36px; }
+.gd-actions { position: absolute; top: 0; right: 0; display: flex; gap: 9px; }
+.gd-actions > button, .gd-level-menu > .gd-tool { height: 36px; }
 
 /* The level page's progress bar (GdCoverageBar.tsx), after the game's: a white
    rim between black edges. It stays in view while the clips scroll. */
@@ -195,7 +195,8 @@
 .gd-favorite { position: absolute; left: 7px; top: 3px; font-size: 17px; color: #fff; text-shadow: 0 1px 4px rgb(0 0 0 / 0.8); }
 .gd-percent { position: absolute; left: 6px; bottom: 6px; padding: 1px 6px; font-size: 12px; font-weight: 600; border-radius: var(--radius); background: rgb(0 0 0 / 0.7); color: #fff; font-variant-numeric: tabular-nums; }
 .gd-percent.done { color: var(--good); }
-.gd-player-run { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.gd-player-run { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.gd-player-run .gd-challenge { margin-left: auto; }
 .gd-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .gd-duration { position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; font-size: 12px; border-radius: var(--radius); background: rgb(0 0 0 / 0.7); color: #fff; font-variant-numeric: tabular-nums; }
 .gd-run-body { display: grid; gap: 3px; padding: 8px 2px 0; min-width: 0; }
@@ -297,3 +298,18 @@ button.gd-match { padding: 0; background: transparent; border: none; text-align:
 .gd-copies li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 0; }
 .gd-copies li > .gd-copy-name { display: flex; flex-direction: column; }
 .gd-copy-actions { display: flex; gap: 6px; }
+
+/* Set percent (GdSetPercentDialog.tsx) */
+.modal.gd-set-percent { width: min(340px, 90vw); }
+.gd-set-percent h2 { margin: 0 0 12px; }
+.gd-percent-row { display: flex; gap: 12px; }
+.gd-percent-row label { flex: 1; min-width: 0; display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.gd-percent-row input { width: 100%; }
+.gd-percent-auto { margin-left: auto; }
+/* The beaten date on a level page, and adding a video to it. */
+.gd-beaten { font-size: 13px; padding: 2px 10px; }
+.gd-date { display: flex; flex-direction: column; gap: 10px; }
+.gd-add-video { width: min(440px, 90vw); }
+.gd-video-list { display: flex; flex-direction: column; max-height: min(320px, 40vh); overflow-y: auto; }
+.gd-video-list .gd-side-row { flex: none; }
+.gd-video-picked { margin: 0; overflow-wrap: anywhere; }

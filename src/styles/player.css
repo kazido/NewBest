@@ -30,7 +30,7 @@
 .player-head h2 { margin: 0; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .player-head > button { flex: none; white-space: nowrap; }
 .player-head h2 { min-width: 120px; }
-.head-chips { overflow: hidden; max-width: 50%; display: flex; align-items: center; gap: 6px; min-width: 0; margin-left: 6px; padding-left: 14px; border-left: 1px solid var(--border); }
+.head-chips { flex-wrap: wrap; max-width: 50%; display: flex; align-items: center; gap: 6px; min-width: 0; margin-left: 6px; padding-left: 14px; border-left: 1px solid var(--border); }
 .head-icon { display: grid; place-items: center; padding: 6px; background: transparent; border-color: transparent; color: var(--muted); }
 .head-icon:hover:not(:disabled) { background: var(--panel-2); border-color: transparent; color: var(--text); }
 .head-icon.on { background: var(--panel-2); color: var(--accent-text); }
@@ -94,7 +94,10 @@
 .editable-title { cursor: text; }
 .editable-title:hover { color: var(--accent-text); }
 .title-input { width: 320px; font-size: 16px; font-weight: 600; }
-.game-picker { position: relative; }
+.game-picker { position: relative; min-width: 0; }
+/* The chips shrink and wrap in a narrow window. Nothing here may clip: the pickers open below. */
+.head-chips > .game-picker:first-child { flex: none; }
+.head-chips .game-tag { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
 
 .game-tag.empty { background: transparent; border: 1px dashed var(--border); color: var(--muted); }
 .game-tag:hover { filter: brightness(1.25); }

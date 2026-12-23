@@ -1,6 +1,7 @@
 // Which levels a level list shows, and in what order.
 
 import type { GdLevel, GdLevelSummary } from "./api";
+import { formatDate, formatRoughDate, roughDateMs } from "./format";
 
 export type LevelTab = "working" | "fun" | "beaten" | "all";
 
@@ -10,7 +11,7 @@ export interface LevelListView {
   tiers: string[];
   /** Null until chosen: "Working on" when it has any level, else all. */
   tab: LevelTab | null;
-  /** Most recently played first, in place of hardest first. */
+  /** Newest first (when beaten, else last played), in place of hardest first. */
   recent: boolean;
 }
 
@@ -44,6 +45,25 @@ export function hardestBeaten(levels: GdLevelSummary[]): GdLevelSummary | undefi
   return levels.filter(isBeaten).sort(hardestFirst)[0];
 }
 
+/** What "newest first" goes by: the day a level was beaten, or for one still
+ *  open, the day it was last played. Null when that isn't known. */
+function recentMs(summary: GdLevelSummary): number | null {
+  if (!isBeaten(summary)) return summary.playedMs;
+  return summary.beatenDate ? roughDateMs(summary.beatenDate) : null;
+}
+
+/** The same, as shown on the level's row. */
+export function recentLabel(summary: GdLevelSummary): string {
+  if (isBeaten(summary)) return summary.beatenDate ? formatRoughDate(summary.beatenDate) : "Unknown date";
+  return summary.playedMs ? formatDate(summary.playedMs) : "Unknown date";
+}
+
+/** Unknown dates last. */
+function newestFirst(a: GdLevelSummary, b: GdLevelSummary): number {
+  const at = (s: GdLevelSummary) => recentMs(s) ?? 0;
+  return at(b) - at(a) || hardestFirst(a, b);
+}
+
 const inTab: Record<LevelTab, (l: GdLevelSummary) => boolean> = {
   working: (l) => !isBeaten(l) && l.working,
   fun: (l) => !isBeaten(l) && !l.working,
@@ -68,5 +88,5 @@ export function shownLevels(levels: GdLevelSummary[], view: LevelListView): GdLe
         tab(summary)
       );
     })
-    .sort(view.recent ? (a, b) => b.latestMs - a.latestMs : hardestFirst);
+    .sort(view.recent ? newestFirst : hardestFirst);
 }

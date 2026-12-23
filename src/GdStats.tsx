@@ -19,7 +19,7 @@ export function GdStats({ levelId, clips, onLinked }: { levelId: number; clips: 
   );
   useEffect(() => void load(), [load, clips]);
 
-  if (!stats) return null;
+  if (!stats?.known) return null;
   const copies = stats.copies.length;
   const maybe = stats.suggestions.length;
   return (
@@ -87,7 +87,7 @@ function StatsDialog({
   }
 
   const button = (label: string, copy: GdCopy, link: boolean) => (
-    <button type="button" onClick={() => run(gdSetCopy(levelId, copy, link))}>
+    <button type="button" title={link ? "Its clips move to this level and count as practice." : undefined} onClick={() => run(gdSetCopy(levelId, copy, link))}>
       {label}
     </button>
   );
@@ -110,7 +110,7 @@ function StatsDialog({
       <div className="modal gd-progress gd-copies" onMouseDown={(e) => e.stopPropagation()}>
         <h2>Attempts and copies</h2>
         <form onSubmit={submit}>
-          <label title="Attempts made later still add to your number.">
+          <label title="Attempts made later still add to your number. Linking or unlinking a copy clears it.">
             Total attempts
             <input type="number" min={0} required value={total} onChange={(e) => setTotal(e.target.value)} />
           </label>

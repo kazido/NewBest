@@ -66,6 +66,8 @@ pub struct GdCopy {
 pub struct GdLevelStats {
     /// None when neither the game nor the mod says anything about the level.
     pub attempts: Option<i64>,
+    /// False for a level known by name only: nothing can be said about it.
+    pub known: bool,
     /// The total was corrected by hand.
     pub corrected: bool,
     pub played_ms: i64,
@@ -98,8 +100,14 @@ impl Library {
     pub fn read_gd_playtime(&self, log: &Path) -> Result<()> {
         let Ok(mut file) = std::fs::File::open(log) else { return Ok(()) };
         let len = file.metadata().map(|m| m.len()).unwrap_or(0);
-        let number = |value: Option<String>| value.and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
-        let mut offset = number(self.setting(LOG_OFFSET)?) as u64;
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let number = |key: &str| -> Result<i64> {
+            let value: Option<String> =
+                tx.query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get(0)).optional()?;
+            Ok(value.and_then(|v| v.parse().ok()).unwrap_or(0))
+        };
+        let mut offset = number(LOG_OFFSET)? as u64;
         if len < offset {
             offset = 0; // the log was cleared or replaced
         }
@@ -111,11 +119,9 @@ impl Library {
         let Some(end) = bytes.iter().rposition(|&b| b == b'\n') else { return Ok(()) };
         let text = String::from_utf8_lossy(&bytes[..=end]).into_owned();
         // Guards against counting a line twice if the log is rewritten.
-        let counted_until = number(self.setting(PLAYED_UNTIL_MS)?);
+        let counted_until = number(PLAYED_UNTIL_MS)?;
         let mut until = counted_until;
         {
-            let mut conn = self.conn();
-            let tx = conn.transaction()?;
             for line in text.lines().filter(|l| l.contains("\"played\"")) {
                 let Ok(p) = serde_json::from_str::<PlayedLine>(line) else { continue };
                 if p.kind != "played" || p.at_ms <= counted_until || p.ms < 0 {
@@ -131,10 +137,15 @@ impl Library {
                     params![p.level_id.max(0), name, creator, p.ms, p.attempts],
                 )?;
             }
-            tx.commit()?;
         }
-        self.set_setting(PLAYED_UNTIL_MS, &until.to_string())?;
-        self.set_setting(LOG_OFFSET, &(offset + end as u64 + 1).to_string())
+        for (key, value) in [(PLAYED_UNTIL_MS, until), (LOG_OFFSET, (offset + end as u64 + 1) as i64)] {
+            tx.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![key, value.to_string()],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     /// A level's attempts and playtime with its copies, and likely copies not
@@ -144,7 +155,7 @@ impl Library {
         let tx = conn.transaction()?;
         let Some(level) = level_row(&tx, level_id)? else { return Ok(GdLevelStats::default()) };
         // A level known by name only could be any level of that name.
-        if level.level_id < 0 && level.creator.is_empty() {
+        if unconfirmed(&level) {
             return Ok(GdLevelStats::default());
         }
         let fix: i64 = tx.query_row("SELECT attempts_fix FROM gd_levels WHERE level_id = ?1", [level_id], |r| r.get(0))?;
@@ -166,9 +177,15 @@ impl Library {
             .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?, r.get::<_, i64>(4)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         for (id, name, creator, ms, attempts) in logged {
-            let (copy, _) = known.entry(Key::of(id, &name)).or_default();
+            let key = Key::of(id, &name);
+            // A local level the save no longer has was renamed or deleted:
+            // counting its attempts would count a renamed one twice.
+            let gone = id == 0 && !save.is_empty() && !known.contains_key(&key);
+            let (copy, _) = known.entry(key).or_default();
             fill(copy, id, &name, &creator);
-            copy.attempts = copy.attempts.max(attempts);
+            if !gone {
+                copy.attempts = copy.attempts.max(attempts);
+            }
             copy.played_ms += ms;
         }
 
@@ -207,12 +224,13 @@ impl Library {
         loop {
             let before = members.len();
             for (key, (copy, original)) in &known {
-                if members.contains(key) || refused.contains(key) {
+                if members.contains(key) {
                     continue;
                 }
                 let by_game = match links.get(key) {
                     Some(&target) if target == level_id => false,
                     Some(_) => continue,
+                    None if refused.contains(key) => continue,
                     None if *original > 0 && members.contains(&Key::Online(*original)) => true,
                     None => continue,
                 };
@@ -242,6 +260,7 @@ impl Library {
         copies.sort_by_key(|c| std::cmp::Reverse(c.attempts));
         Ok(GdLevelStats {
             attempts: (counted > 0 || fix != 0).then(|| (counted + fix).max(0)),
+            known: true,
             corrected: fix != 0,
             played_ms,
             copies,
@@ -255,6 +274,8 @@ impl Library {
     pub fn set_gd_copy(&self, level_id: i64, copy: &GdCopy, linked: bool) -> Result<()> {
         let source = copy.source_id.max(0);
         let (name, creator) = if source > 0 { ("", "") } else { (copy.name.as_str(), copy.creator.as_str()) };
+        // A total corrected by hand may or may not have had this copy in it.
+        self.conn().execute("UPDATE gd_levels SET attempts_fix = 0 WHERE level_id = ?1", [level_id])?;
         if !linked {
             let conn = self.conn();
             conn.execute(
@@ -281,7 +302,7 @@ impl Library {
             } else {
                 tx.query_row(
                     "SELECT level_id FROM gd_levels WHERE level_id < 0 AND level_name = ?1 COLLATE NOCASE
-                     AND creator != '' AND (creator = ?2 COLLATE NOCASE OR ?2 = '')",
+                     AND creator != '' ORDER BY creator = ?2 COLLATE NOCASE DESC",
                     [name, creator],
                     |r| r.get(0),
                 )
@@ -308,6 +329,10 @@ impl Library {
     /// Correct a level's total attempts, or with None go back to what was
     /// counted. Kept as a difference, so later attempts still add to it.
     pub fn set_gd_attempts(&self, level_id: i64, total: Option<i64>, save: &[SaveLevel]) -> Result<()> {
+        // Against an unreadable save the difference would be the whole total.
+        if total.is_some() && save.is_empty() {
+            return Err(crate::Error::GdProgress("Geometry Dash's save can't be read right now. Try again.".into()));
+        }
         let fix = match total {
             Some(total) => {
                 self.set_gd_attempts(level_id, None, save)?;
@@ -318,6 +343,11 @@ impl Library {
         self.conn().execute("UPDATE gd_levels SET attempts_fix = ?2 WHERE level_id = ?1", params![level_id, fix])?;
         Ok(())
     }
+}
+
+/// Known by name only, so it could be any level of that name.
+fn unconfirmed(level: &GdLevel) -> bool {
+    level.level_id < 0 && level.creator.is_empty()
 }
 
 fn fill(copy: &mut GdCopy, id: i64, name: &str, creator: &str) {

@@ -4,6 +4,7 @@ import * as mpv from "./mpv";
 import { ConfirmDelete, GameDialog, SelectionBar, TagDialog } from "./BulkActions";
 import { deleteClips, errorMessage, getClip, setClipGame, setClipTags, type Clip } from "./api";
 import { GdSetLevelDialog } from "./GdSetLevelDialog";
+import { GdSetPercentDialog } from "./GdSetPercentDialog";
 import { isGdClip } from "./gdLevelMatch";
 import type { useClipSelection } from "./useClipSelection";
 
@@ -22,7 +23,7 @@ export function SelectionTools({
   /** Clips were moved to a level. */
   onLevelSet?: (clips: Clip[], levelId: number) => void;
 }) {
-  const { selected, setSelected, chosen, drag, chooseAndMove, toDelete, setToDelete, toLevel, setToLevel, favoriteSelected, markNoclip } = tools;
+  const { selected, setSelected, chosen, drag, chooseAndMove, toDelete, setToDelete, toLevel, setToLevel, toPercent, setToPercent, favoriteSelected, markNoclip } = tools;
   const [pickingGame, setPickingGame] = useState(false);
   const [pickingTags, setPickingTags] = useState(false);
   const notify = useNotice();
@@ -70,6 +71,18 @@ export function SelectionTools({
             setSelected(new Set());
             onRefresh();
             onLevelSet?.(toLevel, levelId);
+          }}
+        />
+      )}
+      {toPercent && (
+        <GdSetPercentDialog
+          clip={toPercent}
+          onClose={() => setToPercent(null)}
+          onDone={() => {
+            setToPercent(null);
+            getClip(toPercent.id).then(onClipChange).catch((e) => notify(errorMessage(e), "bad"));
+            // Bests and completions change with it.
+            onRefresh();
           }}
         />
       )}

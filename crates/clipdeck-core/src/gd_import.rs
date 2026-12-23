@@ -246,10 +246,22 @@ pub fn saved_levels(path: &Path) -> Vec<GdLevel> {
 /// Every level in GD's save that has attempts or a name, from the played lists
 /// and the levels made on this PC. Only reads. Empty if unreadable.
 pub fn save_levels(game_manager: &Path) -> Vec<crate::gd_stats::SaveLevel> {
-    let read = |path: &Path| std::fs::read(path).ok().and_then(|bytes| decode_save(&bytes)).unwrap_or_default();
-    let played = read(game_manager);
-    let made = read(&game_manager.with_file_name("CCLocalLevels.dat"));
-    levels_with_attempts(&played, &made)
+    type Stamp = [Option<(std::time::SystemTime, u64)>; 2];
+    static LAST: std::sync::Mutex<Option<(PathBuf, Stamp, Vec<crate::gd_stats::SaveLevel>)>> = std::sync::Mutex::new(None);
+    let local = game_manager.with_file_name("CCLocalLevels.dat");
+    let stamp = [game_manager, &local].map(|p| std::fs::metadata(p).ok().and_then(|m| Some((m.modified().ok()?, m.len()))));
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((path, seen, levels)) = last.as_ref() {
+        if path == game_manager && *seen == stamp {
+            return levels.clone();
+        }
+    }
+    let read = |path: &Path| std::fs::read(path).ok().and_then(|bytes| decode_save(&bytes));
+    // Without the played levels the totals would be wrong, not just short.
+    let Some(played) = read(game_manager) else { return Vec::new() };
+    let levels = levels_with_attempts(&played, &read(&local).unwrap_or_default());
+    *last = Some((game_manager.to_path_buf(), stamp, levels.clone()));
+    levels
 }
 
 fn levels_with_attempts(played: &str, made: &str) -> Vec<crate::gd_stats::SaveLevel> {

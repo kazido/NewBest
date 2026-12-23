@@ -131,7 +131,27 @@ const MIGRATIONS: &[&str] = &[
     // 17: "Working on" (1) or "For fun" (0) chosen by hand; NULL goes by
     // whether the level has a run from 0
     "ALTER TABLE gd_levels ADD COLUMN working INTEGER;",
-    // 18: attempts and playtime: what the mod counted, copies the player said
+    // 18: the day a level was beaten, when set by hand: "2025", "2025-03" or
+    // "2025-03-14", or "" for none. NULL goes by the clips or the entry.
+    "ALTER TABLE gd_levels ADD COLUMN beaten_date TEXT;",
+    // 19: percentages set by hand, beside the ones read automatically. Runs are
+    // read through the view, so the player's own always win.
+    "ALTER TABLE gd_runs ADD COLUMN hand_start INTEGER;
+    ALTER TABLE gd_runs ADD COLUMN hand_end INTEGER;
+    -- A run on a local copy of a level never counts, whatever its percentages.
+    ALTER TABLE gd_runs ADD COLUMN local_copy INTEGER NOT NULL DEFAULT 0;
+    UPDATE gd_runs SET local_copy = 1 WHERE start_pos = 1 AND COALESCE(start_percent, 0) = 0;
+    CREATE VIEW gd_shown AS SELECT clip_id, level_id, attempt,
+        CASE WHEN hand_end IS NULL THEN start_percent ELSE hand_start END AS start_percent,
+        COALESCE(hand_end, end_percent) AS end_percent,
+        practice,
+        CASE WHEN hand_end IS NULL THEN start_pos ELSE hand_start > 0 OR local_copy END AS start_pos,
+        CASE WHEN hand_end IS NULL THEN result WHEN hand_end = 100 THEN 'completed' ELSE 'died' END AS result,
+        CASE WHEN hand_end IS NULL THEN new_best ELSE 0 END AS new_best,
+        noclip,
+        hand_end IS NOT NULL AS by_hand
+    FROM gd_runs;",
+    // 20: attempts and playtime: what the mod counted, copies the player said
     // no to, and a hand correction of a level's attempts
     "ALTER TABLE gd_levels ADD COLUMN attempts_fix INTEGER NOT NULL DEFAULT 0;
     CREATE TABLE gd_playtime (

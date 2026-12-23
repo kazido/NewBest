@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMenu } from "./ContextMenu";
 import { deleteClips, errorMessage, revealInFolder, createTag, setClipNotes, gdSetNoclip, getClip, hasPickedThumbnail, setClipThumbnail, type Clip } from "./api";
 import { GdSetLevelDialog } from "./GdSetLevelDialog";
+import { GdSetPercentDialog } from "./GdSetPercentDialog";
 import { isGdClip } from "./gdLevelMatch";
 import { useCopyClips, useNotice } from "./Notice";
 import { ConfirmDelete } from "./BulkActions";
@@ -46,8 +47,12 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   const { scrubTime, dragging, dragTime, scrub, scrubTrim, togglePlay, stepFrame } = useScrubbing(clip, state, run, askForStrip);
   const [showDetails, setShowDetails] = useState(false);
   const [changingLevel, setChangingLevel] = useState(false);
+  const [settingPercent, setSettingPercent] = useState(false);
   // Ctrl+arrows work under a dialog; it must not carry over to the next clip.
-  useEffect(() => setChangingLevel(false), [clip.id]);
+  useEffect(() => {
+    setChangingLevel(false);
+    setSettingPercent(false);
+  }, [clip.id]);
   const [newTag, setNewTag] = useState("");
   const makeTag = () => {
     const name = newTag.trim();
@@ -178,6 +183,16 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
                         {clip.run ? "Change level…" : "Set level…"}
                       </button>
                       {clip.run && (
+                        <button
+                          onClick={() => {
+                            closeDetails();
+                            setSettingPercent(true);
+                          }}
+                        >
+                          Set percent…
+                        </button>
+                      )}
+                      {clip.run && (
                         <label className="gd-challenge">
                           <input
                             type="checkbox"
@@ -251,6 +266,17 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
             onClose={() => setChangingLevel(false)}
             onDone={() => {
               setChangingLevel(false);
+              getClip(clip.id).then(onChange).catch((e) => notify(errorMessage(e), "bad"));
+            }}
+          />
+        )}
+
+        {settingPercent && (
+          <GdSetPercentDialog
+            clip={clip}
+            onClose={() => setSettingPercent(false)}
+            onDone={() => {
+              setSettingPercent(false);
               getClip(clip.id).then(onChange).catch((e) => notify(errorMessage(e), "bad"));
             }}
           />

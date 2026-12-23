@@ -106,6 +106,11 @@ export interface GdLevelSummary {
   /** Progress entered by hand (100 is beaten), and its day if given. */
   ownBest: number | null;
   ownMs: number | null;
+  /** "2025", "2025-03" or "2025-03-14"; null if not beaten or unknown. */
+  beatenDate: string | null;
+  beatenByHand: boolean;
+  /** Last played, by dates that can be trusted; null if there is none. */
+  playedMs: number | null;
   clips: number;
   /** Best % among normal-mode runs (100 when completed). Null if no run says. */
   bestPercent: number | null;
@@ -137,6 +142,8 @@ export interface GdRun {
   newBest: boolean;
   /** Marked by the player: made with noclip, so never a best or a completion. */
   noclip: boolean;
+  /** The percentages were set by the player. */
+  byHand: boolean;
 }
 
 export type SortKey = "date" | "name" | "duration" | "size";
@@ -228,9 +235,22 @@ export const gdSetLevel = (clipIds: number[], level: GdLevel, remember: boolean)
   invoke<number>("gd_set_level", { clipIds, level, remember });
 export const gdSetWorking = (levelId: number, on: boolean) => invoke<void>("gd_set_working", { levelId, on });
 export const gdSetChallenge = (levelId: number, on: boolean) => invoke<void>("gd_set_challenge", { levelId, on });
+/** `percent` is [from, to]; null goes back to the automatic one. */
+export const gdSetPercent = (clipId: number, percent: [number, number] | null) =>
+  invoke<void>("gd_set_percent", { clipId, percent });
 export const gdSetProgress = (level: GdLevel, best: number, dateMs: number | null) =>
   invoke<void>("gd_set_progress", { level, best, dateMs });
 export const gdClearProgress = (levelId: number) => invoke<void>("gd_clear_progress", { levelId });
+export const gdSetBeatenDate = (levelId: number, date: string | null) =>
+  invoke<void>("gd_set_beaten_date", { levelId, date });
+export const gdAddVideo = (link: GdLink, file: string | null) => invoke<void>("gd_add_video", { link, file });
+export async function pickVideoFile(): Promise<string | null> {
+  const picked = await open({
+    multiple: false,
+    filters: [{ name: "Videos", extensions: ["mp4", "mkv", "mov", "webm", "flv", "ts", "m4v", "avi"] }],
+  });
+  return typeof picked === "string" ? picked : null;
+}
 export const gdBeatenInGame = () => invoke<GdLevel[]>("gd_beaten_in_game");
 export const gdLookup = (ids: number[]) => invoke<GdLevel[]>("gd_lookup", { ids });
 export interface GdCopy {
@@ -243,6 +263,7 @@ export interface GdCopy {
 }
 export interface GdLevelStats {
   attempts: number | null;
+  known: boolean;
   corrected: boolean;
   playedMs: number;
   copies: GdCopy[];
