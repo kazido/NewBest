@@ -25,8 +25,10 @@ const TOUCH = 0.5;
 /** Gaps smaller than this are not worth a card. */
 const SMALLEST_GAP = 1;
 /** Kept either side of the video's first and last moments, in seconds. */
-const LEAD_IN = 0.5;
+const LEAD_IN = 0.2;
 const TAIL = 1.5;
+/** How long before a run's death the video leaves it, in seconds. */
+const BEFORE_DEATH = 0.7;
 
 /** A run with its percentages, or null when the clip says nothing about them. */
 export function spliceRun(clip: Clip, curve: PercentCurve): SpliceRun | null {
@@ -66,6 +68,17 @@ export function timeAt(run: SpliceRun, percent: number): number {
   return t0 + ((t1 - t0) * (percent - p0)) / (p1 - p0);
 }
 
+/** The percentage the clip shows `seconds` in. */
+function percentAt(run: SpliceRun, seconds: number): number {
+  const points = run.points;
+  const after = points.findIndex(([t]) => t >= seconds);
+  if (after === 0) return points[0][1];
+  if (after < 0) return points[points.length - 1][1];
+  const [t0, p0] = points[after - 1];
+  const [t1, p1] = points[after];
+  return p0 + ((p1 - p0) * (seconds - t0)) / (t1 - t0);
+}
+
 const covers = (run: SpliceRun, at: number) => run.from <= at + TOUCH && run.to > at + TOUCH;
 
 /** Furthest first; then a run whose times are known, a real one, the newest. */
@@ -103,15 +116,14 @@ export function planSplice(runs: SpliceRun[], chosen: ReadonlyMap<number, number
     at = run.to;
   }
 
-  // Where runs overlap, cut in the middle: away from the death that ends one and
-  // the respawn that starts the next.
+  // Where runs overlap, stay on each until just before it dies.
   const pieces: Piece[] = stretches.map(({ run, options, start }) => ({ kind: "run", run, options, from: start, to: run.to }));
   for (let i = 1; i < pieces.length; i++) {
     const before = pieces[i - 1];
     const after = pieces[i];
     if (before.kind !== "run" || after.kind !== "run" || after.run.from > before.to + TOUCH) continue;
     if (after.from !== before.to) continue; // a gap lies between them
-    const cut = overlapMiddle(before.run, after.run);
+    const cut = defaultCut(before.run, after.run, before.from);
     before.to = cut;
     after.from = cut;
   }
@@ -124,9 +136,12 @@ export function overlap(before: SpliceRun, after: SpliceRun): [number, number] {
   return [Math.min(low, before.to), before.to];
 }
 
-function overlapMiddle(before: SpliceRun, after: SpliceRun): number {
+/** Just before `before` dies, but never earlier than the middle of the overlap,
+ *  so that a short overlap isn't cut right at the next run's respawn. */
+function defaultCut(before: SpliceRun, after: SpliceRun, start: number): number {
   const [low, high] = overlap(before, after);
-  return (low + high) / 2;
+  const alive = percentAt(before, timeAt(before, before.to) - BEFORE_DEATH);
+  return Math.min(high, Math.max(alive, (low + high) / 2, start + SHORTEST_PERCENT));
 }
 
 /** The shortest piece, in percent and in seconds, that hand edits can leave. */

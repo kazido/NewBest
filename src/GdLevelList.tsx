@@ -4,7 +4,7 @@ import { GdRowPicture } from "./GdRowPicture";
 import { Segmented } from "./FilterMenu";
 import { useEscapeCloses } from "./useEscapeCloses";
 import { Difficulty, type Faces } from "./GdDifficulty";
-import { DEFAULT_VIEW, difficultyTiers, shownLevels, type LevelListView } from "./gdLevelSort";
+import { DEFAULT_VIEW, difficultyTiers, recentLabel, shownLevels, type LevelListView } from "./gdLevelSort";
 
 // Kept while the app runs, so opening a level or a clip does not reset the list.
 const remembered = { levels: DEFAULT_VIEW, challenges: DEFAULT_VIEW };
@@ -67,8 +67,8 @@ export function GdLevelList({
           className={view.recent ? "gd-tool on" : "gd-tool"}
           onClick={() => change({ recent: !view.recent })}
           aria-pressed={view.recent}
-          aria-label="Most recently played first"
-          title={view.recent ? "Most recently played first. Click for hardest first." : "Hardest first. Click for most recently played."}
+          aria-label="Newest first"
+          title={view.recent ? "Newest first. Click for hardest first." : "Hardest first. Click for newest."}
         >
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" />
@@ -84,24 +84,31 @@ export function GdLevelList({
         </button>
       </div>
 
-      {shown.map(({ level, completions, bestPercent }) => (
-        <button key={level.levelId} className="gd-row" onClick={() => onOpenPage(level.levelId)}>
-          <GdRowPicture levelId={level.levelId} clips={byLevel.get(level.levelId) ?? NO_CLIPS} />
-          <span className="gd-row-rank">{level.aredlRank != null && `#${level.aredlRank}`}</span>
-          <span className="gd-row-face">
-            <Difficulty name={level.difficulty} faces={faces} />
-          </span>
-          <span className="gd-row-text">
-            <span className="gd-row-name">{level.name}</span>
-            <span className="gd-row-sub">{level.levelId < 0 ? "Not confirmed" : level.creator && `by ${level.creator}`}</span>
-          </span>
-          <span className="gd-row-end">
-            <span className={completions > 0 || bestPercent === 100 ? "gd-row-best done" : bestPercent === null ? "gd-row-best none" : "gd-row-best"}>
-              {completions > 0 || bestPercent === 100 ? "\u2713 100%" : bestPercent !== null ? `${bestPercent}%` : "\u2013"}
+      {shown.map((summary) => {
+        const { level, completions, bestPercent } = summary;
+        return (
+          <button key={level.levelId} className="gd-row" onClick={() => onOpenPage(level.levelId)}>
+            <GdRowPicture levelId={level.levelId} clips={byLevel.get(level.levelId) ?? NO_CLIPS} />
+            <span className="gd-row-rank">{level.aredlRank != null && `#${level.aredlRank}`}</span>
+            <span className="gd-row-face">
+              <Difficulty name={level.difficulty} faces={faces} />
             </span>
-          </span>
-        </button>
-      ))}
+            <span className="gd-row-text">
+              <span className="gd-row-name">{level.name}</span>
+              <span className="gd-row-sub">
+                {[level.levelId < 0 ? "Not confirmed" : level.creator && `by ${level.creator}`, view.recent && recentLabel(summary)]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </span>
+            <span className="gd-row-end">
+              <span className={completions > 0 || bestPercent === 100 ? "gd-row-best done" : bestPercent === null ? "gd-row-best none" : "gd-row-best"}>
+                {completions > 0 || bestPercent === 100 ? "\u2713 100%" : bestPercent !== null ? `${bestPercent}%` : "\u2013"}
+              </span>
+            </span>
+          </button>
+        );
+      })}
 
       {shown.length === 0 && narrowed && <p className="gd-list-none muted">{challenges ? "No challenges match." : "No levels match."}</p>}
 

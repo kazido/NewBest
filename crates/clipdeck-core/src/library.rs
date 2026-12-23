@@ -206,6 +206,9 @@ pub struct GdLevelSummary {
     /// When the newest clip of the level was recorded; without clips, the
     /// day entered by hand, or 0.
     pub latest_ms: i64,
+    /// When it was last played, going only by dates that can be trusted: the
+    /// newest such clip, else the day entered by hand.
+    pub played_ms: Option<i64>,
     /// Thumbnail of the newest clip.
     pub cover: Option<String>,
 }
@@ -727,6 +730,10 @@ impl Library {
     pub fn gd_overview(&self) -> Result<GdOverview> {
         let conn = self.conn();
         let live = "c.status != 'missing' AND c.pending_delete = 0";
+        // Whether a clip's date is when it was recorded: the mod saw the run, or
+        // the clip was indexed within a day of its file being made. An old video
+        // brought in later carries whatever date its file happens to have.
+        let dated = "(r.attempt IS NOT NULL OR c.imported_at_ms - c.created_at_ms < 86400000)";
         let mut stmt = conn.prepare(&format!(
             "SELECT l.level_id, l.level_name, l.creator, l.stars, l.level_length, l.difficulty,
                     COUNT(c.id),
@@ -742,9 +749,10 @@ impl Library {
                     {},
                     l.own_best, l.own_ms,
                     l.beaten_date,
-                    strftime('%Y-%m-%d', MIN(CASE WHEN r.result = 'completed' AND r.practice = 0 AND r.start_pos = 0 AND r.noclip = 0
+                    strftime('%Y-%m-%d', MIN(CASE WHEN {dated} AND r.result = 'completed' AND r.practice = 0 AND r.start_pos = 0 AND r.noclip = 0
                                  AND COALESCE(r.start_percent, 0) = 0 THEN c.created_at_ms END) / 1000, 'unixepoch', 'localtime'),
-                    strftime('%Y-%m-%d', l.own_ms / 1000, 'unixepoch', 'localtime')
+                    strftime('%Y-%m-%d', l.own_ms / 1000, 'unixepoch', 'localtime'),
+                    COALESCE(MAX(CASE WHEN {dated} THEN c.created_at_ms END), l.own_ms)
              FROM gd_levels l
              LEFT JOIN (gd_runs r JOIN clips c ON c.id = r.clip_id AND {live}) ON r.level_id = l.level_id
              GROUP BY l.level_id
@@ -781,6 +789,7 @@ impl Library {
                     cover: row.get(10)?,
                     own_best,
                     own_ms: row.get(14)?,
+                    played_ms: row.get(18)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -2066,7 +2075,7 @@ mod gd_tests {
         let date = || library.gd_overview().unwrap().levels[0].beaten_date.clone();
         let complete = |path: &str, ms: i64| {
             let clip = add_clip(&library, path);
-            library.conn().execute("UPDATE clips SET created_at_ms = ?2 WHERE id = ?1", params![clip, ms]).unwrap();
+            library.conn().execute("UPDATE clips SET created_at_ms = ?2, imported_at_ms = ?2 WHERE id = ?1", params![clip, ms]).unwrap();
             let mut done = run(5, Some(100));
             done.result = Some("completed".into());
             library.set_gd_run(clip, &done, ms).unwrap();
@@ -2075,6 +2084,14 @@ mod gd_tests {
 
         complete("C:\\clips\\a.mp4", MARCH_2025);
         complete("C:\\clips\\b.mp4", MARCH_2025 + 40 * 86_400_000);
+        assert_eq!(date().as_deref(), Some("2025-03-14"));
+        // A video brought in long after its file date doesn't date anything.
+        complete("C:\\clips\\old.mp4", MARCH_2025);
+        library
+            .conn()
+            .execute("UPDATE clips SET created_at_ms = 1000, imported_at_ms = ?1 WHERE path LIKE '%old.mp4'", [MARCH_2025])
+            .unwrap();
+        library.conn().execute("UPDATE gd_runs SET attempt = NULL", []).unwrap();
         assert_eq!(date().as_deref(), Some("2025-03-14"));
 
         library.set_gd_beaten_date(5, Some("2024-11")).unwrap();

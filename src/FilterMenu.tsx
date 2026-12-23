@@ -22,13 +22,13 @@ const GROUPS: { key: GroupBy; label: string }[] = [
 export function Segmented<T extends string>({ label, options, value, onChange }: {
   label: string;
   options: { key: T; label: string }[];
-  value: T;
+  value: T | null;
   onChange: (value: T) => void;
 }) {
   return (
     <div className="segmented" role="group" aria-label={label}>
       {options.map((o) => (
-        <button key={o.key} aria-pressed={value === o.key} className={value === o.key ? "on" : ""} onClick={() => onChange(o.key)}>
+        <button key={o.key} type="button" aria-pressed={value === o.key} className={value === o.key ? "on" : ""} onClick={() => onChange(o.key)}>
           {o.label}
         </button>
       ))}

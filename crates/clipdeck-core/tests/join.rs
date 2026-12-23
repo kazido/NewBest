@@ -37,7 +37,7 @@ fn folder(name: &str) -> PathBuf {
 }
 
 fn whole(paths: &[&PathBuf]) -> Vec<Part> {
-    paths.iter().map(|p| Part::Clip { path: (*p).clone(), range: None, label: None }).collect()
+    paths.iter().map(|p| Part::Clip { path: (*p).clone(), range: None, label: None, fade_in: false, fade_out: false }).collect()
 }
 
 /// Video frames, and the seconds of each audio track.
@@ -94,7 +94,7 @@ fn matching_clips_are_copied_and_different_ones_are_brought_together() {
 
     // Stretches of clips with labels, and a card for a gap, as a splice uses.
     let cut = dir.join("cut.mp4");
-    let stretch = |range, label: &str| Part::Clip { path: a.clone(), range: Some(range), label: Some(label.into()) };
+    let stretch = |range, label: &str| Part::Clip { path: a.clone(), range: Some(range), label: Some(label.into()), fade_in: true, fade_out: true };
     let parts = [stretch((0.513, 1.004), "Run 1: 0-18%"), Part::Card("18 to 25% missing: it's gone".into()), stretch((1.0, 9.0), "Run 2: 25-59%")];
     join(&tools, &parts, &work, &cut, &go, &|_| {}).unwrap();
     assert_clean(&tools, &cut);

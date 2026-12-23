@@ -132,10 +132,11 @@ interface NamedClip {
   run: { level: { name: string }; result: string | null; startPercent: number | null; endPercent: number | null } | null;
 }
 
-/** The middle of a "2025", "2025-03" or "2025-03-14" date, in local time. */
+/** The first day of a "2025", "2025-03" or "2025-03-14" date, at midday local
+ *  time: a rough date never counts as more recent than it has to. */
 export function roughDateMs(date: string): number {
   const [y, m, d] = date.split("-").map(Number);
-  return new Date(y, (m ?? 7) - 1, d ?? (m ? 15 : 1), 12).getTime();
+  return new Date(y, (m ?? 1) - 1, d ?? 1, 12).getTime();
 }
 
 /** As exact as it was given: "2025", "March 2025" or a full day. */

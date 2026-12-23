@@ -109,6 +109,8 @@ export interface GdLevelSummary {
   /** "2025", "2025-03" or "2025-03-14"; null if not beaten or unknown. */
   beatenDate: string | null;
   beatenByHand: boolean;
+  /** Last played, by dates that can be trusted; null if there is none. */
+  playedMs: number | null;
   clips: number;
   /** Best % among normal-mode runs (100 when completed). Null if no run says. */
   bestPercent: number | null;
@@ -312,7 +314,7 @@ export const clipPercent = (id: number) => invoke<PercentCurve>("clip_percent", 
 /** One stretch of a new video. */
 export type JoinItem =
   | { kind: "whole"; id: number }
-  | { kind: "stretch"; id: number; from: number; to: number; label: string }
+  | { kind: "stretch"; id: number; from: number; to: number; label?: string; fadeIn?: boolean; fadeOut?: boolean }
   | { kind: "gap"; text: string };
 /** Make one new video out of these, in order. */
 export const joinClips = (items: JoinItem[], name: string) => invoke<Clip>("join_clips", { items, name });
