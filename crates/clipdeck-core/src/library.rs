@@ -198,6 +198,9 @@ pub struct GdLevelSummary {
     pub own_best: Option<i64>,
     pub own_ms: Option<i64>,
     pub completions: i64,
+    /// Being worked on, rather than played for fun: what the player chose,
+    /// else whether there is a best % (a normal run from 0, or one entered).
+    pub working: bool,
     /// When the newest clip of the level was recorded; without clips, the
     /// day entered by hand, or 0.
     pub latest_ms: i64,
@@ -735,7 +738,7 @@ impl Library {
                       ORDER BY c2.created_at_ms DESC LIMIT 1),
                     l.challenge,
                     {},
-                    l.own_best, l.own_ms
+                    l.own_best, l.own_ms, l.working
              FROM gd_levels l
              LEFT JOIN (gd_runs r JOIN clips c ON c.id = r.clip_id AND {live}) ON r.level_id = l.level_id
              GROUP BY l.level_id
@@ -763,6 +766,7 @@ impl Library {
                     cover: row.get(10)?,
                     own_best: row.get(13)?,
                     own_ms: row.get(14)?,
+                    working: row.get::<_, Option<bool>>(15)?.unwrap_or(row.get::<_, Option<i64>>(7)?.is_some()),
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -961,6 +965,12 @@ impl Library {
                 AND NOT EXISTS (SELECT 1 FROM gd_aliases WHERE target_id = ?1)",
             [level_id],
         )?;
+        Ok(())
+    }
+
+    /// Choose "Working on" or "For fun" for a level.
+    pub fn set_gd_working(&self, level_id: i64, on: bool) -> Result<()> {
+        self.conn().execute("UPDATE gd_levels SET working = ?2 WHERE level_id = ?1", params![level_id, on])?;
         Ok(())
     }
 
@@ -1831,6 +1841,17 @@ fn set_challenge(tx: &rusqlite::Transaction, level_id: i64, on: bool) -> Result<
     Ok(())
 }
 
+/// A level whose clips all moved hands its "Working on" choice to where they
+/// went, unless that one has its own.
+fn carry_working(tx: &rusqlite::Transaction, from: i64, to: i64) -> Result<()> {
+    tx.execute(
+        "UPDATE gd_levels SET working = COALESCE(working, (SELECT working FROM gd_levels WHERE level_id = ?1))
+         WHERE level_id = ?2 AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)",
+        params![from, to],
+    )?;
+    Ok(())
+}
+
 fn move_runs(tx: &rusqlite::Transaction, clip_ids: &[i64], level: &GdLevel, remember: bool) -> Result<GdLevel> {
     let target = resolve_level(tx, level)?;
     // Choosing a remembered copy itself undoes that: its clips stay with it from now on.
@@ -1887,6 +1908,7 @@ fn move_runs(tx: &rusqlite::Transaction, clip_ids: &[i64], level: &GdLevel, reme
     }
     // A level whose clips all moved (it was the wrong one) takes its copies along.
     for &source in &sources {
+        carry_working(tx, source, target.level_id)?;
         tx.execute(
             "UPDATE gd_aliases SET target_id = ?2 WHERE target_id = ?1
              AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)",
@@ -1925,6 +1947,10 @@ fn absorb_name_only(tx: &rusqlite::Transaction, l: &GdLevel) -> Result<()> {
         return Ok(());
     }
     // Clips linked by name only (importer) before the level was played with the mod.
+    let named = tx
+        .prepare("SELECT level_id FROM gd_levels WHERE level_id < 0 AND creator = '' AND level_name = ?1 COLLATE NOCASE")?
+        .query_map([&l.name], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<i64>>>()?;
     tx.execute(
         "UPDATE gd_runs SET level_id = ?1 WHERE level_id IN
             (SELECT level_id FROM gd_levels WHERE level_id < 0 AND creator = '' AND level_name = ?2 COLLATE NOCASE)",
@@ -1935,6 +1961,9 @@ fn absorb_name_only(tx: &rusqlite::Transaction, l: &GdLevel) -> Result<()> {
             (SELECT level_id FROM gd_levels WHERE level_id < 0 AND creator = '' AND level_name = ?2 COLLATE NOCASE)",
         params![l.level_id, l.name],
     )?;
+    for source in named {
+        carry_working(tx, source, l.level_id)?;
+    }
     tx.execute("DELETE FROM gd_levels WHERE level_id < 0 AND creator = '' AND level_name = ?1 COLLATE NOCASE", [&l.name])?;
     Ok(())
 }
@@ -2003,6 +2032,27 @@ mod gd_tests {
 
         library.clear_gd_progress(5).unwrap();
         assert_eq!(summary().unwrap().best_percent, Some(40));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn working_on_goes_by_runs_from_zero_until_chosen() {
+        let root = std::env::temp_dir().join(format!("clipdeck-gdwork-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let library = Library::open(&root.join("t.db"), &root.join("thumbs")).unwrap();
+        let clip = add_clip(&library, "C:\\clips\\a.mp4");
+        let mut part = run(5, Some(64));
+        part.start_percent = Some(16);
+        part.start_pos = true;
+        library.set_gd_run(clip, &part, 1).unwrap();
+        let working = || library.gd_overview().unwrap().levels[0].working;
+        assert!(!working());
+        library.set_gd_working(5, true).unwrap();
+        assert!(working());
+        let clip = add_clip(&library, "C:\\clips\\b.mp4");
+        library.set_gd_run(clip, &run(5, Some(40)), 2).unwrap();
+        library.set_gd_working(5, false).unwrap();
+        assert!(!working());
         let _ = std::fs::remove_dir_all(&root);
     }
 

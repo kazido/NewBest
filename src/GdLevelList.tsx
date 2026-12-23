@@ -1,21 +1,26 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Clip, GdLevelSummary } from "./api";
 import { GdRowPicture } from "./GdRowPicture";
 import { Segmented } from "./FilterMenu";
 import { useEscapeCloses } from "./useEscapeCloses";
 import { Difficulty, type Faces } from "./GdDifficulty";
-import { DEFAULT_VIEW, difficultyTiers, shownLevels, type LevelListView } from "./gdLevelSort";
+import { DEFAULT_VIEW, difficultyTiers, isBeaten, shownLevels, shownTab, type LevelListView, type LevelTab } from "./gdLevelSort";
 
 // Kept while the app runs, so opening a level or a clip does not reset the list.
 const remembered = { levels: DEFAULT_VIEW, challenges: DEFAULT_VIEW };
 
 const NO_CLIPS: Clip[] = [];
 
-const COMPLETION = [
+const TABS: { key: LevelTab; label: string }[] = [
+  { key: "working", label: "Working on" },
+  { key: "fun", label: "For fun" },
+  { key: "beaten", label: "Beaten" },
   { key: "all", label: "All" },
-  { key: "open", label: "In progress" },
-  { key: "completed", label: "Completed" },
-] as const;
+];
+
+// Rows are added this many at a time as you scroll, so thousands stay quick.
+const STEP = 100;
+const rememberedRows = { levels: STEP, challenges: STEP };
 
 /** Levels one per row, with search, filters and a choice of order: the front
  *  page's list, and the same for challenges. */
@@ -27,6 +32,7 @@ export function GdLevelList({
   faces,
   onOpenPage,
   onAdd,
+  onWorking,
 }: {
   /** The challenges list, rather than the levels one. */
   challenges: boolean;
@@ -39,11 +45,16 @@ export function GdLevelList({
   onOpenPage: (page: number | "none" | "challenges" | null) => void;
   /** Add a level without a clip. */
   onAdd?: () => void;
+  onWorking: (levelId: number, on: boolean) => void;
 }) {
   const kept = challenges ? "challenges" : "levels";
   const [view, setView] = useState(remembered[kept]);
-  const change = (next: Partial<LevelListView>) => setView((v) => (remembered[kept] = { ...v, ...next }));
-  const shown = shownLevels(levels, view);
+  const [rows, setRows] = useState(rememberedRows[kept]);
+  const change = (next: Partial<LevelListView>) => {
+    setRows((rememberedRows[kept] = STEP));
+    setView((v) => (remembered[kept] = { ...v, ...next }));
+  };
+  const shown = useMemo(() => shownLevels(levels, view), [levels, view]);
   const byLevel = useMemo(() => {
     const map = new Map<number, Clip[]>();
     for (const clip of clips) {
@@ -55,7 +66,15 @@ export function GdLevelList({
     }
     return map;
   }, [clips]);
-  const active = view.tiers.length + (view.completion !== "all" ? 1 : 0);
+  const more = useRef<HTMLButtonElement>(null);
+  const addRows = () => setRows((n) => (rememberedRows[kept] = n + STEP));
+  useEffect(() => {
+    if (!more.current) return;
+    const watch = new IntersectionObserver(([entry]) => entry.isIntersecting && addRows(), { rootMargin: "600px" });
+    watch.observe(more.current);
+    return () => watch.disconnect();
+  }, [rows, shown.length]);
+  const active = view.tiers.length;
   const narrowed = active > 0 || view.search.trim() !== "";
 
   return (
@@ -84,8 +103,14 @@ export function GdLevelList({
         </button>
       </div>
 
-      {shown.map(({ level, completions, bestPercent }) => (
-        <button key={level.levelId} className="gd-row" onClick={() => onOpenPage(level.levelId)}>
+      <Segmented label="Show" options={TABS} value={view.search.trim() ? "all" : shownTab(levels, view)} onChange={(tab) => change({ tab, search: "" })} />
+
+      {shown.slice(0, rows).map((summary) => {
+        const { level, completions, bestPercent, working } = summary;
+        const beaten = isBeaten(summary);
+        return (
+        <div key={level.levelId} className="gd-row-box">
+        <button className="gd-row" onClick={() => onOpenPage(level.levelId)}>
           <GdRowPicture levelId={level.levelId} clips={byLevel.get(level.levelId) ?? NO_CLIPS} />
           <span className="gd-row-rank">{level.aredlRank != null && `#${level.aredlRank}`}</span>
           <span className="gd-row-face">
@@ -101,9 +126,29 @@ export function GdLevelList({
             </span>
           </span>
         </button>
-      ))}
+        {!beaten && (
+          <button
+            className={working ? "gd-row-mark on" : "gd-row-mark"}
+            onClick={() => onWorking(level.levelId, !working)}
+            aria-pressed={working}
+            aria-label={`Working on ${level.name}`}
+            title={working ? "Working on. Click for For fun." : "For fun. Click for Working on."}
+          >
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="4" fill={working ? "currentColor" : "none"} />
+            </svg>
+          </button>
+        )}
+        </div>
+        );
+      })}
+      {shown.length > rows && (
+        <button ref={more} className="gd-tool gd-more" onClick={addRows}>
+          More
+        </button>
+      )}
 
-      {shown.length === 0 && narrowed && <p className="gd-list-none muted">{challenges ? "No challenges match." : "No levels match."}</p>}
+      {shown.length === 0 && levels.length > 0 && <p className="gd-list-none muted">{challenges ? "No challenges match." : "No levels match."}</p>}
 
       {unlinked > 0 && !narrowed && (
         <button className="gd-row unlinked" onClick={() => onOpenPage("none")}>
@@ -167,10 +212,8 @@ function FilterButton({
                 {tier}
               </label>
             ))}
-            <h4>Completion</h4>
-            <Segmented label="Completion" options={[...COMPLETION]} value={view.completion} onChange={(completion) => change({ completion })} />
             {active > 0 && (
-              <button style={{ marginTop: 8 }} onClick={() => change({ tiers: [], completion: "all" })}>
+              <button style={{ marginTop: 8 }} onClick={() => change({ tiers: [] })}>
                 Clear filters
               </button>
             )}
