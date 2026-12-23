@@ -209,6 +209,7 @@ pub fn run() {
             commands::app::get_app_prefs,
             commands::app::main_window_ready,
             commands::app::main_window_painted,
+            commands::app::local_font,
             commands::library::gd_overview,
             commands::library::gd_faces,
             commands::library::gd_level_clips,
