@@ -433,6 +433,14 @@ impl Library {
         &self.thumbs_dir
     }
 
+    /// Delete a thumbnail that was replaced, unless it is outside this library's
+    /// folder: a copied database still points at the original's pictures.
+    pub(crate) fn remove_thumbnail(&self, thumb: &Path) {
+        if thumb.starts_with(&self.thumbs_dir) {
+            let _ = std::fs::remove_file(thumb);
+        }
+    }
+
     /// Where a clip's thumbnail is stored.
     pub fn thumb_path(&self, clip_id: i64) -> PathBuf {
         self.thumbs_dir.join(format!("{clip_id}.jpg"))
@@ -1604,7 +1612,8 @@ impl Library {
         Ok(Some(*id))
     }
 
-    /// Clips whose thumbnail was made an earlier way: id, file, length, thumbnail.
+    /// Clips whose thumbnail is missing or was made an earlier way: id, file,
+    /// length, thumbnail.
     pub(crate) fn old_thumbnails(&self) -> Result<Vec<(i64, PathBuf, u64, PathBuf)>> {
         let conn = self.conn();
         let mut stmt = conn.prepare(
@@ -1616,7 +1625,7 @@ impl Library {
         let mut all: Vec<(i64, PathBuf, u64, PathBuf)> = rows.collect::<rusqlite::Result<_>>()?;
         // A frame the player picked stays.
         all.retain(|(id, _, _, thumb)| {
-            *thumb != self.thumb_path(*id) && crate::media::thumbnail::chosen_at_ms(thumb).is_none()
+            !thumb.is_file() || (*thumb != self.thumb_path(*id) && crate::media::thumbnail::chosen_at_ms(thumb).is_none())
         });
         Ok(all)
     }

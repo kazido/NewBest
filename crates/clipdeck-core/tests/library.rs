@@ -288,3 +288,39 @@ fn scan_and_query() {
 
     std::fs::remove_dir_all(&root).ok();
 }
+
+#[test]
+fn a_copied_library_leaves_the_originals_thumbnails_and_missing_ones_are_remade() {
+    let Ok(tools) = Tools::locate(&[]) else {
+        eprintln!("ffmpeg not installed, skipping");
+        return;
+    };
+    let root = std::env::temp_dir().join(format!("clipdeck-thumbs-{}", std::process::id()));
+    let clips = root.join("clips");
+    std::fs::create_dir_all(&clips).unwrap();
+    make_clip(&clips.join("one.mp4"), 2, 0);
+
+    let db = root.join("test.db");
+    let library = Library::open(&db, &root.join("thumbs")).unwrap();
+    library.set_source_dir(&clips).unwrap();
+    scan(&library, &tools, &clips, &|_| {}).unwrap();
+    let id = library.list(&ClipQuery::default()).unwrap()[0].id;
+    clipdeck_core::scan::set_thumbnail(&library, &tools, id, Some(1.0)).unwrap();
+    let picked = library.get(id).unwrap().unwrap().thumb_path.unwrap();
+    drop(library);
+
+    // The same database with another pictures folder, as the test copy of the app has.
+    let copy_db = root.join("copy.db");
+    std::fs::copy(&db, &copy_db).unwrap();
+    let copy = Library::open(&copy_db, &root.join("other")).unwrap();
+    clipdeck_core::scan::set_thumbnail(&copy, &tools, id, None).unwrap();
+    assert!(Path::new(&picked).is_file());
+
+    // A lost picture comes back at the next scan, from the same moment.
+    std::fs::remove_file(&picked).unwrap();
+    let library = Library::open(&db, &root.join("thumbs")).unwrap();
+    scan(&library, &tools, &clips, &|_| {}).unwrap();
+    assert_eq!(library.get(id).unwrap().unwrap().thumb_path.unwrap(), picked);
+    assert!(Path::new(&picked).is_file());
+    let _ = std::fs::remove_dir_all(&root);
+}

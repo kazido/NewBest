@@ -146,14 +146,22 @@ pub fn scan(
     Ok(summary)
 }
 
-/// Replace thumbnails made an earlier way. One that can't be made now stays.
+/// Make missing thumbnails again and replace ones made an earlier way. One
+/// that can't be made now stays as it is.
 fn remake_thumbnails(library: &Library, tools: &Tools) -> Result<()> {
     for (id, path, duration_ms, old) in library.old_thumbnails()? {
-        let thumb = library.thumb_path(id);
-        let at = thumbnail::pick_timestamp_secs(duration_ms);
-        if thumbnail::generate(tools, &path, &thumb, at, thumbnail::DEFAULT_WIDTH).is_ok() {
+        // A missing frame the player picked is taken from the same moment.
+        let chosen_ms = thumbnail::chosen_at_ms(&old);
+        let thumb = match chosen_ms {
+            Some(ms) => library.thumbs_dir().join(thumbnail::chosen_name(id, ms)),
+            None => library.thumb_path(id),
+        };
+        let at = chosen_ms.map_or_else(|| thumbnail::pick_timestamp_secs(duration_ms), |ms| ms as f64 / 1000.0);
+        if thumbnail::generate(tools, &path, &thumb, at, thumbnail::DEFAULT_WIDTH).is_ok() && thumb.is_file() {
             library.mark_ready(id, Some(&thumb))?;
-            let _ = std::fs::remove_file(old);
+            if old != thumb {
+                library.remove_thumbnail(&old);
+            }
         }
     }
     Ok(())
@@ -194,7 +202,7 @@ pub fn set_thumbnail(library: &Library, tools: &Tools, id: i64, at_secs: Option<
     }
     library.mark_ready(id, Some(&thumb))?;
     if let Some(old) = clip.thumb_path.map(PathBuf::from).filter(|old| *old != thumb) {
-        let _ = std::fs::remove_file(old);
+        library.remove_thumbnail(&old);
     }
     Ok(())
 }
