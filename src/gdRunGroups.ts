@@ -85,6 +85,14 @@ export function progressTimeline(clips: Clip[]): ProgressStep[] {
   return steps;
 }
 
+/** The stretch of the level each clip shows, where its start is known. */
+export function runRanges(clips: Clip[]): { clip: Clip; from: number; to: number }[] {
+  return clips.flatMap((c) => {
+    const run = readRun(c);
+    return run && !run.noclip && run.from !== null && run.to > run.from ? [{ clip: c, from: run.from, to: run.to }] : [];
+  });
+}
+
 /** A level's clips, best first: furthest from 0, then other runs, then the rest.
  *  Noclip runs are left out. */
 export function bestFirst(clips: Clip[]): Clip[] {
