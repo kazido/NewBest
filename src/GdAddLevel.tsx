@@ -41,6 +41,8 @@ export function GdAddLevel({
   );
 }
 
+const PAGE = 50;
+
 /** The demons the game's save shows as beaten that aren't listed as beaten,
  *  one difficulty at a time, once asked for. Shows nothing without any. */
 function BeatenInGame({ faces, onPick }: { faces: Faces | null; onPick: (level: GdLevel) => void }) {
@@ -52,12 +54,18 @@ function BeatenInGame({ faces, onPick }: { faces: Faces | null; onPick: (level: 
 
   useEffect(() => {
     // Only a suggestion: without a readable save there is just the search.
-    gdBeatenInGame().then(setLevels).catch(() => {});
+    gdBeatenInGame()
+      .then((found) => setLevels(found.sort((a, b) => Number(!a.name) - Number(!b.name) || a.name.localeCompare(b.name))))
+      .catch(() => {});
   }, []);
 
+  // A page at a time: someone may have beaten thousands.
+  const [count, setCount] = useState(PAGE);
   const tiers = difficultyTiers(levels.map((level) => ({ level })));
   const tier = chosen ?? tiers[0];
-  const shown = levels.filter((l) => tierOf(l) === tier).sort((a, b) => a.name.localeCompare(b.name));
+  // Ordered once, when they arrive, so rows don't jump as names come in.
+  const inTier = levels.filter((l) => tierOf(l) === tier);
+  const shown = inTier.slice(0, count);
   const unnamed = shown.filter((l) => !l.name).map((l) => l.levelId);
 
   // The save names few levels; the rest are asked for when their difficulty is shown.
@@ -76,7 +84,7 @@ function BeatenInGame({ faces, onPick }: { faces: Faces | null; onPick: (level: 
     return () => {
       live = false;
     };
-  }, [asked, tier, levels.length]);
+  }, [asked, tier, count, levels.length]);
 
   if (!tier) return null;
   if (!asked) return <button onClick={() => setAsked(true)}>Beaten in your game</button>;
@@ -84,7 +92,12 @@ function BeatenInGame({ faces, onPick }: { faces: Faces | null; onPick: (level: 
     <>
       <h4>Beaten in your game</h4>
       {tiers.length > 1 && (
-        <Segmented label="Difficulty" options={tiers.map((t) => ({ key: t, label: t.replace(" Demon", "") }))} value={tier} onChange={setTier} />
+        <Segmented label="Difficulty" options={tiers.map((t) => ({ key: t, label: t.replace(" Demon", "") }))} value={tier}
+          onChange={(t) => {
+            setTier(t);
+            setCount(PAGE);
+          }}
+        />
       )}
       {problem && <p className="bad">{problem}</p>}
       {shown.map((level) => (
@@ -99,6 +112,7 @@ function BeatenInGame({ faces, onPick }: { faces: Faces | null; onPick: (level: 
           <span />
         </button>
       ))}
+      {inTier.length > count && <button onClick={() => setCount(count + PAGE)}>More</button>}
     </>
   );
 }

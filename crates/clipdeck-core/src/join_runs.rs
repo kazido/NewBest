@@ -1,8 +1,9 @@
 //! "Join runs": several clips of the library become one new video.
 //!
-//! The result goes to `<clips folder>\Joined\` and is an ordinary clip with no
-//! game and no Geometry Dash run, so level pages, bests and timelines never
-//! count it. The originals are only read.
+//! The result goes into the folder most of its clips are in, and is an ordinary
+//! clip with no game and no Geometry Dash run, so level pages, bests and
+//! timelines never count it. The originals are only read. It is put together in
+//! `<clips folder>\Joined\.joining` first.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -76,6 +77,13 @@ pub fn join_runs(
         }
         Ok(path)
     };
+    // The folder of each clip used, to save the new one beside most of them.
+    let mut homes: Vec<PathBuf> = Vec::new();
+    let mut path_of = |id: i64| {
+        let path = path_of(id)?;
+        homes.extend(path.parent().map(Path::to_path_buf));
+        Ok::<_, Error>(path)
+    };
     let parts = items
         .iter()
         .map(|item| {
@@ -96,8 +104,9 @@ pub fn join_runs(
         .collect::<Result<Vec<_>>>()?;
 
     let root = library.source_dir()?.ok_or_else(|| Error::Join("Choose a clips folder in Settings first.".into()))?;
-    let folder = root.join(FOLDER);
-    let work = folder.join(WORK);
+    let staging = root.join(FOLDER);
+    let work = staging.join(WORK);
+    let folder = most_common(&homes).unwrap_or(&staging).to_path_buf();
     clean_up(library)?;
     std::fs::create_dir_all(&work)?;
 
@@ -115,15 +124,22 @@ pub fn join_runs(
     let output = match joined {
         Ok(output) => output,
         Err(e) => {
-            let _ = std::fs::remove_dir(&folder); // only if nothing is in it
+            let _ = std::fs::remove_dir(&staging); // only if nothing is in it
             return Err(e);
         }
     };
+    let _ = std::fs::remove_dir(&staging);
 
     // Indexed at once, so the folder watcher does not announce it as a new save.
     let id = index_one(library, tools, &output, &FileStamp::of(&std::fs::metadata(&output)?))?;
     library.set_title(id, title)?;
     Ok(id)
+}
+
+/// The folder named most often; of equals, the one named last, which is where
+/// the furthest run lives.
+fn most_common(folders: &[PathBuf]) -> Option<&Path> {
+    folders.iter().max_by_key(|f| folders.iter().filter(|other| other == f).count()).map(PathBuf::as_path)
 }
 
 /// `<name>.mp4`, or `<name> (2).mp4` and so on: never an existing file, and

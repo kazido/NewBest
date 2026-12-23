@@ -128,7 +128,10 @@ const MIGRATIONS: &[&str] = &[
     // 16: progress entered by hand, for levels without a clip of it
     "ALTER TABLE gd_levels ADD COLUMN own_best INTEGER;
     ALTER TABLE gd_levels ADD COLUMN own_ms INTEGER;",
-    // 17: percentages set by hand, beside the ones read automatically. Runs are
+    // 17: "Working on" (1) or "For fun" (0) chosen by hand; NULL goes by
+    // whether the level has a run from 0
+    "ALTER TABLE gd_levels ADD COLUMN working INTEGER;",
+    // 18: percentages set by hand, beside the ones read automatically. Runs are
     // read through the view, so the player's own always win.
     "ALTER TABLE gd_runs ADD COLUMN hand_start INTEGER;
     ALTER TABLE gd_runs ADD COLUMN hand_end INTEGER;
