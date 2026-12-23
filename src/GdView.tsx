@@ -238,7 +238,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               );
               return (
                 <Fragment key={best.id}>
-                  <div className="gd-run-cell">
+                  <div className={open && rest.length > 0 ? "gd-run-cell open" : "gd-run-cell"}>
                     {card(best)}
                     {rest.length > 0 && (
                       <button className="gd-more" onClick={() => toggleOpen(best.id)} aria-expanded={open}>
