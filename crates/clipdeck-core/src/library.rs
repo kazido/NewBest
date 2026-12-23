@@ -1036,6 +1036,7 @@ impl Library {
                  FROM gd_moved m JOIN gd_runs r ON r.clip_id = m.clip_id JOIN gd_levels l ON l.level_id = m.source_id
                  WHERE m.target_id = ?1 AND r.level_id = ?1 AND r.noclip = m.noclip
                    AND r.hand_start IS m.hand_start AND r.hand_end IS m.hand_end
+                   AND r.hand_practice IS m.hand_practice
                    AND CASE WHEN ?2 > 0 THEN l.level_id = ?2
                             ELSE l.level_id < 0 AND l.creator != '' AND l.level_name = ?3 COLLATE NOCASE END",
             )?
@@ -1187,7 +1188,7 @@ impl Library {
                 && run.start_percent.unwrap_or(0) == 0
                 && !(run.practice || start_pos || run.noclip);
             tx.execute(
-                "INSERT INTO gd_moved SELECT clip_id, level_id, ?2, ?3, 0, hand_start, hand_end, noclip, 0, ?4, ?5
+                "INSERT INTO gd_moved SELECT clip_id, level_id, ?2, ?3, 0, hand_start, hand_end, noclip, 0, ?4, ?5, hand_practice
                  FROM gd_runs WHERE clip_id = ?1",
                 params![clip_id, source, start_pos, completion, !completion && run.end_percent.is_some()],
             )?;
@@ -2125,7 +2126,8 @@ fn move_runs(tx: &rusqlite::Transaction, clip_ids: &[i64], level: &GdLevel, reme
                     "INSERT OR REPLACE INTO gd_moved
                      SELECT r.clip_id, ?2, r.level_id, r.start_pos, r.local_copy, r.hand_start, r.hand_end, r.noclip,
                             c.game IS NULL, ?3 IN (SELECT t.name FROM clip_tags ct JOIN tags t ON t.id = ct.tag_id WHERE ct.clip_id = c.id),
-                            ?4 IN (SELECT t.name FROM clip_tags ct JOIN tags t ON t.id = ct.tag_id WHERE ct.clip_id = c.id)
+                            ?4 IN (SELECT t.name FROM clip_tags ct JOIN tags t ON t.id = ct.tag_id WHERE ct.clip_id = c.id),
+                            r.hand_practice
                      FROM gd_runs r JOIN clips c ON c.id = r.clip_id WHERE r.clip_id = ?1",
                     params![clip, target.level_id, "Completion", RUN_TAG],
                 )?;
@@ -2496,6 +2498,7 @@ mod gd_tests {
         let d = add_clip(&library, "C:\\clips\\d.mp4");
         library.set_gd_run(d, &run(8, Some(60)), 40).unwrap();
         library.set_gd_percent(b, Some((10, 30))).unwrap();
+        library.set_gd_practice(&[c], true).unwrap();
         library.set_gd_copy(level.level_id, &copy, false).unwrap();
         assert_eq!(state(a), before.0);
         assert_eq!(state(b).0, 7);
