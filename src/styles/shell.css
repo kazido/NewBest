@@ -4,7 +4,8 @@
 
 /* The bar across the top: progress on the left, OBS and the player on the right */
 .topbar { display: flex; align-items: center; gap: 24px; height: 54px; flex: none; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--border); white-space: nowrap; }
-.topbar .spacer { flex: 1; }
+.topbar > :not(.obs) { flex: none; }
+.topbar > .spacer { flex: 1; }
 .tab, .rail-item, .player-chip, .settings-tabs button { background: transparent; border-color: transparent; color: var(--muted); transition: transform 0.18s ease, color 0.18s; }
 .tab:hover:not(:disabled), .rail-item:hover:not(:disabled), .player-chip:hover:not(:disabled), .settings-tabs button:hover:not(:disabled) { background: transparent; border-color: transparent; color: var(--text); }
 .tab { padding: 6px 0; font-size: 15px; }
@@ -40,8 +41,8 @@
 .empty p { max-width: 400px; margin: 0 0 16px; line-height: 1.5; }
 
 /* OBS status in the top bar */
-.obs { display: flex; align-items: center; gap: 10px; font-size: 12px; }
-.obs-line { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.obs { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 12px; }
+.obs-line { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .obs button { padding: 4px 8px; }
 .obs-buttons { display: flex; gap: 6px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
@@ -73,7 +74,7 @@
 @keyframes checking { from { opacity: 0.4; } to { opacity: 1; } }
 
 /* A narrow window (or a large UI scale) keeps the cube and drops the rest */
-@media (max-width: 1000px) {
+@media (max-width: 1250px) {
   .topbar { gap: 14px; }
-  .player-chip img + img, .player-chip strong { display: none; }
+  .player-chip img + img, .player-chip:has(img) strong { display: none; }
 }

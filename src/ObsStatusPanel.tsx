@@ -7,7 +7,7 @@ import {
   type ObsStatus,
 } from "./api";
 
-/** Sidebar widget: is OBS ready to clip, with the one button that fixes it. */
+/** Top bar widget: is OBS ready to clip, with the one button that fixes it. */
 export function ObsStatusPanel({ status, problem, onError, onSettings }: {
   status: ObsStatus | null;
   problem: string | null;
