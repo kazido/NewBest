@@ -14,7 +14,7 @@ interface Props {
   levels: GdLevelSummary[];
   /** The levels beaten last, newest first, each with its completion video if any. */
   completions: { summary: GdLevelSummary; clip?: Clip }[];
-  /** The to-beat list, on the pages that have one. */
+  /** The wish list, on the pages that have one. */
   todo?: ReactNode;
   faces: Faces | null;
   onOpenLevel: (levelId: number) => void;
@@ -72,7 +72,7 @@ export function GdColumns({ className, levels, completions, todo, faces, onOpenL
       }),
     });
   }
-  if (todo) panels.push({ id: "todo", title: "To beat", rows: todo });
+  if (todo) panels.push({ id: "todo", title: "Wish list 🌠", rows: todo });
   const side = panels.length > 0;
 
   return (

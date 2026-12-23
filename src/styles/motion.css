@@ -14,6 +14,8 @@
 .star.on svg, .fav-btn.on svg { animation: star-pop 0.18s ease-out; }
 
 button:active:not(:disabled) { transform: scale(0.97); }
+/* Buttons joined in a row (and tabs) look broken when one shrinks. */
+:is(.segmented, .gd-tabs) button:active:not(:disabled) { transform: none; }
 
 /* Moving between pages, folders and clips (navigation.ts): only the content
    area moves; the title bar and side bar stay still. */
