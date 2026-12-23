@@ -104,6 +104,7 @@ impl Capture {
             result: Some(self.result.clone()),
             new_best: self.new_best,
             noclip: self.noclip,
+            by_hand: false,
         }
     }
 }

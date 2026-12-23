@@ -251,6 +251,7 @@ pub fn run() {
             commands::library::gd_set_challenge,
             commands::library::gd_set_working,
             commands::library::gd_set_noclip,
+            commands::library::gd_set_percent,
             commands::library::gd_set_progress,
             commands::library::gd_clear_progress,
             commands::library::gd_set_beaten_date,

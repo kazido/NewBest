@@ -3,6 +3,7 @@ import { useGameIcons } from "./GameIcons";
 import { tagStyle, useTagColors } from "./TagColors";
 import { errorMessage, listGames, listTags, renameClip, setClipGame, setClipTags, type Clip } from "./api";
 import { clipName } from "./format";
+import { keepInWindow } from "./keepInWindow";
 
 /** The clip's name and game in the player's header, with a small editor. */
 export function ClipEditor({ clip, onChange, onManageTags }: { clip: Clip; onChange: (clip: Clip) => void; onManageTags?: () => void }) {
@@ -97,7 +98,7 @@ function GamePicker({ clip, onChange }: { clip: Clip; onChange: (clip: Clip) => 
       {open && (
         <>
           <div className="filter-back" onMouseDown={() => setOpen(false)} />
-          <div className="game-pop" onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), setOpen(false))}>
+          <div className="game-pop" ref={keepInWindow} onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), setOpen(false))}>
             <input
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -168,7 +169,7 @@ function TagsEditor({ clip, onChange, onManage }: { clip: Clip; onChange: (clip:
       {open && (
         <>
           <div className="filter-back" onMouseDown={() => setOpen(false)} />
-          <div className="game-pop" onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), setOpen(false))}>
+          <div className="game-pop" ref={keepInWindow} onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), setOpen(false))}>
             <input
               value={text}
               onChange={(e) => setText(e.target.value)}

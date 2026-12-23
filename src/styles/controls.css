@@ -48,7 +48,7 @@ label[data-hint]:hover::after { top: auto; bottom: calc(100% + 6px); }
 }
 
 .menu-back { position: fixed; inset: 0; z-index: 90; }
-.menu { position: fixed; z-index: 100; min-width: 180px; padding: 4px; background: var(--pop); border: 1px solid var(--pop-border); border-radius: var(--radius-lg); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55); display: grid; }
+.menu { position: fixed; z-index: 100; max-height: calc(100vh - 12px); overflow-y: auto; min-width: 180px; padding: 4px; background: var(--pop); border: 1px solid var(--pop-border); border-radius: var(--radius-lg); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55); display: grid; }
 .menu button { text-align: left; background: transparent; border-color: transparent; padding: 7px 10px; }
 .menu button:hover:not(:disabled) { background: var(--panel-2); border-color: transparent; }
 .modal-back { position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; }
