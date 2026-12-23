@@ -1,19 +1,25 @@
 // Who the player card shows: what the game says, else what was typed here.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { gdProfile, type GdProfile } from "./api";
 
-/** The player as the game knows them. */
-export interface GdProfile {
-  name: string;
-  /** Pictures of the equipped icons, made on this PC from the game's own files. */
-  iconPaths: string[];
-  /** The hardest level beaten, by name. */
-  hardest: string | null;
-}
-
-/** Null until the game has sent it. The mod does not yet; read it here. */
+/** Null until the game has sent it. Read again on coming back to the window. */
 export function useGdProfile(): GdProfile | null {
-  return null;
+  const [profile, setProfile] = useState<GdProfile | null>(null);
+  useEffect(() => {
+    let live = true;
+    const read = () =>
+      gdProfile()
+        .then((found) => live && setProfile(found))
+        .catch(() => {});
+    read();
+    window.addEventListener("focus", read);
+    return () => {
+      live = false;
+      window.removeEventListener("focus", read);
+    };
+  }, []);
+  return profile;
 }
 
 const KEY = "gdPlayerName";

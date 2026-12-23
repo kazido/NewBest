@@ -191,6 +191,17 @@ export const checkTools = () => invoke<ToolStatus>("check_tools");
 export const gdOverview = () => invoke<GdOverview>("gd_overview");
 /** GD's difficulty faces: picture paths by difficulty name. Empty if the game isn't found. */
 export const gdFaces = () => invoke<Record<string, string>>("gd_faces");
+/** The player as the game's mod last saw them. */
+export interface GdProfile {
+  name: string;
+  /** Pictures of the equipped icons, made by the game on this PC; the one in use first. */
+  iconPaths: string[];
+  /** The hardest level beaten, by name. */
+  hardest: string | null;
+  /** Changes when the pictures are rewritten. */
+  updatedMs: number;
+}
+export const gdProfile = () => invoke<GdProfile | null>("gd_profile");
 /** The clips of a level, or with null the GD clips not linked to one. */
 export const gdLevelClips = (levelId: number | null) => invoke<Clip[]>("gd_level_clips", { levelId });
 export const gdImport = () => invoke<{ rows: ImportRow[]; levels: GdLevel[] }>("gd_import");

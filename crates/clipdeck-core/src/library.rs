@@ -400,6 +400,14 @@ impl Library {
         self.thumbs_dir.join(format!("{clip_id}.jpg"))
     }
 
+    /// A level's place on the demon list, if it is on it.
+    pub(crate) fn aredl_rank(&self, level_id: i64) -> Option<i64> {
+        self.conn()
+            .query_row(concat!("SELECT ", aredl_rank_of!("?1")), params![level_id], |row| row.get(0))
+            .ok()
+            .flatten()
+    }
+
     fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
         // A panic while holding the lock cannot leave SQLite half-written,
         // so a poisoned lock is safe to keep using.
