@@ -5,7 +5,8 @@ import { createPortal } from "react-dom";
 import { cancelJoin, errorMessage, fileUrl, joinClips, onJoinProgress, revealInFolder, type Clip, type JoinItem } from "./api";
 import { clipNameInLevel, formatDate, formatDuration } from "./format";
 import { progressTimeline } from "./gdRunGroups";
-import { SpliceView } from "./SpliceView";
+import { bestsItems, isCompletion, planBests, type BestPiece } from "./gdBests";
+import { Frame, SpliceView, useCurves } from "./SpliceView";
 import { useDialog } from "./useDialog";
 import "./styles/join.css";
 
@@ -45,6 +46,11 @@ function JoinDialog({ clips, levelName, onClose }: { clips: Clip[]; levelName: s
   const [done, setDone] = useState<Clip | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const busy = fraction !== null;
+  const [lead, setLead] = useState(2);
+  const [lastInFull, setLastInFull] = useState(false);
+  // Choices and fixes made by hand, by clip.
+  const [fulls, setFulls] = useState<ReadonlyMap<number, boolean>>(new Map());
+  const [deaths, setDeaths] = useState<ReadonlyMap<number, number>>(new Map());
   const spliced = splice.filter((item) => item.kind === "stretch");
   const name = typed ??
     (mode === "bests" ? `${levelName} progress` : `${levelName} in ${spliced.length} ${spliced.length === 1 ? "run" : "runs"}`);
@@ -52,7 +58,12 @@ function JoinDialog({ clips, levelName, onClose }: { clips: Clip[]; levelName: s
   const byId = new Map(clips.map((c) => [c.id, c]));
   const chosen = picked.flatMap((id) => byId.get(id) ?? []);
   const others = clips.filter((c) => !picked.includes(c.id));
-  const totalMs = chosen.reduce((n, c) => n + c.durationMs, 0);
+  const curves = useCurves(chosen);
+  const reading = chosen.filter((c) => !curves.has(c.id)).length;
+  const beaten = clips.some(isCompletion);
+  const pieces = planBests(chosen, curves, { lead, lastInFull: !beaten && lastInFull, fulls, deaths });
+  const shorts = pieces.filter((p) => !p.full);
+  const totalMs = pieces.reduce((n, p) => n + (p.to - p.from) * 1000, 0);
 
   // While a video is being made, only Cancel stops it.
   useDialog(() => !busy && onClose());
@@ -71,8 +82,8 @@ function JoinDialog({ clips, levelName, onClose }: { clips: Clip[]; levelName: s
     [],
   );
 
-  const items: JoinItem[] = mode === "bests" ? chosen.map((c) => ({ kind: "whole", id: c.id })) : splice;
-  const ready = mode === "bests" ? chosen.length >= 2 : spliced.length >= 1;
+  const items: JoinItem[] = mode === "bests" ? bestsItems(pieces) : splice;
+  const ready = mode === "bests" ? chosen.length >= 2 && !reading : spliced.length >= 1;
   const spliceMs = splice.reduce((n, item) => n + (item.kind === "stretch" ? (item.to - item.from) * 1000 : 1500), 0);
 
   async function make() {
@@ -116,8 +127,45 @@ function JoinDialog({ clips, levelName, onClose }: { clips: Clip[]; levelName: s
           )}
           {mode === "bests" && (
           <>
-          <OrderList clips={chosen} onOrder={setPicked} locked={busy} />
+          <div className="join-options">
+            <label title="How much of each short run shows before its death">
+              Seconds before death
+              <input type="number" min={0.5} max={15} step={0.5} defaultValue={lead} onChange={(e) => Number(e.target.value) >= 0.5 && setLead(Math.min(15, Number(e.target.value)))} />
+            </label>
+            {!beaten && (
+              <label className="join-check">
+                <input type="checkbox" checked={lastInFull} onChange={(e) => setLastInFull(e.target.checked)} />
+                Play the last run in full
+              </label>
+            )}
+          </div>
+          <OrderList pieces={pieces} onOrder={setPicked} onFull={(id, full) => setFulls(new Map(fulls).set(id, full))} locked={busy} />
           {chosen.length === 0 && <p className="muted small">Nothing picked yet. Add clips from below.</p>}
+          {reading > 0 ? (
+            <p className="muted small" role="status">
+              Finding where each run dies: {chosen.length - reading} of {chosen.length}…
+            </p>
+          ) : (
+            shorts.length > 0 && (
+              <>
+                <h3>Where each run dies</h3>
+                <div className="join-deaths">
+                  {shorts.map((p) => (
+                    <div key={p.clip.id}>
+                      <span className="join-label small">{clipNameInLevel(p.clip)}</span>
+                      <Frame
+                        clip={p.clip}
+                        time={p.death}
+                        label="Dies"
+                        onMove={(by) => setDeaths(new Map(deaths).set(p.clip.id, Math.min(p.clip.durationMs / 1000, Math.max(0.5, p.death + by))))}
+                      />
+                      {!p.found && !deaths.has(p.clip.id) && <p className="small splice-warn">Couldn't find the death. This is a guess: move it.</p>}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )
+          )}
           {others.length > 0 && (
             <>
               <h3>Other clips of this level</h3>
@@ -162,7 +210,7 @@ function JoinDialog({ clips, levelName, onClose }: { clips: Clip[]; levelName: s
               ? splice.length > 0 && formatDuration(spliceMs)
               : chosen.length === 1
                 ? "Pick one more clip"
-                : `${chosen.length} clips · ${formatDuration(totalMs)}`}
+                : `${chosen.length} clips${reading ? "" : ` · ${formatDuration(totalMs)}`}`}
           </span>
           {busy ? (
             <>
@@ -206,7 +254,13 @@ function RowText({ clip }: { clip: Clip }) {
 }
 
 /** The picked clips. Drag a row, or hold Alt and press the arrows, to move it. */
-function OrderList({ clips, onOrder, locked }: { clips: Clip[]; onOrder: (ids: number[]) => void; locked: boolean }) {
+function OrderList({ pieces, onOrder, onFull, locked }: {
+  pieces: BestPiece[];
+  onOrder: (ids: number[]) => void;
+  onFull: (id: number, full: boolean) => void;
+  locked: boolean;
+}) {
+  const clips = pieces.map((p) => p.clip);
   const [drag, setDrag] = useState<{ id: number; from: number; startY: number; startScroll: number; dy: number } | null>(null);
   // Moving a row down makes the browser drop its focus; give it back.
   const list = useRef<HTMLOListElement>(null);
@@ -277,6 +331,14 @@ function OrderList({ clips, onOrder, locked }: { clips: Clip[]; onOrder: (ids: n
           onKeyDown={(e) => onKeyDown(e, i)}
         >
           <RowText clip={c} />
+          <button
+            className={pieces[i].full ? "chip on" : "chip"}
+            aria-pressed={pieces[i].full}
+            title="Play this whole run, or only its death"
+            onClick={() => onFull(c.id, !pieces[i].full)}
+          >
+            {pieces[i].full ? "Full" : "Short"}
+          </button>
           <button className="icon-only" aria-label={`Remove ${clipNameInLevel(c)}`} title="Remove" onClick={() => onOrder(ids.filter((id) => id !== c.id))}>
             ✕
           </button>

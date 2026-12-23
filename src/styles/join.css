@@ -14,6 +14,14 @@
 /* Only while dragging: on drop the list is re-ordered and must not slide back. */
 .join-order.dragging .join-row { transition: transform 0.16s ease; }
 .join-order .join-row.held { transition: none; position: relative; z-index: 1; cursor: grabbing; border-color: var(--accent); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); }
+.join-order .join-row { grid-template-columns: 64px 1fr auto auto auto; }
+.join-options { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 8px; }
+.join-options input[type="number"] { width: 64px; margin-left: 8px; }
+.join-deaths { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.join-deaths figure { margin: 4px 0 0; }
+.join-deaths video { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: var(--radius); display: block; }
+.join-deaths figcaption { display: flex; justify-content: center; align-items: center; gap: 8px; }
+.join-deaths .join-label { display: block; }
 .join-name { display: grid; gap: 4px; margin-top: 12px; }
 .join-total { margin-right: auto; align-self: center; }
 .join .modal-actions { align-items: center; }

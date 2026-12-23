@@ -164,7 +164,7 @@ function withCuts(pieces: Piece[], cuts: ReadonlyMap<string, number>): Piece[] {
 }
 
 /** The curves of these clips, read one at a time and kept while the dialog is open. */
-function useCurves(clips: Clip[]) {
+export function useCurves(clips: Clip[]) {
   const [curves, setCurves] = useState<ReadonlyMap<number, PercentCurve>>(new Map());
   const next = clips.find((c) => !curves.has(c.id));
   useEffect(() => {
@@ -184,7 +184,7 @@ function useCurves(clips: Clip[]) {
 }
 
 /** One frame of a clip, with buttons to step it. */
-function Frame({ clip, time, label, onMove }: { clip: Clip; time: number; label: string; onMove: (by: number) => void }) {
+export function Frame({ clip, time, label, onMove }: { clip: Clip; time: number; label: string; onMove: (by: number) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const show = () => {
     if (video.current) video.current.currentTime = time;
