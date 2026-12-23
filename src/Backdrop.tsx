@@ -67,7 +67,7 @@ function loadOutlines(): Promise<string[]> {
     .then((paths) => Promise.all(paths.map(fetchOutline)))
     .catch(() => [])
     .then((urls) => {
-      loaded = urls.filter((url) => url !== null);
+      loaded = urls.filter((url): url is string => url !== null);
       if (loaded.length === 0) loading = null; // ask again next time: the game may be found later
       return loaded;
     });
