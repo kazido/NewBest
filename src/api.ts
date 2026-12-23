@@ -295,6 +295,9 @@ export interface GdLevelStats {
 }
 export const gdLevelStats = (levelId: number) => invoke<GdLevelStats>("gd_level_stats", { levelId });
 export const gdSetCopy = (levelId: number, copy: GdCopy, linked: boolean) => retagging(invoke<void>("gd_set_copy", { levelId, copy, linked }));
+export const gdSetFavorite = (levelId: number, on: boolean) => invoke<void>("gd_set_favorite", { levelId, on });
+/** Each level's total attempts by level ID; levels with none known are left out. */
+export const gdAttempts = () => invoke<Record<number, number>>("gd_attempts");
 export const gdSetAttempts = (levelId: number, total: number | null) => invoke<void>("gd_set_attempts", { levelId, total });
 export const gdSetPractice = (clipIds: number[], on: boolean) => retagging(invoke<void>("gd_set_practice", { clipIds, on }));
 export const gdSetNoclip = (clipIds: number[], on: boolean) => retagging(invoke<void>("gd_set_noclip", { clipIds, on }));

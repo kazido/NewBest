@@ -3,6 +3,8 @@ import type { Clip, GdLevelSummary } from "./api";
 import { GdRowPicture } from "./GdRowPicture";
 import { GdTabs } from "./GdTabs";
 import { useEscapeCloses } from "./useEscapeCloses";
+import { useMenu, type MenuSpec } from "./ContextMenu";
+import { useNotice } from "./Notice";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { DEFAULT_VIEW, difficultyTiers, isBeaten, recentLabel, shownLevels, shownTab, type LevelListView, type LevelTab } from "./gdLevelSort";
 
@@ -34,6 +36,10 @@ export function GdLevelList({
   onOpenPage,
   onAdd,
   onWorking,
+  onFavorite,
+  wished,
+  onWish,
+  attempts,
 }: {
   /** The challenges list, rather than the levels one. */
   challenges: boolean;
@@ -49,6 +55,12 @@ export function GdLevelList({
   /** Add a level without a clip. */
   onAdd?: () => void;
   onWorking: (levelId: number, on: boolean) => void;
+  onFavorite: (levelId: number, on: boolean) => void;
+  /** The levels on the wish list. */
+  wished: Set<number>;
+  onWish: (summary: GdLevelSummary, on: boolean) => void;
+  /** Total attempts by level ID. */
+  attempts: Record<number, number>;
 }) {
   const kept = challenges ? "challenges" : "levels";
   const [view, setView] = useState(remembered[kept]);
@@ -82,8 +94,42 @@ export function GdLevelList({
     watch.observe(more.current);
     return () => watch.disconnect();
   }, [rows, shown.length]);
-  const active = view.tiers.length;
+  const active = view.tiers.length + Number(view.favoritesOnly);
   const narrowed = active > 0 || view.search.trim() !== "";
+
+  const showMenu = useMenu();
+  const notify = useNotice();
+  /** The row sliding out on its way to the other tab. */
+  const [leaving, setLeaving] = useState<number | null>(null);
+  const move = ({ level, working }: GdLevelSummary) => {
+    const tab = view.search.trim() ? "all" : shownTab(levels, view);
+    const done = () => {
+      setLeaving(null);
+      onWorking(level.levelId, !working);
+      notify(`Moved ${level.name} to ${working ? "For fun" : "Working on"}`, "good", { label: "Undo", run: () => onWorking(level.levelId, working) });
+    };
+    // Stay on this tab, even once its last level has left.
+    setView((v) => (remembered[kept] = { ...v, tab: shownTab(levels, v) }));
+    if (tab !== "working" && tab !== "fun") return done();
+    setLeaving(level.levelId);
+    window.setTimeout(done, 200);
+  };
+  const menuFor = (summary: GdLevelSummary): MenuSpec => {
+    const { level, working, favorite } = summary;
+    const items: MenuSpec["items"] = [];
+    if (!isBeaten(summary)) {
+      items.push({ label: working ? "Move to For fun" : "Move to Working on", onClick: () => move(summary) });
+      // A level known only by name can't be wished for.
+      if (level.levelId > 0) {
+        const on = wished.has(level.levelId);
+        items.push({ label: on ? "Remove from Wish list" : "Add to Wish list \u{1F320}", onClick: () => onWish(summary, !on) });
+      }
+    }
+    return {
+      icons: [{ label: favorite ? "Remove from favorites" : "Favorite", icon: "star", on: favorite, onClick: () => onFavorite(level.levelId, !favorite) }],
+      items,
+    };
+  };
 
   return (
     <section className="gd-list" aria-label={challenges ? "Challenges" : "Levels"}>
@@ -113,10 +159,10 @@ export function GdLevelList({
       </div>
 
       {shown.slice(0, rows).map((summary) => {
-        const { level, completions, bestPercent, working } = summary;
-        const beaten = isBeaten(summary);
+        const { level, completions, bestPercent, favorite } = summary;
+        const tried = attempts[level.levelId];
         return (
-        <div key={level.levelId} className="gd-row-box">
+        <div key={level.levelId} className={leaving === level.levelId ? "gd-row-box leaving" : "gd-row-box"} onContextMenu={(e) => showMenu(e, menuFor(summary))}>
         <button className="gd-row" onClick={() => onOpenPage(level.levelId)}>
           <GdRowPicture levelId={level.levelId} clips={byLevel.get(level.levelId) ?? NO_CLIPS} />
           <span className="gd-row-rank">{level.aredlRank != null && `#${level.aredlRank}`}</span>
@@ -124,7 +170,10 @@ export function GdLevelList({
             <Difficulty name={level.difficulty} faces={faces} />
           </span>
           <span className="gd-row-text">
-            <span className="gd-row-name">{level.name}</span>
+            <span className="gd-row-name">
+              {level.name}
+              {favorite && <span className="gd-row-star" role="img" aria-label="Favorite">{"\u2605"}</span>}
+            </span>
             <span className="gd-row-sub">
               {[level.levelId < 0 ? "Not confirmed" : level.creator && `by ${level.creator}`, view.recent && recentLabel(summary)]
                 .filter(Boolean)
@@ -135,21 +184,23 @@ export function GdLevelList({
             <span className={completions > 0 || bestPercent === 100 ? "gd-row-best done" : bestPercent === null ? "gd-row-best none" : "gd-row-best"}>
               {completions > 0 || bestPercent === 100 ? "\u2713 100%" : bestPercent !== null ? `${bestPercent}%` : "\u2013"}
             </span>
+            {tried != null && <span className="gd-row-tries">{tried.toLocaleString()} {tried === 1 ? "attempt" : "attempts"}</span>}
           </span>
         </button>
-        {!beaten && (
-          <button
-            className={working ? "gd-row-mark on" : "gd-row-mark"}
-            onClick={() => onWorking(level.levelId, !working)}
-            aria-pressed={working}
-            aria-label={`Working on ${level.name}`}
-            title={working ? "Working on. Click for For fun." : "For fun. Click for Working on."}
-          >
-            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="4" fill={working ? "currentColor" : "none"} />
-            </svg>
-          </button>
-        )}
+        <button
+          className="gd-row-more"
+          aria-label={`Options for ${level.name}`}
+          title="Options"
+          onClick={(e) => {
+            // Under the button, also when pressed by keyboard.
+            const box = e.currentTarget.getBoundingClientRect();
+            showMenu({ preventDefault: () => e.preventDefault(), stopPropagation: () => e.stopPropagation(), clientX: box.right, clientY: box.bottom }, menuFor(summary));
+          }}
+        >
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true">
+            <circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" />
+          </svg>
+        </button>
         </div>
         );
       })}
@@ -216,6 +267,15 @@ function FilterButton({
         <>
           <div className="filter-back" onMouseDown={() => setOpen(false)} />
           <div className="filter-pop">
+            <h4>Favorites</h4>
+            <label>
+              <input type="checkbox" checked={view.favoritesOnly} onChange={() => change({ favoritesOnly: !view.favoritesOnly })} />
+              Only favorites
+            </label>
+            <label>
+              <input type="checkbox" checked={view.favoritesFirst} onChange={() => change({ favoritesFirst: !view.favoritesFirst })} />
+              Favorites first
+            </label>
             <h4>Difficulty</h4>
             {options.map((tier) => (
               <label key={tier}>
@@ -227,7 +287,7 @@ function FilterButton({
               </label>
             ))}
             {active > 0 && (
-              <button style={{ marginTop: 8 }} onClick={() => change({ tiers: [] })}>
+              <button style={{ marginTop: 8 }} onClick={() => change({ tiers: [], favoritesOnly: false })}>
                 Clear filters
               </button>
             )}

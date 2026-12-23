@@ -13,9 +13,12 @@ export interface LevelListView {
   tab: LevelTab | null;
   /** Newest first (when beaten, else last played), in place of hardest first. */
   recent: boolean;
+  favoritesOnly: boolean;
+  /** Favorites above the rest, each part keeping the chosen order. */
+  favoritesFirst: boolean;
 }
 
-export const DEFAULT_VIEW: LevelListView = { search: "", tiers: [], tab: null, recent: false };
+export const DEFAULT_VIEW: LevelListView = { search: "", tiers: [], tab: null, recent: false, favoritesOnly: false, favoritesFirst: false };
 
 const UNRATED = "Unrated";
 
@@ -79,14 +82,16 @@ export function shownTab(levels: GdLevelSummary[], view: LevelListView): LevelTa
 export function shownLevels(levels: GdLevelSummary[], view: LevelListView): GdLevelSummary[] {
   const search = view.search.trim().toLowerCase();
   const tab = inTab[search === "" ? shownTab(levels, view) : "all"];
+  const order = view.recent ? newestFirst : hardestFirst;
   return levels
     .filter((summary) => {
       const { level } = summary;
       return (
         (search === "" || `${level.name} ${level.creator}`.toLowerCase().includes(search)) &&
+        (!view.favoritesOnly || summary.favorite) &&
         (view.tiers.length === 0 || view.tiers.includes(tierOf(level))) &&
         tab(summary)
       );
     })
-    .sort(view.recent ? newestFirst : hardestFirst);
+    .sort((a, b) => (view.favoritesFirst ? Number(b.favorite) - Number(a.favorite) : 0) || order(a, b));
 }

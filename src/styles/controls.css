@@ -91,10 +91,11 @@ button.link { background: transparent; border: none; padding: 0; color: var(--ac
 
 /* ===== Small pieces ===== */
 .notice {
-  position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 200;
+  position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 200; width: max-content; max-width: calc(100vw - 40px);
   padding: 11px 18px; border-radius: var(--radius-lg); background: var(--pop); border: 1px solid var(--pop-border);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); font-size: 13px; animation: notice-in 0.2s ease-out both;
 }
+.notice button { margin-left: 12px; padding: 3px 10px; }
 .notice.bad { border-color: #c42b1c; color: var(--bad); }
 @keyframes notice-in { from { opacity: 0; transform: translate(-50%, 10px); } }
 .menu-item hr { margin: 4px 6px; border: none; border-top: 1px solid var(--pop-border); }

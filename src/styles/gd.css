@@ -109,10 +109,17 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 .gd-row.unlinked .gd-row-name { color: var(--muted); }
 :root[data-motion="off"] :is(.gd-row-picture, .gd-group-toggle, .gd-side-name) { transition: none; }
 @media (prefers-reduced-motion: reduce) { .gd-row-picture, .gd-group-toggle, .gd-side-name { transition: none; } }
-.gd-row-box { display: grid; grid-template-columns: minmax(0, 1fr) 36px; gap: 4px; min-width: 0; }
-.gd-row-mark { display: grid; place-items: center; width: 36px; padding: 0; color: var(--muted); }
-.gd-row-mark.on { color: var(--accent-bright); }
-.gd-more { justify-self: center; height: 32px; }
+.gd-row-box { position: relative; display: grid; min-width: 0; }
+/* Room on the right for the options button, which only shows on the row in hand. */
+.gd-list .gd-row { padding-right: 46px; }
+.gd-row-more { position: absolute; z-index: 1; right: 7px; top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--muted); opacity: 0; }
+.gd-row-box:hover .gd-row-more, .gd-row-more:focus-visible { opacity: 1; }
+.gd-row-star { margin-left: 6px; font-size: 13px; color: var(--star); }
+.gd-row-tries { font-size: 11px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000, 0 0 6px rgb(0 0 0 / 0.9); }
+.gd-row-box.leaving { pointer-events: none; animation: gd-row-leave 0.2s ease-in forwards; }
+@keyframes gd-row-leave { to { opacity: 0; translate: 40px 0; } }
+:root[data-motion="off"] .gd-row-box.leaving { animation: none; }
+@media (prefers-reduced-motion: reduce) { .gd-row-box.leaving { animation: none; } }
 .gd-list-none { margin: 12px 8px; }
 
 /* Best % bar */

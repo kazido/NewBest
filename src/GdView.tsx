@@ -6,6 +6,8 @@ import {
   gdLevelClips,
   gdOverview,
   gdSetChallenge,
+  gdSetFavorite,
+  gdAttempts,
   gdSetWorking,
   listClips,
   onLiveEvent,
@@ -74,6 +76,8 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   // level page is open, so the banner is already there on the way back.
   const [newest, setNewest] = useState<Clip[] | null>(null);
   const [faces, setFaces] = useState<Faces | null>(null);
+  // Kept while a level page is open, like the list itself.
+  const [attempts, setAttempts] = useState<Record<number, number>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const notify = useNotice();
   const [reloads, setReloads] = useState(0);
@@ -107,6 +111,18 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   }, []);
 
   const front = page === null;
+
+  // After the list itself, so counting never holds it up.
+  useEffect(() => {
+    if (!front) return;
+    let current = true;
+    gdAttempts()
+      .then((found) => current && setAttempts(found))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [front, reloads]);
 
   // Going back or forward closes it.
   useEffect(() => setEntering(null), [page]);
@@ -190,10 +206,13 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const gone = summary.clips === 0 && summary.ownBest == null && summary.rating == null && !summary.youtube;
     void changeTodo(gdTodoRemove(summary.level.levelId).then(() => (gone ? onOpenPage(null) : undefined)));
   };
-  const setWorking = (levelId: number, on: boolean) =>
-    gdSetWorking(levelId, on)
-      .then(reload)
-      .catch((err) => setProblem(errorMessage(err)));
+  // Shown at once, then read again from the library.
+  const mark = (levelId: number, change: Partial<GdLevelSummary>, save: Promise<void>) => {
+    setOverview((o) => o && { ...o, levels: o.levels.map((l) => (l.level.levelId === levelId ? { ...l, ...change } : l)) });
+    return save.then(reload).catch((err) => setProblem(errorMessage(err)));
+  };
+  const setWorking = (levelId: number, on: boolean) => mark(levelId, { working: on }, gdSetWorking(levelId, on));
+  const setFavorite = (levelId: number, on: boolean) => mark(levelId, { favorite: on }, gdSetFavorite(levelId, on));
   // From the latest set: a section finishes closing a moment after its click.
   const toggleSection = (g: RunGroup) =>
     setOpened((old) => {
@@ -302,6 +321,10 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               onOpenPage={onOpenPage}
               onAdd={challenges ? undefined : () => setEntering("add")}
               onWorking={setWorking}
+              onFavorite={setFavorite}
+              wished={new Set(overview.todo.map((l) => l.level.levelId))}
+              onWish={(summary, on) => void changeTodo(on ? gdTodoAdd(summary.level) : gdTodoRemove(summary.level.levelId))}
+              attempts={attempts}
             />
           </GdColumns>
         )}
@@ -345,6 +368,13 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         hint: "Off lists it under For fun",
         on: level.working,
         onChange: (on) => setWorking(level.level.levelId, on),
+      });
+    if (level.clips > 0 || level.ownBest != null)
+      switches.push({
+        label: "Favorite",
+        hint: "Marked with a star in the level list",
+        on: level.favorite,
+        onChange: (on) => setFavorite(level.level.levelId, on),
       });
     switches.push({
       label: "Challenge",
