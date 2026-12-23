@@ -188,7 +188,13 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 .gd:has(.sel-bar) > .gd-cover.bottom { visibility: hidden; }
 
 /* New bests over time (GdTimeline.tsx) */
-.gd-graph { max-width: 900px; margin: 0 0 28px; }
+/* Closed until the attempts are clicked. */
+.gd-history { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 0.26s cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0.26s; }
+.gd-history.open { grid-template-rows: 1fr; visibility: visible; }
+.gd-history > div { min-height: 0; overflow: hidden; }
+:root[data-motion="off"] .gd-history { transition: none; }
+@media (prefers-reduced-motion: reduce) { .gd-history { transition: none; } }
+.gd-graph { max-width: 640px; padding-bottom: 28px; }
 .gd-graph h2 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
 .gd-graph-plot { position: relative; }
 .gd-graph svg { display: block; }
@@ -325,7 +331,12 @@ button.gd-match { padding: 0; background: transparent; border: none; text-align:
 /* One quiet line under the level's facts; attempts are a button that reads as text. */
 .gd-level-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; color: var(--muted); font-size: 13px; }
 .gd-level-counts > * + *::before { content: "·"; margin-right: 8px; }
-.gd-stats { padding: 2px 10px; font-size: inherit; color: var(--text); }
+.gd-stats { display: inline-flex; align-items: center; gap: 3px; padding: 0; border: 0; background: none; font-size: inherit; color: var(--text); }
+.gd-stats:hover { background: none; text-decoration: underline; }
+.gd-stats svg { color: var(--muted); transition: rotate 0.2s; }
+.gd-stats[aria-expanded="true"] svg { rotate: 90deg; }
+:root[data-motion="off"] .gd-stats svg { transition: none; }
+.gd-title-rank { margin-left: 10px; font-size: 16px; font-weight: 300; color: var(--muted); }
 .gd-maybe { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--page-accent); vertical-align: 1px; }
 .gd-settings { position: relative; }
 .gd-settings .gd-maybe { position: absolute; top: 5px; right: 5px; margin: 0; }

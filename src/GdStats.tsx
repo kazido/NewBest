@@ -21,22 +21,25 @@ export function useLevelStats(levelId: number | null, clips: number) {
 }
 
 /**
- * The attempts on a level page. A button for linking copies until one is linked,
- * then plain text: from there it is changed in the level's settings.
+ * The attempts on a level page. With a History chart (`open` is not null), a
+ * click on them shows or hides it. Copies are linked in the level's settings.
  */
-export function GdAttempts({ stats, onOpen }: { stats: GdLevelStats; onOpen: () => void }) {
+export function GdAttempts({ stats, open, onToggle }: { stats: GdLevelStats | null; open: boolean | null; onToggle: () => void }) {
+  const attempts = stats?.attempts ?? null;
   const text = [
-    stats.attempts === null ? "No attempts yet" : attemptCount(stats.attempts),
-    stats.playedMs > 0 && `${formatPlaytime(stats.playedMs)} played`,
+    attempts !== null ? attemptCount(attempts) : open === null ? "No attempts yet" : "History",
+    !!stats?.playedMs && `${formatPlaytime(stats.playedMs)} played`,
   ]
     .filter(Boolean)
     .join(" · ");
   const help = "Attempts include linked copies. Playtime is counted by the ClipDeck game mod, without pauses.";
-  if (stats.copies.length > 0) return <span title={help}>{text}</span>;
+  if (open === null) return <span title={help}>{text}</span>;
   return (
-    <button type="button" className="gd-stats" title={`${help}\nClick to link copies of this level.`} onClick={onOpen}>
+    <button type="button" className="gd-stats" aria-expanded={open} title={`${help}\nClick to ${open ? "hide" : "show"} the history.`} onClick={onToggle}>
       {text}
-      {stats.suggestions.length > 0 && <span className="gd-maybe" role="img" aria-label="Possible copies to check" />}
+      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M9 6l6 6-6 6" />
+      </svg>
     </button>
   );
 }

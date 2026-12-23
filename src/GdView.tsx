@@ -171,8 +171,8 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const level =
     typeof page === "number" ? [...(overview?.levels ?? []), ...(overview?.others ?? [])].find((l) => l.level.levelId === page) : undefined;
   const stats = useLevelStats(level ? level.level.levelId : null, level?.clips ?? 0);
-  // A new copy to check is pointed out on the settings, once copies are linked.
-  const newCopies = !!stats.stats && stats.stats.copies.length > 0 && stats.stats.suggestions.length > 0;
+  // A copy to check is pointed out on the settings, where copies are linked.
+  const newCopies = !!stats.stats && stats.stats.suggestions.length > 0;
   const onTodo = !!level && !!overview?.todo.some((l) => l.level.levelId === level.level.levelId);
   const parts = useMemo(() => (typeof page === "number" ? coveredParts(clips ?? []) : []), [clips, page]);
   const groups = useMemo(() => groupRuns(clips ?? []), [clips]);
@@ -185,6 +185,9 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   );
 
   const sectionKey = (g: RunGroup) => `${page}:${g.title}`;
+  // The History chart starts hidden; it is remembered open like the sections.
+  const historyKey = `${page}:history chart`;
+  const historyOpen = opened.has(historyKey);
   const shownIn = (g: RunGroup) => (opened.has(sectionKey(g)) ? g.all : g.best);
   const shownClips = useMemo(() => (front ? [] : groups.flatMap(shownIn)), [groups, front, opened]);
   useEffect(() => {
@@ -219,10 +222,10 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const setWorking = (levelId: number, on: boolean | null) => mark(levelId, on === null ? {} : { working: on }, gdSetWorking(levelId, on));
   const setFavorite = (levelId: number, on: boolean) => mark(levelId, { favorite: on }, gdSetFavorite(levelId, on));
   // From the latest set: a section finishes closing a moment after its click.
-  const toggleSection = (g: RunGroup) =>
+  const toggleOpened = (key: string) =>
     setOpened((old) => {
       const next = new Set(old);
-      if (!next.delete(sectionKey(g))) next.add(sectionKey(g));
+      if (!next.delete(key)) next.add(key);
       rememberedOpen = next;
       return next;
     });
@@ -412,7 +415,12 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     <div className="gd">
       <header className="gd-head">
         <div className="gd-title">
-          <h1>{page === "none" ? "No level" : (level?.level.name ?? clips?.[0]?.run?.level.name ?? "Level")}</h1>
+          <h1>
+            {page === "none" ? "No level" : (level?.level.name ?? clips?.[0]?.run?.level.name ?? "Level")}
+            {level?.level.aredlRank != null && (
+              <span className="gd-title-rank" title="Extreme demon list rank">#{level.level.aredlRank}</span>
+            )}
+          </h1>
           {level?.youtube && <GdYoutubeButton summary={level} />}
         </div>
         {level && (
@@ -424,7 +432,9 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               <BestBar percent={level.bestPercent} />
             </div>
             <div className="gd-level-counts">
-              {stats.stats && <GdAttempts stats={stats.stats} onOpen={() => setEntering("attempts")} />}
+              {(stats.stats || timeline.length > 1) && (
+                <GdAttempts stats={stats.stats} open={timeline.length > 1 ? historyOpen : null} onToggle={() => toggleOpened(historyKey)} />
+              )}
               {level.clips > 0 && <span>{plural(level.clips, "clip")}</span>}
               {level.completions > 0 && <span>{plural(level.completions, "completion")}</span>}
               {level.ownMs != null && level.ownBest !== 100 && <span>{`${level.ownBest}% ${formatDate(level.ownMs)}`}</span>}
@@ -514,14 +524,18 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         />
       )}
       {timeline.length > 1 && (
-        <GdTimeline
-          steps={timeline}
-          onOpen={(clip) => {
-            // The player's previous/next then walk the timeline.
-            onOrder(timeline.flatMap((s) => s.clip ?? []));
-            onOpenClip(clip);
-          }}
-        />
+        <div key={page} className={historyOpen ? "gd-history open" : "gd-history"}>
+          <div>
+            <GdTimeline
+              steps={timeline}
+              onOpen={(clip) => {
+                // The player's previous/next then walk the timeline.
+                onOrder(timeline.flatMap((s) => s.clip ?? []));
+                onOpenClip(clip);
+              }}
+            />
+          </div>
+        </div>
       )}
       {groups.map((g) => {
         const toggles = g.best.length < g.all.length;
@@ -531,7 +545,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             title={g.title}
             count={g.all.length}
             open={opened.has(sectionKey(g))}
-            onToggle={toggles ? () => toggleSection(g) : undefined}
+            onToggle={toggles ? () => toggleOpened(sectionKey(g)) : undefined}
           >
             {shownIn(g).map((c) => (
               <RunCard
