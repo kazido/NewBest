@@ -998,21 +998,29 @@ impl Library {
         }
         let mut conn = self.conn();
         let tx = conn.transaction()?;
-        let name = |tx: &rusqlite::Transaction| -> Result<Option<String>> {
+        // The level's name and the run as a title words it.
+        let words = |tx: &rusqlite::Transaction| -> Result<Option<(String, Option<String>)>> {
             let sql = concat!(
-                "SELECT gd_levels.level_name || ' ' || ",
+                "SELECT gd_levels.level_name, ",
                 run_label_sql!(),
                 " FROM gd_shown AS gd_runs JOIN gd_levels USING (level_id) WHERE clip_id = ?1"
             );
-            Ok(tx.query_row(sql, [clip_id], |r| r.get(0)).optional()?.flatten())
+            Ok(tx.query_row(sql, [clip_id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?)
         };
-        let before = name(&tx)?;
+        let before = words(&tx)?;
         let (start, end) = percent.unzip();
         if tx.execute("UPDATE gd_runs SET hand_start = ?2, hand_end = ?3 WHERE clip_id = ?1", params![clip_id, start, end])? == 0 {
             return Err(crate::Error::GdProgress("Set this clip's level first.".into()));
         }
-        if let (Some(before), Some(after)) = (before, name(&tx)?) {
-            tx.execute("UPDATE clips SET title = ?3 WHERE id = ?1 AND title = ?2", params![clip_id, before, after])?;
+        if let (Some((level, Some(before))), Some((_, Some(after)))) = (before, words(&tx)?) {
+            // A run on a copy is named after the copy ("Level Startpos 16-72%"),
+            // so only the percentages at the end are replaced.
+            tx.execute(
+                "UPDATE clips SET title = substr(title, 1, length(title) - length(?2)) || ?3
+                 WHERE id = ?1 AND substr(title, -length(?2) - 1) = ' ' || ?2
+                   AND instr(lower(title), lower(?4)) > 0",
+                params![clip_id, before, after, level],
+            )?;
         }
         tx.commit()?;
         Ok(())
@@ -2385,6 +2393,13 @@ mod gd_tests {
         library.set_gd_percent(id, None).unwrap();
         let run = got().run.unwrap();
         assert_eq!((run.start_percent, run.end_percent, run.by_hand, best()), (Some(0), Some(60), false, Some(60)));
+        // A stored title, as a run on a copy has, gets the new percentages too.
+        library.set_title(id, "Wave Startpos 60%").unwrap();
+        library.set_gd_percent(id, Some((16, 72))).unwrap();
+        assert_eq!(got().title, "Wave Startpos 16-72%");
+        library.set_title(id, "my best one 16-72%").unwrap();
+        library.set_gd_percent(id, None).unwrap();
+        assert_eq!(got().title, "my best one 16-72%");
         let _ = std::fs::remove_dir_all(&root);
     }
 
