@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Clip, GdLevelSummary } from "./api";
 import { GdRowPicture } from "./GdRowPicture";
-import { Segmented } from "./FilterMenu";
+import { GdTabs } from "./GdTabs";
 import { useEscapeCloses } from "./useEscapeCloses";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { DEFAULT_VIEW, difficultyTiers, isBeaten, recentLabel, shownLevels, shownTab, type LevelListView, type LevelTab } from "./gdLevelSort";
@@ -58,6 +58,11 @@ export function GdLevelList({
     setView((v) => (remembered[kept] = { ...v, ...next }));
   };
   const shown = useMemo(() => shownLevels(levels, view), [levels, view]);
+  // What each tab would list, under the same difficulty filter.
+  const tabs = useMemo(
+    () => TABS.map((t) => ({ ...t, count: shownLevels(levels, { ...view, tab: t.key, search: "" }).length })),
+    [levels, view],
+  );
   const byLevel = useMemo(() => {
     const map = new Map<number, Clip[]>();
     for (const clip of clips) {
@@ -83,6 +88,7 @@ export function GdLevelList({
   return (
     <section className="gd-list" aria-label={challenges ? "Challenges" : "Levels"}>
       <div className="gd-list-tools">
+        <GdTabs tabs={tabs} value={view.search.trim() ? "all" : shownTab(levels, view)} onChange={(tab) => change({ tab, search: "" })} />
         <input type="search" placeholder={challenges ? "Search challenges or creators" : "Search levels or creators"} value={view.search} onChange={(e) => change({ search: e.target.value })} />
         <FilterButton view={view} change={change} active={active} tiers={difficultyTiers(levels)} faces={faces} />
         <button
@@ -105,8 +111,6 @@ export function GdLevelList({
           Challenges
         </button>
       </div>
-
-      <Segmented label="Show" options={TABS} value={view.search.trim() ? "all" : shownTab(levels, view)} onChange={(tab) => change({ tab, search: "" })} />
 
       {shown.slice(0, rows).map((summary) => {
         const { level, completions, bestPercent, working } = summary;

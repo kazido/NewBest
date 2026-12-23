@@ -6,7 +6,7 @@ import { Difficulty, type Faces } from "./GdDifficulty";
 /** Pointer travel before a press on a row becomes a drag. */
 const SLOP = 5;
 
-/** The levels to beat next. Drag a row (or Alt and the arrow keys) to reorder. */
+/** The wish list: levels you hope to beat. Drag a row (or Alt and the arrow keys) to reorder. */
 export function GdTodoList({
   levels,
   faces,
