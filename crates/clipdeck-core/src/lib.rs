@@ -4,6 +4,7 @@
 //! tested on its own with `cargo test`.
 
 pub mod aredl;
+mod auto_tags;
 pub mod db;
 pub mod error;
 pub mod games;

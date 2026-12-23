@@ -51,9 +51,6 @@
 .volume { width: 90px; }
 .player-side { background: var(--panel); border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; user-select: text; }
 .player-side .file-name { margin: 0 0 12px; font-size: 12px; overflow-wrap: break-word; }
-.details-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 16px; }
-.details-heading h3 { margin: 0; }
-.details-heading .link { font-size: 12px; }
 .player-side dl { margin: 0; }
 
 .game-tag { padding: 2px 8px; border-radius: var(--radius); background: rgb(var(--accent-rgb) / 0.18); color: var(--accent-text); font-size: 12px; white-space: nowrap; cursor: pointer; border: none; }
@@ -104,10 +101,7 @@
 .game-pop { position: absolute; left: 0; top: calc(100% + 8px); z-index: 61; width: 320px; max-height: 60vh; overflow-y: auto; padding: 12px; display: grid; gap: 10px; background: var(--pop); border: 1px solid var(--pop-border); border-radius: var(--radius-lg); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); }
 .game-pop input { width: 100%; }
 
-.tag-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.tag-chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 9px; border-radius: var(--radius); background: var(--panel-2); border: 1px solid var(--border); font-size: 12px; white-space: nowrap; }
-.tag-chip button { padding: 0 5px; border: none; background: transparent; color: var(--muted); font-size: 14px; line-height: 1; }
-.tag-chip button:hover { color: var(--text); }
+.tag-chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 9px; border-radius: var(--radius); background: var(--panel-2); border: 1px solid var(--border); font-size: 12px; white-space: nowrap; }
 .trim-panel { display: grid; gap: 8px; padding: 10px 0 12px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
 .trim-track { position: relative; height: 44px; background: var(--panel-2); border-radius: var(--radius); touch-action: none; user-select: none; }
 .strip-frames { position: absolute; inset: 0; display: flex; overflow: hidden; border-radius: var(--radius); pointer-events: none; }
@@ -136,29 +130,14 @@
 
 .tag-game-icon { width: 16px; height: 16px; border-radius: var(--radius); vertical-align: -3px; margin-right: 6px; }
 
-/* Notes, tags manager */
+/* Notes */
 
 .notes-count { text-align: right; margin-top: 2px; }
-.tag-manager { width: min(560px, 92vw); max-height: 80vh; overflow-y: auto; }
-.tag-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
-.tag-list li { padding: 8px 0; border-top: 1px solid var(--border); }
-.tag-list li:first-child { border-top: none; }
-.tag-line { display: flex; align-items: center; gap: 10px; }
-.tag-swatch { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid var(--border); flex: none; }
-.tag-name { padding: 2px 10px; border-radius: var(--radius-lg); border: 1px solid var(--border); font-weight: 600; font-size: 13px; }
-.palette { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0 2px 32px; }
-.swatch { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid transparent; }
-.swatch.on { border-color: var(--text); }
-.confirm-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 0 2px 32px; font-size: 13px; }
-
 .file-path { display: block; width: 100%; text-align: left; border: none; background: transparent; padding: 0; margin: 2px 0 8px; color: var(--muted); font-size: 11px; word-break: break-all; user-select: text; }
 .file-path:hover { color: var(--accent-text); text-decoration: underline; }
 
 /* A small close button at the top right of the viewer, away from the window's own close button */
 .viewer-close { margin-left: 8px; padding: 4px 10px; font-size: 14px; line-height: 1; }
-
-.tag-create { display: flex; gap: 8px; margin: 10px 0; }
-.tag-create input { flex: 1; min-width: 0; }
 
 .trim-extra { position: absolute; inset-block: 0; background: repeating-linear-gradient(135deg, var(--media-gold) 0 2px, transparent 2px 6px); opacity: .65; }
 .trim-handle:focus-visible { outline: 2px solid var(--media-gold); outline-offset: 2px; }

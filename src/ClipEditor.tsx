@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { useGameIcons } from "./GameIcons";
-import { tagStyle, useTagColors } from "./TagColors";
-import { errorMessage, listGames, listTags, renameClip, setClipGame, setClipTags, type Clip } from "./api";
+import { tagStyle } from "./tags";
+import { errorMessage, listGames, renameClip, setClipGame, type Clip } from "./api";
 import { clipName } from "./format";
 import { keepInWindow } from "./keepInWindow";
 
 /** The clip's name and game in the player's header, with a small editor. */
-export function ClipEditor({ clip, onChange, onManageTags }: { clip: Clip; onChange: (clip: Clip) => void; onManageTags?: () => void }) {
+export function ClipEditor({ clip, onChange }: { clip: Clip; onChange: (clip: Clip) => void }) {
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState("");
   useEffect(() => {
@@ -57,7 +57,11 @@ export function ClipEditor({ clip, onChange, onManageTags }: { clip: Clip; onCha
       )}
       <div className="head-chips">
         <GamePicker clip={clip} onChange={onChange} />
-        <TagsEditor clip={clip} onChange={onChange} onManage={onManageTags} />
+        {clip.tags.map((t) => (
+          <span key={t} className="tag-chip" style={tagStyle(t)}>
+            {t}
+          </span>
+        ))}
       </div>
     </>
   );
@@ -118,92 +122,6 @@ function GamePicker({ clip, onChange }: { clip: Clip; onChange: (clip: Clip) => 
                 Remove game
               </button>
             )}
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-/** The clip's tags as small labels. Picking or removing one saves straight away. */
-function TagsEditor({ clip, onChange, onManage }: { clip: Clip; onChange: (clip: Clip) => void; onManage?: () => void }) {
-  const tagColors = useTagColors();
-  const [open, setOpen] = useState(false);
-  const [all, setAll] = useState<string[]>([]);
-  const [text, setText] = useState("");
-
-  async function save(tags: string[]) {
-    try {
-      onChange(await setClipTags(clip.id, tags));
-    } catch (e) {
-      alert(errorMessage(e));
-    }
-  }
-  const has = (t: string) => clip.tags.some((x) => x.toLowerCase() === t.toLowerCase());
-  const toggle = (t: string) => save(has(t) ? clip.tags.filter((x) => x.toLowerCase() !== t.toLowerCase()) : [...clip.tags, t]);
-
-  return (
-    <div className="game-picker">
-      <div className="tag-row">
-        {clip.tags.map((t) => (
-          <span key={t} className="tag-chip" style={tagStyle(tagColors.color(t))}>
-            {t}
-            <button onClick={() => toggle(t)} aria-label={`Remove tag ${t}`} title="Remove tag">
-              ×
-            </button>
-          </span>
-        ))}
-        <button
-          className="game-tag empty"
-          onClick={() => {
-            if (open) return setOpen(false);
-            setText("");
-            listTags().then(setAll).catch(() => {});
-            setOpen(true);
-          }}
-          title="Add a tag"
-        >
-          + Tag
-        </button>
-      </div>
-      {open && (
-        <>
-          <div className="filter-back" onMouseDown={() => setOpen(false)} />
-          <div className="game-pop" ref={keepInWindow} onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), setOpen(false))}>
-            <input
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && text.trim()) {
-                  if (!has(text.trim())) toggle(text.trim());
-                  setText("");
-                }
-              }}
-              placeholder="Type a new tag and press Enter"
-              autoFocus
-            />
-            <div className="game-chips">
-              {all.map((t) => (
-                <button
-                  key={t}
-                  className={has(t) ? "chip on" : "chip"}
-                  style={tagStyle(tagColors.color(t))}
-                  onClick={() => toggle(t)}
-                >
-                  {t}
-                </button>
-              ))}
-              {onManage && (
-                <button
-                  className="chip"
-                  title="Edit tags (colors, rename, delete)"
-                  aria-label="Edit tags"
-                  onClick={() => { setOpen(false); onManage(); }}
-                >
-                  ⋯
-                </button>
-              )}
-            </div>
           </div>
         </>
       )}

@@ -56,6 +56,7 @@ export interface Clip {
   status: ClipStatus;
   game: string | null;
   favorite: boolean;
+  /** Worked out from the run. */
   tags: string[];
   reviewed: boolean;
   notes: string;
@@ -240,23 +241,29 @@ export const gdSearch = (query: string) => invoke<{ levels: GdLevel[]; archive: 
 export const gdConfirmLevel = (nameOnlyId: number, level: GdLevel) => invoke<void>("gd_confirm_level", { nameOnlyId, level });
 /** Put clips under another level. `remember` when theirs is a copy of it, so it keeps going there. */
 export const gdSetLevel = (clipIds: number[], level: GdLevel, remember: boolean) =>
-  invoke<number>("gd_set_level", { clipIds, level, remember });
+  retagging(invoke<number>("gd_set_level", { clipIds, level, remember }));
 export const gdSetWorking = (levelId: number, on: boolean) => invoke<void>("gd_set_working", { levelId, on });
 export const gdSetChallenge = (levelId: number, on: boolean) => invoke<void>("gd_set_challenge", { levelId, on });
+/** Changing a run can change the tags of other clips of its level, so the lists reload. */
+const retagging = <T>(change: Promise<T>) =>
+  change.then((result) => {
+    window.dispatchEvent(new Event("tags-changed"));
+    return result;
+  });
 /** `percent` is [from, to]; null goes back to the automatic one. */
 export const gdSetPercent = (clipId: number, percent: [number, number] | null) =>
-  invoke<void>("gd_set_percent", { clipId, percent });
+  retagging(invoke<void>("gd_set_percent", { clipId, percent }));
 export const gdSetProgress = (level: GdLevel, best: number, dateMs: number | null) =>
-  invoke<void>("gd_set_progress", { level, best, dateMs });
+  retagging(invoke<void>("gd_set_progress", { level, best, dateMs }));
 export const gdTodoAdd = (level: GdLevel) => invoke<void>("gd_todo_add", { level });
 export const gdTodoRemove = (levelId: number) => invoke<void>("gd_todo_remove", { levelId });
 export const gdTodoOrder = (levelIds: number[]) => invoke<void>("gd_todo_order", { levelIds });
 export const gdSetRating = (levelId: number, rating: number | null) => invoke<void>("gd_set_rating", { levelId, rating });
 export const gdSetYoutube = (levelId: number, url: string) => invoke<void>("gd_set_youtube", { levelId, url });
 export const gdOpenYoutube = (levelId: number) => invoke<void>("gd_open_youtube", { levelId });
-export const gdClearProgress = (levelId: number) => invoke<void>("gd_clear_progress", { levelId });
+export const gdClearProgress = (levelId: number) => retagging(invoke<void>("gd_clear_progress", { levelId }));
 export const gdSetBeatenDate = (levelId: number, date: string | null) =>
-  invoke<void>("gd_set_beaten_date", { levelId, date });
+  retagging(invoke<void>("gd_set_beaten_date", { levelId, date }));
 export const gdAddVideo = (link: GdLink, file: string | null) => invoke<void>("gd_add_video", { link, file });
 export async function pickVideoFile(): Promise<string | null> {
   const picked = await open({
@@ -287,7 +294,7 @@ export interface GdLevelStats {
 export const gdLevelStats = (levelId: number) => invoke<GdLevelStats>("gd_level_stats", { levelId });
 export const gdSetCopy = (levelId: number, copy: GdCopy, linked: boolean) => invoke<void>("gd_set_copy", { levelId, copy, linked });
 export const gdSetAttempts = (levelId: number, total: number | null) => invoke<void>("gd_set_attempts", { levelId, total });
-export const gdSetNoclip = (clipIds: number[], on: boolean) => invoke<void>("gd_set_noclip", { clipIds, on });
+export const gdSetNoclip = (clipIds: number[], on: boolean) => retagging(invoke<void>("gd_set_noclip", { clipIds, on }));
 export const gdLinkClips = (links: GdLink[]) => invoke<number>("gd_link_clips", { links });
 export const getSettings = () => invoke<Settings>("get_settings");
 export const setSourceDir = (path: string) => invoke<void>("set_source_dir", { path });
@@ -311,18 +318,6 @@ export interface AudioLevels {
 export const clipAudioLevels = (id: number) => invoke<AudioLevels>("clip_audio_levels", { id });
 export const deleteClips = (ids: number[], permanent = false) =>
   invoke<number[]>("delete_clips", { ids, permanent });
-export const setClipTags = (id: number, tags: string[]) => invoke<Clip>("set_clip_tags", { id, tags });
-export interface TagInfo {
-  name: string;
-  color: string | null;
-  clips: number;
-}
-export const createTag = (name: string) => invoke<void>("create_tag", { name });
-export const listTagInfos = () => invoke<TagInfo[]>("list_tag_infos");
-export const setTagColor = (name: string, color: string | null) => invoke<void>("set_tag_color", { name, color });
-export const renameTag = (old: string, newName: string) => invoke<void>("rename_tag", { old, new: newName });
-export const deleteTag = (name: string) => invoke<void>("delete_tag", { name });
-export const listTags = () => invoke<string[]>("list_tags");
 export interface Filmstrip {
   /** One picture per page, each holding `framesPerPage` tiny frames. */
   pagePaths: string[];

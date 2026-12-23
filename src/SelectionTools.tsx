@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useNotice } from "./Notice";
 import * as mpv from "./mpv";
-import { ConfirmDelete, GameDialog, SelectionBar, TagDialog } from "./BulkActions";
-import { deleteClips, errorMessage, getClip, setClipGame, setClipTags, type Clip } from "./api";
+import { ConfirmDelete, GameDialog, SelectionBar } from "./BulkActions";
+import { deleteClips, errorMessage, getClip, setClipGame, type Clip } from "./api";
 import { GdSetLevelDialog } from "./GdSetLevelDialog";
 import { GdSetPercentDialog } from "./GdSetPercentDialog";
 import { isGdClip } from "./gdLevelMatch";
@@ -25,7 +25,6 @@ export function SelectionTools({
 }) {
   const { selected, setSelected, chosen, drag, chooseAndMove, toDelete, setToDelete, toLevel, setToLevel, toPercent, setToPercent, favoriteSelected, markNoclip } = tools;
   const [pickingGame, setPickingGame] = useState(false);
-  const [pickingTags, setPickingTags] = useState(false);
   const notify = useNotice();
 
   async function remove(clips: Clip[], force?: boolean) {
@@ -57,7 +56,6 @@ export function SelectionTools({
           onNoclip={chosen.some((c) => c.run) ? () => markNoclip(chosen) : undefined}
           noclip={chosen.every((c) => !c.run || c.run.noclip)}
           onMove={() => chooseAndMove(chosen)}
-          onTags={() => setPickingTags(true)}
           onDelete={() => setToDelete(chosen)}
           onClear={() => setSelected(new Set())}
         />
@@ -98,20 +96,6 @@ export function SelectionTools({
         <div className="drag-ghost" style={{ left: drag.x + 14, top: drag.y + 14 }}>
           {drag.count === 1 ? "Move 1 clip" : `Move ${drag.count} clips`}
         </div>
-      )}
-      {pickingTags && (
-        <TagDialog
-          count={chosen.length}
-          onCancel={() => setPickingTags(false)}
-          onSave={async (added) => {
-            for (const clip of chosen) {
-              const merged = [...clip.tags];
-              for (const t of added) if (!merged.some((x) => x.toLowerCase() === t.toLowerCase())) merged.push(t);
-              if (merged.length !== clip.tags.length) onClipChange(await setClipTags(clip.id, merged));
-            }
-            setPickingTags(false);
-          }}
-        />
       )}
       {pickingGame && (
         <GameDialog

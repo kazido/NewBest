@@ -115,18 +115,17 @@ type Decision = "keep" | "delete" | "skip" | null;
 interface Snapshot {
   title: string;
   game: string | null;
-  tags: string;
   size: number;
   favorite: boolean;
 }
 
-const snapshot = (c: Clip): Snapshot => ({ title: c.title, game: c.game, tags: c.tags.join("\u0001"), size: c.sizeBytes, favorite: c.favorite });
+const snapshot = (c: Clip): Snapshot => ({ title: c.title, game: c.game, size: c.sizeBytes, favorite: c.favorite });
 
-/** Has the clip been renamed, tagged, given a game or trimmed since the round began? */
+/** Has the clip been renamed, given a game or trimmed since the round began? */
 function touched(now: Clip, before: Snapshot | undefined): boolean {
   if (!before) return false;
   const s = snapshot(now);
-  return s.title !== before.title || s.game !== before.game || s.tags !== before.tags || s.size !== before.size || s.favorite !== before.favorite;
+  return s.title !== before.title || s.game !== before.game || s.size !== before.size || s.favorite !== before.favorite;
 }
 
 function readNoNudge(): boolean {
@@ -497,7 +496,7 @@ export function CleanupView({
             <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
               <h2>Keep it as it is?</h2>
               <p className="muted small">
-                You haven't trimmed, renamed or tagged this clip. You can still do that, or keep it anyway.
+                You haven't trimmed or renamed this clip. You can still do that, or keep it anyway.
               </p>
               <label className="trim-mode">
                 <input type="checkbox" checked={dontAsk} onChange={(e) => setDontAsk(e.target.checked)} />
@@ -655,7 +654,7 @@ function CleanupPreview({ sample }: { sample: Clip | null }) {
         style={sample?.thumbPath ? { backgroundImage: `linear-gradient(rgba(0,0,0,0.25), rgba(0,0,0,0.55)), url("${fileUrl(sample.thumbPath)}")` } : undefined}
       >
         <div className="mock-title">{sample?.title ?? "Funny moment"}</div>
-        <div className="mock-caption c1">Watch it. Rename, tag or trim it if you like.</div>
+        <div className="mock-caption c1">Watch it. Rename or trim it if you like.</div>
         <div className="mock-caption c2">Not a keeper? Delete. It only goes to the Recycle Bin when you finish, so Back can undo it.</div>
         <div className="mock-caption c3">A good one? Keep it and it won't come up again.</div>
       </div>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMenu } from "./ContextMenu";
-import { deleteClips, errorMessage, revealInFolder, createTag, setClipNotes, gdSetNoclip, getClip, hasPickedThumbnail, setClipThumbnail, type Clip } from "./api";
+import { deleteClips, errorMessage, revealInFolder, setClipNotes, gdSetNoclip, getClip, hasPickedThumbnail, setClipThumbnail, type Clip } from "./api";
 import { GdSetLevelDialog } from "./GdSetLevelDialog";
 import { GdSetPercentDialog } from "./GdSetPercentDialog";
 import { isGdClip } from "./gdLevelMatch";
@@ -8,7 +8,6 @@ import { useCopyClips, useNotice } from "./Notice";
 import { ConfirmDelete } from "./BulkActions";
 import { BigFrame } from "./FramePreview";
 import { ClipEditor } from "./ClipEditor";
-import { TagManager } from "./TagManager";
 import { Visualizer } from "./Visualizer";
 import { TrimPanel, effectiveStart } from "./TrimPanel";
 import { SharePanel } from "./SharePanel";
@@ -53,22 +52,9 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
     setChangingLevel(false);
     setSettingPercent(false);
   }, [clip.id]);
-  const [newTag, setNewTag] = useState("");
-  const makeTag = () => {
-    const name = newTag.trim();
-    if (!name) return;
-    createTag(name)
-      .then(() => {
-        setNewTag("");
-        window.dispatchEvent(new Event("tags-changed"));
-        notify(`Tag "${name}" created. Add it to a clip with + Tag.`);
-      })
-      .catch((e) => notify(errorMessage(e), "bad"));
-  };
   const [shareOpen, setShareOpen] = useState(false);
   // The clip a delete confirmation is about, fixed when it opens.
   const [confirmDelete, setConfirmDelete] = useState<Clip | null>(null);
-  const [managingTags, setManagingTags] = useState(false);
   const notify = useNotice();
   const copyClips = useCopyClips();
   const showMenu = useMenu();
@@ -123,7 +109,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
           <button onClick={onClose} title="Back (Esc)">
             ← Back
           </button>
-          <ClipEditor clip={clip} onChange={onChange} onManageTags={() => setManagingTags(true)} />
+          <ClipEditor clip={clip} onChange={onChange} />
           <div className="head-actions">
           <button className="head-icon" onClick={useFrame} title="Use the frame on screen as the thumbnail" aria-label="Use this frame as thumbnail">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -155,7 +141,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
               className={showDetails ? "head-icon on" : "head-icon"}
               onClick={() => (showDetails ? closeDetails() : setShowDetails(true))}
               aria-expanded={showDetails}
-              title="Details, notes and tags"
+              title="Details and notes"
               aria-label="Details"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -221,34 +207,6 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
                   />
                   <div className="notes-count muted small">
                     {notes.length} / {NOTES_MAX}
-                  </div>
-                  <div className="details-heading">
-                    <h3>Tags</h3>
-                    <button
-                      className="link"
-                      title="Edit tags (colors, rename, delete)"
-                      onClick={() => {
-                        closeDetails();
-                        setManagingTags(true);
-                      }}
-                    >
-                      Manage…
-                    </button>
-                  </div>
-                  <div className="tag-create">
-                    <input
-                      value={newTag}
-                      onChange={(e) => setNewTag(e.target.value)}
-                      onKeyDown={(e) => {
-                        e.stopPropagation();
-                        if (e.key === "Enter") makeTag();
-                      }}
-                      placeholder="New tag name"
-                      aria-label="New tag name"
-                    />
-                    <button disabled={!newTag.trim()} onClick={makeTag}>
-                      Create tag
-                    </button>
                   </div>
                 </aside>
               </>
@@ -429,15 +387,6 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
         </div>
       </div>
 
-      {managingTags && (
-        <TagManager
-          onClose={() => setManagingTags(false)}
-          onRenamed={(from, to) =>
-            onChange({ ...clip, tags: [...new Set(clip.tags.map((t) => (t.toLowerCase() === from.toLowerCase() ? to : t)))] })
-          }
-          onDeleted={(gone) => onChange({ ...clip, tags: clip.tags.filter((t) => t.toLowerCase() !== gone.toLowerCase()) })}
-        />
-      )}
       {confirmDelete && onDeleted && (
         <ConfirmDelete
           clips={[confirmDelete]}

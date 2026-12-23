@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { gameColor } from "./format";
 import { useGameIcons } from "./GameIcons";
-import { useTagColors } from "./TagColors";
+import { tagColor } from "./tags";
 import { type ClipQuery, type SortKey } from "./api";
 import type { Filters, GroupBy } from "./Library";
 
@@ -163,7 +163,6 @@ function GamePicker({
   /** The list holds tags rather than games, so dots use the tag colors. */
   isTags?: boolean;
 }) {
-  const tagColors = useTagColors();
   const [search, setSearch] = useState("");
   const icons = useGameIcons();
   const label = (g: string) => g;
@@ -189,7 +188,7 @@ function GamePicker({
         {options.map((g) => (
           <label key={g}>
             <input type="checkbox" checked={selected.includes(g)} onChange={() => onToggle(g)} />
-            {!isTags && icons.icon(g) ? <img className="game-dot-icon" src={icons.icon(g)} alt="" /> : <i className="game-dot" style={{ background: (isTags && tagColors.color(g)) || gameColor(g) }} />}
+            {!isTags && icons.icon(g) ? <img className="game-dot-icon" src={icons.icon(g)} alt="" /> : <i className="game-dot" style={{ background: (isTags && tagColor(g)) || gameColor(g) }} />}
             {label(g)}
           </label>
         ))}

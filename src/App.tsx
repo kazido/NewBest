@@ -31,7 +31,6 @@ import { DEFAULT_FILTERS, type Filters } from "./Library";
 import { MenuProvider } from "./ContextMenu";
 import { GameIconProvider } from "./GameIcons";
 import { SideRail } from "./SideRail";
-import { TagColorProvider } from "./TagColors";
 import { NoticeProvider } from "./Notice";
 import { StorageView } from "./StorageView";
 import { CleanupView } from "./CleanupView";
@@ -207,7 +206,7 @@ export default function App() {
     setLoading(true);
   }, []);
 
-  // Tags renamed or deleted in the tag manager change what clips show.
+  // A changed run can change the tags of other clips of its level.
   useEffect(() => {
     const onTags = () => refresh();
     window.addEventListener("tags-changed", onTags);
@@ -386,7 +385,7 @@ export default function App() {
 
   return (
     <GameIconProvider>
-    <TagColorProvider>
+    <>
     <NoticeProvider>
     <ThemeFX theme={theme} motion={motion} paused={inPlayer || cleanupPlaying} quality={fxQuality} onSlow={setFxQuality} />
     <MenuProvider>
@@ -533,7 +532,7 @@ export default function App() {
     </div>
     </MenuProvider>
     </NoticeProvider>
-    </TagColorProvider>
+    </>
     </GameIconProvider>
   );
 }

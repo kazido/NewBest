@@ -8,6 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
+use crate::auto_tags::dated_sql;
 use crate::media::ClipInfo;
 use crate::{db, Result};
 
@@ -136,7 +137,7 @@ pub struct Clip {
     pub game: Option<String>,
     /// Starred by the user; favourites are shown first.
     pub favorite: bool,
-    /// Labels the user added, sorted by name.
+    /// Worked out from the run; see `auto_tags`.
     pub tags: Vec<String>,
     /// Already looked at in a cleanup round (and kept).
     pub reviewed: bool,
@@ -148,6 +149,18 @@ pub struct Clip {
 
 /// Setting: when the demon list was last saved.
 const AREDL_FETCHED_MS: &str = "aredl_fetched_ms";
+
+/// SQL for a `clips` row that cleanup may offer as far as tags go. Tags added
+/// by hand before tags became automatic are hidden but still protect a clip
+/// ("Run" and "Completion" on a run were ClipDeck's own).
+macro_rules! untouched_sql {
+    () => {
+        "NOT EXISTS (SELECT 1 FROM clip_tags ct JOIN tags t ON t.id = ct.tag_id
+             WHERE ct.clip_id = clips.id
+               AND NOT (t.name IN ('Run', 'Completion') AND EXISTS (SELECT 1 FROM gd_runs r WHERE r.clip_id = ct.clip_id)))
+         AND NOT EXISTS (SELECT 1 FROM auto_tags a WHERE a.clip_id = clips.id AND a.tag = 'Completion')"
+    };
+}
 
 /// SQL for a level's demon-list rank. The list can hold a solo and a two-player
 /// entry for one level ID; clips don't say which, so solo wins.
@@ -333,15 +346,6 @@ pub struct Folder {
 
 /// The longest a clip's note may be, in characters.
 pub const MAX_NOTE_CHARS: usize = 500;
-
-/// A tag, its color and how many clips use it.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TagInfo {
-    pub name: String,
-    pub color: Option<String>,
-    pub clips: i64,
-}
 
 /// A program that is tied to a game.
 #[derive(Debug, Clone, Serialize)]
@@ -607,8 +611,7 @@ impl Library {
              WHERE status != 'missing' AND pending_delete = 0
                AND (?1 IS NULL OR title LIKE ?1 ESCAPE '\\' OR file_name LIKE ?1 ESCAPE '\\'
                     OR notes LIKE ?1 ESCAPE '\\'
-                    OR EXISTS (SELECT 1 FROM clip_tags ct JOIN tags t ON t.id = ct.tag_id
-                               WHERE ct.clip_id = clips.id AND t.name LIKE ?1 ESCAPE '\\'))
+                    OR EXISTS (SELECT 1 FROM auto_tags a WHERE a.clip_id = clips.id AND a.tag LIKE ?1 ESCAPE '\\'))
                AND (?2 IS NULL OR (
                     substr(path, 1, length(?2)) = ?2
                     AND (?3 OR instr(substr(path, length(?2) + 1), ?4) = 0)))
@@ -748,11 +751,7 @@ impl Library {
     pub fn gd_overview(&self) -> Result<GdOverview> {
         let conn = self.conn();
         let live = "c.status != 'missing' AND c.pending_delete = 0";
-        // Whether a clip's date is when it was recorded: the mod saw the run, or
-        // the clip was indexed within a day of its file being made. An old video
-        // brought in later carries whatever date its file happens to have.
-        let dated = "(r.attempt IS NOT NULL OR (c.imported_at_ms - c.created_at_ms < 86400000
-                      AND c.created_at_ms - c.file_mtime_ms < 86400000))";
+        let dated = dated_sql!();
         let mut stmt = conn.prepare(&format!(
             "SELECT l.level_id, l.level_name, l.creator, l.stars, l.level_length, l.difficulty,
                     COUNT(c.id),
@@ -958,28 +957,19 @@ impl Library {
         Ok(target.level_id)
     }
 
-    /// Mark or unmark runs as made with noclip, and retag them to match.
+    /// Mark or unmark runs as made with noclip.
     pub fn set_gd_noclip(&self, clip_ids: &[i64], on: bool) -> Result<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         for &clip in clip_ids {
-            if tx.execute("UPDATE gd_runs SET noclip = ?2 WHERE clip_id = ?1", params![clip, on])? == 0 {
-                continue;
-            }
-            tx.execute(
-                "DELETE FROM clip_tags WHERE clip_id = ?1
-                 AND tag_id IN (SELECT id FROM tags WHERE name IN ('Completion', ?2))
-                 AND EXISTS (SELECT 1 FROM gd_shown WHERE clip_id = ?1 AND end_percent IS NOT NULL)",
-                params![clip, RUN_TAG],
-            )?;
-            tag_gd_run(&tx, clip)?;
+            tx.execute("UPDATE gd_runs SET noclip = ?2 WHERE clip_id = ?1", params![clip, on])?;
         }
         tx.commit()?;
         Ok(())
     }
 
     /// Set the part of its level a run shows by hand, or with None go back to
-    /// what was read automatically. Retags it, and renames a clip still named
+    /// what was read automatically. Renames a clip still named
     /// after its run.
     pub fn set_gd_percent(&self, clip_id: i64, percent: Option<(i64, i64)>) -> Result<()> {
         if percent.is_some_and(|(start, end)| start < 0 || end > 100 || start >= end) {
@@ -1000,14 +990,6 @@ impl Library {
         if tx.execute("UPDATE gd_runs SET hand_start = ?2, hand_end = ?3 WHERE clip_id = ?1", params![clip_id, start, end])? == 0 {
             return Err(crate::Error::GdProgress("Set this clip's level first.".into()));
         }
-        // Only the tags a percentage gave it: without one before, any there are the player's.
-        if before.is_some() {
-            tx.execute(
-                "DELETE FROM clip_tags WHERE clip_id = ?1 AND tag_id IN (SELECT id FROM tags WHERE name IN ('Completion', ?2))",
-                params![clip_id, RUN_TAG],
-            )?;
-        }
-        tag_gd_run(&tx, clip_id)?;
         if let (Some(before), Some(after)) = (before, name(&tx)?) {
             tx.execute("UPDATE clips SET title = ?3 WHERE id = ?1 AND title = ?2", params![clip_id, before, after])?;
         }
@@ -1082,27 +1064,6 @@ impl Library {
         set_challenge(&tx, level_id, on)?;
         tx.commit()?;
         Ok(())
-    }
-
-    /// Tag the runs linked before ClipDeck tagged them. Only ever once, so a
-    /// tag the player removes stays removed.
-    pub fn tag_old_gd_runs(&self) -> Result<()> {
-        if self.setting("gd_runs_tagged")?.is_some() {
-            return Ok(());
-        }
-        {
-            let mut conn = self.conn();
-            let tx = conn.transaction()?;
-            let runs = tx
-                .prepare("SELECT clip_id FROM gd_runs")?
-                .query_map([], |row| row.get(0))?
-                .collect::<rusqlite::Result<Vec<i64>>>()?;
-            for clip_id in runs {
-                tag_gd_run(&tx, clip_id)?;
-            }
-            tx.commit()?;
-        }
-        self.set_setting("gd_runs_tagged", "1")
     }
 
     /// Link a clip to a level (adding or updating the level) and record a run
@@ -1195,40 +1156,13 @@ impl Library {
         Ok(())
     }
 
-    /// Replace a clip's tags. Blank names are ignored and names are matched
-    /// without regard to case.
-    pub fn set_tags(&self, id: i64, tags: &[String]) -> Result<()> {
-        let mut conn = self.conn();
-        let tx = conn.transaction()?;
-        tx.execute("DELETE FROM clip_tags WHERE clip_id = ?1", [id])?;
-        for tag in tags.iter().map(|t| t.trim()).filter(|t| !t.is_empty()) {
-            tx.execute("INSERT OR IGNORE INTO tags (name) VALUES (?1)", [tag])?;
-            tx.execute(
-                "INSERT OR IGNORE INTO clip_tags (clip_id, tag_id)
-                 SELECT ?1, id FROM tags WHERE name = ?2",
-                params![id, tag],
-            )?;
-        }
-        tx.commit()?;
+    /// Give a copy of a clip the hidden hand-added tags of the original.
+    pub(crate) fn copy_hand_tags(&self, from: i64, to: i64) -> Result<()> {
+        self.conn().execute(
+            "INSERT OR IGNORE INTO clip_tags (clip_id, tag_id) SELECT ?2, tag_id FROM clip_tags WHERE clip_id = ?1",
+            params![from, to],
+        )?;
         Ok(())
-    }
-
-    /// Make a tag that no clip has yet. It stays until it is deleted. An existing tag is left alone.
-    pub fn create_tag(&self, name: &str) -> Result<()> {
-        let name = name.trim();
-        if name.is_empty() {
-            return Ok(());
-        }
-        self.conn().execute("INSERT OR IGNORE INTO tags (name) VALUES (?1)", [name])?;
-        Ok(())
-    }
-
-    /// Every tag, sorted (including ones no clip uses).
-    pub fn tags(&self) -> Result<Vec<String>> {
-        let conn = self.conn();
-        let mut stmt = conn.prepare("SELECT name FROM tags ORDER BY name COLLATE NOCASE")?;
-        let tags = stmt.query_map([], |row| row.get(0))?.collect::<std::result::Result<Vec<String>, _>>()?;
-        Ok(tags)
     }
 
     pub fn set_reviewed(&self, id: i64, reviewed: bool) -> Result<()> {
@@ -1243,8 +1177,8 @@ impl Library {
         Ok(())
     }
 
-    /// How many clips a cleanup round can still pick from: not starred, not reviewed, no tags (other than "Run")
-    /// (a tagged clip has already been looked at).
+    /// How many clips a cleanup round can still pick from: not starred, not reviewed, not a
+    /// completion, and no tag from before tags were automatic.
     pub fn cleanup_remaining(&self) -> Result<usize> {
         self.cleanup_remaining_older(None)
     }
@@ -1252,12 +1186,10 @@ impl Library {
     /// Like `cleanup_remaining`, but only clips recorded more than `days` days ago.
     pub fn cleanup_remaining_older(&self, days: Option<u32>) -> Result<usize> {
         let n: i64 = self.conn().query_row(
-            "SELECT COUNT(*) FROM clips
+            concat!("SELECT COUNT(*) FROM clips
              WHERE status != 'missing' AND pending_delete = 0 AND favorite = 0 AND reviewed = 0
-               AND NOT EXISTS (SELECT 1 FROM clip_tags ct JOIN tags t ON t.id = ct.tag_id
-                   WHERE ct.clip_id = clips.id
-                     AND NOT (t.name = 'Run' AND EXISTS (SELECT 1 FROM gd_runs r WHERE r.clip_id = ct.clip_id)))
-               AND (?1 IS NULL OR created_at_ms < ?1)",
+               AND ", untouched_sql!(), "
+               AND (?1 IS NULL OR created_at_ms < ?1)"),
             [days.map(cutoff_ms)],
             |row| row.get(0),
         )?;
@@ -1267,12 +1199,10 @@ impl Library {
     /// How many clips a cleanup round can pick from, and how many bytes they take up.
     pub fn cleanup_pool(&self, days: Option<u32>) -> Result<(usize, i64)> {
         let (n, bytes): (i64, i64) = self.conn().query_row(
-            "SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) FROM clips
+            concat!("SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) FROM clips
              WHERE status != 'missing' AND pending_delete = 0 AND favorite = 0 AND reviewed = 0
-               AND NOT EXISTS (SELECT 1 FROM clip_tags ct JOIN tags t ON t.id = ct.tag_id
-                   WHERE ct.clip_id = clips.id
-                     AND NOT (t.name = 'Run' AND EXISTS (SELECT 1 FROM gd_runs r WHERE r.clip_id = ct.clip_id)))
-               AND (?1 IS NULL OR created_at_ms < ?1)",
+               AND ", untouched_sql!(), "
+               AND (?1 IS NULL OR created_at_ms < ?1)"),
             [days.map(cutoff_ms)],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
@@ -1289,11 +1219,10 @@ impl Library {
         let sql = format!(
             "SELECT {CLIP_COLUMNS} FROM {CLIP_FROM}
              WHERE status != 'missing' AND pending_delete = 0 AND favorite = 0 AND reviewed = 0
-               AND NOT EXISTS (SELECT 1 FROM clip_tags ct JOIN tags t ON t.id = ct.tag_id
-                   WHERE ct.clip_id = clips.id
-                     AND NOT (t.name = 'Run' AND EXISTS (SELECT 1 FROM gd_runs r WHERE r.clip_id = ct.clip_id)))
+               AND {}
                AND (?2 IS NULL OR created_at_ms < ?2)
-             ORDER BY RANDOM() LIMIT ?1"
+             ORDER BY RANDOM() LIMIT ?1",
+            untouched_sql!()
         );
         let conn = self.conn();
         let mut stmt = conn.prepare(&sql)?;
@@ -1308,62 +1237,6 @@ impl Library {
         let notes: String = notes.trim().chars().take(MAX_NOTE_CHARS).collect();
         self.conn()
             .execute("UPDATE clips SET notes = ?2 WHERE id = ?1", params![id, notes])?;
-        Ok(())
-    }
-
-    /// Every tag with its color and how many clips use it.
-    pub fn tag_infos(&self) -> Result<Vec<TagInfo>> {
-        let conn = self.conn();
-        let mut stmt = conn.prepare(
-            "SELECT t.name, t.color, COUNT(ct.clip_id) FROM tags t
-             LEFT JOIN clip_tags ct ON ct.tag_id = t.id
-             GROUP BY t.id ORDER BY t.name COLLATE NOCASE",
-        )?;
-        let rows = stmt
-            .query_map([], |row| Ok(TagInfo { name: row.get(0)?, color: row.get(1)?, clips: row.get(2)? }))?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(rows)
-    }
-
-    /// Give a tag a color (a "#rrggbb" value), or none.
-    pub fn set_tag_color(&self, name: &str, color: Option<&str>) -> Result<()> {
-        self.conn()
-            .execute("UPDATE tags SET color = ?2 WHERE name = ?1", params![name, color])?;
-        Ok(())
-    }
-
-    /// Rename a tag everywhere. If the new name already exists, the two tags are merged.
-    pub fn rename_tag(&self, old: &str, new: &str) -> Result<()> {
-        let new = new.trim();
-        if new.is_empty() || new == old {
-            return Ok(());
-        }
-        let mut conn = self.conn();
-        let tx = conn.transaction()?;
-        let old_id: Option<i64> = tx.query_row("SELECT id FROM tags WHERE name = ?1", [old], |r| r.get(0)).optional()?;
-        let Some(old_id) = old_id else { return Ok(()) };
-        let existing: Option<i64> = tx
-            .query_row("SELECT id FROM tags WHERE name = ?1 AND id != ?2", params![new, old_id], |r| r.get(0))
-            .optional()?;
-        match existing {
-            Some(target) => {
-                tx.execute(
-                    "INSERT OR IGNORE INTO clip_tags (clip_id, tag_id) SELECT clip_id, ?1 FROM clip_tags WHERE tag_id = ?2",
-                    params![target, old_id],
-                )?;
-                tx.execute("DELETE FROM tags WHERE id = ?1", [old_id])?;
-            }
-            None => {
-                tx.execute("UPDATE tags SET name = ?2 WHERE id = ?1", params![old_id, new])?;
-            }
-        }
-        tx.commit()?;
-        Ok(())
-    }
-
-    /// Delete a tag, taking it off every clip.
-    pub fn delete_tag(&self, name: &str) -> Result<()> {
-        self.conn().execute("DELETE FROM tags WHERE name = ?1", [name])?;
         Ok(())
     }
 
@@ -1754,9 +1627,7 @@ impl Library {
 const CLIP_COLUMNS: &str = concat!("id, path, file_name, title, size_bytes, created_at_ms, duration_ms, \
      width, height, fps_num, fps_den, video_codec, container, bit_rate, audio_tracks, \
      thumb_path, status, game, favorite, \
-     (SELECT group_concat(name, char(31)) FROM (
-          SELECT t.name AS name FROM clip_tags ct JOIN tags t ON t.id = ct.tag_id
-          WHERE ct.clip_id = clips.id ORDER BY t.name COLLATE NOCASE)), \
+     (SELECT group_concat(tag, char(31)) FROM auto_tags WHERE auto_tags.clip_id = clips.id), \
      reviewed, notes, \
      gd_runs.level_id, gd_levels.level_name, gd_levels.creator, gd_levels.stars, \
      gd_runs.attempt, gd_runs.start_percent, gd_runs.end_percent, gd_runs.practice, \
@@ -1867,9 +1738,6 @@ pub(crate) fn system_time_ms(t: SystemTime) -> i64 {
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
 }
-
-/// The automatic tag of a run. Cleanup still offers clips that only have it.
-const RUN_TAG: &str = "Run";
 
 /// Add or update the run's level, then store the run (one transaction is the caller's).
 const LEVEL_COLUMNS: &str = "level_id, level_name, creator, stars, level_length, difficulty, challenge";
@@ -2047,10 +1915,6 @@ fn move_runs(tx: &rusqlite::Transaction, clip_ids: &[i64], level: &GdLevel, reme
         }
         for clip in theirs.iter().filter(|c| clips.contains(c)) {
             tx.execute("UPDATE gd_runs SET start_pos = 1, local_copy = 1 WHERE clip_id = ?1", [clip])?;
-            tx.execute(
-                "DELETE FROM clip_tags WHERE clip_id = ?1 AND tag_id IN (SELECT id FROM tags WHERE name = 'Completion')",
-                [clip],
-            )?;
         }
     }
     for &clip in &clips {
@@ -2062,7 +1926,6 @@ fn move_runs(tx: &rusqlite::Transaction, clip_ids: &[i64], level: &GdLevel, reme
             "UPDATE clips SET game = ?2 WHERE id = ?1 AND game IS NULL",
             params![clip, crate::gd::GAME_NAME],
         )?;
-        tag_gd_run(tx, clip)?;
     }
     // A level whose clips all moved (it was the wrong one) takes its copies along.
     for &source in &sources {
@@ -2137,25 +2000,6 @@ fn is_rough_date(date: &str) -> bool {
     parts.len() <= 3 && number(0, 4, 9999) && number(1, 2, 12) && number(2, 2, 31)
 }
 
-/// "Completion" is a normal-mode run from 0 to 100% without noclip; any other
-/// run with a known % is a "Run". Without a % there is nothing to say.
-fn tag_gd_run(tx: &rusqlite::Transaction, clip_id: i64) -> Result<()> {
-    let (start, end, partial): (Option<i64>, Option<i64>, bool) = tx.query_row(
-        "SELECT start_percent, end_percent, practice OR start_pos OR noclip FROM gd_shown WHERE clip_id = ?1",
-        [clip_id],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-    )?;
-    let Some(end) = end else { return Ok(()) };
-    let completion = end == 100 && !partial && start.unwrap_or(0) == 0;
-    let add = if completion { "Completion" } else { RUN_TAG };
-    tx.execute("INSERT OR IGNORE INTO tags (name) VALUES (?1)", [add])?;
-    tx.execute(
-        "INSERT OR IGNORE INTO clip_tags (clip_id, tag_id) SELECT ?1, id FROM tags WHERE name = ?2",
-        params![clip_id, add],
-    )?;
-    Ok(())
-}
-
 fn write_gd_run(tx: &rusqlite::Transaction, clip_id: i64, run: &GdRun, played_ms: i64) -> Result<()> {
     let l = &run.level;
     upsert_gd_level(tx, l, played_ms)?;
@@ -2174,7 +2018,7 @@ fn write_gd_run(tx: &rusqlite::Transaction, clip_id: i64, run: &GdRun, played_ms
             run.practice, run.start_pos, run.result, run.new_best, run.noclip
         ],
     )?;
-    tag_gd_run(tx, clip_id)
+    Ok(())
 }
 
 #[cfg(test)]

@@ -189,6 +189,7 @@ pub fn open(path: &Path) -> Result<Connection> {
     conn.pragma_update(None, "foreign_keys", "ON")?;
     backup_before_migrating(&conn, path)?;
     migrate(&mut conn)?;
+    conn.execute_batch(crate::auto_tags::VIEWS)?;
     Ok(conn)
 }
 

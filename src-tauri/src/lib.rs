@@ -49,8 +49,6 @@ pub fn run() {
             let source_dir = library.source_dir()?;
             // A cleanup round never finished (e.g. a crash): nothing is deleted without "Finish".
             let _ = library.clear_pending_deletes();
-            // Before Cleanup can offer them: completions linked earlier are kept.
-            let _ = library.tag_old_gd_runs();
 
             // The webview may only load local files from folders we allow.
             let scope = app.asset_protocol_scope();
@@ -186,13 +184,6 @@ pub fn run() {
             commands::library::mark_pending_delete,
             commands::library::finish_pending_deletes,
             commands::library::discard_pending_deletes,
-            commands::library::set_clip_tags,
-            commands::library::list_tags,
-            commands::library::list_tag_infos,
-            commands::library::set_tag_color,
-            commands::library::create_tag,
-            commands::library::rename_tag,
-            commands::library::delete_tag,
             commands::library::clip_keyframes,
             commands::library::clip_banner,
             commands::library::set_clip_thumbnail,

@@ -519,7 +519,7 @@ function RunCard({
   const { isSelected, renaming, renameInput, onContextMenu, onKeyDown } = useClipActions(clip, onOpen, onChange, selection);
   const run = clip.run;
   const label = run ? formatRun(run) : null;
-  const tags = [run?.noclip && "Noclip", run?.newBest && !run.noclip && "New best", run?.practice && "Practice", run?.startPos && "Start pos"].filter((t): t is string => !!t);
+  const tags = [run?.noclip && "Noclip", run?.practice && "Practice", ...clip.tags].filter((t): t is string => !!t);
   return (
     <div
       className={["gd-run", run?.practice && "practice", isSelected && "selected"].filter(Boolean).join(" ")}

@@ -340,9 +340,7 @@ pub fn export_trim(
     let new_id = index_one(library, tools, &final_path, &stamp)?;
     if replace.is_none() {
         library.set_game(new_id, original.game.as_deref())?;
-        if !original.tags.is_empty() {
-            library.set_tags(new_id, &original.tags)?;
-        }
+        library.copy_hand_tags(original.id, new_id)?;
         if let Some(run) = &original.run {
             library.set_gd_run(new_id, run, original.created_at_ms)?;
         }
