@@ -49,6 +49,7 @@ import { SelectionTools } from "./SelectionTools";
 import { useClipActions } from "./useClipActions";
 import { useClipSelection, type Selection } from "./useClipSelection";
 import { holdTransition, type GdPage } from "./navigation";
+import { playUiSound } from "./uiSounds";
 
 // The level page sections that are open. Kept while the app runs, so watching a
 // clip and coming back does not close them.
@@ -220,7 +221,10 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   };
   // Null hands the choice back to the runs; the reload says which tab that is.
   const setWorking = (levelId: number, on: boolean | null) => mark(levelId, on === null ? {} : { working: on }, gdSetWorking(levelId, on));
-  const setFavorite = (levelId: number, on: boolean) => mark(levelId, { favorite: on }, gdSetFavorite(levelId, on));
+  const setFavorite = (levelId: number, on: boolean) => {
+    if (on) playUiSound("favorite");
+    return mark(levelId, { favorite: on }, gdSetFavorite(levelId, on));
+  };
   // From the latest set: a section finishes closing a moment after its click.
   const toggleOpened = (key: string) =>
     setOpened((old) => {

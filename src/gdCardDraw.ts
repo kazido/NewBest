@@ -1,6 +1,7 @@
 // Draws the two shareable profile cards on a canvas, so what is shown is exactly
 // the picture that gets shared. A stat with no data is left out.
 
+import { CLIP_COLORS, glyphs, LETTER, LOGO_WIDTH, PEN, PLAY, WORD_AT } from "./logoShapes";
 import type { CardLevel, GdCard } from "./api";
 
 /** Everything a card shows. Pictures that could not be had are null or left out. */
@@ -158,36 +159,13 @@ function iconRow(ctx: Ctx, icons: CanvasImageSource[], x: number, cy: number, cu
   }
 }
 
-/* The ClipDeck logo: stacked clips and lettering of its own, drawn here rather
- * than taken from a font. Its units are a 40-high box. */
-type Stroke = string | { dot: [number, number, number] } | { arc: [number, number, number, number, number, boolean] };
-const c: [number, Stroke[]] = [52, [{ arc: [28, 70, 26, 0.8, -0.8, false] }]];
-const LETTERS: Record<string, [number, Stroke[]]> = {
-  c,
-  l: [12, ["M6 4V96"]],
-  i: [12, ["M6 46V96", { dot: [6, 20, 8] }]],
-  p: [60, ["M6 46V126", { arc: [32, 70, 26, 0, 6.3, false] }]],
-  d: [60, [{ arc: [28, 70, 26, 0, 6.3, false] }, "M54 4V96"]],
-  e: [58, ["M3 70H54", { arc: [28, 70, 26, 0, 0.75, true] }]],
-  k: [50, ["M6 4V96M40 46L8 74M21 62L44 96"]],
-};
-const WORD = "clipdeck";
-/** Line thickness and space between letters, in the letters' own units (100 high). */
-const PEN = 15;
-const SPACE = 12 + PEN / 2;
-/** Letters are 30 of the logo's 40 units high, and start this far in. */
-const LETTER = 0.3;
-const WORD_AT = 50;
-/** From the logo's left edge to the end of the last letter's stroke. */
-const LOGO_WIDTH = WORD_AT + LETTER * ([...WORD].reduce((sum, ch) => sum + LETTERS[ch][0] + SPACE, 0) - LETTERS.k[0] - SPACE + 44 + PEN / 2);
-
 /** The logo, `height` high, centered on a point. */
 function logo(ctx: Ctx, cx: number, cy: number, height: number) {
   const k = height / 40;
   ctx.save();
   ctx.translate(cx - (LOGO_WIDTH * k) / 2, cy - height / 2);
   ctx.scale(k, k);
-  ["#1f5c40", "#2f8f5f", GREEN].forEach((color, i) => {
+  CLIP_COLORS.forEach((color, i) => {
     rounded(ctx, i * 5, 10 - i * 5, 30, 30, 7);
     ctx.fillStyle = color;
     ctx.fill();
@@ -196,40 +174,29 @@ function logo(ctx: Ctx, cx: number, cy: number, height: number) {
     ctx.stroke();
   });
   // The play mark on the front clip.
-  ctx.beginPath();
-  ctx.moveTo(20.6, 8.6);
-  ctx.lineTo(31.8, 15);
-  ctx.lineTo(20.6, 21.4);
-  ctx.closePath();
+  const play = new Path2D(PLAY);
   ctx.fillStyle = ctx.strokeStyle = BG;
   ctx.lineJoin = "round";
   ctx.lineWidth = 2.2;
-  ctx.stroke();
-  ctx.fill();
+  ctx.stroke(play);
+  ctx.fill(play);
 
   ctx.translate(WORD_AT, 1);
   ctx.scale(LETTER, LETTER);
   ctx.lineWidth = PEN;
   ctx.lineCap = "round";
-  [...WORD].forEach((ch, n) => {
-    const [width, strokes] = LETTERS[ch];
-    ctx.strokeStyle = ctx.fillStyle = n < 4 ? TEXT : GREEN;
-    for (const stroke of strokes) {
-      if (typeof stroke === "string") {
-        ctx.stroke(new Path2D(stroke));
-        continue;
-      }
+  for (const { at, green, strokes, dot } of glyphs) {
+    ctx.save();
+    ctx.translate(at, 0);
+    ctx.strokeStyle = ctx.fillStyle = green ? GREEN : TEXT;
+    ctx.stroke(new Path2D(strokes));
+    if (dot) {
       ctx.beginPath();
-      if ("dot" in stroke) {
-        ctx.arc(...stroke.dot, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        ctx.arc(...stroke.arc);
-        ctx.stroke();
-      }
+      ctx.arc(...dot, 0, Math.PI * 2);
+      ctx.fill();
     }
-    ctx.translate(width + SPACE, 0);
-  });
+    ctx.restore();
+  }
   ctx.restore();
 }
 

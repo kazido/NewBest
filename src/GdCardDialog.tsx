@@ -9,6 +9,7 @@ import { GdLevelSearch } from "./GdLevelSearch";
 import { useGdProfile, useTypedName } from "./gdProfile";
 import { useNotice } from "./Notice";
 import { useDialog } from "./useDialog";
+import { playUiSound } from "./uiSounds";
 import { storedMotion } from "./useTheme";
 
 /** A picture ready to draw, or null if it can't be had. Fetched rather than put
@@ -143,6 +144,7 @@ export function GdCardDialog({ faces, onClose: closed }: { faces: Faces | null; 
   async function share() {
     try {
       await navigator.clipboard.write([new ClipboardItem({ "image/png": picture() })]);
+      playUiSound("share");
       notify("Card copied. Paste it into Discord.");
     } catch (e) {
       notify(errorMessage(e), "bad");
