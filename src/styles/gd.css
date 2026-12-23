@@ -248,6 +248,11 @@ button.gd-match { padding: 0; background: transparent; border: none; text-align:
 .gd-search-results { display: grid; gap: 4px; overflow-y: auto; min-height: 0; }
 .gd-search-result { display: grid; grid-template-columns: 76px 1fr auto; align-items: center; gap: 12px; text-align: left; padding: 6px 10px; }
 .gd-search-result > span:first-child { display: flex; justify-content: center; text-align: center; }
+.gd-search-results h4 { margin: 4px 0 2px; }
+.gd-progress { display: flex; flex-direction: column; gap: 12px; min-width: 320px; }
+.gd-progress h2 { display: flex; align-items: center; gap: 10px; margin: 0; }
+.gd-progress label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.gd-progress input[type="number"] { width: 90px; }
 .gd-import-row {
   display: grid; grid-template-columns: auto 96px minmax(120px, 1fr) minmax(260px, 380px) auto;
   align-items: center; gap: 12px; padding: 6px 8px; border-radius: var(--radius);

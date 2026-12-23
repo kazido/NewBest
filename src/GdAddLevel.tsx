@@ -1,0 +1,171 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { errorMessage, gdBeatenInGame, gdClearProgress, gdLookup, gdSetProgress, type GdLevel, type GdLevelSummary } from "./api";
+import { Segmented } from "./FilterMenu";
+import { Difficulty, type Faces } from "./GdDifficulty";
+import { GdLevelSearch } from "./GdLevelSearch";
+import { difficultyTiers, tierOf } from "./gdLevelSort";
+import { useDialog } from "./useDialog";
+import { useNotice } from "./Notice";
+
+/** Add a level without a clip: find it, then say how far you got. */
+export function GdAddLevel({
+  levels,
+  faces,
+  onDone,
+  onClose,
+}: {
+  /** The levels already listed. */
+  levels: GdLevelSummary[];
+  faces: Faces | null;
+  onDone: () => void;
+  onClose: () => void;
+}) {
+  const [picked, setPicked] = useState<GdLevel | null>(null);
+  if (picked) {
+    // One already listed is edited, so what was entered before isn't lost unseen.
+    const own = levels.find((l) => l.level.levelId === picked.levelId);
+    return <GdProgress level={picked} own={own} faces={faces} onDone={onDone} onClose={onClose} />;
+  }
+  return (
+    <GdLevelSearch title="Add level" name="" faces={faces} onPick={setPicked} onClose={onClose}>
+      <BeatenInGame faces={faces} onPick={setPicked} />
+    </GdLevelSearch>
+  );
+}
+
+/** The demons the game's save shows as beaten that aren't listed as beaten,
+ *  one difficulty at a time, once asked for. Shows nothing without any. */
+function BeatenInGame({ faces, onPick }: { faces: Faces | null; onPick: (level: GdLevel) => void }) {
+  const [levels, setLevels] = useState<GdLevel[]>([]);
+  const [chosen, setTier] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  // Naming them asks the level server, so only on a click.
+  const [asked, setAsked] = useState(false);
+
+  useEffect(() => {
+    // Only a suggestion: without a readable save there is just the search.
+    gdBeatenInGame().then(setLevels).catch(() => {});
+  }, []);
+
+  const tiers = difficultyTiers(levels.map((level) => ({ level })));
+  const tier = chosen ?? tiers[0];
+  const shown = levels.filter((l) => tierOf(l) === tier).sort((a, b) => a.name.localeCompare(b.name));
+  const unnamed = shown.filter((l) => !l.name).map((l) => l.levelId);
+
+  // The save names few levels; the rest are asked for when their difficulty is shown.
+  useEffect(() => {
+    setProblem(null);
+    if (!asked || unnamed.length === 0) return;
+    let live = true;
+    gdLookup(unnamed)
+      .then((found) => {
+        if (!live) return;
+        const byId = new Map(found.map((l) => [l.levelId, l]));
+        // Ones the server doesn't know are dropped: there is no name to list them by.
+        setLevels((all) => all.flatMap((l) => byId.get(l.levelId) ?? (unnamed.includes(l.levelId) ? [] : [l])));
+      })
+      .catch((e) => live && setProblem(errorMessage(e)));
+    return () => {
+      live = false;
+    };
+  }, [asked, tier, levels.length]);
+
+  if (!tier) return null;
+  if (!asked) return <button onClick={() => setAsked(true)}>Beaten in your game</button>;
+  return (
+    <>
+      <h4>Beaten in your game</h4>
+      {tiers.length > 1 && (
+        <Segmented label="Difficulty" options={tiers.map((t) => ({ key: t, label: t.replace(" Demon", "") }))} value={tier} onChange={setTier} />
+      )}
+      {problem && <p className="bad">{problem}</p>}
+      {shown.map((level) => (
+        <button key={level.levelId} className="gd-search-result" disabled={!level.name} onClick={() => onPick(level)}>
+          <span>
+            <Difficulty name={level.difficulty} faces={faces} />
+          </span>
+          <span>
+            <strong>{level.name || "…"}</strong>
+            <span className="muted small">{level.creator && ` by ${level.creator}`}</span>
+          </span>
+          <span />
+        </button>
+      ))}
+    </>
+  );
+}
+
+/** How far you got on a level, and when. `own` is what was entered before. */
+export function GdProgress({
+  level,
+  own,
+  faces,
+  onDone,
+  onClose,
+}: {
+  level: GdLevel;
+  own?: Pick<GdLevelSummary, "ownBest" | "ownMs">;
+  faces: Faces | null;
+  onDone: () => void;
+  onClose: () => void;
+}) {
+  const notify = useNotice();
+  const editing = own?.ownBest != null;
+  const [beaten, setBeaten] = useState((own?.ownBest ?? 100) === 100);
+  const [percent, setPercent] = useState(editing && own.ownBest! < 100 ? String(own.ownBest) : "");
+  const [date, setDate] = useState(own?.ownMs ? toDateInput(own.ownMs) : "");
+  useDialog(onClose);
+
+  const run = (change: Promise<void>) =>
+    change.then(onDone).catch((e) => notify(errorMessage(e), "bad"));
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const [y, m, d] = date.split("-").map(Number);
+    // Midday, so it stays that day in any time zone.
+    run(gdSetProgress(level, beaten ? 100 : Number(percent), date ? new Date(y, m - 1, d, 12).getTime() : null));
+  }
+
+  return (
+    <div className="modal-back" onMouseDown={onClose}>
+      <form className="modal gd-progress" onSubmit={submit} onMouseDown={(e) => e.stopPropagation()}>
+        <h2>
+          <Difficulty name={level.difficulty} faces={faces} /> {level.name}
+        </h2>
+        <Segmented
+          label="Progress"
+          options={[{ key: "beaten", label: "Beaten" }, { key: "best", label: "Best %" }]}
+          value={beaten ? "beaten" : "best"}
+          onChange={(v) => setBeaten(v === "beaten")}
+        />
+        {!beaten && (
+          <label>
+            Best %
+            <input type="number" min={1} max={99} required autoFocus value={percent} onChange={(e) => setPercent(e.target.value)} />
+          </label>
+        )}
+        <label>
+          Date
+          <input type="date" value={date} max={toDateInput(Date.now())} onChange={(e) => setDate(e.target.value)} />
+        </label>
+        <div className="modal-actions">
+          {editing && (
+            <button type="button" onClick={() => run(gdClearProgress(level.levelId))}>
+              Remove
+            </button>
+          )}
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary">{editing ? "Save" : "Add"}</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function toDateInput(ms: number): string {
+  const d = new Date(ms);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}

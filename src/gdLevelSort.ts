@@ -24,7 +24,7 @@ export function tierOf({ difficulty }: GdLevel): string {
 }
 
 /** The difficulties these levels have, hardest first. */
-export function difficultyTiers(levels: GdLevelSummary[]): string[] {
+export function difficultyTiers(levels: { level: GdLevel }[]): string[] {
   const present = new Set(levels.map((l) => tierOf(l.level)));
   return TIERS.filter((t) => present.has(t));
 }

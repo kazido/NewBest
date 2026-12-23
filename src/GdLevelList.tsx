@@ -26,6 +26,7 @@ export function GdLevelList({
   unlinked,
   faces,
   onOpenPage,
+  onAdd,
 }: {
   /** The challenges list, rather than the levels one. */
   challenges: boolean;
@@ -36,6 +37,8 @@ export function GdLevelList({
   unlinked: number;
   faces: Faces | null;
   onOpenPage: (page: number | "none" | "challenges" | null) => void;
+  /** Add a level without a clip. */
+  onAdd?: () => void;
 }) {
   const kept = challenges ? "challenges" : "levels";
   const [view, setView] = useState(remembered[kept]);
@@ -71,6 +74,11 @@ export function GdLevelList({
             <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" />
           </svg>
         </button>
+        {onAdd && (
+          <button className="gd-tool" onClick={onAdd}>
+            Add level
+          </button>
+        )}
         <button className="gd-tool" onClick={() => onOpenPage(challenges ? null : "challenges")}>
           {challenges ? "All levels" : "Challenges"}
         </button>

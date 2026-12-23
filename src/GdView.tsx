@@ -11,6 +11,7 @@ import {
   type Clip,
   type GdOverview,
 } from "./api";
+import { GdAddLevel, GdProgress } from "./GdAddLevel";
 import { GdConfirmLevel } from "./GdConfirmLevel";
 import { formatDate, formatDuration, clipNameInLevel, formatRun, isCompletion, plural } from "./format";
 import { GdBanner } from "./GdBanner";
@@ -59,6 +60,8 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const [reloads, setReloads] = useState(0);
   const [opened, setOpened] = useState(rememberedOpen);
   const [accent, setAccent] = useState<{ page: number; color: Color | null } | null>(null);
+  // The dialog open: adding a level, or the progress of the one on the page.
+  const [entering, setEntering] = useState<"add" | "progress" | null>(null);
 
   // On their own, so the first time (when they are made) never holds up the page.
   useEffect(() => {
@@ -66,6 +69,9 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   }, []);
 
   const front = page === null || page === "challenges";
+
+  // Going back or forward closes it.
+  useEffect(() => setEntering(null), [page]);
 
   // New clips (a Capture, Alt+S in a level) show up without leaving the page.
   useEffect(() => {
@@ -170,6 +176,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         )}
         {empty ? (
           <div className="gd-empty muted">
+            {!challenges && <button onClick={() => setEntering("add")}>Add level</button>}
             {challenges ? (
               <>
                 <p>No challenges yet. Open a level and tick <strong>Challenge</strong> to list it here.</p>
@@ -202,8 +209,20 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               unlinked={unlinked}
               faces={faces}
               onOpenPage={onOpenPage}
+              onAdd={challenges ? undefined : () => setEntering("add")}
             />
           </GdColumns>
+        )}
+        {entering === "add" && (
+          <GdAddLevel
+            levels={overview.levels}
+            faces={faces}
+            onClose={() => setEntering(null)}
+            onDone={() => {
+              setEntering(null);
+              reload();
+            }}
+          />
         )}
       </div>
     );
@@ -220,8 +239,13 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             <Difficulty name={level.level.difficulty} faces={faces} />
             <BestBar percent={level.bestPercent} />
             <span className="muted small">
-              {plural(level.clips, "clip")}
-              {level.completions > 0 && ` · ${plural(level.completions, "completion")}`}
+              {[
+                level.clips > 0 && plural(level.clips, "clip"),
+                level.completions > 0 && plural(level.completions, "completion"),
+                level.ownMs != null && `${level.ownBest === 100 ? "Beaten" : `${level.ownBest}%`} ${formatDate(level.ownMs)}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </span>
           </div>
         )}
@@ -236,6 +260,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
                 .catch((err) => setProblem(errorMessage(err)))
             }
             onChangeLevel={clips && clips.length > 0 ? () => selectionTools.setToLevel(clips) : undefined}
+            onProgress={level.level.levelId > 0 ? () => setEntering("progress") : undefined}
           />
         )}
         {page === "none" && (
@@ -249,7 +274,20 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           </div>
         )}
       </header>
-      {groups.length === 0 && <p className="gd-empty muted">No clips here anymore.</p>}
+      {groups.length === 0 && <p className="gd-empty muted">No clips</p>}
+      {level && entering === "progress" && (
+        <GdProgress
+          level={level.level}
+          own={level}
+          faces={faces}
+          onClose={() => setEntering(null)}
+          onDone={() => {
+            setEntering(null);
+            // Removing the progress of a level without clips removes the level.
+            gdOverview().then((o) => (o.levels.some((l) => l.level.levelId === page) ? reload() : onOpenPage(null)));
+          }}
+        />
+      )}
       {timeline.length > 1 && (
         <GdTimeline
           steps={timeline}

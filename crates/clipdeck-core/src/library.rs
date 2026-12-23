@@ -191,10 +191,15 @@ pub struct GdLevel {
 pub struct GdLevelSummary {
     pub level: GdLevel,
     pub clips: i64,
-    /// Best % among normal-mode runs (100 when completed). None if no run says.
+    /// Best % among normal-mode runs (100 when completed) and the one entered
+    /// by hand. None if neither says.
     pub best_percent: Option<i64>,
+    /// Progress entered by hand, and the day it was reached if given.
+    pub own_best: Option<i64>,
+    pub own_ms: Option<i64>,
     pub completions: i64,
-    /// When the newest clip of the level was recorded.
+    /// When the newest clip of the level was recorded; without clips, the
+    /// day entered by hand, or 0.
     pub latest_ms: i64,
     /// Thumbnail of the newest clip.
     pub cover: Option<String>,
@@ -712,7 +717,7 @@ impl Library {
         self.set_setting(AREDL_FETCHED_MS, &now_ms.to_string())
     }
 
-    /// Every level with clips, newest played first, plus the GD clips that are
+    /// Every level with clips or progress entered by hand, newest played first, plus the GD clips that are
     /// not linked to a level yet.
     pub fn gd_overview(&self) -> Result<GdOverview> {
         let conn = self.conn();
@@ -720,21 +725,22 @@ impl Library {
         let mut stmt = conn.prepare(&format!(
             "SELECT l.level_id, l.level_name, l.creator, l.stars, l.level_length, l.difficulty,
                     COUNT(c.id),
-                    MAX(CASE WHEN r.practice = 0 AND r.start_pos = 0 AND r.noclip = 0 AND COALESCE(r.start_percent, 0) = 0 THEN
-                             CASE WHEN r.result = 'completed' THEN 100 ELSE r.end_percent END END),
+                    NULLIF(MAX(COALESCE(MAX(CASE WHEN r.practice = 0 AND r.start_pos = 0 AND r.noclip = 0 AND COALESCE(r.start_percent, 0) = 0 THEN
+                             CASE WHEN r.result = 'completed' THEN 100 ELSE r.end_percent END END), -1), COALESCE(l.own_best, -1)), -1),
                     COALESCE(SUM(r.result = 'completed' AND r.practice = 0 AND r.start_pos = 0 AND r.noclip = 0
                                  AND COALESCE(r.start_percent, 0) = 0), 0),
-                    MAX(c.created_at_ms),
+                    COALESCE(MAX(c.created_at_ms), l.own_ms, 0),
                     (SELECT c2.thumb_path FROM gd_runs r2 JOIN clips c2 ON c2.id = r2.clip_id
                       WHERE r2.level_id = l.level_id AND c2.status != 'missing' AND c2.pending_delete = 0
                       ORDER BY c2.created_at_ms DESC LIMIT 1),
                     l.challenge,
-                    {}
+                    {},
+                    l.own_best, l.own_ms
              FROM gd_levels l
-             JOIN gd_runs r ON r.level_id = l.level_id
-             JOIN clips c ON c.id = r.clip_id AND {live}
+             LEFT JOIN (gd_runs r JOIN clips c ON c.id = r.clip_id AND {live}) ON r.level_id = l.level_id
              GROUP BY l.level_id
-             ORDER BY MAX(c.created_at_ms) DESC",
+             HAVING COUNT(c.id) > 0 OR l.own_best IS NOT NULL
+             ORDER BY COALESCE(MAX(c.created_at_ms), l.own_ms, 0) DESC, l.level_name COLLATE NOCASE",
             aredl_rank_of!("l.level_id")
         ))?;
         let levels = stmt
@@ -755,6 +761,8 @@ impl Library {
                     completions: row.get(8)?,
                     latest_ms: row.get(9)?,
                     cover: row.get(10)?,
+                    own_best: row.get(13)?,
+                    own_ms: row.get(14)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -908,6 +916,51 @@ impl Library {
             tag_gd_run(&tx, clip)?;
         }
         tx.commit()?;
+        Ok(())
+    }
+
+    /// Enter progress on a level by hand (100 is beaten), adding the level if
+    /// needed. Only real levels: one known by name could be any of that name.
+    pub fn set_gd_progress(&self, level: &GdLevel, best: i64, date_ms: Option<i64>) -> Result<()> {
+        if level.level_id <= 0 || !(1..=100).contains(&best) {
+            return Err(crate::Error::GdProgress("Progress is 1 to 100% on a confirmed level.".into()));
+        }
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        upsert_gd_level(&tx, level, 0)?;
+        tx.execute("UPDATE gd_levels SET own_best = ?2, own_ms = ?3 WHERE level_id = ?1", params![level.level_id, best, date_ms])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Of `beaten` (from the game), those the library doesn't show as beaten,
+    /// with names it knows filled in.
+    pub fn gd_beaten_elsewhere(&self, mut beaten: Vec<GdLevel>) -> Result<Vec<GdLevel>> {
+        let done: std::collections::HashSet<i64> = self
+            .gd_overview()?
+            .levels
+            .into_iter()
+            .filter(|l| l.completions > 0 || l.best_percent == Some(100))
+            .map(|l| l.level.level_id)
+            .collect();
+        beaten.retain(|l| !done.contains(&l.level_id));
+        for level in beaten.iter_mut().filter(|l| l.name.is_empty()) {
+            level.name = self.gd_level_name(level.level_id).unwrap_or_default();
+        }
+        Ok(beaten)
+    }
+
+    /// Take back what was entered by hand. Clips keep the level listed; a level
+    /// that was only ever entered by hand is forgotten.
+    pub fn clear_gd_progress(&self, level_id: i64) -> Result<()> {
+        let conn = self.conn();
+        conn.execute("UPDATE gd_levels SET own_best = NULL, own_ms = NULL WHERE level_id = ?1", [level_id])?;
+        conn.execute(
+            "DELETE FROM gd_levels WHERE level_id = ?1 AND last_played_ms = 0
+                AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)
+                AND NOT EXISTS (SELECT 1 FROM gd_aliases WHERE target_id = ?1)",
+            [level_id],
+        )?;
         Ok(())
     }
 
@@ -1926,6 +1979,29 @@ fn write_gd_run(tx: &rusqlite::Transaction, clip_id: i64, run: &GdRun, played_ms
 #[cfg(test)]
 mod gd_tests {
     use super::*;
+
+    #[test]
+    fn levels_can_be_added_without_clips_and_clips_join_them() {
+        let root = std::env::temp_dir().join(format!("clipdeck-gdown-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let library = Library::open(&root.join("t.db"), &root.join("thumbs")).unwrap();
+        let level = run(5, None).level;
+        assert!(library.set_gd_progress(&run(0, None).level, 100, None).is_err());
+        library.set_gd_progress(&level, 100, Some(7)).unwrap();
+        let summary = || library.gd_overview().unwrap().levels.pop();
+        let added = summary().unwrap();
+        assert_eq!((added.clips, added.best_percent, added.latest_ms), (0, Some(100), 7));
+
+        // A worse run on clip joins the level without lowering the best.
+        let clip = add_clip(&library, "C:\\clips\\a.mp4");
+        library.set_gd_run(clip, &run(5, Some(40)), 1).unwrap();
+        let joined = summary().unwrap();
+        assert_eq!((joined.clips, joined.best_percent, joined.own_best), (1, Some(100), Some(100)));
+
+        library.clear_gd_progress(5).unwrap();
+        assert_eq!(summary().unwrap().best_percent, Some(40));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     fn add_clip(library: &Library, path: &str) -> i64 {
         let conn = library.conn();
