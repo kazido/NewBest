@@ -1,0 +1,145 @@
+/* ClipDeck's own little sounds, made here from sine waves and noise, so there is
+ * nothing to license. They go through Web Audio, not the popup player, so they
+ * never cut off a popup sound. */
+
+export type UiSound = "share" | "favorite" | "hover";
+export type UiSoundChoice = { on: boolean; volume: number; version: number };
+
+type Note = {
+  /** Start and length in seconds. */
+  at?: number;
+  length: number;
+  /** Pitch in Hz, gliding to `to` if given. */
+  pitch: number;
+  to?: number;
+  level?: number;
+  noise?: boolean;
+};
+
+export const UI_SOUNDS: Record<UiSound, { label: string; hint: string; loudest: number; versions: { name: string; notes: Note[] }[] }> = {
+  share: {
+    label: "Card shared",
+    hint: "Played when a player card is copied.",
+    loudest: 0.3,
+    versions: [
+      { name: "Lift", notes: [{ length: 0.22, pitch: 523 }, { at: 0.08, length: 0.35, pitch: 784 }] },
+      { name: "Bubble", notes: [{ length: 0.18, pitch: 340, to: 720 }, { at: 0.11, length: 0.2, pitch: 560, to: 1040, level: 0.6 }] },
+      { name: "Bell", notes: [{ length: 0.6, pitch: 880 }, { length: 0.45, pitch: 1320, level: 0.35 }, { length: 0.3, pitch: 2217, level: 0.12 }] },
+    ],
+  },
+  favorite: {
+    label: "Level favorited",
+    hint: "Played when you star a level.",
+    loudest: 0.25,
+    versions: [
+      { name: "Sparkle", notes: [{ length: 0.12, pitch: 1568 }, { at: 0.05, length: 0.12, pitch: 2093, level: 0.8 }, { at: 0.1, length: 0.25, pitch: 2637, level: 0.6 }] },
+      { name: "Twinkle", notes: [{ length: 0.14, pitch: 1976 }, { at: 0.09, length: 0.4, pitch: 2960, level: 0.6 }, { at: 0.09, length: 0.4, pitch: 2975, level: 0.4 }] },
+      { name: "Pop", notes: [{ length: 0.09, pitch: 520, to: 1400 }, { at: 0.07, length: 0.16, pitch: 2349, level: 0.5 }, { at: 0.12, length: 0.2, pitch: 3136, level: 0.35 }] },
+    ],
+  },
+  hover: {
+    label: "Moving over levels",
+    hint: "A very quiet touch as the pointer moves down the level list.",
+    loudest: 0.07,
+    versions: [
+      { name: "Tick", notes: [{ length: 0.035, pitch: 1150 }] },
+      { name: "Drop", notes: [{ length: 0.07, pitch: 620, to: 430 }] },
+      { name: "Brush", notes: [{ length: 0.05, pitch: 2600, noise: true, level: 1.6 }] },
+    ],
+  },
+};
+
+const DEFAULTS: Record<UiSound, UiSoundChoice> = {
+  share: { on: true, volume: 60, version: 0 },
+  favorite: { on: true, volume: 60, version: 0 },
+  hover: { on: false, volume: 50, version: 0 },
+};
+
+export function uiSoundChoice(sound: UiSound): UiSoundChoice {
+  try {
+    const saved = JSON.parse(localStorage.getItem(`sound:${sound}`) ?? "{}");
+    return { ...DEFAULTS[sound], ...saved };
+  } catch {
+    return DEFAULTS[sound];
+  }
+}
+
+export function saveUiSoundChoice(sound: UiSound, choice: UiSoundChoice) {
+  try {
+    localStorage.setItem(`sound:${sound}`, JSON.stringify(choice));
+  } catch {
+    // Kept until the page is left, at least.
+  }
+}
+
+let context: AudioContext | null = null;
+let noise: AudioBuffer | null = null;
+
+function whiteNoise(audio: AudioContext) {
+  if (!noise) {
+    noise = audio.createBuffer(1, audio.sampleRate / 4, audio.sampleRate);
+    const samples = noise.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+  }
+  return noise;
+}
+
+function playNote(audio: AudioContext, note: Note, peak: number) {
+  const start = audio.currentTime + (note.at ?? 0);
+  const stop = start + note.length;
+  const gain = audio.createGain();
+  // Swell in and fade out: starting or stopping a wave abruptly is heard as a click.
+  gain.gain.setValueAtTime(0, start);
+  gain.gain.linearRampToValueAtTime(peak * (note.level ?? 1), start + 0.006);
+  gain.gain.exponentialRampToValueAtTime(0.0001, stop);
+  gain.connect(audio.destination);
+  if (note.noise) {
+    const source = audio.createBufferSource();
+    source.buffer = whiteNoise(audio);
+    const filter = audio.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = note.pitch;
+    source.connect(filter).connect(gain);
+    source.start(start);
+    source.stop(stop);
+  } else {
+    const wave = audio.createOscillator();
+    wave.frequency.setValueAtTime(note.pitch, start);
+    if (note.to) wave.frequency.exponentialRampToValueAtTime(note.to, stop);
+    wave.connect(gain);
+    wave.start(start);
+    wave.stop(stop);
+  }
+}
+
+/** Play one version at a volume (0-100), whether or not the sound is switched on. */
+export function previewUiSound(sound: UiSound, { volume, version }: UiSoundChoice) {
+  // Silent unless ClipDeck is in front, so nothing plays over the game.
+  if (!document.hasFocus() || volume <= 0) return;
+  context ??= new AudioContext();
+  void context.resume();
+  const { loudest, versions } = UI_SOUNDS[sound];
+  // Squared, so the slider sounds even from end to end.
+  const peak = loudest * (volume / 100) ** 2;
+  for (const note of (versions[version] ?? versions[0]).notes) playNote(context, note, peak);
+}
+
+export function playUiSound(sound: UiSound) {
+  const choice = uiSoundChoice(sound);
+  if (choice.on) previewUiSound(sound, choice);
+}
+
+/** At most one hover sound in this many milliseconds. */
+const HOVER_GAP = 140;
+let hoveredAt = 0;
+let scrolledAt = 0;
+window.addEventListener("scroll", () => (scrolledAt = performance.now()), { capture: true, passive: true });
+
+/** The hover sound, kept from turning into noise: not too often, and not when the
+ *  list scrolls under a resting pointer. */
+export function playHoverSound() {
+  const now = performance.now();
+  if (now - hoveredAt < HOVER_GAP || now - scrolledAt < 200) return;
+  hoveredAt = now;
+  playUiSound("hover");
+}

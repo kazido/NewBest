@@ -1,0 +1,47 @@
+ClipDeck uses other people's software. This page lists it, with the licenses.
+
+PROGRAMS SHIPPED INSIDE THE APP
+
+FFmpeg 9.0.2 (ffmpeg.exe, ffprobe.exe and their DLLs)
+  Reads clips, makes thumbnails, trims and exports. ClipDeck runs it as a
+  separate program. "full-shared" build by Gyan Doshi.
+  License: GNU GPL version 3 or later.
+  Build:  https://www.gyan.dev/ffmpeg/builds/
+  Source: https://github.com/FFmpeg/FFmpeg/tree/n9.0.2 (the libraries built
+          into it are listed on the build page)
+
+mpv 0.42.0-38-gbcde6b93c (libmpv-2.dll)
+  Plays clips. "mpv-dev-lgpl" build by zhongfly, with FFmpeg N-128790-g9bee1e603
+  built into the DLL. You may replace libmpv-2.dll in ClipDeck's "lib" folder
+  with your own build.
+  License: GNU LGPL version 2.1 or later (mpv), version 3 or later (the FFmpeg inside).
+  Build:  https://github.com/zhongfly/mpv-winbuild
+  Source: https://github.com/mpv-player/mpv/tree/bcde6b93c
+          https://github.com/FFmpeg/FFmpeg/tree/9bee1e603
+
+libmpv-wrapper (libmpv-wrapper.dll), by nini22P
+  Connects ClipDeck to mpv.
+  License: GNU LGPL version 2.1.
+  Source: https://github.com/nini22P/libmpv-wrapper
+
+tauri-plugin-libmpv 0.3.2, by nini22P
+  License: Mozilla Public License 2.0.
+  Source: https://github.com/nini22P/tauri-plugin-libmpv
+
+DOWNLOADED FOR YOU
+
+OBS Studio 33.0.3, by the OBS Project
+  Records. ClipDeck downloads the official release from the OBS Project when you
+  set it up, and does not change it.
+  License: GNU GPL version 2 or later.
+  Source: https://github.com/obsproject/obs-studio/tree/33.0.3
+
+Microsoft Edge WebView2, by Microsoft
+  Draws ClipDeck's window. Part of Windows 11; the installer downloads it from
+  Microsoft if it is missing. Microsoft's own license terms apply.
+
+FONTS
+
+Bricolage Grotesque (Mathieu Triay) and Geist (Vercel): SIL Open Font License 1.1.
+TeX Gyre Heros (GUST e-foundry): GUST Font License.
+Pusab (Ryoichi Tsunekawa, Flat-it, http://flat-it.com/): freeware.

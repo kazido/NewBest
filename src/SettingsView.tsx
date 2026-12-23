@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { DEFAULT_UI_SCALE, UI_SCALES } from "./useUiScale";
 import { Select, type SelectOption } from "./Select";
 import { useFontChoices, THEME_OPTIONS, type FxQuality, type ThemeName } from "./useTheme";
@@ -43,6 +43,9 @@ import {
   type PopupSize,
 } from "./api";
 import type { ScanSummary, Settings, ToolStatus } from "./api";
+import { AppSounds } from "./AppSounds";
+import { Licenses } from "./Licenses";
+import { Heading, Line, Toggle, VolumeSlider } from "./SettingsParts";
 
 interface Props {
   settings: Settings | null;
@@ -68,11 +71,12 @@ interface Props {
   onUiScaleChange: (scale: number) => void;
 }
 
-export type SettingsPage = "recording" | "app" | "games";
+export type SettingsPage = "recording" | "app" | "games" | "licenses";
 export const SETTINGS_PAGES: { key: SettingsPage; label: string }[] = [
   { key: "recording", label: "Recording" },
   { key: "app", label: "App" },
   { key: "games", label: "Games" },
+  { key: "licenses", label: "Licenses" },
 ];
 
 export function SettingsView(props: Props) {
@@ -155,6 +159,11 @@ export function SettingsView(props: Props) {
       </section>
 
       <section hidden={props.page !== "app"}>
+        <Heading hint="Little sounds inside ClipDeck. They only play while ClipDeck is in front, never over your game.">App sounds</Heading>
+        <AppSounds />
+      </section>
+
+      <section hidden={props.page !== "app"}>
         <Heading>Playback</Heading>
         <DefaultAudioSetting />
       </section>
@@ -198,6 +207,8 @@ export function SettingsView(props: Props) {
         </div>
         <GamesList onChanged={props.onGamesChanged} />
       </section>
+
+      {props.page === "licenses" && <Licenses />}
     </div>
   );
 }
@@ -743,6 +754,7 @@ function AppPrefsForm() {
 
         <Line label="Volume" hint="How loud the popup sounds are.">
           <VolumeSlider
+            label="Popup volume"
             value={prefs.popupOptions.volume}
             disabled={SOUND_SLOTS.every(({ key }) => prefs.popupOptions[key] === "")}
             onCommit={(volume) => changePopup({ volume })}
@@ -861,42 +873,6 @@ function StartPageLine() {
   );
 }
 
-/** One setting: its name on the left (hover it for help), its controls on the right. */
-function Line({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
-  // The name also names the controls for screen readers, so they need no label of their own.
-  const id = useId();
-  return (
-    <div className="setting-line">
-      <span className="line-label" id={id} data-hint={hint}>
-        {label}
-      </span>
-      <div className="line-control" role="group" aria-labelledby={id}>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-/** An on/off switch, named by the line it sits in. */
-function Toggle({ checked, onChange }: { checked: boolean; onChange: (on: boolean) => void }) {
-  return (
-    <label className="switch">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span>{checked ? "On" : "Off"}</span>
-    </label>
-  );
-}
-
-/** A section title. Hover it (or its "?" mark) to read what the section is for. */
-function Heading({ hint, children }: { hint?: string; children: React.ReactNode }) {
-  return (
-    <h2 data-hint={hint}>
-      {children}
-      {hint && <span className="hint-mark">?</span>}
-    </h2>
-  );
-}
-
 /** A number field that saves when you press Enter or click away, kept within its limits. */
 function NumberBox(props: {
   label: string;
@@ -930,31 +906,6 @@ function NumberBox(props: {
       onBlur={commit}
       onKeyDown={(e) => e.key === "Enter" && commit()}
     />
-  );
-}
-
-/** A 0-100 slider that saves when you let go, not on every step of the drag. */
-function VolumeSlider(props: { value: number; disabled: boolean; onCommit: (value: number) => void }) {
-  const [value, setValue] = useState(props.value);
-  useEffect(() => setValue(props.value), [props.value]);
-  const commit = () => value !== props.value && props.onCommit(value);
-
-  return (
-    <>
-      <input
-        type="range"
-        aria-label="Popup volume"
-        min={0}
-        max={100}
-        value={value}
-        disabled={props.disabled}
-        onChange={(e) => setValue(Number(e.target.value))}
-        onPointerUp={commit}
-        onKeyUp={commit}
-        onBlur={commit}
-      />
-      <span className="unit">{value}%</span>
-    </>
   );
 }
 

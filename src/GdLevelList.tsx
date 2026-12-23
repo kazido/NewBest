@@ -7,6 +7,7 @@ import { useMenu, type MenuSpec } from "./ContextMenu";
 import { useNotice } from "./Notice";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { DEFAULT_VIEW, difficultyTiers, isBeaten, recentLabel, shownLevels, shownTab, type LevelListView, type LevelTab } from "./gdLevelSort";
+import { playHoverSound } from "./uiSounds";
 
 // Kept while the app runs, so opening a level or a clip does not reset the list.
 const remembered = { levels: DEFAULT_VIEW, challenges: DEFAULT_VIEW };
@@ -164,7 +165,7 @@ export function GdLevelList({
         const { level, completions, bestPercent, favorite } = summary;
         const tried = attempts[level.levelId];
         return (
-        <div key={level.levelId} className={leaving === level.levelId ? "gd-row-box leaving" : "gd-row-box"} onContextMenu={(e) => showMenu(e, menuFor(summary))}>
+        <div key={level.levelId} className={leaving === level.levelId ? "gd-row-box leaving" : "gd-row-box"} onContextMenu={(e) => showMenu(e, menuFor(summary))} onPointerEnter={playHoverSound}>
         <button className="gd-row" onClick={() => onOpenPage(level.levelId)}>
           <GdRowPicture levelId={level.levelId} clips={byLevel.get(level.levelId) ?? NO_CLIPS} />
           <span className="gd-row-rank">{level.aredlRank != null && `#${level.aredlRank}`}</span>
