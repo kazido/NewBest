@@ -153,7 +153,8 @@ export function useScrubbing(clip: Clip, state: mpv.PlayerState, run: (action: P
         // itself, and dragging back should carry on, unless the user had paused
         // it before reaching the end. Keep an unfinished "resume"
         // from an earlier drag: the player may still report paused from it.
-        if (s.paused && !s.ended) userPaused.current = true;
+        if (!s.paused) userPaused.current = false;
+        else if (!s.ended && !resumeAfter.current) userPaused.current = true;
         if (!s.paused || (s.ended && !userPaused.current)) {
           resumeAfter.current = true;
           run(mpv.setPaused(true));
