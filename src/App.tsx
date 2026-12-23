@@ -52,7 +52,7 @@ import { GdImport } from "./GdImport";
 const REFRESH_DURING_SCAN_MS = 800;
 
 export default function App() {
-  const { place, go, up, reset } = useNavigation();
+  const { place, go, back, reset } = useNavigation();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [tools, setTools] = useState<ToolStatus | null>(null);
   const [toolError, setToolError] = useState<string | null>(null);
@@ -142,10 +142,12 @@ export default function App() {
     go({ ...place, clipId: clip.id });
   };
 
-  // "Up one level": close the clip, leave the page, or go to the parent folder.
+  // Back: close the clip, or go to the page or folder above this one.
   const rootDirRef = useRef(rootDir);
   rootDirRef.current = rootDir;
-  const goUp = useCallback(() => up(rootDirRef.current), [up]);
+  const goBack = useCallback(() => back(rootDirRef.current), [back]);
+  const clipIsOpen = useRef(false);
+  clipIsOpen.current = place.clipId !== null;
 
   // The window is see-through, so the backend keeps it hidden until the first
   // render, and solid until that render is on screen. (The first report is not
@@ -156,25 +158,26 @@ export default function App() {
     );
   }, []);
 
-  // Escape goes up a level from anywhere, until the top of the library.
+  // Escape goes back from anywhere. The mouse back button and Alt+Left send it too.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       // An open dialog handles its own Escape.
       if (document.querySelector('.modal, [aria-modal="true"], dialog[open]')) return;
       const focused = document.activeElement;
-      // First press in a text box or menu just leaves it.
+      // Escape in a text box or menu first just leaves it. The back button
+      // (not a real key press) leaves it and goes back in one.
       if (focused instanceof HTMLInputElement || focused instanceof HTMLSelectElement) {
         focused.blur();
-        return;
+        if (e.isTrusted) return;
       }
       // A selection is cleared before leaving the page.
       if (document.querySelector(".sel-bar")) return;
-      goUp();
+      goBack();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [goUp]);
+  }, [goBack]);
 
   // Always fetch with the newest query and folder, and ignore out-of-date responses.
   const filtering = filters.games.length > 0 || filters.tags.length > 0 || filters.favoritesOnly;
@@ -297,11 +300,11 @@ export default function App() {
   // Closing the window only hides it; make sure nothing keeps playing.
   useEffect(() => {
     const unlisten = onWindowHidden(() => {
-      if (window.history.state?.place?.clipId != null) goUp();
+      if (clipIsOpen.current) goBack();
       else mpv.setPaused(true).catch(() => {}); // Cleanup plays without opening a clip
     });
     return () => void unlisten.then((off) => off());
-  }, [goUp]);
+  }, [goBack]);
 
   async function chooseFolder() {
     const dir = await pickFolder();
@@ -371,7 +374,7 @@ export default function App() {
     <MenuProvider>
     {tourOn && <Tour onClose={() => setTourOn(false)} onGoTo={(v) => { if (view !== v) go(v === "library" ? HOME : { view: v, folder: place.folder, clipId: null }); }} />}
     <div className="shell">
-    <TitleBar onClose={inPlayer ? goUp : undefined} />
+    <TitleBar onClose={inPlayer ? goBack : undefined} />
     <div className="app">
       <nav className="sidebar">
         <button className={view === "gd" ? "nav active" : "nav"} onClick={() => go(GD_HOME)}>
@@ -474,11 +477,11 @@ export default function App() {
               shownOrder.current = list.filter((c) => c.id !== gone.id);
               refresh();
               if (next && next.id !== gone.id) showClip(next);
-              else goUp();
+              else goBack();
             }}
             onPrev={neighbour(-1)}
             onNext={neighbour(1)}
-            onClose={goUp}
+            onClose={goBack}
             onUnavailable={setMpvProblem}
           />
         )}
@@ -546,7 +549,7 @@ export default function App() {
           />
         )}
 
-        {view === "cleanup" && <CleanupView onUnavailable={setMpvProblem} onLeave={goUp} onPlayingChange={setCleanupPlaying} />}
+        {view === "cleanup" && <CleanupView onUnavailable={setMpvProblem} onLeave={goBack} onPlayingChange={setCleanupPlaying} />}
 
         {!inPlayer && view === "settings" && (
           <SettingsView
@@ -575,7 +578,7 @@ export default function App() {
       </main>
 
       {openClip && mpvProblem !== null && (
-        <ClipPreview clip={openClip} reason={mpvProblem} onClose={goUp} />
+        <ClipPreview clip={openClip} reason={mpvProblem} onClose={goBack} />
       )}
 
     </div>

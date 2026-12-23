@@ -561,7 +561,7 @@ export function CleanupView({
             <button className="primary" onClick={() => start(ROUNDS[1].n)} disabled={remaining === 0}>
               Another round
             </button>
-            <button onClick={onLeave}>Back to the library</button>
+            <button onClick={onLeave}>Done</button>
           </div>
           {problem && <p className="bad small">{problem}</p>}
         </div>
