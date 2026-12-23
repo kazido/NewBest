@@ -15,7 +15,11 @@ function useBarArt(): string | null {
   useEffect(() => {
     art ??= gdBarArt()
       .then((path) => (path ? fileUrl(path) : null))
-      .catch(() => null);
+      .catch(() => null)
+      .then((found) => {
+        if (!found) art = null; // asked again on the next level page
+        return found;
+      });
     art.then(setUrl);
   }, []);
   return url;

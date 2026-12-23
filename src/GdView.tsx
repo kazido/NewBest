@@ -275,7 +275,16 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         );
       })}
       {/* A beaten level is covered from end to end already. */}
-      {parts.length > 0 && !(level && isBeaten(level)) && <GdCoverageBar parts={parts} onOpen={onOpenClip} />}
+      {parts.length > 0 && !(level && isBeaten(level)) && (
+        <GdCoverageBar
+          parts={parts}
+          onOpen={(clip) => {
+            // The player's previous/next then walk the bar.
+            onOrder([...new Set(parts.map((p) => p.clips[0]))]);
+            onOpenClip(clip);
+          }}
+        />
+      )}
       <SelectionTools
         tools={selectionTools}
         onClipChange={changeClip}

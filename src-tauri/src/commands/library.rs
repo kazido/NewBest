@@ -626,6 +626,12 @@ pub struct ProgramInfo {
 }
 
 /// Where icons taken from games are kept.
+/// Where Geometry Dash is, if ClipDeck has seen it.
+fn gd_exe(library: &clipdeck_core::library::Library) -> clipdeck_core::Result<Option<String>> {
+    let game = library.game_programs()?.into_iter().find(|p| p.exe.eq_ignore_ascii_case(crate::gd::GAME_EXE));
+    Ok(game.and_then(|g| g.path))
+}
+
 fn icons_dir(library: &clipdeck_core::library::Library) -> PathBuf {
     library.thumbs_dir().with_file_name("game-icons")
 }
@@ -759,8 +765,7 @@ pub async fn gd_faces(app: AppHandle, state: State<'_, AppState>) -> CommandResu
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
     let library = state.library.clone();
     blocking(move || {
-        let game = library.game_programs()?.into_iter().find(|p| p.exe.eq_ignore_ascii_case(crate::gd::GAME_EXE));
-        match game.and_then(|g| g.path) {
+        match gd_exe(&library)? {
             Some(exe) => clipdeck_core::gd_faces::faces(&tools, Path::new(&exe), &icons_dir(&library).join("gd-faces")),
             None => Ok(HashMap::new()),
         }
@@ -774,9 +779,9 @@ pub async fn gd_faces(app: AppHandle, state: State<'_, AppState>) -> CommandResu
 pub async fn gd_bar_art(state: State<'_, AppState>) -> CommandResult<Option<PathBuf>> {
     let library = state.library.clone();
     blocking(move || {
-        let game = library.game_programs()?.into_iter().find(|p| p.exe.eq_ignore_ascii_case(crate::gd::GAME_EXE));
+        let exe = gd_exe(&library)?;
         let copy = icons_dir(&library).join("gd-bar.png");
-        if let Some(exe) = game.and_then(|g| g.path) {
+        if let Some(exe) = exe {
             let art = Path::new(&exe).with_file_name("Resources").join("slidergroove2-uhd.png");
             // A copy made before still serves when this one fails.
             let _ = std::fs::copy(art, &copy);
