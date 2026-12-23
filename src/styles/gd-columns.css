@@ -2,7 +2,7 @@
 .gd-columns-box { container-type: inline-size; }
 .gd-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
 @container (min-width: 960px) {
-  .gd-columns.with-side { grid-template-columns: minmax(0, 1fr) 340px; }
+  .gd-columns.with-side { grid-template-columns: minmax(0, 1fr) clamp(270px, 28cqw, 340px); }
 }
 .gd-side { display: grid; gap: 16px; }
 .gd-side section { display: grid; gap: 2px; padding: 14px 8px 8px; border: 1px solid var(--border); border-radius: var(--radius-lg); }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 export interface SelectOption<T extends string> {
   value: T;
@@ -6,6 +6,8 @@ export interface SelectOption<T extends string> {
   /** Options with the same group are listed under a small heading. */
   group?: string;
   disabled?: boolean;
+  /** Color of the label. */
+  tint?: string;
 }
 
 interface Props<T extends string> {
@@ -15,11 +17,13 @@ interface Props<T extends string> {
   disabled?: boolean;
   title?: string;
   className?: string;
+  /** Shown instead of the chosen label, as a plain button. The list then opens beside it. */
+  icon?: ReactNode;
   "aria-label"?: string;
 }
 
 /** A dropdown drawn by ClipDeck (themed), instead of the plain Windows list a `<select>` opens. */
-export function Select<T extends string>({ value, options, onChange, disabled, title, className, ...rest }: Props<T>) {
+export function Select<T extends string>({ value, options, onChange, disabled, title, className, icon, ...rest }: Props<T>) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -42,19 +46,26 @@ export function Select<T extends string>({ value, options, onChange, disabled, t
     setOpen(true);
   };
 
+  const beside = icon !== undefined;
+
   // Place the list under the button, or above it when there is no room below.
   useLayoutEffect(() => {
     const list = listRef.current;
     const button = buttonRef.current;
     if (!open || !list || !button) return;
     const r = button.getBoundingClientRect();
+    if (beside) {
+      list.style.left = `${r.right + 4}px`;
+      list.style.top = `${Math.max(6, Math.min(r.top, window.innerHeight - list.offsetHeight - 6))}px`;
+      return;
+    }
     const below = window.innerHeight - r.bottom - 8;
     const up = list.offsetHeight > below && r.top > below;
     list.style.minWidth = `${r.width}px`;
     list.style.left = `${Math.min(r.left, window.innerWidth - list.offsetWidth - 8)}px`;
     list.style.top = up ? `${Math.max(8, r.top - list.offsetHeight - 4)}px` : `${r.bottom + 4}px`;
     list.style.maxHeight = `${Math.max(below, r.top - 12)}px`;
-  }, [open]);
+  }, [open, beside]);
 
   useLayoutEffect(() => {
     if (open) listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
@@ -98,7 +109,7 @@ export function Select<T extends string>({ value, options, onChange, disabled, t
       <button
         ref={buttonRef}
         type="button"
-        className={`select${className ? ` ${className}` : ""}`}
+        className={[!beside && "select", className].filter(Boolean).join(" ")}
         disabled={disabled}
         title={title}
         aria-label={rest["aria-label"]}
@@ -113,10 +124,14 @@ export function Select<T extends string>({ value, options, onChange, disabled, t
           }
         }}
       >
-        <span className="select-label">{current?.label ?? ""}</span>
-        <svg className="select-chevron" viewBox="0 0 10 6" aria-hidden="true">
-          <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        </svg>
+        {icon ?? (
+          <>
+            <span className="select-label" style={{ color: current?.tint }}>{current?.label ?? ""}</span>
+            <svg className="select-chevron" viewBox="0 0 10 6" aria-hidden="true">
+              <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
+            </svg>
+          </>
+        )}
       </button>
       {open && (
         <>
@@ -132,6 +147,7 @@ export function Select<T extends string>({ value, options, onChange, disabled, t
                   aria-selected={option.value === value}
                   disabled={option.disabled}
                   className={i === active ? "active" : undefined}
+                  style={{ color: option.tint }}
                   onMouseEnter={() => setActive(i)}
                   onClick={() => pick(option)}
                 >

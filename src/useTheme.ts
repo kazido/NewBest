@@ -7,15 +7,21 @@ export type ThemeName =
 
 export const THEME_GROUPS = ["Dark", "Premium"] as const;
 
-export const THEMES: { key: ThemeName; label: string; group: (typeof THEME_GROUPS)[number] }[] = [
-  { key: "midnight", label: "Midnight (blue)", group: "Dark" },
-  { key: "dash", label: "Dash (Geometry Dash blue)", group: "Dark" },
-  { key: "black", label: "Black (black and white)", group: "Dark" },
-  { key: "nord", label: "Nord (cool frost)", group: "Dark" },
-  { key: "dracula", label: "Dracula (purple)", group: "Dark" },
-  { key: "obsidian", label: "Obsidian (black and gold)", group: "Dark" },
-  { key: "mocha", label: "Mocha (dark coffee)", group: "Dark" },
+/** `tint` colors the theme's name in the lists. It is shown on every theme's menu, so keep it light. */
+export const THEMES: { key: ThemeName; label: string; group: (typeof THEME_GROUPS)[number]; tint: string }[] = [
+  { key: "midnight", label: "Midnight", group: "Dark", tint: "#9dbcff" },
+  { key: "dash", label: "Dash", group: "Dark", tint: "#a4ee6c" },
+  { key: "black", label: "Black", group: "Dark", tint: "#ffffff" },
+  { key: "nord", label: "Nord", group: "Dark", tint: "#a5d3e0" },
+  { key: "dracula", label: "Dracula", group: "Dark", tint: "#d6bcff" },
+  { key: "obsidian", label: "Obsidian", group: "Dark", tint: "#e9c95a" },
+  { key: "mocha", label: "Mocha", group: "Dark", tint: "#e8bb8b" },
 ];
+
+/** The themes as choices for a list. */
+export const THEME_OPTIONS = THEME_GROUPS.flatMap((group) =>
+  THEMES.filter((t) => t.group === group).map((t) => ({ value: t.key, label: t.label, group, tint: t.tint })),
+);
 
 export function storedTheme(): ThemeName {
   try {

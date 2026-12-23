@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
-import { UI_SCALES } from "./useUiScale";
+import { DEFAULT_UI_SCALE, UI_SCALES } from "./useUiScale";
 import { Select, type SelectOption } from "./Select";
-import { useFontChoices, THEMES, THEME_GROUPS, type FxQuality, type ThemeName } from "./useTheme";
+import { useFontChoices, THEME_OPTIONS, type FxQuality, type ThemeName } from "./useTheme";
 import { assignGames, pickProgramFile, suggestGames, type GameSuggestion } from "./api";
 import { useGameIcons } from "./GameIcons";
 import { plural } from "./format";
@@ -181,10 +181,10 @@ export function SettingsView(props: Props) {
           <Select value={props.fxQuality} options={FX_OPTIONS} onChange={props.onFxQualityChange} />
         </Line>
 
-        <Line label="Interface size" hint="Or press Ctrl and + or -, or hold Ctrl and use the mouse wheel. Ctrl and 0 resets.">
+        <Line label="Interface size" hint="Or press Ctrl and + or -, or hold Ctrl and use the mouse wheel. Ctrl and 0 goes back to the default.">
           <Select
             value={String(props.uiScale)}
-            options={UI_SCALES.map((v) => ({ value: String(v), label: `${Math.round(v * 100)}%${v === 1 ? " (normal)" : ""}` }))}
+            options={UI_SCALES.map((v) => ({ value: String(v), label: `${Math.round(v * 100)}%${v === DEFAULT_UI_SCALE ? " (default)" : ""}` }))}
             onChange={(v) => props.onUiScaleChange(Number(v))}
           />
         </Line>
@@ -202,9 +202,6 @@ export function SettingsView(props: Props) {
   );
 }
 
-const THEME_OPTIONS: SelectOption<ThemeName>[] = THEME_GROUPS.flatMap((group) =>
-  THEMES.filter((t) => t.group === group).map((t) => ({ value: t.key, label: t.label, group })),
-);
 const FX_OPTIONS: SelectOption<FxQuality>[] = [
   { value: "high", label: "High (60 fps, extra particles)" },
   { value: "balanced", label: "Balanced (30 fps, standard particles)" },

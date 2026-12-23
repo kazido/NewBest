@@ -3,13 +3,14 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 export const UI_SCALES = [0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+export const DEFAULT_UI_SCALE = 1.1;
 
 function stored(): number {
   try {
     const v = Number(localStorage.getItem("uiScale"));
-    return UI_SCALES.includes(v) ? v : 1;
+    return UI_SCALES.includes(v) ? v : DEFAULT_UI_SCALE;
   } catch {
-    return 1;
+    return DEFAULT_UI_SCALE;
   }
 }
 
@@ -78,7 +79,7 @@ export function useUiScale(): [number, (scale: number) => void] {
       if (!e.ctrlKey || e.altKey) return;
       if (e.key === "=" || e.key === "+") step(1);
       else if (e.key === "-") step(-1);
-      else if (e.key === "0") set(1);
+      else if (e.key === "0") set(DEFAULT_UI_SCALE);
       else return;
       e.preventDefault();
     };
