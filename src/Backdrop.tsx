@@ -56,12 +56,22 @@ function scatter(random: () => number): Shape[][] {
 let seed = 7;
 const PLAIN_LAYERS = scatter(() => (seed = (seed * 16807) % 2147483647) / 2147483647);
 
-/** A random set of the game's outlines, one for each shape, as blob links,
- *  which a CSS mask takes without cross-origin rules getting in the way. */
-async function drawOutlines(): Promise<string[]> {
-  const paths = await gdOutlines(COLUMNS * ROWS).catch((): string[] => []);
-  const urls = await Promise.all(paths.map(fetchOutline));
-  return urls.filter((url): url is string => url !== null);
+/** Enough outlines that each level's set differs; fetched once and kept for the
+ *  run, so opening a page makes and loads nothing. */
+const POOL = COLUMNS * ROWS * 3;
+/** Blob links, which a CSS mask takes without cross-origin rules getting in the way. */
+let pool: string[] = [];
+let loading: Promise<string[]> | null = null;
+function loadPool(): Promise<string[]> {
+  loading ??= gdOutlines(POOL)
+    .then((paths) => Promise.all(paths.map(fetchOutline)))
+    .catch((): (string | null)[] => [])
+    .then((urls) => {
+      pool = urls.filter((url): url is string => url !== null);
+      if (pool.length === 0) loading = null; // ask again next time: the game may be found later
+      return pool;
+    });
+  return loading;
 }
 
 interface Look {
@@ -69,29 +79,28 @@ interface Look {
   layers: Shape[][];
 }
 
-// The next set is made ahead, so a level page has it at once.
-let spare: Promise<string[]> | null = null;
+function shuffled<T>(items: T[]): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/** A level page's set is drawn at random; every other page has the same one. */
+function draw(page: string, found: string[]): Look {
+  if (found.length === 0) return { pictures: PLAIN, layers: PLAIN_LAYERS };
+  return page ? { pictures: shuffled(found), layers: scatter(Math.random) } : { pictures: found, layers: PLAIN_LAYERS };
+}
+
 /** The set last shown, kept for as long as its page: watching a clip and coming
  *  back does not change it. */
-let held: { page: string; look: Promise<Look>; ready?: Look } | null = null;
-let shownBefore: string[] = [];
+let held: { page: string; look: Look } | null = null;
 
-function lookFor(page: string) {
-  if (held?.page === page) return held;
-  const pictures = spare ?? drawOutlines();
-  spare = null;
-  const entry: NonNullable<typeof held> = {
-    page,
-    look: pictures.then((found) => {
-      // The set it replaces is let go, and the one after is started.
-      shownBefore.forEach(URL.revokeObjectURL);
-      shownBefore = found;
-      spare ??= drawOutlines();
-      const layers = page ? scatter(Math.random) : PLAIN_LAYERS;
-      return (entry.ready = { pictures: found.length > 0 ? found : PLAIN, layers });
-    }),
-  };
-  return (held = entry);
+function lookFor(page: string, found: string[]): Look {
+  if (held?.page !== page) held = { page, look: draw(page, found) };
+  return held.look;
 }
 
 /** Null if it can't be read, so the others still show. */
@@ -112,14 +121,12 @@ const DRIFT = 12;
 export function Backdrop({ level }: { level: string }) {
   const root = useRef<HTMLDivElement>(null);
   useMouseReaction(root);
-  const [look, setLook] = useState(() => (held?.page === level ? held.ready : undefined));
+  // Null until the outlines are known, so plain shapes don't show for a moment first.
+  const [found, setFound] = useState(pool.length > 0 ? pool : null);
   useEffect(() => {
-    let live = true;
-    void lookFor(level).look.then((found) => live && setLook(found));
-    return () => {
-      live = false;
-    };
-  }, [level]);
+    if (!found) void loadPool().then(setFound);
+  }, [found]);
+  const look = useMemo(() => found && lookFor(level, found), [level, found]);
   const shapes = useMemo(() => look && <Shapes {...look} />, [look]);
   return (
     <div ref={root} className="backdrop" aria-hidden="true">

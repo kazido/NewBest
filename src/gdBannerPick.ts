@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useState } from "react";
 import { clipBanner, clipColor, fileUrl, type Clip } from "./api";
+import { bestFirst } from "./gdRunGroups";
 
 const MIN_BIT_RATE = 20_000_000;
 /** Clips looked at before giving up on a level having a clear colour. */
@@ -23,14 +24,34 @@ function colorOf(clip: Clip): Promise<Color | null> {
   return found;
 }
 
+// Each level's colour as last worked out, so a level page has it the moment it opens.
+const levelColors = new Map<number, Color | null>();
+
 /** A level's colour: that of the first of `clips` (best first) with a clear one. */
-export async function levelColor(clips: Clip[]): Promise<Color | null> {
+async function workOutColor(clips: Clip[]): Promise<Color | null> {
   for (const clip of clips.slice(0, COLOR_TRIES)) {
     const color = await colorOf(clip);
     if (color) return color;
   }
   return null;
 }
+
+/** Works out the colours of the levels in `clips` ahead of time, one after
+ *  another in the background. A clip already looked at costs nothing. */
+export async function prepareLevelColors(clips: Clip[]) {
+  const levels = new Map<number, Clip[]>();
+  for (const clip of clips) {
+    if (!clip.run) continue;
+    const id = clip.run.level.levelId;
+    const list = levels.get(id);
+    if (list) list.push(clip);
+    else levels.set(id, [clip]);
+  }
+  for (const [id, mine] of levels) levelColors.set(id, await workOutColor(bestFirst(mine)));
+}
+
+/** The level's colour if it is ready; null for none, or not worked out yet. */
+export const knownLevelColor = (levelId: number) => levelColors.get(levelId) ?? null;
 
 /** Gives the app a level's colour as --level-accent and --level-accent-rgb, in
  *  the same frame as the page it belongs to. Without one the theme's stays. */
