@@ -64,6 +64,7 @@ pub fn scan(
     // Work out what needs (re)processing.
     let mut todo = Vec::new();
     let mut on_disk = HashSet::new();
+    let mut moved = HashSet::new();
     for path in files {
         let key = path.to_string_lossy().into_owned();
         let Ok(meta) = std::fs::metadata(&path) else {
@@ -77,7 +78,14 @@ pub fn scan(
                 && k.size_bytes == stamp.size_bytes
                 && k.file_mtime_ms == stamp.mtime_ms
         });
-        if !unchanged {
+        let relinked = if known.contains_key(&key) {
+            None
+        } else {
+            library.relink_moved(&path, stamp.size_bytes, stamp.mtime_ms)?
+        };
+        if let Some(id) = relinked {
+            moved.insert(id);
+        } else if !unchanged {
             todo.push((path, stamp));
         }
         on_disk.insert(key);
@@ -90,7 +98,7 @@ pub fn scan(
 
     // Anything indexed that is no longer on disk (anywhere, not just in `dir`).
     for (path, file) in &known {
-        if !on_disk.contains(path) && !Path::new(path).exists() {
+        if !moved.contains(&file.id) && !on_disk.contains(path) && !Path::new(path).exists() {
             if file.status != ClipStatus::Missing {
                 library.set_status(file.id, ClipStatus::Missing)?;
             }
@@ -132,6 +140,22 @@ pub fn scan(
     Ok(summary)
 }
 
+/// Reconnect clips whose files were renamed or moved inside `dir` while ClipDeck
+/// wasn't watching. Indexes nothing new. Returns each one's id and new path.
+pub(crate) fn follow_moves(library: &Library, dir: &Path) -> Result<Vec<(i64, PathBuf)>> {
+    let mut files = Vec::new();
+    collect_videos(dir, &mut files);
+    let mut moved = Vec::new();
+    for path in files {
+        let Ok(meta) = std::fs::metadata(&path) else { continue };
+        let stamp = FileStamp::of(&meta);
+        if let Some(id) = library.relink_moved(&path, stamp.size_bytes, stamp.mtime_ms)? {
+            moved.push((id, path));
+        }
+    }
+    Ok(moved)
+}
+
 /// Probe one file, store it, and make its thumbnail. Returns the clip's id.
 pub(crate) fn index_one(
     library: &Library,
@@ -169,7 +193,7 @@ impl FileStamp {
     }
 }
 
-fn collect_videos(dir: &Path, out: &mut Vec<PathBuf>) {
+pub(crate) fn collect_videos(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return; // unreadable folder: skip it, keep scanning the rest
     };

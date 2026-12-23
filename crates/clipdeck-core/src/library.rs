@@ -1369,6 +1369,40 @@ impl Library {
 
     // --- used by the scanner ------------------------------------------------
 
+    /// Follow a file renamed or moved outside ClipDeck. If `path` is new to the
+    /// library and exactly one clip with this size and modified time has lost its
+    /// file, that clip now lives here, keeping everything stored with it.
+    /// Returns its id.
+    pub fn relink_moved(&self, path: &Path, size_bytes: u64, file_mtime_ms: i64) -> Result<Option<i64>> {
+        let new_path = path.to_string_lossy();
+        if self.has_path(&new_path)? {
+            return Ok(None);
+        }
+        let mut gone = {
+            let conn = self.conn();
+            let mut stmt = conn
+                .prepare("SELECT id, path, file_name, title FROM clips WHERE size_bytes = ?1 AND file_mtime_ms = ?2")?;
+            let rows = stmt.query_map(params![size_bytes, file_mtime_ms], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?, row.get::<_, String>(3)?))
+            })?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        // A change of letter case only still "exists" under the old name on Windows.
+        gone.retain(|(_, old, ..)| !Path::new(old).is_file() || old.to_lowercase() == new_path.to_lowercase());
+        let [(id, _, old_name, title)] = gone.as_slice() else {
+            return Ok(None); // none, or no telling which one it is
+        };
+        let stem = |name: &str| Path::new(name).file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        let file_name = path.file_name().unwrap_or_default().to_string_lossy();
+        // A title that was only ever the file's name follows the new name.
+        let title = if *title == stem(old_name) { stem(&file_name) } else { title.clone() };
+        self.conn().execute(
+            "UPDATE clips SET path = ?2, file_name = ?3, title = ?4, status = 'ready' WHERE id = ?1",
+            params![id, new_path, file_name, title],
+        )?;
+        Ok(Some(*id))
+    }
+
     /// Every indexed file, keyed by path.
     pub fn known_files(&self) -> Result<HashMap<String, KnownFile>> {
         let conn = self.conn();

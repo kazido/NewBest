@@ -9,13 +9,14 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use notify::event::ModifyKind;
 use notify::{EventKind, RecursiveMode, Watcher};
 use serde::Serialize;
 
 use crate::games::{self, ForegroundApp};
 use crate::library::Library;
 use crate::media::Tools;
-use crate::scan::{index_one, is_video, FileStamp};
+use crate::scan::{collect_videos, follow_moves, index_one, is_video, FileStamp};
 use crate::{Error, Result};
 
 /// How often files that are still being written are re-checked.
@@ -33,6 +34,8 @@ pub type Detector = Arc<dyn Fn() -> Option<ForegroundApp> + Send + Sync>;
 pub enum LiveEvent {
     /// A new clip was added to the library.
     Added { id: i64, path: String, game: Option<String> },
+    /// A clip already in the library was renamed or moved outside ClipDeck.
+    Moved { id: i64, path: String },
     /// A new file never became readable.
     Failed { path: String, reason: String },
 }
@@ -61,8 +64,18 @@ impl LiveIngest {
         let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
             let Ok(event) = event else { return };
             if matches!(event.kind, EventKind::Create(_) | EventKind::Modify(_)) {
+                // A renamed or moved folder is only reported as itself, not file by file.
+                let may_bring_files = matches!(event.kind, EventKind::Create(_) | EventKind::Modify(ModifyKind::Name(_)));
                 for path in event.paths {
-                    let _ = tx.send(path);
+                    if may_bring_files && path.is_dir() {
+                        let mut inside = Vec::new();
+                        collect_videos(&path, &mut inside);
+                        for file in inside {
+                            let _ = tx.send(file);
+                        }
+                    } else {
+                        let _ = tx.send(path);
+                    }
                 }
             }
         })
@@ -126,6 +139,13 @@ struct Ingest {
 impl Ingest {
     fn run(&self, rx: mpsc::Receiver<PathBuf>, stop: &AtomicBool, on_event: &dyn Fn(LiveEvent)) {
         let mut pending: HashMap<PathBuf, Pending> = HashMap::new();
+
+        // Files renamed or moved while ClipDeck was closed.
+        if let Ok(moved) = follow_moves(&self.library, &self.dir) {
+            for (id, path) in moved {
+                on_event(LiveEvent::Moved { id, path: path.to_string_lossy().into_owned() });
+            }
+        }
 
         while !stop.load(Ordering::SeqCst) {
             // Collect newly reported files, capturing the foreground program
@@ -195,6 +215,10 @@ impl Ingest {
         let key = path.to_string_lossy();
         if self.library.is_indexed(&key, stamp.size_bytes, stamp.mtime_ms)? {
             return Ok(None); // e.g. the file we ourselves just moved into a game folder
+        }
+        // A clip renamed or moved in File Explorer is left where it was put.
+        if let Some(id) = self.library.relink_moved(path, stamp.size_bytes, stamp.mtime_ms)? {
+            return Ok(Some(LiveEvent::Moved { id, path: key.into_owned() }));
         }
 
         // Only clips saved straight into the clips folder get sorted; anything

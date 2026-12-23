@@ -278,7 +278,7 @@ export default function App() {
     });
     // New clips picked up while the app is running.
     const unlistenLive = onLiveEvent((event) => {
-      if (event.kind === "added") refresh();
+      if (event.kind !== "failed") refresh();
       else setError(`${event.path}: ${event.reason}`);
     });
     return () => {

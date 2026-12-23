@@ -469,6 +469,7 @@ export const onObsProblem = (handler: (message: string) => void): Promise<Unlist
 /** A clip detected live by the folder watcher, or a file it gave up on. */
 export type LiveEvent =
   | { kind: "added"; id: number; path: string; game: string | null }
+  | { kind: "moved"; id: number; path: string }
   | { kind: "failed"; path: string; reason: string };
 
 export const onLiveEvent = (handler: (e: LiveEvent) => void): Promise<UnlistenFn> =>
