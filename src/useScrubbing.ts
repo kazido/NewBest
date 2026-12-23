@@ -12,6 +12,9 @@ export function useScrubbing(clip: Clip, state: mpv.PlayerState, run: (action: P
   // set until playback really resumes (or the user plays or pauses by hand),
   // so quick back-to-back drags can't lose it.
   const resumeAfter = useRef(false);
+  // True while playback is stopped because the user stopped it, as opposed to
+  // the clip having reached its end.
+  const userPaused = useRef(false);
   const settleTimer = useRef<number | undefined>(undefined);
   // Delayed steps of a drag. Switching clips bumps the generation, so steps
   // still waiting from the old clip do nothing.
@@ -23,13 +26,21 @@ export function useScrubbing(clip: Clip, state: mpv.PlayerState, run: (action: P
     cancelScrub();
     scrubbing.current = false;
     resumeAfter.current = false;
+    userPaused.current = false;
     setDragging(false);
     setScrubTime(null);
   }, [clip.id, clip.sizeBytes]);
   function togglePlay() {
     resumeAfter.current = false;
+    userPaused.current = !state.paused && !state.ended;
     if (state.ended) run(mpv.seekTo(0).then(() => mpv.setPaused(false)));
     else run(mpv.togglePause());
+  }
+
+  function stepFrame(direction: 1 | -1) {
+    resumeAfter.current = false;
+    userPaused.current = true;
+    run(mpv.stepFrame(direction));
   }
 
   function later(fn: () => void, ms: number) {
@@ -94,7 +105,7 @@ export function useScrubbing(clip: Clip, state: mpv.PlayerState, run: (action: P
       mpv.setPaused(false).then(async () => {
         // Make sure it really is playing; if something paused it again, resume once more.
         await new Promise((r) => setTimeout(r, 400));
-        if (gen === scrubGen.current && !scrubbing.current && (await mpv.isPausedNow()) && gen === scrubGen.current) await mpv.setPaused(false);
+        if (gen === scrubGen.current && !scrubbing.current && (await mpv.isPausedNow()) && gen === scrubGen.current && !userPaused.current) await mpv.setPaused(false);
       }),
     );
   }
@@ -138,9 +149,13 @@ export function useScrubbing(clip: Clip, state: mpv.PlayerState, run: (action: P
         setDragging(true);
         askForStrip();
         const s = latest.current;
-        // Keep an unfinished "resume" from an earlier drag: the player may still
-        // report paused from it.
-        if (!s.paused && !s.ended) {
+        // A clip that played to the end counts as playing: mpv pauses it there
+        // itself, and dragging back should carry on, unless the user had paused
+        // it before reaching the end. Keep an unfinished "resume"
+        // from an earlier drag: the player may still report paused from it.
+        if (!s.paused) userPaused.current = false;
+        else if (!s.ended && !resumeAfter.current) userPaused.current = true;
+        if (!s.paused || (s.ended && !userPaused.current)) {
           resumeAfter.current = true;
           run(mpv.setPaused(true));
         }
@@ -182,5 +197,5 @@ export function useScrubbing(clip: Clip, state: mpv.PlayerState, run: (action: P
     };
   });
 
-  return { scrubTime, dragging, dragTime, scrub, scrubTrim, togglePlay };
+  return { scrubTime, dragging, dragTime, scrub, scrubTrim, togglePlay, stepFrame };
 }

@@ -13,10 +13,11 @@ interface Shortcuts {
   onPrev?: () => void;
   onNext?: () => void;
   togglePlay: () => void;
+  stepFrame: (direction: 1 | -1) => void;
   run: (action: Promise<unknown>) => void;
 }
 
-export function usePlayerShortcuts({ clip, state, trim, setTrim, confirmDelete, onPrev, onNext, togglePlay, run }: Shortcuts) {
+export function usePlayerShortcuts({ clip, state, trim, setTrim, confirmDelete, onPrev, onNext, togglePlay, stepFrame, run }: Shortcuts) {
   const copyClips = useCopyClips();
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
@@ -52,8 +53,8 @@ export function usePlayerShortcuts({ clip, state, trim, setTrim, confirmDelete, 
     if (e.key === " ") togglePlay();
     else if (e.key === "ArrowLeft") run(mpv.seekBy(-5));
     else if (e.key === "ArrowRight") run(mpv.seekBy(5));
-    else if (e.key === ",") run(mpv.stepFrame(-1));
-    else if (e.key === ".") run(mpv.stepFrame(1));
+    else if (e.key === ",") stepFrame(-1);
+    else if (e.key === ".") stepFrame(1);
     else if (trim && e.key.toLowerCase() === "i") setTrim({ ...trim, start: Math.max(0, Math.min(state.time, trim.end - 0.1)) });
     else if (trim && e.key.toLowerCase() === "o") setTrim({ ...trim, end: Math.min(state.duration, Math.max(state.time, trim.start + 0.1)) });
     else if (e.key.toLowerCase() === "m") run(mpv.setMuted(!state.muted));
