@@ -96,6 +96,10 @@
 .gd-row.unlinked .gd-row-name { color: var(--muted); }
 :root[data-motion="off"] :is(.gd-row-picture, .gd-group-toggle, .gd-side-name) { transition: none; }
 @media (prefers-reduced-motion: reduce) { .gd-row-picture, .gd-group-toggle, .gd-side-name { transition: none; } }
+.gd-row-box { display: grid; grid-template-columns: minmax(0, 1fr) 36px; gap: 4px; min-width: 0; }
+.gd-row-mark { display: grid; place-items: center; width: 36px; padding: 0; color: var(--muted); }
+.gd-row-mark.on { color: var(--accent-bright); }
+.gd-more { justify-self: center; height: 32px; }
 .gd-list-none { margin: 12px 8px; }
 
 /* Best % bar */

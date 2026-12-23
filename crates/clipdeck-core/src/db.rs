@@ -128,7 +128,10 @@ const MIGRATIONS: &[&str] = &[
     // 16: progress entered by hand, for levels without a clip of it
     "ALTER TABLE gd_levels ADD COLUMN own_best INTEGER;
     ALTER TABLE gd_levels ADD COLUMN own_ms INTEGER;",
-    // 17: levels to beat next (source '' is added by hand, leaving room for the
+    // 17: "Working on" (1) or "For fun" (0) chosen by hand; NULL goes by
+    // whether the level has a run from 0
+    "ALTER TABLE gd_levels ADD COLUMN working INTEGER;",
+    // 18: levels to beat next (source '' is added by hand, leaving room for the
     // game's own lists), and your rating and video of a level
     "ALTER TABLE gd_levels ADD COLUMN rating INTEGER;
     ALTER TABLE gd_levels ADD COLUMN youtube TEXT NOT NULL DEFAULT '';

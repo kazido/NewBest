@@ -33,7 +33,7 @@ pub enum Part {
         /// Only these seconds of the clip, or all of it. Cut this way, the
         /// video is re-encoded, so the cut lands exactly.
         range: Option<(f64, f64)>,
-        /// Shown in a corner for the first few seconds.
+        /// Shown in the bottom left corner the whole time.
         label: Option<String>,
         /// Comes out of black, picture and sound.
         fade_in: bool,
@@ -45,7 +45,6 @@ pub enum Part {
 }
 
 const CARD_SECONDS: f64 = 1.5;
-const LABEL_SECONDS: f64 = 3.0;
 const FADE_SECONDS: f64 = 0.35;
 /// Windows' own bold interface font, written the way a filter graph needs it.
 const FONT: &str = r"C\:/Windows/Fonts/segoeuib.ttf";
@@ -229,7 +228,7 @@ fn piece_command(
              setsar=1,fps={rate},setpts=PTS-STARTPTS,format=yuv420p{}{}[v]",
             label.map_or(String::new(), |file| format!(
                 ",drawtext=fontfile='{FONT}':textfile={file}:expansion=none:fontsize=h/28:fontcolor=white:\
-                 box=1:boxcolor=black@0.55:boxborderw=12:x=h/30:y=h-th-h/30:enable='lt(t,{LABEL_SECONDS})'"
+                 box=1:boxcolor=black@0.55:boxborderw=12:x=h/30:y=h-th-h/30"
             )),
             faded("fade")
         ));

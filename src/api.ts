@@ -110,6 +110,8 @@ export interface GdLevelSummary {
   /** Best % among normal-mode runs (100 when completed). Null if no run says. */
   bestPercent: number | null;
   completions: number;
+  /** Being worked on, rather than played for fun. */
+  working: boolean;
   latestMs: number;
   cover: string | null;
   /** Your enjoyment rating, 1 to 10. */
@@ -230,6 +232,7 @@ export const gdConfirmLevel = (nameOnlyId: number, level: GdLevel) => invoke<voi
 /** Put clips under another level. `remember` when theirs is a copy of it, so it keeps going there. */
 export const gdSetLevel = (clipIds: number[], level: GdLevel, remember: boolean) =>
   invoke<number>("gd_set_level", { clipIds, level, remember });
+export const gdSetWorking = (levelId: number, on: boolean) => invoke<void>("gd_set_working", { levelId, on });
 export const gdSetChallenge = (levelId: number, on: boolean) => invoke<void>("gd_set_challenge", { levelId, on });
 export const gdSetProgress = (level: GdLevel, best: number, dateMs: number | null) =>
   invoke<void>("gd_set_progress", { level, best, dateMs });
@@ -306,6 +309,8 @@ export interface PercentCurve {
   source: "mod" | "screen" | "none";
   /** [seconds into the clip, percent], both rising. */
   points: [number, number][];
+  /** The video shows the level being completed; null when not looked for. */
+  completed?: boolean | null;
 }
 export const clipPercent = (id: number) => invoke<PercentCurve>("clip_percent", { id });
 /** One stretch of a new video. */

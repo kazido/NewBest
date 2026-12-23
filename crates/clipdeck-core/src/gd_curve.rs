@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::gd::Capture;
 use crate::library::{Clip, Library};
-use crate::media::percent::read_curve;
+use crate::media::percent::{read_curve, shows_completion};
 use crate::media::Tools;
 use crate::{Error, Result};
 
@@ -30,11 +30,16 @@ pub struct Curve {
     pub source: Source,
     /// (seconds into the clip, percent).
     pub points: Vec<(f64, f64)>,
+    /// The video shows the level being completed. None until looked for.
+    #[serde(default)]
+    pub completed: Option<bool>,
     /// A mod record not yet lined up with the picture.
     #[serde(default)]
     unaligned: bool,
 }
 
+/// A completion can stop the on-screen percentage this far short of 100.
+const NEAR_END: f64 = 90.0;
 /// An attempt has to be in a clip at least this long to count as its own.
 const MIN_OVERLAP_MS: i64 = 3_000;
 /// The mod's record is never off by more than this.
@@ -72,7 +77,7 @@ pub fn keep_capture(library: &Library, clip: &Clip, capture: &Capture, video_sta
     if points.is_empty() {
         return Ok(());
     }
-    store(&cache_path(library, clip), &Curve { source: Source::Mod, points, unaligned: true })
+    store(&cache_path(library, clip), &Curve { source: Source::Mod, points, completed: None, unaligned: true })
 }
 
 /// The mod's record of the attempt a replay shows, found by time: the one that
@@ -123,7 +128,21 @@ fn shift(record: &[(f64, f64)], screen: &[(f64, f64)]) -> Option<f64> {
 pub fn curve_for(library: &Library, tools: &Tools, id: i64, log: Option<&Path>) -> Result<Curve> {
     let clip = library.get(id)?.ok_or_else(|| Error::Join("This clip is no longer in the library.".into()))?;
     let cache = cache_path(library, &clip);
-    let kept: Option<Curve> = std::fs::read(&cache).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
+    let mut curve = percent_of(tools, &clip, &cache, log)?;
+    // Only worth looking when the run got close to the end.
+    if curve.completed.is_none() && curve.points.last().is_some_and(|&(_, percent)| percent >= NEAR_END) {
+        if let Ok(completed) = shows_completion(tools, Path::new(&clip.path)) {
+            curve.completed = Some(completed);
+            if !curve.unaligned {
+                store(&cache, &curve)?;
+            }
+        }
+    }
+    Ok(curve)
+}
+
+fn percent_of(tools: &Tools, clip: &Clip, cache: &Path, log: Option<&Path>) -> Result<Curve> {
+    let kept: Option<Curve> = std::fs::read(cache).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
     if let Some(curve) = kept.as_ref().filter(|c| !c.unaligned) {
         return Ok(curve.clone());
     }
@@ -134,14 +153,14 @@ pub fn curve_for(library: &Library, tools: &Tools, id: i64, log: Option<&Path>) 
     let screen = match read_curve(tools, Path::new(&clip.path)) {
         Ok(screen) => screen,
         // The record alone will do for now; it is lined up another time.
-        Err(_) if !record.is_empty() => return Ok(Curve { source: Source::Mod, points: record, unaligned: true }),
+        Err(_) if !record.is_empty() => return Ok(Curve { source: Source::Mod, points: record, completed: None, unaligned: true }),
         Err(e) => return Err(e),
     };
     let curve = choose(record, screen);
     // "Nothing found" is only kept once the mod can't still be about to write it.
     let age = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
     if curve.source != Source::None || age.saturating_sub(clip.created_at_ms.max(0) as u128) > LOG_FINAL_MS {
-        store(&cache, &curve)?;
+        store(cache, &curve)?;
     }
     Ok(curve)
 }
@@ -154,11 +173,11 @@ fn choose(record: Vec<(f64, f64)>, screen: Vec<(f64, f64)>) -> Curve {
     match by.filter(|_| !record.is_empty()) {
         Some(by) => {
             let points = record.iter().map(|&(t, p)| (t + by, p)).filter(|&(t, _)| t >= 0.0).collect();
-            Curve { source: Source::Mod, points, unaligned: false }
+            Curve { source: Source::Mod, points, completed: None, unaligned: false }
         }
         None => {
             let source = if screen.is_empty() { Source::None } else { Source::Screen };
-            Curve { source, points: screen, unaligned: false }
+            Curve { source, points: screen, completed: None, unaligned: false }
         }
     }
 }

@@ -6,6 +6,7 @@ import {
   gdLevelClips,
   gdOverview,
   gdSetChallenge,
+  gdSetWorking,
   listClips,
   onLiveEvent,
   type Clip,
@@ -18,6 +19,7 @@ import { GdAddLevel, GdProgress } from "./GdAddLevel";
 import { GdConfirmLevel } from "./GdConfirmLevel";
 import { formatDate, formatDuration, clipNameInLevel, formatRun, isCompletion, plural } from "./format";
 import { GdBanner } from "./GdBanner";
+import { Segmented } from "./FilterMenu";
 import { GdPlayerBar } from "./GdPlayerBar";
 import { knownLevelColor, prepareLevelColors, useLevelAccent, type Color } from "./gdBannerPick";
 import { GdColumns } from "./GdColumns";
@@ -149,6 +151,10 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const reload = () => setReloads((n) => n + 1);
   // A change to the to-beat list, then the page shows it.
   const changeTodo = (change: Promise<void>) => change.then(reload).catch((e) => notify(errorMessage(e), "bad"));
+  const setWorking = (levelId: number, on: boolean) =>
+    gdSetWorking(levelId, on)
+      .then(reload)
+      .catch((err) => setProblem(errorMessage(err)));
   // From the latest set: a section finishes closing a moment after its click.
   const toggleSection = (g: RunGroup) =>
     setOpened((old) => {
@@ -238,6 +244,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               faces={faces}
               onOpenPage={onOpenPage}
               onAdd={challenges ? undefined : () => setEntering("add")}
+              onWorking={setWorking}
             />
           </GdColumns>
         )}
@@ -290,6 +297,14 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           </div>
         )}
         {level && level.level.levelId > 0 && <GdLevelExtras key={`extras-${page}`} summary={level} onChange={reload} />}
+        {level && !isBeaten(level) && (level.clips > 0 || level.ownBest != null) && (
+          <Segmented
+            label="Working on or for fun"
+            options={[{ key: "working", label: "Working on" }, { key: "fun", label: "For fun" }]}
+            value={level.working ? "working" : "fun"}
+            onChange={(v) => setWorking(level.level.levelId, v === "working")}
+          />
+        )}
         {level && <JoinRunsButton key={`join-${page}`} clips={clips ?? []} levelName={level.level.name} />}
         {level && (
           <GdLevelMenu
