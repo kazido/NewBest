@@ -14,6 +14,8 @@ interface Props {
   levels: GdLevelSummary[];
   /** The newest full runs. */
   completions: Clip[];
+  /** The to-beat list, on the pages that have one. */
+  todo?: ReactNode;
   faces: Faces | null;
   onOpenLevel: (levelId: number) => void;
   /** Open a clip; `list` is what the player's previous/next walk. */
@@ -24,7 +26,7 @@ interface Props {
 
 /** The front page's two columns: the levels, and beside them what was beaten
  *  last and what is closest. Narrow windows put the second one underneath. */
-export function GdColumns({ className, levels, completions, faces, onOpenLevel, onOpenClip, children }: Props) {
+export function GdColumns({ className, levels, completions, todo, faces, onOpenLevel, onOpenClip, children }: Props) {
   const closest = levels
     .filter(unbeaten)
     .sort((a, b) => (b.bestPercent ?? 0) - (a.bestPercent ?? 0))
@@ -63,6 +65,7 @@ export function GdColumns({ className, levels, completions, faces, onOpenLevel, 
       )),
     });
   }
+  if (todo) panels.push({ id: "todo", title: "To beat", rows: todo });
   const side = panels.length > 0;
 
   return (

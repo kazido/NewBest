@@ -23,3 +23,15 @@
 .gd-side-text { display: grid; flex: 1; gap: 4px; min-width: 0; }
 .gd-side-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gd-side-row .gd-best-track { display: block; }
+
+/* To beat: rows to drag into order, each with a remove button on hover. */
+.gd-todo-row { position: relative; display: grid; }
+.gd-todo-row .gd-side-row { padding-right: 32px; touch-action: none; }
+.gd-todo-row.dragging { z-index: 2; }
+.gd-todo-row.dragging .gd-side-row { cursor: grabbing; }
+.gd-todo-remove { position: absolute; top: 50%; right: 4px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; translate: 0 -50%; opacity: 0; color: var(--muted); background: transparent; border-color: transparent; }
+.gd-todo-row:is(:hover, :focus-within) .gd-todo-remove { opacity: 1; }
+.gd-todo-remove:hover:not(:disabled) { color: var(--text); }
+.gd-todo-add { justify-self: start; margin: 4px 6px 2px; color: var(--muted); }
+.gd-level-extras { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+.gd-level-extras .select { min-width: 72px; }

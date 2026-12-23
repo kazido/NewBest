@@ -112,11 +112,17 @@ export interface GdLevelSummary {
   completions: number;
   latestMs: number;
   cover: string | null;
+  /** Your enjoyment rating, 1 to 10. */
+  rating: number | null;
+  /** Your video of it; empty if none. */
+  youtube: string;
 }
 
 /** The Geometry Dash section's front page. */
 export interface GdOverview {
   levels: GdLevelSummary[];
+  /** Levels to beat next, in your order; beaten ones are left out. */
+  todo: GdLevelSummary[];
   /** GD clips not linked to a level. */
   unlinked: number;
   unlinkedCover: string | null;
@@ -227,6 +233,12 @@ export const gdSetLevel = (clipIds: number[], level: GdLevel, remember: boolean)
 export const gdSetChallenge = (levelId: number, on: boolean) => invoke<void>("gd_set_challenge", { levelId, on });
 export const gdSetProgress = (level: GdLevel, best: number, dateMs: number | null) =>
   invoke<void>("gd_set_progress", { level, best, dateMs });
+export const gdTodoAdd = (level: GdLevel) => invoke<void>("gd_todo_add", { level });
+export const gdTodoRemove = (levelId: number) => invoke<void>("gd_todo_remove", { levelId });
+export const gdTodoOrder = (levelIds: number[]) => invoke<void>("gd_todo_order", { levelIds });
+export const gdSetRating = (levelId: number, rating: number | null) => invoke<void>("gd_set_rating", { levelId, rating });
+export const gdSetYoutube = (levelId: number, url: string) => invoke<void>("gd_set_youtube", { levelId, url });
+export const gdOpenYoutube = (levelId: number) => invoke<void>("gd_open_youtube", { levelId });
 export const gdClearProgress = (levelId: number) => invoke<void>("gd_clear_progress", { levelId });
 export const gdBeatenInGame = () => invoke<GdLevel[]>("gd_beaten_in_game");
 export const gdLookup = (ids: number[]) => invoke<GdLevel[]>("gd_lookup", { ids });

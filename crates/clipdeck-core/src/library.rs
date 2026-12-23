@@ -203,6 +203,10 @@ pub struct GdLevelSummary {
     pub latest_ms: i64,
     /// Thumbnail of the newest clip.
     pub cover: Option<String>,
+    /// Your enjoyment rating, 1 to 10.
+    pub rating: Option<i64>,
+    /// Your video of it; empty if none.
+    pub youtube: String,
 }
 
 /// The Geometry Dash section's front page.
@@ -210,6 +214,8 @@ pub struct GdLevelSummary {
 #[serde(rename_all = "camelCase")]
 pub struct GdOverview {
     pub levels: Vec<GdLevelSummary>,
+    /// Levels to beat next, in your order. A beaten one is left out.
+    pub todo: Vec<GdLevelSummary>,
     /// GD clips not linked to a level (older clips, one-off clips).
     pub unlinked: i64,
     pub unlinked_cover: Option<String>,
@@ -427,7 +433,7 @@ impl Library {
             .flatten()
     }
 
-    fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
+    pub(crate) fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
         // A panic while holding the lock cannot leave SQLite half-written,
         // so a poisoned lock is safe to keep using.
         self.conn.lock().unwrap_or_else(|e| e.into_inner())
@@ -735,17 +741,19 @@ impl Library {
                       ORDER BY c2.created_at_ms DESC LIMIT 1),
                     l.challenge,
                     {},
-                    l.own_best, l.own_ms
+                    l.own_best, l.own_ms, l.rating, l.youtube,
+                    (SELECT MIN(position) FROM gd_todo t WHERE t.level_id = l.level_id) AS todo
              FROM gd_levels l
              LEFT JOIN (gd_runs r JOIN clips c ON c.id = r.clip_id AND {live}) ON r.level_id = l.level_id
              GROUP BY l.level_id
-             HAVING COUNT(c.id) > 0 OR l.own_best IS NOT NULL
+             HAVING COUNT(c.id) > 0 OR l.own_best IS NOT NULL OR todo IS NOT NULL
              ORDER BY COALESCE(MAX(c.created_at_ms), l.own_ms, 0) DESC, l.level_name COLLATE NOCASE",
             aredl_rank_of!("l.level_id")
         ))?;
-        let levels = stmt
+        let rows = stmt
             .query_map([], |row| {
-                Ok(GdLevelSummary {
+                let todo: Option<i64> = row.get(17)?;
+                let summary = GdLevelSummary {
                     level: GdLevel {
                         level_id: row.get(0)?,
                         name: row.get(1)?,
@@ -763,9 +771,17 @@ impl Library {
                     cover: row.get(10)?,
                     own_best: row.get(13)?,
                     own_ms: row.get(14)?,
-                })
+                    rating: row.get(15)?,
+                    youtube: row.get(16)?,
+                };
+                Ok((todo, summary))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut todo: Vec<_> = rows.iter().filter(|(at, l)| at.is_some() && !l.beaten()).collect();
+        todo.sort_by_key(|(at, _)| *at);
+        let todo = todo.into_iter().map(|(_, l)| l.clone()).collect();
+        // A level only on the to-beat list isn't one you have anything of yet.
+        let levels = rows.into_iter().map(|(_, l)| l).filter(|l| l.clips > 0 || l.own_best.is_some()).collect();
         let (unlinked, unlinked_cover) = conn.query_row(
             &format!(
                 "SELECT COUNT(*),
@@ -778,7 +794,7 @@ impl Library {
             [crate::gd::GAME_NAME],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
-        Ok(GdOverview { levels, unlinked, unlinked_cover })
+        Ok(GdOverview { levels, todo, unlinked, unlinked_cover })
     }
 
     /// The clips of one level, or with None the GD clips not linked to a level.
@@ -940,7 +956,7 @@ impl Library {
             .gd_overview()?
             .levels
             .into_iter()
-            .filter(|l| l.completions > 0 || l.best_percent == Some(100))
+            .filter(GdLevelSummary::beaten)
             .map(|l| l.level.level_id)
             .collect();
         beaten.retain(|l| !done.contains(&l.level_id));
@@ -955,13 +971,7 @@ impl Library {
     pub fn clear_gd_progress(&self, level_id: i64) -> Result<()> {
         let conn = self.conn();
         conn.execute("UPDATE gd_levels SET own_best = NULL, own_ms = NULL WHERE level_id = ?1", [level_id])?;
-        conn.execute(
-            "DELETE FROM gd_levels WHERE level_id = ?1 AND last_played_ms = 0
-                AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)
-                AND NOT EXISTS (SELECT 1 FROM gd_aliases WHERE target_id = ?1)",
-            [level_id],
-        )?;
-        Ok(())
+        forget_unused_level(&conn, level_id)
     }
 
     pub fn set_gd_challenge(&self, level_id: i64, on: bool) -> Result<()> {
@@ -1826,6 +1836,19 @@ fn alias_of(tx: &rusqlite::Transaction, level: &GdLevel) -> Result<Option<GdLeve
     }
 }
 
+/// Drop a level added by hand that nothing refers to any more.
+pub(crate) fn forget_unused_level(conn: &rusqlite::Connection, level_id: i64) -> Result<()> {
+    conn.execute(
+        "DELETE FROM gd_levels WHERE level_id = ?1 AND last_played_ms = 0
+            AND own_best IS NULL AND rating IS NULL AND youtube = ''
+            AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)
+            AND NOT EXISTS (SELECT 1 FROM gd_aliases WHERE target_id = ?1)
+            AND NOT EXISTS (SELECT 1 FROM gd_todo WHERE level_id = ?1)",
+        [level_id],
+    )?;
+    Ok(())
+}
+
 fn set_challenge(tx: &rusqlite::Transaction, level_id: i64, on: bool) -> Result<()> {
     tx.execute("UPDATE gd_levels SET challenge = ?2 WHERE level_id = ?1", params![level_id, on])?;
     Ok(())
@@ -1902,7 +1925,7 @@ fn move_runs(tx: &rusqlite::Transaction, clip_ids: &[i64], level: &GdLevel, reme
     Ok(target)
 }
 
-fn upsert_gd_level(tx: &rusqlite::Transaction, l: &GdLevel, played_ms: i64) -> Result<()> {
+pub(crate) fn upsert_gd_level(tx: &rusqlite::Transaction, l: &GdLevel, played_ms: i64) -> Result<()> {
     tx.execute(
         "INSERT INTO gd_levels (level_id, level_name, creator, stars, level_length, last_played_ms, difficulty)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)

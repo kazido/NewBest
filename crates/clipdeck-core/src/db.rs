@@ -128,6 +128,16 @@ const MIGRATIONS: &[&str] = &[
     // 16: progress entered by hand, for levels without a clip of it
     "ALTER TABLE gd_levels ADD COLUMN own_best INTEGER;
     ALTER TABLE gd_levels ADD COLUMN own_ms INTEGER;",
+    // 17: levels to beat next (source '' is added by hand, leaving room for the
+    // game's own lists), and your rating and video of a level
+    "ALTER TABLE gd_levels ADD COLUMN rating INTEGER;
+    ALTER TABLE gd_levels ADD COLUMN youtube TEXT NOT NULL DEFAULT '';
+    CREATE TABLE gd_todo (
+        source   TEXT NOT NULL DEFAULT '',
+        level_id INTEGER NOT NULL REFERENCES gd_levels(level_id),
+        position INTEGER NOT NULL,
+        PRIMARY KEY (source, level_id)
+    );",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

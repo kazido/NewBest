@@ -15,6 +15,7 @@ pub mod gd_pictures;
 pub mod gd_import;
 pub mod gd_profile;
 pub mod gd_search;
+pub mod gd_todo;
 pub mod join_runs;
 pub mod library;
 pub mod live;

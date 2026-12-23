@@ -288,6 +288,22 @@ fn demons_in_save(xml: &str) -> Vec<GdLevel> {
     found
 }
 
+/// Every level the save shows as beaten in normal mode, demon or not.
+pub fn beaten_levels(path: &Path) -> std::collections::HashSet<i64> {
+    let xml = std::fs::read(path).ok().and_then(|bytes| decode_save(&bytes)).unwrap_or_default();
+    levels_beaten_in(&xml)
+}
+
+fn levels_beaten_in(xml: &str) -> std::collections::HashSet<i64> {
+    PLAYED_LISTS
+        .into_iter()
+        .flat_map(|list| entries(xml, list))
+        .filter(|level| value(level, "k19").as_deref() == Some("100"))
+        .filter_map(read_level)
+        .map(|l| l.level_id)
+        .collect()
+}
+
 /// The levels of one top-level list of the save.
 fn entries<'a>(xml: &'a str, list: &str) -> impl Iterator<Item = &'a str> {
     let body = xml.find(&format!("<k>{list}</k>")).map_or("", |start| {

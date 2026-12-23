@@ -7,6 +7,7 @@ export function GdLevelMenu({
   onChallenge,
   onChangeLevel,
   onProgress,
+  onTodo,
 }: {
   challenge: boolean;
   onChallenge: (on: boolean) => void;
@@ -14,6 +15,8 @@ export function GdLevelMenu({
   onChangeLevel?: () => void;
   /** Missing for a level known only by name. */
   onProgress?: () => void;
+  /** Missing once beaten. */
+  onTodo?: { listed: boolean; set: (on: boolean) => void };
 }) {
   const [open, setOpen] = useState(false);
   useEscapeCloses(open, () => setOpen(false));
@@ -33,6 +36,12 @@ export function GdLevelMenu({
               <input type="checkbox" checked={challenge} onChange={(e) => onChallenge(e.target.checked)} />
               Challenge
             </label>
+            {onTodo && (
+              <label>
+                <input type="checkbox" checked={onTodo.listed} onChange={(e) => onTodo.set(e.target.checked)} />
+                To beat
+              </label>
+            )}
             {onProgress && (
               <button
                 onClick={() => {
