@@ -1,4 +1,4 @@
-import { useState, type SyntheticEvent } from "react";
+import { useState } from "react";
 import { useBannerPick } from "./gdBannerPick";
 import { fileUrl, type Clip, type GdLevelSummary } from "./api";
 import { useGameIcons } from "./GameIcons";
@@ -30,6 +30,9 @@ export function GdBanner({
   const picture = useBannerPick(clips, page);
   const gameIcon = icon(clips[0]?.game ?? null);
   const profile = useGdProfile();
+  // The cube's picture, as the measure for all of them.
+  const [cube, setCube] = useState(0);
+  const [, setLoaded] = useState(0);
   // The game's hardest is over every level, so it is only for the main page.
   const hardest = (page === "levels" && profile?.hardest) || hardestBeaten(levels)?.level.name;
   const counted = plural(levels.length, page === "challenges" ? "challenge" : "level");
@@ -56,9 +59,17 @@ export function GdBanner({
         )}
         {profile && profile.iconPaths.length > 0 ? (
           <span className="gd-card-icons">
-            {profile.iconPaths.map((path) => (
+            {profile.iconPaths.map((path, i) => (
               // The game reuses the file names, so its write time is part of the address.
-              <img key={path} src={`${fileUrl(path)}?v=${profile.updatedMs}`} alt="" onLoad={toScale} />
+              <img
+                key={path}
+                src={`${fileUrl(path)}?v=${profile.updatedMs}`}
+                alt=""
+                onLoad={(e) => (i === 0 ? setCube(e.currentTarget.naturalWidth) : setLoaded((n) => n + 1))}
+                ref={(img) => {
+                  if (img && cube && img.naturalWidth) img.style.width = `${(img.naturalWidth * CUBE_WIDTH) / cube}px`;
+                }}
+              />
             ))}
           </span>
         ) : (
@@ -78,12 +89,9 @@ export function GdBanner({
   );
 }
 
-/** The icon pictures are cut to what is drawn, at one scale: one factor for all
- *  keeps their sizes true to each other. */
-const ICON_SCALE = 0.42;
-function toScale({ currentTarget: img }: SyntheticEvent<HTMLImageElement>) {
-  img.style.width = `${img.naturalWidth * ICON_SCALE}px`;
-}
+/** The cube's width on the card. The pictures are cut to what is drawn and share
+ *  one scale, whatever the game's texture quality, so the rest follow from it. */
+const CUBE_WIDTH = 50;
 
 /** A count with the game's picture for it, or its name without the game. */
 function Total({ name, count, picture }: { name: string; count: number | null; picture?: string }) {
