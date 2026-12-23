@@ -208,6 +208,9 @@ const MIGRATIONS: &[&str] = &[
     FROM gd_runs;",
     // 24: a practice switch flipped since a link also keeps a clip where it is
     "ALTER TABLE gd_moved ADD COLUMN hand_practice INTEGER;",
+    // 25: the game's own best from 0 just before a captured attempt, from the
+    // mod. NULL for runs it didn't capture.
+    "ALTER TABLE gd_runs ADD COLUMN best_before INTEGER;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

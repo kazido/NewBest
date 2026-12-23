@@ -137,6 +137,7 @@ pub fn on_clip_added(app: &AppHandle, id: i64) {
             // Keep the run with the uncut clip, so it still shows the attempt.
             let library = app.state::<AppState>().library.clone();
             if library.set_gd_run(id, &capture.to_run(), capture.end_ms).is_ok() {
+                let _ = library.set_gd_best_before(id, capture.best_before);
                 if let Ok(Some(clip)) = library.get(id) {
                     let _ = app.emit("live-event", LiveEvent::Added { id, path: clip.path, game: clip.game });
                 }
@@ -178,6 +179,9 @@ fn trim_to_attempt(app: &AppHandle, id: i64, c: &Capture, saved_at_ms: i64) -> R
         }
         Ok(_) => {}
         Err(e) => eprintln!("could not save the run for clip {new_id}: {e}"),
+    }
+    if let Err(e) = library.set_gd_best_before(new_id, c.best_before) {
+        eprintln!("could not save the previous best for clip {new_id}: {e}");
     }
     if clip.game.is_none() {
         let _ = library.set_game(new_id, Some(GAME_NAME));

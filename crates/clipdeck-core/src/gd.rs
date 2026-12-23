@@ -59,6 +59,9 @@ pub struct Capture {
     pub result: String,
     #[serde(default)]
     pub new_best: bool,
+    /// The level's best from 0 as the game had it before this attempt.
+    #[serde(default)]
+    pub best_before: Option<i64>,
     /// The mod saw a hit that did not kill: noclip.
     #[serde(default)]
     pub noclip: bool,

@@ -340,13 +340,13 @@ pub fn export_trim(
     let new_id = index_one(library, tools, &final_path, &stamp)?;
     if replace.is_none() {
         library.set_game(new_id, original.game.as_deref())?;
-        library.copy_hand_tags(original.id, new_id)?;
         if let Some(run) = &original.run {
             // Hand-set percentages are stored as the copy's own read, which says
             // nothing about a new best; don't take that as the game saying no.
             let run = crate::library::GdRun { new_best: run.new_best || run.by_hand, ..run.clone() };
             library.set_gd_run(new_id, &run, original.created_at_ms)?;
         }
+        library.copy_hidden(original.id, new_id)?;
     }
     Ok(new_id)
 }

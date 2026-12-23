@@ -957,6 +957,12 @@ impl Library {
         Ok(target.level_id)
     }
 
+    /// Keep the game's own best from before a captured run; see `auto_tags`.
+    pub fn set_gd_best_before(&self, clip_id: i64, best: Option<i64>) -> Result<()> {
+        self.conn().execute("UPDATE gd_runs SET best_before = ?2 WHERE clip_id = ?1", params![clip_id, best])?;
+        Ok(())
+    }
+
     /// Mark or unmark runs as made with noclip.
     pub fn set_gd_noclip(&self, clip_ids: &[i64], on: bool) -> Result<()> {
         self.mark_gd_runs("UPDATE gd_runs SET noclip = ?2 WHERE clip_id = ?1", clip_ids, on)
@@ -1213,9 +1219,15 @@ impl Library {
         Ok(())
     }
 
-    /// Give a copy of a clip the hidden hand-added tags of the original.
-    pub(crate) fn copy_hand_tags(&self, from: i64, to: i64) -> Result<()> {
-        self.conn().execute(
+    /// Give a copy of a clip what its run doesn't carry: the hidden hand-added
+    /// tags and the game's previous best. Call once the copy has its run.
+    pub(crate) fn copy_hidden(&self, from: i64, to: i64) -> Result<()> {
+        let conn = self.conn();
+        conn.execute(
+            "UPDATE gd_runs SET best_before = (SELECT best_before FROM gd_runs WHERE clip_id = ?1) WHERE clip_id = ?2",
+            params![from, to],
+        )?;
+        conn.execute(
             "INSERT OR IGNORE INTO clip_tags (clip_id, tag_id) SELECT ?2, tag_id FROM clip_tags WHERE clip_id = ?1",
             params![from, to],
         )?;
@@ -2303,6 +2315,22 @@ mod gd_tests {
         library.conn().execute("UPDATE clips SET imported_at_ms = 999999999999 WHERE id = ?1", [first]).unwrap();
         assert!(tags(first).is_empty());
         assert_eq!(tags(last), ["Completion", "New best"]);
+
+        // The game's own previous best settles it when the clips can't: here a
+        // further attempt was never clipped.
+        let (_, win) = (play(4, 10, 0, 30), play(4, 20, 0, 100));
+        assert_eq!(tags(win), ["Completion", "Fluke", "New best"]);
+        library.set_gd_best_before(win, Some(90)).unwrap();
+        assert_eq!(tags(win), ["Completion", "New best"]);
+        let short = play(4, 15, 0, 60);
+        library.set_gd_best_before(short, Some(90)).unwrap();
+        assert!(tags(short).is_empty());
+        // Without any clip before it, the game's best is enough for a fluke.
+        let only = play(5, 10, 0, 100);
+        library.set_gd_best_before(only, Some(40)).unwrap();
+        assert_eq!(tags(only), ["Completion", "Fluke", "New best"]);
+        library.set_gd_best_before(only, Some(0)).unwrap();
+        assert_eq!(tags(only), ["Completion", "New best"]);
 
         // Tags from before stay hidden, and still keep a clip out of cleanup.
         let before = library.cleanup_remaining().unwrap();

@@ -21,7 +21,7 @@ pub(crate) use dated_sql;
 /// without noclip; only those are progress on a level.
 pub(crate) const VIEWS: &str = concat!(
     "CREATE TEMP VIEW run_facts AS
-     SELECT r.clip_id, r.level_id, r.practice, r.start_pos, r.start_percent,
+     SELECT r.clip_id, r.level_id, r.practice, r.start_pos, r.start_percent, g.best_before,
             CASE WHEN r.result = 'completed' THEN 100 ELSE r.end_percent END AS reached,
             r.practice = 0 AND r.start_pos = 0 AND r.noclip = 0 AND COALESCE(r.start_percent, 0) = 0 AS from_zero,
             ", dated_sql!(), " AS dated,
@@ -44,27 +44,30 @@ pub(crate) const VIEWS: &str = concat!(
      SELECT clip_id, 'Completion' AS tag FROM run_facts WHERE from_zero AND reached = 100
      UNION ALL
      -- 'Beaten' entered without a date is taken to be about the winning clip.
+     -- Where the mod gave the game's own best from before the run, that says what
+     -- came earlier, so only clips and entries known to be older can overrule it.
      -- A completion when the best before it was more than 50% short. It takes an
      -- earlier best that is known, and none of 50% or more that may be earlier.
      SELECT m.clip_id, 'Fluke' FROM ordered_runs m JOIN gd_levels l USING (level_id)
      WHERE m.reached = 100
-       AND (EXISTS (SELECT 1 FROM run_facts o WHERE o.level_id = m.level_id AND o.from_zero
-                      AND o.dated AND o.at_ms < m.at_ms AND o.reached < 50)
-            OR COALESCE(l.own_best < 50 AND date(l.own_ms / 1000, 'unixepoch', 'localtime') < m.day, 0))
+       AND CASE WHEN m.best_before IS NOT NULL THEN m.best_before BETWEEN 1 AND 49
+           ELSE EXISTS (SELECT 1 FROM run_facts o WHERE o.level_id = m.level_id AND o.from_zero
+                          AND o.dated AND o.at_ms < m.at_ms AND o.reached < 50)
+                OR COALESCE(l.own_best < 50 AND date(l.own_ms / 1000, 'unixepoch', 'localtime') < m.day, 0) END
        AND NOT EXISTS (SELECT 1 FROM run_facts o WHERE o.level_id = m.level_id AND o.clip_id != m.clip_id
-                         AND o.from_zero AND o.reached >= 50 AND o.at_ms != m.at_ms AND (NOT o.dated OR o.at_ms < m.at_ms))
+                         AND o.from_zero AND o.reached >= 50 AND o.at_ms != m.at_ms AND (o.at_ms < m.at_ms AND o.dated OR NOT o.dated AND m.best_before IS NULL))
        AND NOT COALESCE(l.own_best >= 50
                         AND (date(l.own_ms / 1000, 'unixepoch', 'localtime') < m.day
-                             OR l.own_ms IS NULL AND l.own_best < 100), 0)
+                             OR l.own_ms IS NULL AND m.best_before IS NULL AND l.own_best < 100), 0)
      UNION ALL
      -- The furthest from zero at the time: nothing that may be earlier got as far.
      SELECT m.clip_id, 'New best' FROM ordered_runs m JOIN gd_levels l USING (level_id)
-     WHERE m.reached > 0
+     WHERE m.reached > COALESCE(m.best_before, 0)
        AND NOT EXISTS (SELECT 1 FROM run_facts o WHERE o.level_id = m.level_id AND o.clip_id != m.clip_id
-                         AND o.from_zero AND o.reached >= m.reached AND o.at_ms != m.at_ms AND (NOT o.dated OR o.at_ms < m.at_ms))
+                         AND o.from_zero AND o.reached >= m.reached AND o.at_ms != m.at_ms AND (o.at_ms < m.at_ms AND o.dated OR NOT o.dated AND m.best_before IS NULL))
        AND NOT COALESCE(l.own_best >= m.reached
                         AND (date(l.own_ms / 1000, 'unixepoch', 'localtime') < m.day
-                             OR l.own_ms IS NULL AND (l.own_best < 100 OR m.reached < 100)), 0)
+                             OR l.own_ms IS NULL AND m.best_before IS NULL AND (l.own_best < 100 OR m.reached < 100)), 0)
      UNION ALL
      SELECT clip_id, 'Choke' FROM run_facts WHERE from_zero AND reached BETWEEN 90 AND 99
      UNION ALL
