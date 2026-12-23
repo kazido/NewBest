@@ -138,9 +138,10 @@ export function useScrubbing(clip: Clip, state: mpv.PlayerState, run: (action: P
         setDragging(true);
         askForStrip();
         const s = latest.current;
-        // Keep an unfinished "resume" from an earlier drag: the player may still
-        // report paused from it.
-        if (!s.paused && !s.ended) {
+        // A clip that played to the end counts as playing: mpv pauses it there
+        // itself, and dragging back should carry on. Keep an unfinished "resume"
+        // from an earlier drag: the player may still report paused from it.
+        if (!s.paused || s.ended) {
           resumeAfter.current = true;
           run(mpv.setPaused(true));
         }
