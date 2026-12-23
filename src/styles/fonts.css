@@ -5,6 +5,8 @@
 @font-face { font-family: "Bricolage Grotesque"; src: url("../assets/fonts/BricolageGrotesque.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
 /* Pusab (Flat-it, freeware), the font Geometry Dash's titles use, for the Dash theme. */
 @font-face { font-family: Pusab; src: url("../assets/fonts/Pusab.otf") format("opentype"); font-display: swap; }
+/* TeX Gyre Heros (GUST Font License), the lettering of the shareable player cards. */
+@font-face { font-family: "Card Heros"; src: url("../assets/fonts/TeXGyreHeros-BoldItalic.otf") format("opentype"); font-weight: 700; font-style: italic; }
 @font-face { font-family: Geist; src: url("../assets/fonts/Geist.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 
 h1, h2, h3, .cu-big, .cu-num, .age-size, .toast-title, .cu-round-name { font-family: var(--font-heading); font-size-adjust: 0.5; }

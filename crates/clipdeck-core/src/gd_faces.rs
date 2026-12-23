@@ -32,7 +32,12 @@ const FACES: &[(&str, &str)] = &[
     // Not faces: the player card's totals, cut in the same run.
     ("Stars", "GJ_starsIcon_001.png"),
     ("Moons", "GJ_moonsIcon_001.png"),
+    ("Big Star", "GJ_bigStar_001.png"),
+    ("Big Moon", "GJ_bigMoon_001.png"),
 ];
+
+/// The big star and moon don't fit a face's canvas.
+const BIG_CANVAS: (i32, i32) = (200, 200);
 
 /// The faces by difficulty, made in `dir` on first use and again after the
 /// game's artwork changes. `exe` is the game's program. Faces made before are
@@ -84,7 +89,8 @@ fn cut(tools: &Tools, sheet: &Path, list: &str, dir: &Path) -> Result<()> {
             tool: "Geometry Dash icons",
             message: format!("{picture} is not in the game's files"),
         })?;
-        filters += &format!(";[s{i}]{}[f{i}]", sprite.filter(CANVAS));
+        let canvas = if picture.starts_with("GJ_big") { BIG_CANVAS } else { CANVAS };
+        filters += &format!(";[s{i}]{}[f{i}]", sprite.filter(canvas));
     }
 
     let mut ffmpeg = command(&tools.ffmpeg);

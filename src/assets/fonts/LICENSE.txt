@@ -22,3 +22,6 @@ to contact info@flat-it.com in JAPAN
 
 Ryoichi Tsunekawa
 Flat-it
+
+TeXGyreHeros-BoldItalic.otf: TeX Gyre Heros by the GUST e-foundry, under the GUST Font
+License (GUST-FONT-LICENSE.txt). Unmodified, from https://ctan.org/pkg/tex-gyre-heros

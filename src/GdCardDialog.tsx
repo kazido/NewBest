@@ -32,7 +32,8 @@ async function knownLevels(): Promise<GdLevel[]> {
   return (
     [...byId.values()]
       // Not the name-only ones: they become another level once confirmed.
-      .filter((l) => l.level.levelId > 0)
+      // Challenges never count on the card.
+      .filter((l) => l.level.levelId > 0 && !l.level.challenge)
       // Levels marked as favorites first: the likely picks.
       .sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.level.name.localeCompare(b.level.name))
       .map((l) => l.level)
@@ -63,11 +64,13 @@ export function GdCardDialog({ faces, onClose }: { faces: Faces | null; onClose:
     let live = true;
     const read = async () => {
       const stats = await gdCard();
-      const [art, favoriteArt, starIcon, moonIcon, ...icons] = await Promise.all([
+      const face = (name: string) => bitmap(faces?.[name] && fileUrl(faces[name]));
+      const [art, favoriteArt, starIcon, moonIcon, tierIcons, ...icons] = await Promise.all([
         pictureOf(stats.hardest),
-        pictureOf(stats.favorite?.level),
-        bitmap(faces?.Stars && fileUrl(faces.Stars)),
-        bitmap(faces?.Moons && fileUrl(faces.Moons)),
+        pictureOf(stats.favorite),
+        face("Big Star"),
+        face("Big Moon"),
+        Promise.all(stats.tiers.map((t) => face(`${t.name} Demon`))),
         ...(profile?.iconPaths ?? []).map((path) => bitmap(`${fileUrl(path)}?v=${profile?.updatedMs}`)),
         loadCardFont().then(() => null),
       ]);
@@ -75,6 +78,7 @@ export function GdCardDialog({ faces, onClose }: { faces: Faces | null; onClose:
       setData({
         name: profile?.name || typedName,
         icons: icons.filter((i) => i !== null),
+        tierIcons,
         stars: profile?.stars ?? null,
         moons: profile?.moons ?? null,
         starIcon,

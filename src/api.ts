@@ -233,29 +233,24 @@ export interface GdProfile {
   updatedMs: number;
 }
 export const gdProfile = () => invoke<GdProfile | null>("gd_profile");
-/** A level as the profile card shows it. */
+/** A level as the profile cards show it. */
 export interface CardLevel {
   levelId: number;
   name: string;
   creator: string;
-  difficulty: string;
   rank: number | null;
-  attempts: number | null;
   /** A clip's thumbnail, for a level without a picture of its own. */
   cover: string | null;
 }
-/** The profile card's numbers; null is a stat nothing is known of. */
+/** The profile cards' numbers; null is a stat nothing is known of. Challenges never count. */
 export interface GdCard {
   hardest: CardLevel | null;
+  /** Attempts on the hardest. */
+  attempts: number | null;
   /** Beaten demons, easiest tier first. */
   tiers: { name: string; count: number }[];
   /** The one level the player picked. */
-  favorite: { level: CardLevel; rating: number | null } | null;
-  choke: { level: CardLevel; percent: number; beaten: boolean; daysToBeat: number | null } | null;
-  fluke: { level: CardLevel; from: number } | null;
-  grind: CardLevel | null;
-  closest: { level: CardLevel; percent: number } | null;
-  mostClipped: [CardLevel, number] | null;
+  favorite: CardLevel | null;
 }
 export const gdCard = () => invoke<GdCard>("gd_card");
 export const gdCardFavorite = (level: GdLevel | null) => invoke<void>("gd_card_favorite", { level });
