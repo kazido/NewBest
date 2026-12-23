@@ -21,14 +21,22 @@ export function GdAddLevel({
   onClose: () => void;
 }) {
   const [picked, setPicked] = useState<GdLevel | null>(null);
+  // Picked from the game's beaten demons, so already known to be beaten.
+  const [beatenInGame, setBeatenInGame] = useState(false);
   if (picked) {
     // One already listed is edited, so what was entered before isn't lost unseen.
     const own = levels.find((l) => l.level.levelId === picked.levelId);
-    return <GdProgress level={picked} own={own} faces={faces} onDone={onDone} onClose={onClose} />;
+    return <GdProgress level={picked} own={own} beatenInGame={beatenInGame} faces={faces} onDone={onDone} onClose={onClose} />;
   }
   return (
     <GdLevelSearch title="Add level" name="" faces={faces} onPick={setPicked} onClose={onClose}>
-      <BeatenInGame faces={faces} onPick={setPicked} />
+      <BeatenInGame
+        faces={faces}
+        onPick={(level) => {
+          setBeatenInGame(true);
+          setPicked(level);
+        }}
+      />
     </GdLevelSearch>
   );
 }
@@ -99,19 +107,22 @@ function BeatenInGame({ faces, onPick }: { faces: Faces | null; onPick: (level: 
 export function GdProgress({
   level,
   own,
+  beatenInGame,
   faces,
   onDone,
   onClose,
 }: {
   level: GdLevel;
   own?: Pick<GdLevelSummary, "ownBest" | "ownMs">;
+  beatenInGame?: boolean;
   faces: Faces | null;
   onDone: () => void;
   onClose: () => void;
 }) {
   const notify = useNotice();
   const editing = own?.ownBest != null;
-  const [beaten, setBeaten] = useState((own?.ownBest ?? 100) === 100);
+  // null until chosen, so pressing Add alone never marks a level beaten.
+  const [beaten, setBeaten] = useState(editing ? own.ownBest === 100 : beatenInGame ? true : null);
   const [percent, setPercent] = useState(editing && own.ownBest! < 100 ? String(own.ownBest) : "");
   const [date, setDate] = useState(own?.ownMs ? toDateInput(own.ownMs) : "");
   useDialog(onClose);
@@ -135,10 +146,10 @@ export function GdProgress({
         <Segmented
           label="Progress"
           options={[{ key: "beaten", label: "Beaten" }, { key: "best", label: "Best %" }]}
-          value={beaten ? "beaten" : "best"}
+          value={beaten === null ? null : beaten ? "beaten" : "best"}
           onChange={(v) => setBeaten(v === "beaten")}
         />
-        {!beaten && (
+        {beaten === false && (
           <label>
             Best %
             <input type="number" min={1} max={99} required autoFocus value={percent} onChange={(e) => setPercent(e.target.value)} />
@@ -157,7 +168,7 @@ export function GdProgress({
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button className="primary">{editing ? "Save" : "Add"}</button>
+          <button className="primary" disabled={beaten === null}>{editing ? "Save" : "Add"}</button>
         </div>
       </form>
     </div>
