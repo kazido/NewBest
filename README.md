@@ -29,7 +29,7 @@ download. Without it you can still add levels by hand and save clips with your s
 
 ## Clips
 
-- **Library:** thumbnails, search, filters, sorting, folders, tags, favorites and notes.
+- **Library:** thumbnails, search, filters, sorting, folders, favorites and notes.
 - **Sorted by game:** new clips are filed into a folder for the game you were playing.
 - **Player:** switch between audio tracks, step frame by frame and scrub quickly.
 - **Trim and share:** lossless or precise trimming, and a Discord-sized copy placed on your clipboard.
