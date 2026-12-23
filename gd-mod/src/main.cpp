@@ -2,6 +2,9 @@
 // Appends JSON lines to %LOCALAPPDATA%\ClipDeck\gd-attempts.jsonl:
 //   {"type":"attempt", ...}  one per finished attempt
 //   {"type":"capture", ...}  the attempt the player asked to clip (Capture button)
+// Both carry "samples": [[ms since start_ms, percent], ...], how far the attempt
+// was at each moment, about four a second. A gap over half a second (usually) means
+// the game was paused (lag can do it too). Left empty in platformer levels.
 // Reads gd-status.json from the same folder, which ClipDeck rewrites every
 // second, to show whether a capture would work. player.cpp saves the player card.
 #include "shared.hpp"
@@ -12,9 +15,13 @@
 #include <Geode/ui/OverlayManager.hpp>
 #include <atomic>
 #include <chrono>
+#include <cmath>
+#include <condition_variable>
+#include <mutex>
 #include <fstream>
 #include <optional>
 #include <thread>
+#include <vector>
 
 using namespace geode::prelude;
 
@@ -54,12 +61,59 @@ std::string difficultyName(GJGameLevel* level) {
     return voted[(avg >= 0 && avg <= 5) ? avg : 0];
 }
 
-static void appendLine(matjson::Value const& line) {
+// Lines are written to the log by their own thread, so a slow disk never costs a
+// frame. One thread, so they stay in order.
+struct LogQueue {
+    std::mutex mutex;
+    std::condition_variable added;
+    std::string waiting;
+};
+
+static void writeLog(LogQueue* queue) {
     auto dir = sharedDir();
-    std::error_code ec;
-    std::filesystem::create_directories(dir, ec);
-    std::ofstream out(dir / "gd-attempts.jsonl", std::ios::app);
-    out << line.dump(matjson::NO_INDENTATION) << "\n";
+    while (true) {
+        std::string lines;
+        {
+            std::unique_lock lock(queue->mutex);
+            queue->added.wait(lock, [queue] { return !queue->waiting.empty(); });
+            lines.swap(queue->waiting);
+        }
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
+        std::ofstream out(dir / "gd-attempts.jsonl", std::ios::app);
+        out << lines;
+    }
+}
+
+static void appendLine(matjson::Value const& line) {
+    // Never freed: the writer is still waiting on it when the game exits.
+    static LogQueue* queue = [] {
+        auto made = new LogQueue();
+        std::thread(writeLog, made).detach();
+        return made;
+    }();
+    auto text = line.dump(matjson::NO_INDENTATION) + "\n";
+    {
+        std::lock_guard lock(queue->mutex);
+        queue->waiting += text;
+    }
+    queue->added.notify_one();
+}
+
+// How often an attempt's progress is noted.
+constexpr int64_t SAMPLE_EVERY_MS = 250;
+
+// Where an attempt was, so long after it started.
+struct Sample {
+    int64_t ms;
+    float percent;
+};
+
+static matjson::Value sampleJson(Sample sample) {
+    auto pair = matjson::Value::array();
+    pair.push(sample.ms);
+    pair.push(std::round(sample.percent * 100.0) / 100.0);
+    return pair;
 }
 
 enum class ClipStatus { Closed, NotRecording, Ready };
@@ -177,13 +231,35 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         // What the attempt ever was: both can be switched off before it ends.
         bool practice = false;
         bool noclip = false;
+        std::vector<Sample> samples;
     };
+
+    void takeSample() {
+        auto f = m_fields.self();
+        if (!f->open || !m_level || m_level->isPlatformer()) return;
+        auto ms = nowMs() - f->start;
+        if (!f->samples.empty() && ms - f->samples.back().ms < SAMPLE_EVERY_MS) return;
+        f->samples.push_back({ms, this->getCurrentPercent()});
+    }
+
+    void postUpdate(float dt) {
+        PlayLayer::postUpdate(dt);
+        this->takeSample();
+    }
 
     matjson::Value describe(char const* result, int endPercent, int64_t endMs) {
         auto f = m_fields.self();
         bool practice = f->practice || m_isPracticeMode;
         bool startPos = m_startPosObject != nullptr || m_isTestMode;
+        auto samples = matjson::Value::array();
+        for (auto sample : f->samples) samples.push(sampleJson(sample));
+        // Where it ended, whenever the last sample was.
+        if (!f->samples.empty()) {
+            float percent = endPercent >= 100 ? 100.f : this->getCurrentPercent();
+            samples.push(sampleJson({endMs - f->start, percent}));
+        }
         return matjson::makeObject({
+            {"samples", samples},
             {"start_ms", f->start},
             {"end_ms", endMs},
             {"level_id", m_level->m_levelID.value()},
@@ -251,6 +327,8 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         f->practice = m_isPracticeMode;
         f->noclip = false;
         f->open = true;
+        f->samples.clear();
+        this->takeSample();
     }
 
     // Switching practice off restarts the level with it already off.
