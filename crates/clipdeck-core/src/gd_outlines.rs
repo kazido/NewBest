@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use crate::gd_faces::Sprite;
+use crate::gd_faces::{modified, Sprite};
 use crate::media::tools::{command, run, Tools};
 use crate::Result;
 
@@ -19,7 +19,7 @@ const LAYERS: &[&str] = &["_001", "_2_001", "_3_001", "_extra_001"];
 const OUTLINE: &str = "geq=r=255:g=255:b=255:a='alpha(X,Y)*clip((110-(r(X,Y)+g(X,Y)+b(X,Y))/3)/60,0,1)'";
 
 /// The outline pictures, made in `dir` on first use and again after the game's
-/// artwork changes. `exe` is the game's program. An icon that can't be made is
+/// artwork changes. (Use a new `dir` when the way they are made changes.) `exe` is the game's program. An icon that can't be made is
 /// left out, unless it was made before.
 pub fn outlines(tools: &Tools, exe: &Path, dir: &Path) -> Result<Vec<PathBuf>> {
     // Two pages asking at once must not write the same files.
@@ -43,7 +43,6 @@ pub fn outlines(tools: &Tools, exe: &Path, dir: &Path) -> Result<Vec<PathBuf>> {
 fn make(tools: &Tools, icons: &Path, name: &str, picture: &Path) -> Result<()> {
     let sheet = icons.join(format!("{name}-uhd.png"));
     let list = icons.join(format!("{name}-uhd.plist"));
-    let modified = |file: &Path| std::fs::metadata(file)?.modified();
     let changed = modified(&sheet)?.max(modified(&list)?);
     if modified(picture).is_ok_and(|made| made >= changed) {
         return Ok(());

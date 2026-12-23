@@ -4,8 +4,8 @@
 .backdrop { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
 .backdrop-depth {
   position: absolute; inset: 0;
+  /* No transition: it would repaint every frame of a fast screen. */
   translate: calc(var(--drift-x, 0px) * var(--follow)) calc(var(--drift-y, 0px) * var(--follow));
-  transition: translate 0.2s ease;
 }
 .backdrop-shape {
   position: absolute; background: var(--accent-bright); opacity: var(--faint);
@@ -20,9 +20,9 @@
 .backdrop.lit .backdrop-light { opacity: 1; }
 .backdrop-light .backdrop-shape { opacity: calc(var(--faint) * 3); }
 @media (prefers-reduced-motion: reduce) {
-  .backdrop-depth, .backdrop-light { transition: none; }
+  .backdrop-light { transition: none; }
 }
-:root[data-motion="off"] :is(.backdrop-depth, .backdrop-light) { transition: none; }
+:root[data-motion="off"] .backdrop-light { transition: none; }
 /* The Cleanup start and done screens are plain by default. */
 .cleanup-start { background: transparent; }
 

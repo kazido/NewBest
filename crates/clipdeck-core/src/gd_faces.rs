@@ -63,7 +63,7 @@ fn refresh(tools: &Tools, resources: &Path, dir: &Path) -> Result<()> {
     cut(tools, &sheet, &std::fs::read_to_string(&list)?, dir)
 }
 
-fn modified(file: &Path) -> std::io::Result<SystemTime> {
+pub(crate) fn modified(file: &Path) -> std::io::Result<SystemTime> {
     std::fs::metadata(file)?.modified()
 }
 

@@ -780,7 +780,7 @@ pub async fn gd_outlines(app: AppHandle, state: State<'_, AppState>) -> CommandR
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
     let library = state.library.clone();
     blocking(move || match gd_exe(&library)? {
-        Some(exe) => clipdeck_core::gd_outlines::outlines(&tools, Path::new(&exe), &icons_dir(&library).join("gd-outlines")),
+        Some(exe) => clipdeck_core::gd_outlines::outlines(&tools, Path::new(&exe), &icons_dir(&library).join("gd-outlines-v1")),
         None => Ok(Vec::new()),
     })
     .await

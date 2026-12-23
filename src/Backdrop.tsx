@@ -57,20 +57,31 @@ function scatter(): Shape[][] {
 }
 const LAYERS = scatter();
 
-/** The game's outlines, loaded once. Fetched into blob links, which a CSS mask
- *  takes without cross-origin rules getting in the way. */
-let outlines: Promise<string[]> | null = null;
+/** The game's outlines, fetched once and kept for the run (the page background
+ *  comes and goes with the video player). Blob links, which a CSS mask takes
+ *  without cross-origin rules getting in the way. */
+let loaded: string[] = [];
+let loading: Promise<string[]> | null = null;
 function loadOutlines(): Promise<string[]> {
-  outlines ??= gdOutlines()
-    .then((paths) =>
-      Promise.all(paths.map(async (path) => URL.createObjectURL(await (await fetch(fileUrl(path))).blob()))),
-    )
+  loading ??= gdOutlines()
+    .then((paths) => Promise.all(paths.map(fetchOutline)))
     .catch(() => [])
     .then((urls) => {
-      if (urls.length === 0) outlines = null; // ask again next time: the game may be found later
-      return urls;
+      loaded = urls.filter((url) => url !== null);
+      if (loaded.length === 0) loading = null; // ask again next time: the game may be found later
+      return loaded;
     });
-  return outlines;
+  return loading;
+}
+
+/** Null if it can't be read, so the others still show. */
+async function fetchOutline(path: string): Promise<string | null> {
+  try {
+    const response = await fetch(fileUrl(path));
+    return response.ok ? URL.createObjectURL(await response.blob()) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** How far the middle depth drifts, in pixels, with the mouse at the page's edge. */
@@ -79,7 +90,7 @@ const DRIFT = 12;
 export function Backdrop() {
   const root = useRef<HTMLDivElement>(null);
   useMouseReaction(root);
-  const [icons, setIcons] = useState<string[]>([]);
+  const [icons, setIcons] = useState(loaded);
   useEffect(() => {
     void loadOutlines().then(setIcons);
   }, []);
