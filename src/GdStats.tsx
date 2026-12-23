@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { errorMessage, gdLevelStats, gdSetAttempts, gdSetCopy, type GdCopy, type GdLevelStats } from "./api";
 import { formatPlaytime, plural } from "./format";
 import { useDialog } from "./useDialog";
@@ -71,6 +71,11 @@ function StatsDialog({
 }) {
   const notify = useNotice();
   const [total, setTotal] = useState(String(stats.attempts ?? ""));
+  const [search, setSearch] = useState("");
+  const wanted = search.trim().toLowerCase();
+  const found = wanted
+    ? stats.others.filter((c) => c.name.toLowerCase().includes(wanted) || String(c.sourceId) === wanted).slice(0, 20)
+    : [];
   useDialog(onClose);
   useEffect(() => setTotal(String(stats.attempts ?? "")), [stats.attempts]);
 
@@ -81,9 +86,14 @@ function StatsDialog({
     run(gdSetAttempts(levelId, Number(total)));
   }
 
-  const row = (copy: GdCopy, linked: boolean) => (
+  const button = (label: string, copy: GdCopy, link: boolean) => (
+    <button type="button" onClick={() => run(gdSetCopy(levelId, copy, link))}>
+      {label}
+    </button>
+  );
+  const row = (copy: GdCopy, ...buttons: ReactNode[]) => (
     <li key={`${copy.sourceId}-${copy.name}`}>
-      <span>
+      <span className="gd-copy-name">
         {copy.name || `Level ${copy.sourceId}`}
         <span className="muted small">
           {[attemptCount(copy.attempts), copy.sourceId > 0 ? `ID ${copy.sourceId}` : "on this PC", copy.byGame && "linked by the game"]
@@ -91,9 +101,7 @@ function StatsDialog({
             .join(" · ")}
         </span>
       </span>
-      <button type="button" onClick={() => run(gdSetCopy(levelId, copy, !linked))}>
-        {linked ? "Unlink" : "Link"}
-      </button>
+      <span className="gd-copy-actions">{buttons}</span>
     </li>
   );
 
@@ -116,15 +124,21 @@ function StatsDialog({
         {stats.copies.length > 0 && (
           <>
             <h3>Linked copies ({plural(stats.copies.length, "level")})</h3>
-            <ul>{stats.copies.map((c) => row(c, true))}</ul>
+            <ul>{stats.copies.map((c) => row(c, button("Unlink", c, false)))}</ul>
           </>
         )}
         {stats.suggestions.length > 0 && (
           <>
             <h3>Are these copies of this level?</h3>
-            <ul>{stats.suggestions.map((c) => row(c, false))}</ul>
+            <ul>{stats.suggestions.map((c) => row(c, button("Link", c, true), button("No", c, false)))}</ul>
           </>
         )}
+        <label title="For a copy you renamed. Levels you made in the game are included.">
+          Link another
+          <input type="search" placeholder="Name or level ID" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </label>
+        {found.length > 0 && <ul>{found.map((c) => row(c, button("Link", c, true)))}</ul>}
+        {wanted && found.length === 0 && <p className="muted small">Nothing with attempts matches.</p>}
         <div className="modal-actions">
           <button type="button" className="primary" onClick={onClose}>
             Done

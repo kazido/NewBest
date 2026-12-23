@@ -18,8 +18,6 @@ use crate::Result;
 
 const LOG_OFFSET: &str = "gd_log_offset";
 const PLAYED_UNTIL_MS: &str = "gd_played_until_ms";
-/// Words that mark a level as a practice copy of another.
-const COPY_WORDS: &[&str] = &["sp", "startpos", "copy", "practice"];
 
 /// One level of GD's save. `id` is 0 for a level that only exists on this PC.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -73,6 +71,8 @@ pub struct GdLevelStats {
     pub played_ms: i64,
     pub copies: Vec<GdCopy>,
     pub suggestions: Vec<GdCopy>,
+    /// Every other level with attempts that could be linked by hand.
+    pub others: Vec<GdCopy>,
 }
 
 /// A "played" line of the mod's log.
@@ -172,6 +172,13 @@ impl Library {
             copy.played_ms += ms;
         }
 
+        // The save keeps few names of online levels: fill in those ClipDeck knows.
+        let mut name_of = tx.prepare("SELECT level_name FROM gd_levels WHERE level_id = ?1")?;
+        for (copy, _) in known.values_mut().filter(|(c, _)| c.name.is_empty() && c.source_id > 0) {
+            copy.name = name_of.query_row([copy.source_id], |r| r.get(0)).optional()?.unwrap_or_default();
+        }
+        drop(name_of);
+
         let links: HashMap<Key, i64> = tx
             .prepare("SELECT source_id, name, creator, target_id FROM gd_aliases")?
             .query_map([], |r| {
@@ -217,16 +224,17 @@ impl Library {
             }
         }
 
-        let suggestions = known
-            .iter()
-            .filter(|(key, (copy, _))| {
-                !members.contains(key)
-                    && !links.contains_key(key)
-                    && copy.attempts > 0
-                    && looks_like_copy(&level, copy)
-            })
-            .map(|(_, (copy, _))| copy.clone())
-            .collect();
+        let (mut suggestions, mut others): (Vec<GdCopy>, Vec<GdCopy>) = (Vec::new(), Vec::new());
+        for (key, (copy, _)) in &known {
+            if members.contains(key) || links.contains_key(key) || copy.attempts == 0 {
+                continue;
+            }
+            // A "no" stops the suggestion; linking by hand stays possible.
+            let list = if !refused.contains(key) && looks_like_copy(&level, copy) { &mut suggestions } else { &mut others };
+            list.push(copy.clone());
+        }
+        suggestions.sort_by_key(|c| std::cmp::Reverse(c.attempts));
+        others.sort_by_key(|c| std::cmp::Reverse(c.attempts));
 
         let own_stats = known.get(&own).map(|(c, _)| c.clone()).unwrap_or_default();
         let played_ms = own_stats.played_ms + copies.iter().map(|c| c.played_ms).sum::<i64>();
@@ -238,6 +246,7 @@ impl Library {
             played_ms,
             copies,
             suggestions,
+            others,
         })
     }
 
@@ -321,17 +330,17 @@ fn fill(copy: &mut GdCopy, id: i64, name: &str, creator: &str) {
     }
 }
 
-/// Named after the level, and either local or marked as a practice copy. Only
-/// ever a suggestion: many different levels share names.
+/// The level's name as whole words with more text around it ("Rust startpos",
+/// "SP Rust"), or a level on this PC with the very same name, as made to add
+/// start positions. Only ever a suggestion: many different levels share names.
 fn looks_like_copy(level: &GdLevel, copy: &GdCopy) -> bool {
     let words = |name: &str| -> Vec<String> {
         name.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_string).collect()
     };
-    let (wanted, theirs) = (words(&level.name).concat(), words(&copy.name));
-    let joined = theirs.concat();
-    wanted.len() >= 3
-        && joined.contains(&wanted)
-        && (copy.source_id == 0 || joined.contains("startpos") || theirs.iter().any(|w| COPY_WORDS.contains(&w.as_str())))
+    let (wanted, theirs) = (words(&level.name), words(&copy.name));
+    !wanted.is_empty()
+        && theirs.windows(wanted.len()).any(|w| w == wanted)
+        && (theirs.len() > wanted.len() || copy.source_id == 0)
 }
 
 #[cfg(test)]
@@ -366,13 +375,20 @@ mod tests {
             saved(12, "Frozen Cave Startpos", 5, 0),
             saved(0, "frozen cave sp", 3, 0),
             saved(13, "Frozen Cave", 1000, 0),
+            saved(14, "Frozen Caves", 9, 0),
+            saved(15, "SP Frozen Cave", 0, 0),
         ];
         let stats = library.gd_level_stats(10, &save).unwrap();
         assert_eq!(stats.attempts, Some(120));
         assert!(stats.copies.len() == 1 && stats.copies[0].by_game);
-        // The unrelated level of the same name is not suggested.
-        let names: Vec<_> = stats.suggestions.iter().map(|c| c.source_id).collect();
-        assert_eq!(names, [12, 0]);
+        // Not the unrelated level of the same name, part of a word, or one never
+        // played; the first two can still be picked by hand.
+        let ids = |list: &[GdCopy]| list.iter().map(|c| c.source_id).collect::<Vec<_>>();
+        assert_eq!(ids(&stats.suggestions), [12, 0]);
+        assert_eq!(ids(&stats.others), [13, 14]);
+        // A "no" is remembered.
+        library.set_gd_copy(10, &stats.suggestions[0], false).unwrap();
+        assert_eq!(ids(&library.gd_level_stats(10, &save).unwrap().suggestions), [0]);
 
         for copy in &stats.suggestions {
             library.set_gd_copy(10, copy, true).unwrap();

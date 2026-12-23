@@ -110,6 +110,8 @@ export interface GdLevelSummary {
   /** Best % among normal-mode runs (100 when completed). Null if no run says. */
   bestPercent: number | null;
   completions: number;
+  /** Being worked on, rather than played for fun. */
+  working: boolean;
   latestMs: number;
   cover: string | null;
 }
@@ -224,6 +226,7 @@ export const gdConfirmLevel = (nameOnlyId: number, level: GdLevel) => invoke<voi
 /** Put clips under another level. `remember` when theirs is a copy of it, so it keeps going there. */
 export const gdSetLevel = (clipIds: number[], level: GdLevel, remember: boolean) =>
   invoke<number>("gd_set_level", { clipIds, level, remember });
+export const gdSetWorking = (levelId: number, on: boolean) => invoke<void>("gd_set_working", { levelId, on });
 export const gdSetChallenge = (levelId: number, on: boolean) => invoke<void>("gd_set_challenge", { levelId, on });
 export const gdSetProgress = (level: GdLevel, best: number, dateMs: number | null) =>
   invoke<void>("gd_set_progress", { level, best, dateMs });
@@ -244,6 +247,7 @@ export interface GdLevelStats {
   playedMs: number;
   copies: GdCopy[];
   suggestions: GdCopy[];
+  others: GdCopy[];
 }
 export const gdLevelStats = (levelId: number) => invoke<GdLevelStats>("gd_level_stats", { levelId });
 export const gdSetCopy = (levelId: number, copy: GdCopy, linked: boolean) => invoke<void>("gd_set_copy", { levelId, copy, linked });
