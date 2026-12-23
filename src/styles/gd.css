@@ -30,6 +30,8 @@
   content: ""; position: absolute; inset: 0; background: var(--bg);
   mask-image: linear-gradient(#000 55%, rgb(0 0 0 / 0.8) 74%, rgb(0 0 0 / 0.4) 89%, transparent);
 }
+.gd-hero-name { position: absolute; top: 10px; right: 14px; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #fff; text-shadow: 0 1px 2px #000, 0 0 6px rgb(0 0 0 / 0.9); animation: gd-hero-in 0.35s ease; }
+:root[data-motion="off"] .gd-hero-name { animation: none; }
 .gd-card-name { padding: 0; font-family: var(--font-heading); font-size: 26px; line-height: 1.2; font-weight: 600; color: inherit; }
 .gd-card-name, .gd-card-name:hover:not(:disabled) { background: transparent; border-color: transparent; }
 .gd-card-name:hover:not(:disabled) { text-decoration: underline; }
@@ -62,18 +64,23 @@
 }
 .gd-row:hover:not(:disabled) { background: var(--panel-2); border-color: transparent; }
 .gd-row:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: -2px; }
-/* A shot from the level in the empty middle, gone before the names and the
-   percent. Dim at rest; hovered it lights up and spreads a little wider. Only
-   the picture changes: nothing moves or changes size. */
-@property --spread { syntax: "<percentage>"; inherits: false; initial-value: 34%; }
+/* A shot from the level on the left, fading out to the right, with a shade over
+   it so the names stay readable. Dim at rest; hovered it lights up and reaches
+   a little further. Only the picture changes: nothing moves or changes size. */
+@property --spread { syntax: "<percentage>"; inherits: false; initial-value: 30%; }
 .gd-row-picture {
-  position: absolute; z-index: -1; left: 18%; top: 0; width: 64%; height: 100%; object-fit: cover; pointer-events: none;
-  opacity: 0.4; filter: brightness(0.9);
-  mask-image: linear-gradient(to right, transparent calc(50% - var(--spread)), #000 calc(50% - var(--spread) / 4), #000 calc(50% + var(--spread) / 4), transparent calc(50% + var(--spread)));
+  position: absolute; z-index: -1; left: 0; top: 0; width: 66%; height: 100%; object-fit: cover; pointer-events: none;
+  opacity: 0.7; filter: brightness(0.95);
+  mask-image: linear-gradient(to right, #000 var(--spread), transparent);
   transition: opacity 0.3s ease, filter 0.3s ease, --spread 0.3s ease;
 }
-.gd-row:is(:hover, :focus-visible) .gd-row-picture { --spread: 50%; opacity: 0.85; filter: brightness(1.2); }
-.gd-row-rank, .gd-row-text { text-shadow: 0 1px 3px rgb(0 0 0 / 0.9); }
+.gd-row:is(:hover, :focus-visible) .gd-row-picture { --spread: 55%; opacity: 1; filter: brightness(1.3); }
+.gd-row:has(.gd-row-picture)::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(to right, rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.5) 16%, rgb(0 0 0 / 0.35) 40%, transparent 62%);
+}
+.gd-row:has(.gd-row-picture) .gd-row-sub { color: color-mix(in srgb, var(--text) 82%, transparent); }
+.gd-row-rank, .gd-row-text { text-shadow: 0 1px 2px #000, 0 0 6px rgb(0 0 0 / 0.9); }
 .gd-row-rank { font-family: var(--font-heading); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .gd-row-face { display: flex; justify-content: center; overflow: hidden; }
 .gd-row-face .gd-face { height: 34px; }
@@ -266,10 +273,9 @@ button.gd-match { padding: 0; background: transparent; border: none; text-align:
 /* The player's bar over the list and side panels, lined up with their edges. */
 .gd-home-body.gd-bar-over { position: relative; z-index: 1; margin-top: -72px; }
 .gd-bar-over, .gd-bar-box { container-type: inline-size; margin-bottom: 20px; }
-.player-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; min-height: 88px; padding: 0 20px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); white-space: nowrap; }
-.player-bar-side { justify-self: end; display: flex; align-items: center; gap: 12px; min-width: 0; }
-@container (max-width: 940px) {
-  .player-bar { grid-template-columns: minmax(0, 1fr) auto; }
-  .player-bar > span:first-child, .profile-icons img + img { display: none; }
-  .player-bar .profile { justify-self: start; gap: 14px; min-width: 0; overflow: hidden; }
+.player-bar { display: flex; align-items: center; min-height: 88px; padding: 0 20px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); white-space: nowrap; }
+.player-bar .profile { min-width: 0; overflow: hidden; }
+@container (max-width: 820px) {
+  .player-bar .profile { gap: 14px; }
+  .profile-icons img + img { display: none; }
 }

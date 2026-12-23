@@ -373,8 +373,7 @@ export default function App() {
     );
   }
 
-  // OBS and anything going on: in the player's bar on the Geometry Dash front
-  // page, at the foot of the rail everywhere else.
+  // OBS and anything going on, in the window's title bar.
   const status = (
     <>
       {scanning && (
@@ -390,7 +389,6 @@ export default function App() {
       }} />
     </>
   );
-  const barShown = !inPlayer && view === "gd" && (place.level === undefined || place.level === null || place.level === "challenges");
 
   return (
     <GameIconProvider>
@@ -400,11 +398,9 @@ export default function App() {
     <MenuProvider>
     {tourOn && <Tour onClose={() => setTourOn(false)} onGoTo={(v) => { if (view !== v) go(v === "library" ? HOME : { view: v, folder: place.folder, clipId: null }); }} />}
     <div className="shell">
-    <TitleBar onClose={inPlayer ? goBack : undefined} />
+    <TitleBar onClose={inPlayer ? goBack : undefined}>{status}</TitleBar>
     <div className="app">
-      <SideRail view={view} onProgress={() => go(GD_HOME)} onClips={() => go(HOME)} onOpen={openView}>
-        {!barShown && status}
-      </SideRail>
+      <SideRail view={view} onProgress={() => go(GD_HOME)} onClips={() => go(HOME)} onOpen={openView} />
 
       <main className={showingVideo ? "content player-open" : "content"}>
         {/* The Geometry Dash front pages have no shapes, so their pictures stand alone. */}
@@ -481,7 +477,6 @@ export default function App() {
         {!inPlayer && view === "gd" && place.level === "import" && <GdImport onDone={() => openGdPage(null)} />}
         {!inPlayer && view === "gd" && place.level !== "import" && (
           <GdView
-            status={status}
             page={place.level ?? null}
             onOpenPage={openGdPage}
             onOpenClip={showClip}

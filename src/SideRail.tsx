@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { useGameIcons } from "./GameIcons";
 import type { View } from "./navigation";
 
 const ITEMS: { view: View; label: string; icon: ReactNode }[] = [
@@ -52,27 +51,20 @@ const ITEMS: { view: View; label: string; icon: ReactNode }[] = [
   },
 ];
 
-/** The slim bar down the left: Geometry Dash first, then everything else. */
-export function SideRail({ view, onProgress, onClips, onOpen, children }: {
+/** The slim bar down the left: the tracker first, then everything else. */
+export function SideRail({ view, onProgress, onClips, onOpen }: {
   view: View;
   onProgress: () => void;
   onClips: () => void;
   onOpen: (view: View) => void;
-  /** Shown under the buttons. */
-  children?: ReactNode;
 }) {
-  const gameIcon = useGameIcons().icon("Geometry Dash");
   return (
     <nav className="rail">
-      <button className={view === "gd" ? "rail-item rail-main active" : "rail-item rail-main"} onClick={onProgress}>
-        {gameIcon ? (
-          <img src={gameIcon} alt="" draggable={false} />
-        ) : (
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
-            <rect x="4" y="4" width="16" height="16" rx="1" /><rect x="9" y="9" width="6" height="6" />
-          </svg>
-        )}
-        Geometry Dash
+      <button className={view === "gd" ? "rail-item active" : "rail-item"} onClick={onProgress}>
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 4v16h16M8 15l3.5-5 3 3L20 6" />
+        </svg>
+        Tracker
       </button>
       {ITEMS.map((item) => (
         <button
@@ -86,7 +78,6 @@ export function SideRail({ view, onProgress, onClips, onOpen, children }: {
           {item.label}
         </button>
       ))}
-      {children}
     </nav>
   );
 }

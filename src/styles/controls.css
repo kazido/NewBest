@@ -93,8 +93,6 @@ button.link { background: transparent; border: none; padding: 0; color: var(--ac
 textarea { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; }
 textarea:focus { outline: none; border-color: var(--accent); }
 
-.head-btn { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); }
-.head-btn:hover:not(:disabled) { color: var(--text); }
 kbd { display: inline-block; min-width: 20px; padding: 0 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: var(--radius); background: var(--panel-2); color: var(--text); font-size: 12px; font-weight: 500; line-height: 18px; font-family: inherit; text-align: center; }
 
 /* Select: ClipDeck's own dropdown (see Select.tsx). */

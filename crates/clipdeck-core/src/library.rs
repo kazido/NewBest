@@ -402,7 +402,7 @@ impl Library {
 
     /// Where a clip's thumbnail is stored.
     pub fn thumb_path(&self, clip_id: i64) -> PathBuf {
-        self.thumbs_dir.join(format!("{clip_id}-mid.jpg"))
+        self.thumbs_dir.join(format!("{clip_id}.jpg"))
     }
 
     /// A level's place on the demon list, if it is on it.

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { fileUrl, type GdLevelSummary } from "./api";
 import { useGameIcons } from "./GameIcons";
 import type { Faces } from "./GdDifficulty";
@@ -6,12 +6,11 @@ import { hardestBeaten } from "./gdLevelSort";
 import { useGdProfile, useTypedName } from "./gdProfile";
 
 /** The bar over the level list and side panels: the player as the game shows
- *  them, with `children` (OBS) at its right end. */
-export function GdPlayerBar({ levels, faces, children }: {
+ *  them. */
+export function GdPlayerBar({ levels, faces }: {
   levels: GdLevelSummary[];
   /** The game's pictures, for the totals. */
   faces: Faces | null;
-  children: ReactNode;
 }) {
   const { icon } = useGameIcons();
   const profile = useGdProfile();
@@ -25,7 +24,6 @@ export function GdPlayerBar({ levels, faces, children }: {
 
   return (
     <header className="player-bar">
-      <span />
       <div className="profile">
         <div className="profile-name">
           {profile?.name ? <span className="gd-card-name">{profile.name}</span> : <PlayerName />}
@@ -61,7 +59,6 @@ export function GdPlayerBar({ levels, faces, children }: {
           </span>
         )}
       </div>
-      <div className="player-bar-side">{children}</div>
     </header>
   );
 }

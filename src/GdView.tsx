@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   errorMessage,
   fileUrl,
@@ -47,12 +47,10 @@ interface Props {
   /** The clips folder, for "Move to…". */
   rootDir: string;
   onClipChange: (clip: Clip) => void;
-  /** OBS and notices, for the player's bar. */
-  status: ReactNode;
 }
 
 /** The Geometry Dash section: a list of levels, one of challenges, and a page per level with its runs. */
-export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipChange, status }: Props) {
+export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipChange }: Props) {
   const [overview, setOverview] = useState<GdOverview | null>(null);
   const [clips, setClips] = useState<Clip[] | null>(null);
   // The clips the front page's banner picks from, newest first. Kept while a
@@ -166,14 +164,14 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     return (
       <div className={banner ? "gd gd-home" : "gd"}>
         {banner ? (
-          <GdBanner page={challenges ? "challenges" : "levels"} clips={mine} levelIds={newest ? levels.map((l) => l.level.levelId) : []} />
+          <GdBanner page={challenges ? "challenges" : "levels"} clips={mine} levels={newest ? levels : []} />
         ) : (
           <header className="gd-head">
             <h1>{title}</h1>
           </header>
         )}
         <div className={banner ? "gd-home-body gd-bar-over" : "gd-bar-box"}>
-          <GdPlayerBar levels={overview.levels} faces={faces}>{status}</GdPlayerBar>
+          <GdPlayerBar levels={overview.levels} faces={faces} />
         </div>
         {empty ? (
           <div className="gd-empty muted">

@@ -27,10 +27,10 @@ const SKIP_END_SECS: f64 = 5.0;
 /// Size of the small copy a frame's colour is counted on.
 const GRID: (usize, usize) = (64, 36);
 
-/// The middle of the clip, where the picture is most likely the game itself
-/// rather than a loading or end screen.
+/// Pick a timestamp that avoids black or loading frames at the very start.
 pub fn pick_timestamp_secs(duration_ms: u64) -> f64 {
-    duration_ms as f64 / 2000.0
+    let duration = duration_ms as f64 / 1000.0;
+    (duration * 0.15).min(10.0)
 }
 
 /// Marks the file name of a thumbnail whose frame the player picked.
@@ -256,7 +256,7 @@ pub fn banner(tools: &Tools, input: &Path, duration_ms: u64, chosen_ms: Option<u
         // A trim may have left the clip shorter than the picked moment.
         let at_secs = chosen_ms
             .filter(|&ms| ms < duration_ms)
-            .map_or_else(|| pick_timestamp_secs(duration_ms), |ms| ms as f64 / 1000.0);
+            .map_or_else(|| duration_ms as f64 / 2000.0, |ms| ms as f64 / 1000.0);
         frame(tools, input, &path, at_secs, &width, 2)?;
     }
     Ok(path)
@@ -283,7 +283,7 @@ mod tests {
     #[test]
     fn knows_a_picked_thumbnail_by_its_name() {
         assert_eq!(chosen_at_ms(Path::new(&chosen_name(7, 12_500))), Some(12_500));
-        assert_eq!(chosen_at_ms(Path::new("7-mid.jpg")), None);
+        assert_eq!(chosen_at_ms(Path::new("7.jpg")), None);
     }
 
     #[test]

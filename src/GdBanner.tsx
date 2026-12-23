@@ -1,18 +1,20 @@
 import { useBannerPick } from "./gdBannerPick";
-import type { Clip } from "./api";
+import type { Clip, GdLevelSummary } from "./api";
 
 /** The big picture at the top of the Geometry Dash pages, of one of the levels.
  *  Decoration only. */
-export function GdBanner({ page, clips, levelIds }: {
+export function GdBanner({ page, clips, levels }: {
   page: "levels" | "challenges";
   /** The page's clips, newest first. */
   clips: Clip[];
-  levelIds: number[];
+  levels: GdLevelSummary[];
 }) {
-  const picture = useBannerPick(clips, levelIds, page);
+  const picture = useBannerPick(clips, levels.map((l) => l.level.levelId), page);
+  const name = picture && levels.find((l) => l.level.levelId === picture.level)?.level.name;
   return (
-    <div className="gd-hero" aria-hidden="true">
+    <div className="gd-hero">
       {picture && <img key={picture.url} className="gd-hero-img" src={picture.url} alt="" draggable={false} />}
+      {name && <span key={name} className="gd-hero-name">{name}</span>}
     </div>
   );
 }

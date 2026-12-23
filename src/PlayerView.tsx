@@ -128,16 +128,15 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
             </svg>
           </button>
           <button
-            className="head-btn"
+            className="head-icon"
             onClick={() => copyClips([clip.id])}
             title="Copy this clip to the clipboard, ready to paste into Discord or a folder"
             aria-label="Copy clip"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <rect x="8" y="8" width="12" height="12" rx="2" />
               <path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2" />
             </svg>
-            Copy
           </button>
           {onDeleted && (
             <button className="head-icon delete-btn" onClick={() => setConfirmDelete(clip)} title="Move this clip to the Recycle Bin" aria-label="Delete clip">
