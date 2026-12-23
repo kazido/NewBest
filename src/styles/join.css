@@ -1,3 +1,6 @@
+/* In a level page's header, just left of its settings button. */
+.gd-head > .join-open { position: absolute; top: 0; right: 46px; height: 36px; }
+.gd-head:has(> .join-open) h1 { padding-right: 160px; }
 .join { max-height: 88vh; overflow-y: auto; }
 .join fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .join h3 { font-size: 13px; margin: 14px 0 6px; }

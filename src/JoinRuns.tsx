@@ -16,7 +16,7 @@ export function JoinRunsButton({ clips, levelName }: { clips: Clip[]; levelName:
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button onClick={() => setOpen(true)} disabled={clips.length < 2} title="Make one video out of this level's runs">
+      <button className="join-open" onClick={() => setOpen(true)} disabled={clips.length < 2} title="Make one video out of this level's runs">
         Join runs…
       </button>
       {open && createPortal(<JoinDialog clips={clips} levelName={levelName} onClose={() => setOpen(false)} />, document.body)}

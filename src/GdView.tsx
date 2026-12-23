@@ -20,6 +20,7 @@ import { GdTimeline } from "./GdTimeline";
 import { groupRuns, progressTimeline, type RunGroup } from "./gdRunGroups";
 import { GdLevelList } from "./GdLevelList";
 import { GdLevelMenu } from "./GdLevelMenu";
+import { JoinRunsButton } from "./JoinRuns";
 import { GdSection } from "./GdSection";
 import { SelectionTools } from "./SelectionTools";
 import { useClipActions } from "./useClipActions";
@@ -211,6 +212,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             </span>
           </div>
         )}
+        {level && <JoinRunsButton key={`join-${page}`} clips={clips ?? []} levelName={level.level.name} />}
         {level && (
           <GdLevelMenu
             key={page}
