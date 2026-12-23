@@ -9,6 +9,8 @@ export interface MenuItem {
   danger?: boolean;
   /** The keyboard shortcut that does the same, shown faintly on the right. */
   hint?: string;
+  /** A small dot after the label: something there wants a look. */
+  dot?: boolean;
 }
 
 /** A button in the row of icons along the top. */
@@ -86,7 +88,9 @@ function menuKeys(e: React.KeyboardEvent<HTMLDivElement>) {
   buttons[next ?? (from + step + buttons.length) % buttons.length]?.focus();
 }
 
-type ShowMenu = (e: React.MouseEvent, menu: MenuItem[] | MenuSpec) => void;
+/** Where to open it: a right-click, or a point picked by a button. */
+type MenuPoint = Pick<React.MouseEvent, "preventDefault" | "stopPropagation" | "clientX" | "clientY">;
+type ShowMenu = (e: MenuPoint, menu: MenuItem[] | MenuSpec) => void;
 const MenuContext = createContext<ShowMenu>(() => {});
 export const useMenu = () => useContext(MenuContext);
 
@@ -193,6 +197,7 @@ export function MenuProvider({ children }: { children: React.ReactNode }) {
                   }}
                 >
                   {item.label}
+                  {item.dot && <span className="menu-dot" />}
                   {item.hint && <kbd className="menu-hint">{item.hint}</kbd>}
                 </button>
               </div>

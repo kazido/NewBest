@@ -4,53 +4,40 @@ import { formatPlaytime, plural } from "./format";
 import { useDialog } from "./useDialog";
 import { useNotice } from "./Notice";
 
-/** A level's attempts and playtime, with its copies behind a button. */
-export function GdStats({ levelId, clips, onLinked }: { levelId: number; clips: number; onLinked: () => void }) {
-  const [stats, setStats] = useState<GdLevelStats | null>(null);
-  const [open, setOpen] = useState(false);
+/** A level's attempts, playtime and copies. Null until read, or if nothing is known of it. */
+export function useLevelStats(levelId: number | null, clips: number) {
+  const [read, setRead] = useState<{ levelId: number; stats: GdLevelStats } | null>(null);
   const notify = useNotice();
+  const load = useCallback(() => {
+    if (levelId === null) return;
+    gdLevelStats(levelId)
+      .then((stats) => setRead({ levelId, stats }))
+      .catch((e) => notify(errorMessage(e), "bad"));
+  }, [levelId, notify]);
+  useEffect(load, [load, clips]);
+  // Never the level before's, while this one is being read.
+  const stats = read && read.levelId === levelId && read.stats.known ? read.stats : null;
+  return { stats, load };
+}
 
-  const load = useCallback(
-    () =>
-      gdLevelStats(levelId)
-        .then(setStats)
-        .catch((e) => notify(errorMessage(e), "bad")),
-    [levelId, notify],
-  );
-  useEffect(() => void load(), [load, clips]);
-
-  if (!stats?.known) return null;
-  const copies = stats.copies.length;
-  const maybe = stats.suggestions.length;
+/**
+ * The attempts on a level page. A button for linking copies until one is linked,
+ * then plain text: from there it is changed in the level's settings.
+ */
+export function GdAttempts({ stats, onOpen }: { stats: GdLevelStats; onOpen: () => void }) {
+  const text = [
+    stats.attempts === null ? "No attempts yet" : attemptCount(stats.attempts),
+    stats.playedMs > 0 && `${formatPlaytime(stats.playedMs)} played`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const help = "Attempts include linked copies. Playtime is counted by the ClipDeck game mod, without pauses.";
+  if (stats.copies.length > 0) return <span title={help}>{text}</span>;
   return (
-    <>
-      <button
-        type="button"
-        className="gd-stats"
-        title="Attempts include linked copies. Playtime is counted by the ClipDeck game mod, without pauses."
-        onClick={() => setOpen(true)}
-      >
-        {[
-          stats.attempts === null ? "No attempts yet" : attemptCount(stats.attempts),
-          stats.playedMs > 0 && `${formatPlaytime(stats.playedMs)} played`,
-          copies > 0 && (copies === 1 ? "1 copy" : `${copies} copies`),
-          maybe > 0 && `${maybe} to check`,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      </button>
-      {open && (
-        <StatsDialog
-          levelId={levelId}
-          stats={stats}
-          onClose={() => setOpen(false)}
-          onChanged={() => {
-            load();
-            onLinked();
-          }}
-        />
-      )}
-    </>
+    <button type="button" className="gd-stats" title={`${help}\nClick to link copies of this level.`} onClick={onOpen}>
+      {text}
+      {stats.suggestions.length > 0 && <span className="gd-maybe" role="img" aria-label="Possible copies to check" />}
+    </button>
   );
 }
 
@@ -58,7 +45,7 @@ function attemptCount(count: number): string {
   return count === 1 ? "1 attempt" : `${count.toLocaleString()} attempts`;
 }
 
-function StatsDialog({
+export function GdStatsDialog({
   levelId,
   stats,
   onChanged,

@@ -99,6 +99,7 @@ button.link { background: transparent; border: none; padding: 0; color: var(--ac
 @keyframes notice-in { from { opacity: 0; transform: translate(-50%, 10px); } }
 .menu-item hr { margin: 4px 6px; border: none; border-top: 1px solid var(--pop-border); }
 .menu-item button { width: 100%; }
+.menu-dot { display: inline-block; width: 7px; height: 7px; margin-left: 8px; border-radius: 50%; background: var(--page-accent, var(--accent)); vertical-align: 1px; }
 .menu button.danger-item { color: var(--danger-text); }
 .menu button.danger-item:hover:not(:disabled) { background: rgba(196, 43, 28, 0.2); }
 textarea { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; }
