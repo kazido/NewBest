@@ -2,7 +2,8 @@
 //!
 //! Asks the game's own level server first, and the GDHistory archive when that
 //! fails or finds nothing. Neither is a promised API, so anything unexpected is
-//! an error or an empty result, never a guess. Only the search text is sent.
+//! an error or an empty result, never a guess. Only the search text is sent (or,
+//! to name beaten levels, their IDs).
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -48,6 +49,28 @@ pub fn search(query: &str) -> Result<Found> {
     found
 }
 
+/// The levels with these IDs, for their names. Ones the game's server doesn't
+/// know are left out; a failed request fails the whole lookup, so a missing one
+/// always means unknown.
+pub fn lookup(ids: &[i64]) -> Result<Vec<GdLevel>> {
+    let agent = agent();
+    let mut levels = Vec::new();
+    // The server answers ten at a time.
+    for chunk in ids.chunks(10) {
+        wait_turn();
+        let list = chunk.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+        let found = official(&agent, &list, "10")
+            .map_err(|_| Error::Online("Couldn't reach the level server. Check your connection.".into()))?;
+        levels.extend(found.unwrap_or_default());
+    }
+    Ok(levels)
+}
+
+// An empty User-Agent: the official server turns away the usual ones.
+fn agent() -> Agent {
+    Agent::config_builder().timeout_global(Some(TIMEOUT)).user_agent("").build().into()
+}
+
 /// The game's own levels matching a name; the servers don't have them.
 fn builtin(query: &str) -> Vec<GdLevel> {
     let plain = |s: &str| s.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_lowercase();
@@ -60,10 +83,8 @@ fn builtin(query: &str) -> Vec<GdLevel> {
 
 fn online(query: &str) -> Result<Found> {
     wait_turn();
-    // An empty User-Agent: the official server turns away the usual ones.
-    let agent: Agent = Agent::config_builder().timeout_global(Some(TIMEOUT)).user_agent("").build().into();
-
-    let official = official(&agent, query);
+    let agent = agent();
+    let official = official(&agent, query, "0");
     if let Ok(Some(levels)) = &official {
         return Ok(Found { levels: levels.clone(), archive: false });
     }
@@ -88,10 +109,10 @@ fn wait_turn() {
 }
 
 /// `None` when the server has no match (it answers "-1").
-fn official(agent: &Agent, query: &str) -> std::result::Result<Option<Vec<GdLevel>>, ureq::Error> {
+fn official(agent: &Agent, query: &str, kind: &str) -> std::result::Result<Option<Vec<GdLevel>>, ureq::Error> {
     let body = agent
         .post(OFFICIAL_URL)
-        .send_form([("str", query), ("type", "0"), ("secret", OFFICIAL_SECRET)])?
+        .send_form([("str", query), ("type", kind), ("secret", OFFICIAL_SECRET)])?
         .body_mut()
         .read_to_string()?;
     if body.trim() == "-1" {

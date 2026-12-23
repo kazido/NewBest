@@ -125,6 +125,9 @@ const MIGRATIONS: &[&str] = &[
     // 15: the demon list's names, fetched again at once to fill them
     "ALTER TABLE aredl_ranks ADD COLUMN name TEXT NOT NULL DEFAULT '';
     DELETE FROM settings WHERE key = 'aredl_fetched_ms';",
+    // 16: progress entered by hand, for levels without a clip of it
+    "ALTER TABLE gd_levels ADD COLUMN own_best INTEGER;
+    ALTER TABLE gd_levels ADD COLUMN own_ms INTEGER;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

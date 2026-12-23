@@ -1,15 +1,20 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { errorMessage, gdSearch, type GdLevel } from "./api";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { useDialog } from "./useDialog";
 
 /** Find any level online by name or ID, and pick one. */
 export function GdLevelSearch({
+  title = "Find a level",
+  children,
   name,
   faces,
   onPick,
   onClose,
 }: {
+  title?: string;
+  /** Shown in place of results until something is searched. */
+  children?: ReactNode;
   /** What was already typed: searched for straight away. */
   name: string;
   faces: Faces | null;
@@ -55,7 +60,7 @@ export function GdLevelSearch({
   return (
     <div className="modal-back" onMouseDown={onClose}>
       <div className="modal gd-search" onMouseDown={(e) => e.stopPropagation()}>
-        <h2>Find a level</h2>
+        <h2>{title}</h2>
         <form onSubmit={submit}>
           <input
             ref={input}
@@ -72,6 +77,7 @@ export function GdLevelSearch({
         <div className="gd-search-results" aria-live="polite">
           {busy && <p className="muted small">Searching…</p>}
           {problem && <p className="bad">{problem}</p>}
+          {!busy && !problem && !found && children}
           {found?.levels.length === 0 && (
             <p className="muted small">
               No level found. Check the spelling, or try the level's ID.

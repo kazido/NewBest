@@ -6,11 +6,14 @@ export function GdLevelMenu({
   challenge,
   onChallenge,
   onChangeLevel,
+  onProgress,
 }: {
   challenge: boolean;
   onChallenge: (on: boolean) => void;
   /** Missing while the level has no clips to move. */
   onChangeLevel?: () => void;
+  /** Missing for a level known only by name. */
+  onProgress?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   useEscapeCloses(open, () => setOpen(false));
@@ -30,6 +33,17 @@ export function GdLevelMenu({
               <input type="checkbox" checked={challenge} onChange={(e) => onChallenge(e.target.checked)} />
               Challenge
             </label>
+            {onProgress && (
+              <button
+                onClick={() => {
+                  setOpen(false);
+                  onProgress();
+                }}
+                title="Enter your best without a clip"
+              >
+                Progress…
+              </button>
+            )}
             {onChangeLevel && (
               <button
                 onClick={() => {

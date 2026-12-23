@@ -103,6 +103,9 @@ export interface GdLink {
 /** A level and what the library holds of it. */
 export interface GdLevelSummary {
   level: GdLevel & { length: number };
+  /** Progress entered by hand (100 is beaten), and its day if given. */
+  ownBest: number | null;
+  ownMs: number | null;
   clips: number;
   /** Best % among normal-mode runs (100 when completed). Null if no run says. */
   bestPercent: number | null;
@@ -222,6 +225,11 @@ export const gdConfirmLevel = (nameOnlyId: number, level: GdLevel) => invoke<voi
 export const gdSetLevel = (clipIds: number[], level: GdLevel, remember: boolean) =>
   invoke<number>("gd_set_level", { clipIds, level, remember });
 export const gdSetChallenge = (levelId: number, on: boolean) => invoke<void>("gd_set_challenge", { levelId, on });
+export const gdSetProgress = (level: GdLevel, best: number, dateMs: number | null) =>
+  invoke<void>("gd_set_progress", { level, best, dateMs });
+export const gdClearProgress = (levelId: number) => invoke<void>("gd_clear_progress", { levelId });
+export const gdBeatenInGame = () => invoke<GdLevel[]>("gd_beaten_in_game");
+export const gdLookup = (ids: number[]) => invoke<GdLevel[]>("gd_lookup", { ids });
 export const gdSetNoclip = (clipIds: number[], on: boolean) => invoke<void>("gd_set_noclip", { clipIds, on });
 export const gdLinkClips = (links: GdLink[]) => invoke<number>("gd_link_clips", { links });
 export const getSettings = () => invoke<Settings>("get_settings");

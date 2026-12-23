@@ -924,6 +924,36 @@ pub async fn gd_set_noclip(state: State<'_, AppState>, clip_ids: Vec<i64>, on: b
     blocking(move || library.set_gd_noclip(&clip_ids, on)).await
 }
 
+#[tauri::command]
+pub async fn gd_set_progress(
+    state: State<'_, AppState>,
+    level: clipdeck_core::library::GdLevel,
+    best: i64,
+    date_ms: Option<i64>,
+) -> CommandResult<()> {
+    let library = state.library.clone();
+    blocking(move || library.set_gd_progress(&level, best, date_ms)).await
+}
+
+#[tauri::command]
+pub async fn gd_clear_progress(state: State<'_, AppState>, level_id: i64) -> CommandResult<()> {
+    let library = state.library.clone();
+    blocking(move || library.clear_gd_progress(level_id)).await
+}
+
+/// Demons the game's save shows as beaten that the library doesn't, to offer.
+#[tauri::command]
+pub async fn gd_beaten_in_game(state: State<'_, AppState>) -> CommandResult<Vec<clipdeck_core::library::GdLevel>> {
+    let library = state.library.clone();
+    blocking(move || library.gd_beaten_elsewhere(clipdeck_core::gd_import::save_path().map(|p| clipdeck_core::gd_import::beaten_demons(&p)).unwrap_or_default())).await
+}
+
+/// Names for those the save doesn't name.
+#[tauri::command]
+pub async fn gd_lookup(ids: Vec<i64>) -> CommandResult<Vec<clipdeck_core::library::GdLevel>> {
+    blocking(move || clipdeck_core::gd_search::lookup(&ids)).await
+}
+
 /// Link the clips chosen in the importer.
 #[tauri::command]
 pub async fn gd_link_clips(state: State<'_, AppState>, links: Vec<clipdeck_core::gd_import::GdLink>) -> CommandResult<usize> {

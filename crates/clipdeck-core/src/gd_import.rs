@@ -259,28 +259,60 @@ fn decode_save(bytes: &[u8]) -> Option<String> {
 
 /// The named levels in the save's "saved online levels" list (GLM_03).
 fn levels_in_save(xml: &str) -> Vec<GdLevel> {
-    let Some(start) = xml.find("<k>GLM_03</k>") else { return Vec::new() };
-    // The list ends at the next top-level key.
-    let end = xml[start + 1..].find("<k>GLM_").map_or(xml.len(), |i| start + 1 + i);
-    xml[start..end]
-        .split("<k>kCEK</k>")
-        .skip(1)
-        .filter_map(|level| {
-            let name = value(level, "k2")?;
-            let demon = level.contains("<k>k25</k><t />");
-            let stars = value(level, "k26").and_then(|v| v.parse().ok()).unwrap_or(0);
-            Some(GdLevel {
-                level_id: value(level, "k1")?.parse().ok()?,
-                name: unescape(&name),
-                creator: value(level, "k5").map(|c| unescape(&c)).unwrap_or_default(),
-                stars,
-                length: value(level, "k23").and_then(|v| v.parse().ok()).unwrap_or(0),
-                difficulty: difficulty(demon, value(level, "k76").and_then(|v| v.parse().ok()).unwrap_or(0), stars),
-                challenge: false,
-                aredl_rank: None,
-            })
-        })
-        .collect()
+    entries(xml, "GLM_03").filter_map(read_level).filter(|l| !l.name.is_empty()).collect()
+}
+
+/// Every demon the save shows as beaten in normal mode. Most have no name in
+/// the save (it is then empty); the game's own levels get theirs.
+pub fn beaten_demons(path: &Path) -> Vec<GdLevel> {
+    std::fs::read(path).ok().and_then(|bytes| decode_save(&bytes)).map(|xml| demons_in_save(&xml)).unwrap_or_default()
+}
+
+/// The save's lists of played levels: the game's own, online, daily, gauntlet.
+const PLAYED_LISTS: [&str; 4] = ["GLM_01", "GLM_03", "GLM_10", "GLM_16"];
+
+fn demons_in_save(xml: &str) -> Vec<GdLevel> {
+    let official = official_levels();
+    let mut found: Vec<GdLevel> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for level in PLAYED_LISTS.into_iter().flat_map(|list| entries(xml, list)) {
+        // k19 is the normal mode %, k25 the demon mark.
+        if value(level, "k19").as_deref() != Some("100") || !level.contains("<k>k25</k><t />") {
+            continue;
+        }
+        let Some(level) = read_level(level) else { continue };
+        if seen.insert(level.level_id) {
+            found.push(official.iter().find(|o| o.level_id == level.level_id).cloned().unwrap_or(level));
+        }
+    }
+    found
+}
+
+/// The levels of one top-level list of the save.
+fn entries<'a>(xml: &'a str, list: &str) -> impl Iterator<Item = &'a str> {
+    let body = xml.find(&format!("<k>{list}</k>")).map_or("", |start| {
+        // The list ends at the next top-level key.
+        let end = xml[start + 1..].find("<k>GLM_").map_or(xml.len(), |i| start + 1 + i);
+        &xml[start..end]
+    });
+    body.split("<k>kCEK</k>").skip(1)
+}
+
+/// One level of the save. Its name and creator are empty if not saved.
+fn read_level(level: &str) -> Option<GdLevel> {
+    let number = |key: &str| value(level, key).and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+    let text = |key: &str| value(level, key).map(|v| unescape(&v)).unwrap_or_default();
+    let stars = number("k26");
+    Some(GdLevel {
+        level_id: value(level, "k1")?.parse().ok()?,
+        name: text("k2"),
+        creator: text("k5"),
+        stars,
+        length: number("k23"),
+        difficulty: difficulty(level.contains("<k>k25</k><t />"), number("k76"), stars),
+        challenge: false,
+        aredl_rank: None,
+    })
 }
 
 /// The text of `<k>key</k><s>..</s>` or `<k>key</k><i>..</i>` in one level.
@@ -366,6 +398,14 @@ mod tests {
         assert_eq!(levels.len(), 1);
         assert_eq!((levels[0].level_id, levels[0].name.as_str()), (10565740, "Blood & bath"));
         assert_eq!((levels[0].creator.as_str(), levels[0].difficulty.as_str()), ("Riot", "Extreme Demon"));
+    }
+
+    #[test]
+    fn finds_beaten_demons_in_a_save() {
+        let level = |id: i64, percent: i64| format!("<k>x</k><d><k>kCEK</k><i>4</i><k>k1</k><i>{id}</i><k>k19</k><i>{percent}</i><k>k25</k><t /><k>k76</k><i>5</i></d>");
+        let xml = format!("<k>GLM_01</k><d>{}</d><k>GLM_03</k><d>{}{}</d><k>GLM_10</k><d>{}</d>", level(14, 100), level(500, 100), level(600, 99), level(500, 100));
+        let found = demons_in_save(&xml);
+        assert_eq!(found.iter().map(|l| (l.level_id, l.name.as_str())).collect::<Vec<_>>(), [(14, "Clubstep"), (500, "")]);
     }
 }
 
