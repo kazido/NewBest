@@ -40,6 +40,18 @@ pub async fn join_clips(app: AppHandle, state: State<'_, AppState>, ids: Vec<i64
     result
 }
 
+/// Called as the app closes: stop FFmpeg and give the job a moment to remove
+/// its half-made files.
+pub fn stop_for_exit() {
+    cancel_join();
+    for _ in 0..30 {
+        if running().is_none() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
 #[tauri::command]
 pub fn cancel_join() {
     if let Some(cancel) = running().as_ref() {

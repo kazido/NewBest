@@ -130,6 +130,12 @@ fn the_new_clip_is_no_run_and_failures_leave_nothing() {
     assert_eq!(std::fs::read(&a).unwrap(), before);
     assert!(!clips.join("Joined").join(".joining").exists());
 
+    // A deleted video's name is not reused: its row would hand over its tags.
+    std::fs::remove_file(&second.path).unwrap();
+    let third = library.get(run(&ids, false).unwrap()).unwrap().unwrap();
+    assert_ne!(third.path, second.path);
+    assert!(library.suggest_games(&clips).unwrap().is_empty());
+
     std::fs::remove_file(&b).unwrap();
     let e = run(&ids, false).unwrap_err();
     assert!(e.to_string().contains("missing"), "{e}");

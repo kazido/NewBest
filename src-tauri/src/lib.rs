@@ -142,6 +142,10 @@ pub fn run() {
                 // then keep watching for new clips.
                 commands::library::spawn_scan(app.handle().clone());
                 live::start(app.handle());
+                // Half-made videos from a join a crash cut off.
+                if let Some(state) = app.try_state::<state::AppState>() {
+                    let _ = clipdeck_core::join_runs::clean_up(&state.library);
+                }
             }
             startup_log::mark(app.handle(), "setup finished");
             Ok(())
@@ -238,6 +242,7 @@ pub fn run() {
         .run(|app, event| {
             // A cleanup round left open when the app closes deletes nothing.
             if let tauri::RunEvent::Exit = event {
+                commands::join::stop_for_exit();
                 gd::clear_status();
                 if let Some(state) = app.try_state::<state::AppState>() {
                     let _ = state.library.clear_pending_deletes();

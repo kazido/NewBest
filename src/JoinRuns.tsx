@@ -80,7 +80,7 @@ function JoinDialog({ clips, levelName, onClose }: { clips: Clip[]; levelName: s
         <p className="muted small">One new video, saved in your clips folder under Joined. Your clips stay as they are.</p>
 
         <fieldset disabled={busy}>
-          <OrderList clips={chosen} onOrder={setPicked} />
+          <OrderList clips={chosen} onOrder={setPicked} locked={busy} />
           {chosen.length === 0 && <p className="muted small">Nothing picked yet. Add clips from below.</p>}
           {others.length > 0 && (
             <>
@@ -99,7 +99,7 @@ function JoinDialog({ clips, levelName, onClose }: { clips: Clip[]; levelName: s
           )}
           <label className="join-name">
             Name
-            <input value={name} onChange={(e) => setName(e.target.value)} />
+            <input maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
           </label>
         </fieldset>
 
@@ -164,8 +164,16 @@ function RowText({ clip }: { clip: Clip }) {
 }
 
 /** The picked clips. Drag a row, or hold Alt and press the arrows, to move it. */
-function OrderList({ clips, onOrder }: { clips: Clip[]; onOrder: (ids: number[]) => void }) {
-  const [drag, setDrag] = useState<{ id: number; from: number; startY: number; dy: number } | null>(null);
+function OrderList({ clips, onOrder, locked }: { clips: Clip[]; onOrder: (ids: number[]) => void; locked: boolean }) {
+  const [drag, setDrag] = useState<{ id: number; from: number; startY: number; startScroll: number; dy: number } | null>(null);
+  // Moving a row down makes the browser drop its focus; give it back.
+  const list = useRef<HTMLOListElement>(null);
+  const refocus = useRef<number | null>(null);
+  useEffect(() => {
+    if (refocus.current === null) return;
+    (list.current?.children[refocus.current] as HTMLElement | undefined)?.focus();
+    refocus.current = null;
+  });
   const ids = clips.map((c) => c.id);
   const to = drag ? Math.max(0, Math.min(ids.length - 1, drag.from + Math.round(drag.dy / ROW))) : 0;
 
@@ -186,18 +194,30 @@ function OrderList({ clips, onOrder }: { clips: Clip[]; onOrder: (ids: number[])
   };
 
   const onPointerDown = (e: PointerEvent<HTMLLIElement>, id: number, from: number) => {
-    if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    if (locked || e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    setDrag({ id, from, startY: e.clientY, dy: 0 });
+    const startScroll = e.currentTarget.closest(".modal")?.scrollTop ?? 0;
+    setDrag({ id, from, startY: e.clientY, startScroll, dy: 0 });
+  };
+  /** A long list scrolls while a row is held near the dialog's top or bottom. */
+  const onPointerMove = (e: PointerEvent<HTMLLIElement>) => {
+    const box = e.currentTarget.closest(".modal");
+    if (!drag || !box) return;
+    const { top, bottom } = box.getBoundingClientRect();
+    if (e.clientY < top + ROW) box.scrollTop -= 12;
+    else if (e.clientY > bottom - ROW) box.scrollTop += 12;
+    setDrag({ ...drag, dy: e.clientY - drag.startY + box.scrollTop - drag.startScroll });
   };
   const onKeyDown = (e: KeyboardEvent, index: number) => {
-    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    if (locked || !e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
     e.preventDefault();
-    move(index, index + (e.key === "ArrowUp" ? -1 : 1));
+    const dest = index + (e.key === "ArrowUp" ? -1 : 1);
+    if (dest >= 0 && dest < ids.length) refocus.current = dest;
+    move(index, dest);
   };
 
   return (
-    <ol className={drag ? "join-order dragging" : "join-order"}>
+    <ol ref={list} className={drag ? "join-order dragging" : "join-order"}>
       {clips.map((c, i) => (
         <li
           key={c.id}
@@ -206,7 +226,7 @@ function OrderList({ clips, onOrder }: { clips: Clip[]; onOrder: (ids: number[])
           tabIndex={0}
           title="Drag to reorder (or Alt + arrow keys)"
           onPointerDown={(e) => onPointerDown(e, c.id, i)}
-          onPointerMove={(e) => drag && setDrag({ ...drag, dy: e.clientY - drag.startY })}
+          onPointerMove={onPointerMove}
           onPointerUp={() => {
             if (drag) move(drag.from, to);
             setDrag(null);
