@@ -39,6 +39,8 @@ pub struct Curve {
 const MIN_OVERLAP_MS: i64 = 3_000;
 /// The mod's record is never off by more than this.
 const MAX_SHIFT: f64 = 3.0;
+/// Old enough that the mod has long written the attempt.
+const LOG_FINAL_MS: u128 = 24 * 60 * 60 * 1000;
 
 fn cache_path(library: &Library, clip: &Clip) -> PathBuf {
     let data = library.thumbs_dir().parent().unwrap_or(Path::new("."));
@@ -109,7 +111,10 @@ fn time_of(points: &[(f64, f64)], percent: f64) -> Option<f64> {
 
 /// How many seconds the record has to move to match the picture.
 fn shift(record: &[(f64, f64)], screen: &[(f64, f64)]) -> Option<f64> {
-    let mut differences: Vec<f64> = screen.iter().filter_map(|&(t, p)| Some(t - time_of(record, p)?)).collect();
+    // Only where the number on screen changes: a whole-number percentage stays
+    // up for seconds, and only its first moment says when it was reached.
+    let changes = screen.windows(2).filter(|w| w[1].1 > w[0].1).map(|w| w[1]);
+    let mut differences: Vec<f64> = changes.filter_map(|(t, p)| Some(t - time_of(record, p)?)).collect();
     differences.sort_by(f64::total_cmp);
     differences.get(differences.len() / 2).copied().filter(|d| d.abs() <= MAX_SHIFT)
 }
@@ -126,20 +131,36 @@ pub fn curve_for(library: &Library, tools: &Tools, id: i64, log: Option<&Path>) 
         Some(curve) => curve.points,
         None => log.map_or_else(Vec::new, |log| from_log(log, clip.created_at_ms, clip.duration_ms)),
     };
-    let screen = read_curve(tools, Path::new(&clip.path))?;
-    let curve = if record.is_empty() {
-        let source = if screen.is_empty() { Source::None } else { Source::Screen };
-        Curve { source, points: screen, unaligned: false }
-    } else {
-        let by = shift(&record, &screen).unwrap_or(0.0);
-        let points = record.iter().map(|&(t, p)| (t + by, p)).filter(|&(t, _)| t >= 0.0).collect();
-        Curve { source: Source::Mod, points, unaligned: false }
+    let screen = match read_curve(tools, Path::new(&clip.path)) {
+        Ok(screen) => screen,
+        // The record alone will do for now; it is lined up another time.
+        Err(_) if !record.is_empty() => return Ok(Curve { source: Source::Mod, points: record, unaligned: true }),
+        Err(e) => return Err(e),
     };
-    // Nothing found is not kept: the mod may only write the attempt later.
-    if curve.source != Source::None {
+    let curve = choose(record, screen);
+    // "Nothing found" is only kept once the mod can't still be about to write it.
+    let age = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
+    if curve.source != Source::None || age.saturating_sub(clip.created_at_ms.max(0) as u128) > LOG_FINAL_MS {
         store(&cache, &curve)?;
     }
     Ok(curve)
+}
+
+/// The mod's record moved to match the picture, or what was read off the
+/// picture when there is no record, or the two disagree too much to be of one
+/// attempt.
+fn choose(record: Vec<(f64, f64)>, screen: Vec<(f64, f64)>) -> Curve {
+    let by = if screen.is_empty() { Some(0.0) } else { shift(&record, &screen) };
+    match by.filter(|_| !record.is_empty()) {
+        Some(by) => {
+            let points = record.iter().map(|&(t, p)| (t + by, p)).filter(|&(t, _)| t >= 0.0).collect();
+            Curve { source: Source::Mod, points, unaligned: false }
+        }
+        None => {
+            let source = if screen.is_empty() { Source::None } else { Source::Screen };
+            Curve { source, points: screen, unaligned: false }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -161,6 +182,11 @@ mod tests {
         let screen: Vec<(f64, f64)> = record.iter().step_by(3).map(|&(t, p)| (t + 0.4, p)).collect();
         assert!((shift(&record, &screen).unwrap() - 0.4).abs() < 1e-9);
         assert_eq!(shift(&record, &[]), None);
+        assert_eq!(choose(record.clone(), screen).source, Source::Mod);
+        // A record of some other attempt is not believed over the picture.
+        let other: Vec<(f64, f64)> = record.iter().map(|&(t, p)| (t + 9.0, p)).collect();
+        assert_eq!(choose(record.clone(), other).source, Source::Screen);
+        assert_eq!(choose(record, Vec::new()).source, Source::Mod);
         let _ = std::fs::remove_file(&log);
     }
 }

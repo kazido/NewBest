@@ -16,7 +16,8 @@ export interface SpliceRun {
 }
 
 export type Piece =
-  | { kind: "run"; run: SpliceRun; from: number; to: number }
+  /** `options`: the runs that could be used here instead, this one included. */
+  | { kind: "run"; run: SpliceRun; options: SpliceRun[]; from: number; to: number }
   | { kind: "gap"; from: number; to: number };
 
 /** Runs closer together than this, in percent, count as meeting. */
@@ -85,7 +86,7 @@ export function choicesAt(runs: SpliceRun[], percent: number): SpliceRun[] {
  * run piece of that number (counting from 0).
  */
 export function planSplice(runs: SpliceRun[], chosen: ReadonlyMap<number, number>): Piece[] {
-  const stretches: { run: SpliceRun; start: number }[] = [];
+  const stretches: { run: SpliceRun; options: SpliceRun[]; start: number }[] = [];
   const gaps: Piece[] = [];
   let at = 0;
   while (at < 100 - TOUCH) {
@@ -98,13 +99,13 @@ export function planSplice(runs: SpliceRun[], chosen: ReadonlyMap<number, number
     }
     const wanted = chosen.get(stretches.length);
     const run = options.find((r) => r.clip.id === wanted) ?? options[0];
-    stretches.push({ run, start: at });
+    stretches.push({ run, options, start: at });
     at = run.to;
   }
 
   // Where runs overlap, cut in the middle: away from the death that ends one and
   // the respawn that starts the next.
-  const pieces: Piece[] = stretches.map(({ run, start }) => ({ kind: "run", run, from: start, to: run.to }));
+  const pieces: Piece[] = stretches.map(({ run, options, start }) => ({ kind: "run", run, options, from: start, to: run.to }));
   for (let i = 1; i < pieces.length; i++) {
     const before = pieces[i - 1];
     const after = pieces[i];
@@ -128,6 +129,23 @@ function overlapMiddle(before: SpliceRun, after: SpliceRun): number {
   return (low + high) / 2;
 }
 
+/** The shortest piece, in percent and in seconds, that hand edits can leave. */
+const SHORTEST_PERCENT = 1;
+const SHORTEST_SECONDS = 0.5;
+
+/** The percentages the switch after `pieces[i]` can be moved between: where
+ *  both runs show the level, leaving something of each piece. Null when the two
+ *  don't overlap. */
+export function cutRange(pieces: Piece[], i: number): [number, number] | null {
+  const before = pieces[i];
+  const after = pieces[i + 1];
+  if (before?.kind !== "run" || after?.kind !== "run" || before.to !== after.from) return null;
+  const [low, high] = overlap(before.run, after.run);
+  const from = Math.max(low, before.from + SHORTEST_PERCENT);
+  const to = Math.min(high, after.to - SHORTEST_PERCENT);
+  return to > from ? [from, to] : null;
+}
+
 /** Seconds added to a run's two ends by hand. */
 export interface Nudge {
   in: number;
@@ -138,9 +156,9 @@ export const NO_NUDGE: Nudge = { in: 0, out: 0 };
 /** The seconds of its clip a run piece takes. */
 export function seconds(piece: Piece & { kind: "run" }, first: boolean, last: boolean, nudge: Nudge) {
   const length = piece.run.clip.durationMs / 1000;
-  const clamp = (t: number) => Math.min(length, Math.max(0, t));
-  const from = clamp(timeAt(piece.run, piece.from) - (first ? LEAD_IN : 0) + nudge.in);
-  const to = clamp(timeAt(piece.run, piece.to) + (last ? TAIL : 0) + nudge.out);
+  const clamp = (t: number, low: number, high: number) => Math.min(high, Math.max(low, t));
+  const from = clamp(timeAt(piece.run, piece.from) - (first ? LEAD_IN : 0) + nudge.in, 0, length - SHORTEST_SECONDS);
+  const to = clamp(timeAt(piece.run, piece.to) + (last ? TAIL : 0) + nudge.out, from + SHORTEST_SECONDS, length);
   return { from, to };
 }
 

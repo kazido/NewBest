@@ -5,10 +5,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { clipPercent, errorMessage, fileUrl, type Clip, type JoinItem, type PercentCurve } from "./api";
 import { clipNameInLevel, formatDate } from "./format";
 import {
-  choicesAt,
+  cutRange,
   gapText,
   NO_NUDGE,
-  overlap,
   planSplice,
   seconds,
   spliceItems,
@@ -40,7 +39,8 @@ export function SpliceView({ clips, onItems }: { clips: Clip[]; onItems: (items:
   );
   const pieces = useMemo(() => withCuts(planSplice(runs, chosen), cuts), [runs, chosen, cuts]);
   const items = useMemo(() => spliceItems(pieces, nudges), [pieces, nudges]);
-  useEffect(() => onItems(items), [items, onItems]);
+  // Nothing to make until every run has been read.
+  useEffect(() => onItems(reading ? [] : items), [items, reading, onItems]);
 
   const runPieces = pieces.filter((p): p is RunPiece => p.kind === "run");
   const covered = runPieces.reduce((n, p) => n + p.to - p.from, 0);
@@ -76,15 +76,20 @@ export function SpliceView({ clips, onItems }: { clips: Clip[]; onItems: (items:
                   </li>
                 );
               }
-              const n = runPieces.findIndex((p) => p.run === piece.run && p.from === piece.from);
+              const n = runPieces.indexOf(piece);
               const next = runPieces[n + 1];
               const joined = next && next.from === piece.to ? next : null;
-              const options = choicesAt(runs, n === 0 ? 0 : piece.from);
+              const { options } = piece;
               const clipId = piece.run.clip.id;
               const nudge = nudges.get(clipId) ?? NO_NUDGE;
-              const setNudge = (value: Nudge) => setNudges(new Map(nudges).set(clipId, value));
               const times = seconds(piece, n === 0, n === runPieces.length - 1, nudge);
-              const [low, high] = joined ? overlap(piece.run, joined.run) : [0, 0];
+              // Kept as what took effect, so pressing on past an end doesn't pile up.
+              const move = (side: "in" | "out", by: number) => {
+                const moved = seconds(piece, n === 0, n === runPieces.length - 1, { ...nudge, [side]: nudge[side] + by });
+                const took = side === "in" ? moved.from - times.from : moved.to - times.to;
+                setNudges(new Map(nudges).set(clipId, { ...nudge, [side]: nudge[side] + took }));
+              };
+              const range = cutRange(pieces, pieces.indexOf(piece));
               return (
                 <li key={`${clipId}-${n}`} className="splice-piece">
                   <div className="splice-head">
@@ -110,16 +115,16 @@ export function SpliceView({ clips, onItems }: { clips: Clip[]; onItems: (items:
                     <p className="small splice-warn">The percentage can't be read on this clip. Check the pictures and move them.</p>
                   )}
                   <div className="splice-frames">
-                    <Frame clip={piece.run.clip} time={times.from} label="Starts" onMove={(by) => setNudge({ ...nudge, in: nudge.in + by })} />
-                    <Frame clip={piece.run.clip} time={times.to} label="Ends" onMove={(by) => setNudge({ ...nudge, out: nudge.out + by })} />
+                    <Frame clip={piece.run.clip} time={times.from} label="Starts" onMove={(by) => move("in", by)} />
+                    <Frame clip={piece.run.clip} time={times.to} label="Ends" onMove={(by) => move("out", by)} />
                   </div>
-                  {joined && high - low >= 1 && (
+                  {joined && range && (
                     <label className="splice-cut" title="Where this run hands over to the next">
                       Switch at {piece.to.toFixed(1)}%
                       <input
                         type="range"
-                        min={low}
-                        max={high}
+                        min={range[0]}
+                        max={range[1]}
                         step={0.1}
                         value={piece.to}
                         onChange={(e) => setCuts(new Map(cuts).set(cutKey(piece, joined), Number(e.target.value)))}
@@ -146,14 +151,14 @@ const cutKey = (before: RunPiece, after: RunPiece) => `${before.run.clip.id}-${a
 /** The plan with the switching points that were moved by hand. */
 function withCuts(pieces: Piece[], cuts: ReadonlyMap<string, number>): Piece[] {
   const out = pieces.map((p) => ({ ...p }));
-  for (let i = 1; i < out.length; i++) {
-    const before = out[i - 1];
-    const after = out[i];
+  for (let i = 0; i + 1 < out.length; i++) {
+    const before = out[i];
+    const after = out[i + 1];
     if (before.kind !== "run" || after.kind !== "run") continue;
     const cut = cuts.get(cutKey(before, after));
-    if (cut === undefined) continue;
-    const [low, high] = overlap(before.run, after.run);
-    before.to = after.from = Math.min(high, Math.max(low, cut));
+    const range = cutRange(out, i);
+    if (cut === undefined || !range) continue;
+    before.to = after.from = Math.min(range[1], Math.max(range[0], cut));
   }
   return out;
 }

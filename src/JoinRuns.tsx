@@ -38,13 +38,16 @@ function JoinDialog({ clips, levelName, onClose }: { clips: Clip[]; levelName: s
   // Null until the name is typed over: each mode suggests its own.
   const [typed, setTyped] = useState<string | null>(null);
   const [splice, setSplice] = useState<JoinItem[]>([]);
+  // Once opened, the splice view stays, so hand edits survive a look at the other mode.
+  const [spliceOpened, setSpliceOpened] = useState(false);
   const [fraction, setFraction] = useState<number | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [done, setDone] = useState<Clip | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const busy = fraction !== null;
   const spliced = splice.filter((item) => item.kind === "stretch");
-  const name = typed ?? (mode === "bests" ? `${levelName} progress` : `${levelName} in ${spliced.length} runs`);
+  const name = typed ??
+    (mode === "bests" ? `${levelName} progress` : `${levelName} in ${spliced.length} ${spliced.length === 1 ? "run" : "runs"}`);
 
   const byId = new Map(clips.map((c) => [c.id, c]));
   const chosen = picked.flatMap((id) => byId.get(id) ?? []);
@@ -98,14 +101,20 @@ function JoinDialog({ clips, levelName, onClose }: { clips: Clip[]; levelName: s
         <fieldset disabled={busy}>
           <div className="join-modes">
             {MODES.map(([id, label]) => (
-              <button key={id} className={mode === id ? "chip on" : "chip"} aria-pressed={mode === id} onClick={() => setMode(id)}>
+              <button key={id} className={mode === id ? "chip on" : "chip"} aria-pressed={mode === id} onClick={() => {
+                  setMode(id);
+                  if (id === "splice") setSpliceOpened(true);
+                }}>
                 {label}
               </button>
             ))}
           </div>
-          {mode === "splice" ? (
-            <SpliceView clips={clips} onItems={setSplice} />
-          ) : (
+          {spliceOpened && (
+            <div hidden={mode !== "splice"}>
+              <SpliceView clips={clips} onItems={setSplice} />
+            </div>
+          )}
+          {mode === "bests" && (
           <>
           <OrderList clips={chosen} onOrder={setPicked} locked={busy} />
           {chosen.length === 0 && <p className="muted small">Nothing picked yet. Add clips from below.</p>}
@@ -150,7 +159,7 @@ function JoinDialog({ clips, levelName, onClose }: { clips: Clip[]; levelName: s
         <div className="modal-actions">
           <span className="muted small join-total">
             {mode === "splice"
-              ? formatDuration(spliceMs)
+              ? splice.length > 0 && formatDuration(spliceMs)
               : chosen.length === 1
                 ? "Pick one more clip"
                 : `${chosen.length} clips · ${formatDuration(totalMs)}`}
