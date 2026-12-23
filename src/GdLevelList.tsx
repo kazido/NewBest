@@ -1,12 +1,16 @@
-import { useEffect, useState } from "react";
-import type { GdLevelSummary } from "./api";
+import { useMemo, useState } from "react";
+import type { Clip, GdLevelSummary } from "./api";
+import { GdRowPicture } from "./GdRowPicture";
 import { Segmented } from "./FilterMenu";
 import { plural } from "./format";
+import { useEscapeCloses } from "./useEscapeCloses";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { DEFAULT_VIEW, difficultyTiers, shownLevels, type LevelListView } from "./gdLevelSort";
 
 // Kept while the app runs, so opening a level or a clip does not reset the list.
 const remembered = { levels: DEFAULT_VIEW, challenges: DEFAULT_VIEW };
+
+const NO_CLIPS: Clip[] = [];
 
 const COMPLETION = [
   { key: "all", label: "All" },
@@ -19,6 +23,7 @@ const COMPLETION = [
 export function GdLevelList({
   challenges,
   levels,
+  clips,
   unlinked,
   faces,
   onOpenPage,
@@ -26,6 +31,8 @@ export function GdLevelList({
   /** The challenges list, rather than the levels one. */
   challenges: boolean;
   levels: GdLevelSummary[];
+  /** Every GD clip, for the pictures behind the rows. */
+  clips: Clip[];
   /** GD clips not linked to a level, listed last. */
   unlinked: number;
   faces: Faces | null;
@@ -35,6 +42,17 @@ export function GdLevelList({
   const [view, setView] = useState(remembered[kept]);
   const change = (next: Partial<LevelListView>) => setView((v) => (remembered[kept] = { ...v, ...next }));
   const shown = shownLevels(levels, view);
+  const byLevel = useMemo(() => {
+    const map = new Map<number, Clip[]>();
+    for (const clip of clips) {
+      if (!clip.run) continue;
+      const id = clip.run.level.levelId;
+      const list = map.get(id);
+      if (list) list.push(clip);
+      else map.set(id, [clip]);
+    }
+    return map;
+  }, [clips]);
   const active = view.tiers.length + (view.completion !== "all" ? 1 : 0);
   const narrowed = active > 0 || view.search.trim() !== "";
 
@@ -61,6 +79,7 @@ export function GdLevelList({
 
       {shown.map(({ level, clips, completions, bestPercent }) => (
         <button key={level.levelId} className="gd-row" onClick={() => onOpenPage(level.levelId)}>
+          <GdRowPicture clips={byLevel.get(level.levelId) ?? NO_CLIPS} />
           <span className="gd-row-rank">{level.aredlRank != null && `#${level.aredlRank}`}</span>
           <span className="gd-row-face">
             <Difficulty name={level.difficulty} faces={faces} />
@@ -111,18 +130,7 @@ function FilterButton({
   faces: Faces | null;
 }) {
   const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        setOpen(false);
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [open]);
+  useEscapeCloses(open, () => setOpen(false));
 
   // A chosen difficulty whose last level is gone stays listed, so it can be unticked.
   const options = [...tiers, ...view.tiers.filter((t) => !tiers.includes(t))];

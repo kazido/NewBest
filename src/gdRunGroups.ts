@@ -66,11 +66,16 @@ function widestRanges(runs: Run[]): Run[] {
   return kept.sort(furthestFirst);
 }
 
+export interface ProgressStep {
+  clip: Clip;
+  percent: number;
+}
+
 /** Each new best from 0, oldest first. Practice, start-position and noclip runs
  *  do not count. */
-export function progressTimeline(clips: Clip[]): { clip: Clip; percent: number }[] {
+export function progressTimeline(clips: Clip[]): ProgressStep[] {
   const runs = clips.flatMap((c) => readRun(c) ?? []).filter((r) => r.whole);
-  const steps: { clip: Clip; percent: number }[] = [];
+  const steps: ProgressStep[] = [];
   let best = 0;
   for (const run of runs.sort((a, b) => a.clip.createdAtMs - b.clip.createdAtMs)) {
     if (run.to <= best) continue;
@@ -78,4 +83,12 @@ export function progressTimeline(clips: Clip[]): { clip: Clip; percent: number }
     steps.push({ clip: run.clip, percent: run.to });
   }
   return steps;
+}
+
+/** A level's clips, best first: furthest from 0, then other runs, then the rest.
+ *  Noclip runs are left out. */
+export function bestFirst(clips: Clip[]): Clip[] {
+  const runs = clips.flatMap((c) => readRun(c) ?? []).filter((r) => !r.noclip);
+  const ranked = clipsOf(runs.sort((a, b) => Number(b.whole) - Number(a.whole) || furthestFirst(a, b)));
+  return [...ranked, ...clips.filter((c) => !readRun(c))];
 }

@@ -1,62 +1,96 @@
-import { useEffect, useState } from "react";
-import { clipBanner, fileUrl, type Clip } from "./api";
+import { useState } from "react";
+import { useBannerPick } from "./gdBannerPick";
+import type { Clip, GdLevelSummary } from "./api";
 import { useGameIcons } from "./GameIcons";
-import { plural, timeAgo } from "./format";
+import { plural } from "./format";
+import { hardestBeaten } from "./gdLevelSort";
+import { usePlayerName } from "./gdPlayer";
 
-/** The big picture at the top of the Geometry Dash page: its newest sharp clip and "Watch latest". */
+/** The big picture at the top of the Geometry Dash pages: the player's card over
+ *  a frame from one of the clips. Clicking the picture plays that clip. */
 export function GdBanner({
-  title,
-  latest,
-  picture: source,
+  page,
+  clips,
+  levels,
   total,
-  levelCount,
   onWatch,
 }: {
-  title: string;
-  latest: Clip;
-  /** The clip the picture is taken from, which may be older than `latest`. */
-  picture: Clip;
+  page: "levels" | "challenges";
+  /** The page's clips, newest first. */
+  clips: Clip[];
+  levels: GdLevelSummary[];
   total: number;
-  levelCount: number;
-  onWatch: () => void;
+  onWatch: (clip: Clip) => void;
 }) {
   const { icon } = useGameIcons();
-  const gameIcon = icon(latest.game);
-  // Start with the small thumbnail and swap in the sharp banner frame once it is ready.
-  const [sharp, setSharp] = useState<{ id: number; url: string } | null>(null);
-  useEffect(() => {
-    let live = true;
-    clipBanner(source.id)
-      .then((path) => {
-        const url = fileUrl(path);
-        const img = new Image();
-        img.onload = () => live && setSharp({ id: source.id, url });
-        img.src = url;
-      })
-      .catch(() => {});
-    return () => { live = false; };
-  }, [source.id, source.sizeBytes]);
-  const image = sharp?.id === source.id ? sharp.url : source.thumbPath ? fileUrl(source.thumbPath) : null;
+  const picture = useBannerPick(clips, page);
+  const gameIcon = icon(clips[0]?.game ?? null);
+  const hardest = hardestBeaten(levels);
+  const counted = plural(levels.length, page === "challenges" ? "challenge" : "level");
 
   return (
-    <section className="gd-hero" aria-label={title}>
-      {image && <img className="gd-hero-img" src={image} alt="" draggable={false} />}
-      <div className="gd-hero-text">
-        <h1>{title}</h1>
-        <p className="gd-hero-sub">
-          {gameIcon && <img src={gameIcon} alt="" />}
-          {plural(total, "clip")}
-          {levelCount > 0 && ` · ${plural(levelCount, "level")}`}
-          {" · latest saved "}
-          {timeAgo(latest.createdAtMs)}
-        </p>
-        <div className="gd-hero-actions">
-          <button className="gd-hero-primary" onClick={onWatch} title={`Play “${latest.title}”`}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" /></svg>
-            Watch latest
-          </button>
+    <section className="gd-hero" aria-label="Your Geometry Dash">
+      {picture && (
+        <button
+          className="gd-hero-play"
+          onClick={() => onWatch(picture.clip)}
+          title={`Play “${picture.clip.title}”`}
+          aria-label={`Play the clip in the picture: ${picture.clip.title}`}
+        >
+          <img key={picture.url} className="gd-hero-img" src={picture.url} alt="" draggable={false} />
+        </button>
+      )}
+      <div className="gd-card">
+        {gameIcon && <img className="gd-card-icon" src={gameIcon} alt="" />}
+        <div className="gd-card-text">
+          <PlayerName />
+          {hardest && (
+            <span>
+              Hardest beaten: <strong>{hardest.level.name}</strong>
+            </span>
+          )}
+          <span className="gd-card-counts">
+            {levels.length > 0 && `${counted} · `}
+            {plural(total, "clip")}
+          </span>
         </div>
       </div>
     </section>
+  );
+}
+
+/** Click to type or change it. */
+function PlayerName() {
+  const [name, rename] = usePlayerName();
+  const [editing, setEditing] = useState(false);
+  if (!editing) {
+    return (
+      <button className="gd-card-name" onClick={() => setEditing(true)} title="Change your name">
+        {name || "Add your name"}
+      </button>
+    );
+  }
+  return (
+    <input
+      className="gd-card-input"
+      autoFocus
+      defaultValue={name}
+      maxLength={24}
+      aria-label="Your player name"
+      onFocus={(e) => e.target.select()}
+      onBlur={(e) => {
+        rename(e.target.value);
+        setEditing(false);
+      }}
+      onKeyDown={(e) => {
+        // Escape puts the old name back; neither key goes on to the page.
+        if (e.key === "Escape") e.currentTarget.value = name;
+        if (e.key === "Enter" || e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          e.currentTarget.blur();
+        }
+      }}
+    />
   );
 }

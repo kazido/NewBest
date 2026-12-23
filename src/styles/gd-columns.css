@@ -7,6 +7,13 @@
 .gd-side { display: grid; gap: 16px; }
 .gd-side section { display: grid; gap: 2px; padding: 14px 8px 8px; border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .gd-side h2 { font-size: 15px; font-weight: 600; margin: 0 6px 8px; }
+/* A box's title doubles as its drag handle. */
+.gd-side-handle { display: flex; align-items: center; justify-content: space-between; width: 100%; margin: -4px 0; padding: 4px 0; font: inherit; cursor: grab; touch-action: none; }
+.gd-side-handle, .gd-side-handle:hover:not(:disabled) { background: transparent; border-color: transparent; }
+.gd-side-handle svg { color: var(--muted); opacity: 0.5; }
+.gd-side-handle:hover svg { opacity: 1; }
+.gd-side section.dragging { position: relative; z-index: 2; box-shadow: 0 10px 30px rgb(0 0 0 / 0.5); }
+.gd-side section.dragging .gd-side-handle { cursor: grabbing; }
 .gd-side-row { display: flex; align-items: center; gap: 12px; padding: 6px; text-align: left; background: transparent; border-color: transparent; }
 .gd-side-row:hover:not(:disabled) { background: var(--panel-2); border-color: transparent; }
 .gd-side-thumb { flex: none; width: 88px; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--radius); background: var(--panel-2); }
