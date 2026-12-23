@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { onToast, type Toast } from "./api";
-import { hasParticles, runParticles } from "./Particles";
+import { premium } from "./premiumThemes";
 import { applyFont, applyMotion, applyTheme, storedFont, storedMotion, storedTheme } from "./useTheme";
 
 /** The whole content of the popup window: one card that slides in and fades out. */
@@ -12,27 +12,8 @@ export function ToastWindow() {
   useEffect(() => {
     const el = canvas.current;
     const theme = document.documentElement.dataset.theme ?? "";
-    if (!toast || !el || !storedMotion() || toast.event !== "saved" || !hasParticles(theme)) return;
-    el.width = window.innerWidth;
-    el.height = window.innerHeight;
-    const fx = runParticles(el, theme);
-    if (!fx) return;
-    const w = el.width;
-    const h = el.height;
-    fx.emit(30, h / 2, 26, "burst");
-    let n = 0;
-    const timer = setInterval(() => {
-      n++;
-      const x = 20 + Math.random() * (w - 40);
-      fx.emit(x, 14, 2, "trail");
-      if (n > 22) clearInterval(timer);
-    }, 90);
-    const end = setTimeout(() => fx.stop(), Math.max(1500, toast.durationMs));
-    return () => {
-      clearInterval(timer);
-      clearTimeout(end);
-      fx.stop();
-    };
+    if (!toast || !el || !storedMotion() || toast.event !== "saved") return;
+    return premium?.popupBurst(el, theme, toast.durationMs);
   }, [toast]);
 
   useEffect(() => {

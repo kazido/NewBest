@@ -27,11 +27,9 @@
 @keyframes toast-in { from { opacity: 0; } }
 @keyframes toast-out { to { opacity: 0; transform: translateX(30px); } }
 
-.toast::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
-
-/* Popup particles { position: fixed; inset: -6px; width: 100vw; height: 100vh; pointer-events: none; }
 .toast-check { flex: none; color: var(--good); width: 1.35em; height: 1.35em; }
 
+/* Status changes stay quiet in every theme. */
 :root[data-theme] .toast.event-ready, :root[data-theme] .toast.event-stopped {
   animation: toast-in 0.12s ease-out, toast-out 0.35s ease-in var(--toast-life, 3.1s) forwards;
   clip-path: none;

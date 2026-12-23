@@ -10,7 +10,6 @@
 @font-face { font-family: Geist; src: url("../assets/fonts/Geist.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 
 h1, h2, h3, .cu-big, .cu-num, .age-size, .toast-title, .cu-round-name { font-family: var(--font-heading); font-size-adjust: 0.5; }
-/* Gabriola is small on the line { font-size: 34px; }
 :root[data-font="custom"] { --font-body: var(--font-override); --font-heading: var(--font-override); font-size-adjust: 0.5; }
 
 /* A font for headings, level names and percentages only (Geometry Dash, Bry). */

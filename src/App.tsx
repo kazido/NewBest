@@ -41,7 +41,7 @@ import { useUiScale } from "./useUiScale";
 import { Backdrop, forgetBackdrop } from "./Backdrop";
 import { useFont, useFxQuality, useMotion, useTheme } from "./useTheme";
 import { GuideView } from "./GuideView";
-import { ThemeFX } from "./ThemeFX";
+import { premium } from "./premiumThemes";
 import { SettingsView, type SettingsPage } from "./SettingsView";
 import { GD_HOME, HOME, holdTransition, useNavigation, type GdPage, type View } from "./navigation";
 import { GdView } from "./GdView";
@@ -385,7 +385,7 @@ export default function App() {
     <GameIconProvider>
     <>
     <NoticeProvider>
-    <ThemeFX theme={theme} motion={motion} paused={inPlayer || cleanupPlaying} quality={fxQuality} onSlow={setFxQuality} />
+    {premium && <premium.Background theme={theme} motion={motion} paused={inPlayer || cleanupPlaying} quality={fxQuality} onSlow={setFxQuality} />}
     <MenuProvider>
     <div className="shell">
     <TitleBar onClose={inPlayer ? goBack : undefined}>{status}</TitleBar>
