@@ -19,14 +19,14 @@ use tauri::Manager;
 const STARTED_AT_LOGIN: &str = "--hidden";
 
 /// `clipdeck.exe --close-own-obs`: see [`dev_restart::close_own_obs`].
-pub const CLOSE_OWN_OBS: &str = "--close-own-obs";
-
-pub fn close_own_obs() {
-    dev_restart::close_own_obs(&tauri::generate_context!().config().identifier);
-}
+const CLOSE_OWN_OBS: &str = "--close-own-obs";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    if std::env::args().any(|arg| arg == CLOSE_OWN_OBS) {
+        return dev_restart::close_own_obs(&context.config().identifier);
+    }
     tauri::Builder::default()
         // Must come first. A second copy of ClipDeck does not start: it hands over to the one that is
         // already running, which comes to the front.
@@ -243,7 +243,7 @@ pub fn run() {
             commands::app::set_start_with_windows,
             commands::app::set_startup_sound,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application")
         .run(|app, event| {
             // A cleanup round left open when the app closes deletes nothing.
