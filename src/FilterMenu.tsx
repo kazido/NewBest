@@ -100,7 +100,7 @@ export function FilterMenu({
           Clear filters ×
         </button>
       )}
-      <div className="filter-wrap" data-tour="filters">
+      <div className="filter-wrap">
       <button onClick={() => setOpen(!open)} aria-expanded={open}>
         Filters
         {active > 0 && <span className="filter-count">{active}</span>}

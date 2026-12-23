@@ -6,19 +6,14 @@ import { useEscapeCloses } from "./useEscapeCloses";
 import { useMenu, type MenuSpec } from "./ContextMenu";
 import { useNotice } from "./Notice";
 import { Difficulty, type Faces } from "./GdDifficulty";
-import { DEFAULT_VIEW, difficultyTiers, isBeaten, recentLabel, shownLevels, shownTab, type LevelListView, type LevelTab } from "./gdLevelSort";
+import { DEFAULT_VIEW, difficultyTiers, isBeaten, recentLabel, shownLevels, shownTab, TAB_NAMES, type LevelListView, type LevelTab } from "./gdLevelSort";
 
 // Kept while the app runs, so opening a level or a clip does not reset the list.
 const remembered = { levels: DEFAULT_VIEW, challenges: DEFAULT_VIEW };
 
 const NO_CLIPS: Clip[] = [];
 
-const TABS: { key: LevelTab; label: string }[] = [
-  { key: "working", label: "Working on" },
-  { key: "fun", label: "For fun" },
-  { key: "beaten", label: "Beaten" },
-  { key: "all", label: "All" },
-];
+const TABS = (["working", "fun", "beaten", "all"] satisfies LevelTab[]).map((key) => ({ key, label: TAB_NAMES[key] }));
 
 // Rows are added this many at a time as you scroll, so thousands stay quick.
 const STEP = 100;
@@ -71,11 +66,6 @@ export function GdLevelList({
     setView((v) => (remembered[kept] = { ...v, ...next }));
   };
   const shown = useMemo(() => shownLevels(levels, view), [levels, view]);
-  // What each tab would list, under the same difficulty filter.
-  const tabs = useMemo(
-    () => TABS.map((t) => ({ ...t, count: shownLevels(levels, { ...view, tab: t.key, search: "" }).length })),
-    [levels, view],
-  );
   const byLevel = useMemo(() => {
     const map = new Map<number, Clip[]>();
     for (const clip of clips) {
@@ -107,7 +97,7 @@ export function GdLevelList({
     const done = () => {
       setLeaving(null);
       void onWorking(level.levelId, !working).then((saved) => {
-        if (saved) notify(`Moved ${level.name} to ${working ? "For fun" : "Working on"}`, "good", { label: "Undo", run: () => void onWorking(level.levelId, workingChosen) });
+        if (saved) notify(`Moved ${level.name} to ${TAB_NAMES[working ? "fun" : "working"]}`, "good", { label: "Undo", run: () => void onWorking(level.levelId, workingChosen) });
       });
     };
     // Stay on this tab, even once its last level has left.
@@ -120,7 +110,7 @@ export function GdLevelList({
     const { level, working, favorite } = summary;
     const items: MenuSpec["items"] = [];
     if (!isBeaten(summary)) {
-      items.push({ label: working ? "Move to For fun" : "Move to Working on", onClick: () => move(summary) });
+      items.push({ label: `Move to ${TAB_NAMES[working ? "fun" : "working"]}`, onClick: () => move(summary) });
       // A level known only by name can't be wished for.
       if (level.levelId > 0) {
         const on = wished.has(level.levelId);
@@ -136,7 +126,7 @@ export function GdLevelList({
   return (
     <section className="gd-list" aria-label={challenges ? "Challenges" : "Levels"}>
       <div className="gd-list-tools">
-        <GdTabs tabs={tabs} value={view.search.trim() ? "all" : shownTab(levels, view)} onChange={(tab) => change({ tab, search: "" })} />
+        <GdTabs tabs={TABS} value={view.search.trim() ? "all" : shownTab(levels, view)} onChange={(tab) => change({ tab, search: "" })} />
         <input type="search" placeholder={challenges ? "Search challenges or creators" : "Search levels or creators"} value={view.search} onChange={(e) => change({ search: e.target.value })} />
         <FilterButton view={view} change={change} active={active} tiers={difficultyTiers(levels)} faces={faces} />
         <button

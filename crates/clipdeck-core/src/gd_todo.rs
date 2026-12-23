@@ -113,7 +113,7 @@ impl Library {
         }
         if beaten_in_game.contains(&level.level_id)
             || self.gd_overview()?.levels.iter().any(|l| l.level.level_id == level.level_id && l.beaten()) {
-            return Err(refuse("Already beaten."));
+            return Err(refuse("Already completed."));
         }
         let mut conn = self.conn();
         let tx = conn.transaction()?;

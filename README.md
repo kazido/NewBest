@@ -15,7 +15,7 @@ Windows may say **"Windows protected your PC"** because the installer isn't sign
 **More info**, then **Run anyway**.
 
 ClipDeck needs Windows 10 or 11 and [OBS Studio](https://obsproject.com) (free). The first time you open
-ClipDeck, its **Guide** sets OBS up for clipping in a few clicks and gives you a short tour.
+ClipDeck, its **Guide** sets OBS up for clipping in a few clicks and shows how the app works.
 
 ## Screenshots
 

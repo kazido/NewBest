@@ -41,7 +41,6 @@ import { useUiScale } from "./useUiScale";
 import { Backdrop, forgetBackdrop } from "./Backdrop";
 import { useFont, useFxQuality, useMotion, useTheme } from "./useTheme";
 import { GuideView } from "./GuideView";
-import { Tour } from "./Tour";
 import { ThemeFX } from "./ThemeFX";
 import { SettingsView, type SettingsPage } from "./SettingsView";
 import { GD_HOME, HOME, holdTransition, useNavigation, type GdPage, type View } from "./navigation";
@@ -122,7 +121,6 @@ export default function App() {
 
   // History steps only carry a clip's id; this remembers the clips themselves.
   const seenClips = useRef(new Map<number, Clip>());
-  const [tourOn, setTourOn] = useState(false);
 
   // The last clip watched, so the library can find it again when you come back.
   const lastViewed = useRef<number | null>(null);
@@ -389,7 +387,6 @@ export default function App() {
     <NoticeProvider>
     <ThemeFX theme={theme} motion={motion} paused={inPlayer || cleanupPlaying} quality={fxQuality} onSlow={setFxQuality} />
     <MenuProvider>
-    {tourOn && <Tour onClose={() => setTourOn(false)} onGoTo={(v) => { if (view !== v) go(v === "library" ? HOME : { view: v, folder: place.folder, clipId: null }); }} />}
     <div className="shell">
     <TitleBar onClose={inPlayer ? goBack : undefined}>{status}</TitleBar>
     <div className="app">
@@ -479,7 +476,16 @@ export default function App() {
           />
         )}
 
-        {!inPlayer && view === "guide" && <GuideView onStartTour={() => { go(HOME); setTourOn(true); }} />}
+        {!inPlayer && view === "guide" && <GuideView
+            obsStatus={obs.status}
+            folderChosen={!!settings?.sourceDir}
+            onTracker={() => go(GD_HOME)}
+            onClips={() => go(HOME)}
+            onSettings={(page) => {
+              setSettingsPage(page);
+              openView("settings");
+            }}
+          />}
 
         {!inPlayer && view === "storage" && (
           <StorageView

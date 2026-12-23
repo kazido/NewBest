@@ -1,15 +1,15 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-/** Small text tabs with counts. Nothing changes size when one is chosen: a line
+/** Small text tabs. Nothing changes size when one is chosen: a line
  *  slides under it. */
 export function GdTabs<T extends string>({ tabs, value, onChange }: {
-  tabs: { key: T; label: string; count: number }[];
+  tabs: { key: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [line, setLine] = useState<{ left: number; width: number } | null>(null);
-  // Measured again when a count or the font changes the tabs' widths.
+  // Measured again when a name or the font changes the tabs' widths.
   useLayoutEffect(() => {
     const row = box.current!;
     const measure = () => {
@@ -27,7 +27,6 @@ export function GdTabs<T extends string>({ tabs, value, onChange }: {
       {tabs.map((t) => (
         <button key={t.key} type="button" aria-pressed={value === t.key} className={value === t.key ? "on" : ""} onClick={() => onChange(t.key)}>
           {t.label}
-          <small>{t.count}</small>
         </button>
       ))}
       {/* Placed once measured, so it does not slide in on arriving. */}

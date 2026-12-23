@@ -85,7 +85,6 @@ export function SideRail({ view, theme, onThemeChange, onProgress, onClips, onOp
             />
           )}
           <button
-            data-tour={`nav-${item.view}`}
             className={view === item.view ? "rail-item active" : "rail-item"}
             onClick={() => (item.view === "library" ? onClips() : onOpen(item.view))}
           >

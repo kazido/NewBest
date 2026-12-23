@@ -88,10 +88,10 @@ function BeatenInGame({ faces, onPick }: { faces: Faces | null; onPick: (level: 
   }, [asked, tier, count, levels.length]);
 
   if (!tier) return null;
-  if (!asked) return <button onClick={() => setAsked(true)}>Beaten in your game</button>;
+  if (!asked) return <button onClick={() => setAsked(true)}>Completed in your game</button>;
   return (
     <>
-      <h4>Beaten in your game</h4>
+      <h4>Completed in your game</h4>
       {tiers.length > 1 && (
         <Segmented label="Difficulty" options={tiers.map((t) => ({ key: t, label: t.replace(" Demon", "") }))} value={tier}
           onChange={(t) => {
@@ -171,7 +171,7 @@ export function GdProgress({
         </h2>
         <Segmented
           label="Progress"
-          options={[{ key: "beaten", label: "Beaten" }, { key: "best", label: "Best %" }]}
+          options={[{ key: "beaten", label: "Completed" }, { key: "best", label: "Best %" }]}
           value={beaten === null ? null : beaten ? "beaten" : "best"}
           onChange={(v) => setBeaten(v === "beaten")}
         />
