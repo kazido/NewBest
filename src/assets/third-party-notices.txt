@@ -19,6 +19,11 @@ mpv 0.42.0-38-gbcde6b93c (libmpv-2.dll)
   Source: https://github.com/mpv-player/mpv/tree/bcde6b93c
           https://github.com/FFmpeg/FFmpeg/tree/9bee1e603
 
+  libmpv-2.dll also has other libraries built into it, among them libass (ISC),
+  libplacebo (LGPL 2.1), HarfBuzz (MIT) and FreeType. Portions of this software
+  are copyright (c) The FreeType Project (https://freetype.org). All rights
+  reserved. Their sources and licenses are listed by the build page above.
+
 libmpv-wrapper (libmpv-wrapper.dll), by nini22P
   Connects ClipDeck to mpv.
   License: GNU LGPL version 2.1.
@@ -27,6 +32,15 @@ libmpv-wrapper (libmpv-wrapper.dll), by nini22P
 tauri-plugin-libmpv 0.3.2, by nini22P
   License: Mozilla Public License 2.0.
   Source: https://github.com/nini22P/tauri-plugin-libmpv
+
+Also part of the app or its installer:
+  Microsoft WebView2 loader, copyright (c) Microsoft Corporation, BSD 3-Clause.
+  The Rust standard library, MIT or Apache 2.0.  https://github.com/rust-lang/rust
+  NSIS (the installer and uninstaller), zlib/libpng license.  https://nsis.sourceforge.io
+  alloc-stdlib (listed below) has the same BSD license as alloc-no-stdlib.
+  The source of every library listed below is at https://crates.io or
+  https://www.npmjs.com under its name and version, including those under the
+  Mozilla Public License.
 
 DOWNLOADED FOR YOU
 

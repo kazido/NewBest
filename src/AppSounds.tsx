@@ -18,7 +18,7 @@ function SoundLine({ sound }: { sound: UiSound }) {
   const [choice, setChoice] = useState(() => uiSoundChoice(sound));
   const { label, hint, versions } = UI_SOUNDS[sound];
 
-  /** Save a change and let it be heard, unless the sound was just switched. */
+  /** Save a change and, if the sound is on, let it be heard. */
   function change(patch: Partial<UiSoundChoice>) {
     const next = { ...choice, ...patch };
     setChoice(next);

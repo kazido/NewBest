@@ -56,6 +56,19 @@ function npmPackages() {
     });
 }
 
+// The setup scripts download the latest FFmpeg and mpv, so check that the page
+// still names the versions that would be shipped.
+const ships = read("scripts/licenses-ships.txt");
+function checkVersion(what, found) {
+  if (found && !ships.includes(found)) console.warn(`WARNING: ${what} here is ${found}; update scripts/licenses-ships.txt.`);
+}
+if (existsSync("src-tauri/bin/ffmpeg.exe")) {
+  checkVersion("FFmpeg", /version (\d[\d.]*)/.exec(execFileSync("src-tauri/bin/ffmpeg.exe", ["-version"]).toString())?.[1]);
+}
+if (existsSync("src-tauri/lib/libmpv-2.dll")) {
+  checkVersion("mpv", /mpv v(\d[\w.-]*)/.exec(readFileSync("src-tauri/lib/libmpv-2.dll", "latin1"))?.[1]);
+}
+
 const all = [...npmPackages(), ...crates()].sort((a, b) => a.name.localeCompare(b.name));
 const list = all.map((p) => `${p.name} — ${p.license}${p.by ? ` — ${p.by}` : ""}`).join("\n");
 
@@ -72,7 +85,7 @@ for (const p of all) {
 const full = ["GPL-3.0", "LGPL-3.0", "LGPL-2.1", "MPL-2.0", "Apache-2.0", "OFL-1.1"];
 const fonts = "src/assets/fonts";
 const out = [
-  read("scripts/licenses-ships.txt"),
+  ships,
   `LIBRARIES BUILT INTO CLIPDECK\n\n${list}`,
   ...full.map((name) => `FULL TEXT: ${name}\n\n${read(`licenses/${name}.txt`)}`),
   `FONT LICENSES\n\n${read(`${fonts}/LICENSE.txt`)}\n\n${read(`${fonts}/GUST-FONT-LICENSE.txt`)}`,
