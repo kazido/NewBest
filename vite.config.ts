@@ -25,8 +25,9 @@ export default defineConfig(() => ({
         }
       : undefined,
     watch: {
-      // 3. tell Vite to ignore watching `src-tauri`
-      ignored: ["**/src-tauri/**"],
+      // 3. only the UI needs watching. The other folders (above all their build
+      // output, many gigabytes) made the first page take 15 seconds or more.
+      ignored: ["**/src-tauri/**", "**/crates/**", "**/gd-mod/**", "**/dist/**", "**/docs/**", "**/unslop-story/**"],
     },
   },
 }));
