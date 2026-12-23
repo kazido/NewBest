@@ -114,12 +114,14 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     if (page === "none") reload();
   };
   const reload = () => setReloads((n) => n + 1);
-  const toggleSection = (g: RunGroup) => {
-    const next = new Set(opened);
-    if (!next.delete(sectionKey(g))) next.add(sectionKey(g));
-    rememberedOpen = next;
-    setOpened(next);
-  };
+  // From the latest set: a section finishes closing a moment after its click.
+  const toggleSection = (g: RunGroup) =>
+    setOpened((old) => {
+      const next = new Set(old);
+      if (!next.delete(sectionKey(g))) next.add(sectionKey(g));
+      rememberedOpen = next;
+      return next;
+    });
   const selectionTools = useClipSelection(shownClips, rootDir, rootDir, onOpenClip, changeClip, reload);
 
   if (problem) return <div className="gd"><p className="muted">{problem}</p></div>;
@@ -211,6 +213,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         )}
         {level && (
           <GdLevelMenu
+            key={page}
             challenge={level.level.challenge ?? false}
             onChallenge={(on) =>
               gdSetChallenge(level.level.levelId, on)
@@ -246,7 +249,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         const toggles = g.best.length < g.all.length;
         return (
           <GdSection
-            key={g.title}
+            key={sectionKey(g)}
             title={g.title}
             count={g.all.length}
             open={opened.has(sectionKey(g))}

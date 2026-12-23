@@ -33,7 +33,9 @@
 /* The picture is one big button; the player's card sits on it. */
 .gd-hero-play { position: absolute; inset: 0; width: 100%; padding: 0; border: none; border-radius: 0; background: transparent; }
 .gd-hero-play:hover:not(:disabled) { background: transparent; }
-.gd-hero-play:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+.gd-hero-play:focus-visible { outline: none; }
+/* Drawn on the card, which the picture's shading does not cover. */
+.gd-hero-play:focus-visible ~ .gd-card { outline: 2px solid #fff; outline-offset: 2px; }
 .gd-hero::after { pointer-events: none; }
 .gd-card { position: absolute; z-index: 1; left: var(--gd-gutter); bottom: 40px; display: flex; align-items: center; gap: 16px; max-width: 560px; padding: 14px 20px 14px 14px; border-radius: var(--radius-lg); background: rgb(0 0 0 / 0.55); color: #f2f2f2; }
 .gd-card-icon { width: 64px; height: 64px; border-radius: var(--radius-lg); }
@@ -49,7 +51,7 @@
 :root[data-motion="off"] .gd-hero-img { animation: none; }
 @media (prefers-reduced-motion: reduce) { .gd-hero-img, .gd-group-toggle svg { animation: none; transition: none; } }
 .gd-head { position: relative; margin: 0 0 24px; }
-.gd-head h1 { font-size: 28px; line-height: 1.2; font-weight: 600; margin: 0 0 6px; }
+.gd-head h1 { padding-right: 48px; font-size: 28px; line-height: 1.2; font-weight: 600; margin: 0 0 6px; }
 .gd-head p { margin: 0; }
 .gd-empty { max-width: 520px; line-height: 1.6; }
 .gd-level-facts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; }
@@ -74,6 +76,7 @@
 /* A faded shot from the level: full at the left, gone by the middle. */
 .gd-row-picture { position: absolute; z-index: -1; left: 0; top: 0; width: 55%; height: 100%; object-fit: cover; opacity: 0.45; pointer-events: none; mask-image: linear-gradient(to right, #000 25%, transparent); }
 .gd-row-rank, .gd-row-text { text-shadow: 0 1px 3px rgb(0 0 0 / 0.9); }
+.gd-row:is(:hover, :focus-visible) :is(.gd-row-rank, .gd-row-text) { text-shadow: none; }
 .gd-row-rank { font-family: var(--font-heading); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .gd-row-face { display: flex; justify-content: center; overflow: hidden; }
 .gd-row-face .gd-face { height: 34px; }

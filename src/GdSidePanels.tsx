@@ -1,4 +1,5 @@
 import { useState, type PointerEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 
 export interface SidePanel {
   id: "closest" | "completions";
@@ -61,16 +62,21 @@ export function GdSidePanels({ panels }: { panels: SidePanel[] }) {
                 className="gd-side-handle"
                 title="Drag to reorder"
                 onPointerDown={(e) => {
+                  if (e.button !== 0) return;
                   e.currentTarget.setPointerCapture(e.pointerId);
                   setDrag({ id: p.id, from: e.clientY, by: 0 });
                 }}
                 onPointerMove={(e) => drag && setDrag({ ...drag, by: e.clientY - drag.from })}
                 onPointerUp={drop}
                 onPointerCancel={() => setDrag(null)}
+                onLostPointerCapture={() => setDrag(null)}
                 onKeyDown={(e) => {
                   if (e.key === (i === 0 ? "ArrowDown" : "ArrowUp")) {
                     e.preventDefault();
-                    swap();
+                    // Moving the box takes focus off its title, so it is put back.
+                    const handle = e.currentTarget;
+                    flushSync(swap);
+                    handle.focus();
                   }
                 }}
               >
