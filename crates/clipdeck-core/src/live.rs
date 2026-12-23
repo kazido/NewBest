@@ -194,6 +194,9 @@ impl Ingest {
             file.unchanged_since = Instant::now();
             return true;
         }
+        if self.library.is_importing(path) {
+            return true; // added by whoever is copying it
+        }
         if file.unchanged_since.elapsed() < SETTLE || !writer_has_finished(path) {
             // Counted from the last growth, so a long recording isn't given up on.
             return file.unchanged_since.elapsed() < GIVE_UP;

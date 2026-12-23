@@ -131,7 +131,10 @@ const MIGRATIONS: &[&str] = &[
     // 17: "Working on" (1) or "For fun" (0) chosen by hand; NULL goes by
     // whether the level has a run from 0
     "ALTER TABLE gd_levels ADD COLUMN working INTEGER;",
-    // 18: percentages set by hand, beside the ones read automatically. Runs are
+    // 18: the day a level was beaten, when set by hand: "2025", "2025-03" or
+    // "2025-03-14", or "" for none. NULL goes by the clips or the entry.
+    "ALTER TABLE gd_levels ADD COLUMN beaten_date TEXT;",
+    // 19: percentages set by hand, beside the ones read automatically. Runs are
     // read through the view, so the player's own always win.
     "ALTER TABLE gd_runs ADD COLUMN hand_start INTEGER;
     ALTER TABLE gd_runs ADD COLUMN hand_end INTEGER;

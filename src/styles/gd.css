@@ -125,8 +125,8 @@
 .gd-group-toggle[aria-expanded="true"] svg { rotate: 90deg; }
 
 /* A level's settings button (GdLevelMenu.tsx) */
-.gd-level-menu { position: absolute; top: 0; right: 0; }
-.gd-level-menu > .gd-tool { height: 36px; }
+.gd-actions { position: absolute; top: 0; right: 0; display: flex; gap: 9px; }
+.gd-actions > button, .gd-level-menu > .gd-tool { height: 36px; }
 
 /* The level page's progress bar (GdCoverageBar.tsx), after the game's: a white
    rim between black edges. It stays in view while the clips scroll. */
@@ -296,3 +296,10 @@ button.gd-match { padding: 0; background: transparent; border: none; text-align:
 .gd-percent-row label { flex: 1; min-width: 0; display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
 .gd-percent-row input { width: 100%; }
 .gd-percent-auto { margin-left: auto; }
+/* The beaten date on a level page, and adding a video to it. */
+.gd-beaten { font-size: 13px; padding: 2px 10px; }
+.gd-date { display: flex; flex-direction: column; gap: 10px; }
+.gd-add-video { width: min(440px, 90vw); }
+.gd-video-list { display: flex; flex-direction: column; max-height: min(320px, 40vh); overflow-y: auto; }
+.gd-video-list .gd-side-row { flex: none; }
+.gd-video-picked { margin: 0; overflow-wrap: anywhere; }

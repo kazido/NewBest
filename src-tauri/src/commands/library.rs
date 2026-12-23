@@ -965,6 +965,43 @@ pub async fn gd_set_progress(
 }
 
 #[tauri::command]
+pub async fn gd_set_beaten_date(state: State<'_, AppState>, level_id: i64, date: Option<String>) -> CommandResult<()> {
+    let library = state.library.clone();
+    blocking(move || library.set_gd_beaten_date(level_id, date.as_deref())).await
+}
+
+/// Put a video on a level: a clip from the library (`link.clip_id`), or with
+/// `file` one from anywhere on the computer.
+#[tauri::command]
+pub async fn gd_add_video(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    mut link: clipdeck_core::gd_import::GdLink,
+    file: Option<String>,
+) -> CommandResult<()> {
+    let library = state.library.clone();
+    let from_file = match file {
+        Some(file) => Some((PathBuf::from(file), clips_root(&state)?, state.tools(&app).map_err(|e| e.to_string())?)),
+        None => None,
+    };
+    let linked = blocking(move || {
+        if let Some((file, root, tools)) = from_file {
+            link.clip_id = clipdeck_core::organize::import_video(&library, &tools, &root, &file, clipdeck_core::gd::GAME_NAME)?;
+        }
+        let linked = library.link_gd_clips(std::slice::from_ref(&link))?;
+        if linked > 0 {
+            library.set_game(link.clip_id, Some(clipdeck_core::gd::GAME_NAME))?;
+        }
+        Ok(linked)
+    })
+    .await?;
+    match linked {
+        0 => Err("That video is already on a level. Use Change level on it instead.".into()),
+        _ => Ok(()),
+    }
+}
+
+#[tauri::command]
 pub async fn gd_clear_progress(state: State<'_, AppState>, level_id: i64) -> CommandResult<()> {
     let library = state.library.clone();
     blocking(move || library.clear_gd_progress(level_id)).await
