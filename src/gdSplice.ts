@@ -2,6 +2,7 @@
 // few runs as possible, and where to cut from one to the next.
 
 import type { Clip, JoinItem, PercentCurve } from "./api";
+import { cover, TOUCH } from "./gdCoverage";
 
 /** A run that can lend a stretch to the splice. */
 export interface SpliceRun {
@@ -20,8 +21,6 @@ export type Piece =
   | { kind: "run"; run: SpliceRun; options: SpliceRun[]; from: number; to: number }
   | { kind: "gap"; from: number; to: number };
 
-/** Runs closer together than this, in percent, count as meeting. */
-const TOUCH = 0.5;
 /** Gaps smaller than this are not worth a card. */
 const SMALLEST_GAP = 1;
 /** Kept either side of the video's first and last moments, in seconds. */
@@ -94,8 +93,6 @@ function percentAt(run: SpliceRun, seconds: number): number {
   return p0 + ((p1 - p0) * (seconds - t0)) / (t1 - t0);
 }
 
-const covers = (run: SpliceRun, at: number) => run.from <= at + TOUCH && run.to > at + TOUCH;
-
 /** Furthest first; then a run whose times are known, a real one, the newest. */
 const better = (a: SpliceRun, b: SpliceRun) =>
   b.to - a.to ||
@@ -103,33 +100,14 @@ const better = (a: SpliceRun, b: SpliceRun) =>
   Number(a.clip.run?.practice) - Number(b.clip.run?.practice) ||
   b.clip.createdAtMs - a.clip.createdAtMs;
 
-/** The runs that could take over at `percent`, best first. */
-export function choicesAt(runs: SpliceRun[], percent: number): SpliceRun[] {
-  return runs.filter((r) => covers(r, percent)).sort(better);
-}
-
 /**
- * Cover 0 to 100 with as few runs as possible. Taking the run that reaches
- * furthest each time gives the fewest. `chosen` swaps in another run for the
- * run piece of that number (counting from 0).
+ * Cover 0 to 100 with as few runs as possible. `chosen` swaps in another run
+ * for the run piece of that number (counting from 0).
  */
 export function planSplice(runs: SpliceRun[], chosen: ReadonlyMap<number, number>): Piece[] {
-  const stretches: { run: SpliceRun; options: SpliceRun[]; start: number }[] = [];
-  const gaps: Piece[] = [];
-  let at = 0;
-  while (at < 100 - TOUCH) {
-    const options = choicesAt(runs, at);
-    if (options.length === 0) {
-      const next = Math.min(100, ...runs.filter((r) => r.from > at && r.to > r.from).map((r) => r.from));
-      gaps.push({ kind: "gap", from: at, to: next });
-      at = next;
-      continue;
-    }
-    const wanted = chosen.get(stretches.length);
-    const run = options.find((r) => r.clip.id === wanted) ?? options[0];
-    stretches.push({ run, options, start: at });
-    at = run.to;
-  }
+  const steps = cover(runs, better, (n, options) => options.find((r) => r.clip.id === chosen.get(n)));
+  const stretches = steps.flatMap((s) => (s.run ? [{ run: s.run, options: s.options, start: s.from }] : []));
+  const gaps: Piece[] = steps.flatMap((s) => (s.run ? [] : [{ kind: "gap", from: s.from, to: s.to }]));
 
   // Where runs overlap, stay on each until just before it dies.
   const pieces: Piece[] = stretches.map(({ run, options, start }) => ({ kind: "run", run, options, from: start, to: run.to }));

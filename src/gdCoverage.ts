@@ -6,30 +6,58 @@ import { runRanges } from "./gdRunGroups";
 export interface Part {
   from: number;
   to: number;
-  /** The clips that show some of it, longest run first: a click plays the first. */
+  /** The clips that show some of it. The first is the one chosen for it: a click plays it. */
   clips: Clip[];
 }
 
-/** The covered stretches of a level, divided wherever the clip a click would
- *  play changes: the longest run through that point. */
-export function coveredParts(clips: Clip[]): Part[] {
-  const runs = runRanges(clips).sort((a, b) => b.to - b.from - (a.to - a.from));
-  const cuts = [...new Set(runs.flatMap((r) => [r.from, r.to]))].sort((a, b) => a - b);
-  const parts: Part[] = [];
-  for (let i = 1; i < cuts.length; i++) {
-    const [from, to] = [cuts[i - 1], cuts[i]];
-    const through = runs.filter((r) => r.from <= from && r.to >= to).map((r) => r.clip);
-    if (through.length === 0) continue;
-    const last = parts[parts.length - 1];
-    if (last && last.to === from && last.clips[0] === through[0]) {
-      const both = new Set([...last.clips, ...through]);
-      last.to = to;
-      last.clips = runs.filter((r) => both.has(r.clip)).map((r) => r.clip);
-    } else {
-      parts.push({ from, to, clips: through });
-    }
+/** Runs closer together than this, in percent, count as meeting. */
+export const TOUCH = 0.5;
+
+export interface Range {
+  from: number;
+  to: number;
+}
+
+export interface Step<T> {
+  from: number;
+  to: number;
+  /** The runs that could take over here, best first. None where nothing shows the level. */
+  options: T[];
+  run?: T;
+}
+
+/** Covers 0 to 100 as far as the runs reach, with as few of them as possible:
+ *  taking the one that gets furthest each time gives the fewest. The progress
+ *  bar and the level video both choose through this, so they agree. `better`
+ *  puts the furthest first; `chosen` may swap in another for the nth run. */
+export function cover<T extends Range>(
+  runs: T[],
+  better: (a: T, b: T) => number,
+  chosen: (n: number, options: T[]) => T | undefined = () => undefined,
+): Step<T>[] {
+  const steps: Step<T>[] = [];
+  let at = 0;
+  let n = 0;
+  while (at < 100 - TOUCH) {
+    const options = runs.filter((r) => r.from <= at + TOUCH && r.to > at + TOUCH).sort(better);
+    const run = options.length > 0 ? (chosen(n++, options) ?? options[0]) : undefined;
+    const to = run ? run.to : Math.min(100, ...runs.filter((r) => r.from > at && r.to > r.from).map((r) => r.from));
+    steps.push({ from: at, to, options, run });
+    at = to;
   }
-  return parts;
+  return steps;
+}
+
+/** The covered stretches of a level, one for each run the video would use.
+ *  Practice runs are left out, as they are from the video. */
+export function coveredParts(clips: Clip[]): Part[] {
+  const runs = runRanges(clips).filter((r) => !r.clip.run?.practice);
+  const furthest = (a: (typeof runs)[number], b: (typeof runs)[number]) => b.to - a.to || b.clip.createdAtMs - a.clip.createdAtMs;
+  return cover(runs, furthest).flatMap(({ from, to, run }) => {
+    if (!run) return [];
+    const others = runs.filter((r) => r !== run && r.from < to && r.to > from).sort(furthest);
+    return [{ from, to, clips: [run, ...others].map((r) => r.clip) }];
+  });
 }
 
 /** The stretches between them, which no clip shows. */

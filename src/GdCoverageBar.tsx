@@ -26,7 +26,7 @@ function useBarArt(): string | null {
 }
 
 /** A level page's progress bar, after the game's own: filled where the clips
- *  show the level. A part, clicked, plays its longest run; a gap only says what is missing. */
+ *  show the level. A part, clicked, plays the run chosen for it; a gap only says what is missing. */
 export function GdCoverageBar({ parts, onOpen }: { parts: Part[]; onOpen: (clip: Clip) => void }) {
   const picture = useBarArt();
   const covered = parts.reduce((sum, p) => sum + p.to - p.from, 0);
