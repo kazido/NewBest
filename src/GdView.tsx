@@ -12,6 +12,7 @@ import {
   gdSetFavorite,
   gdAttempts,
   gdSetWorking,
+  gdMarkWorking,
   listClips,
   onLiveEvent,
   onGdChanged,
@@ -79,10 +80,13 @@ interface Props {
   /** The clips folder, for "Move to…". */
   rootDir: string;
   onClipChange: (clip: Clip) => void;
+  /** Set when the game asked for this page: it offers to list the level, and
+   *  names one with nothing saved yet. */
+  fromGame: GdLevel | null;
 }
 
 /** The Geometry Dash section: a list of levels or of challenges, and a page per level with its runs. */
-export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipChange }: Props) {
+export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipChange, fromGame }: Props) {
   const [loaded, setOverview] = useState<GdOverview | null>(null);
   // A level about to be celebrated shows as it was until its row moves.
   const held = useHeldWins();
@@ -476,7 +480,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
       <header className="gd-head">
         <div className="gd-title">
           <h1>
-            {page === "none" ? "No level" : (level?.level.name ?? clips?.[0]?.run?.level.name ?? "Level")}
+            {page === "none" ? "No level" : (level?.level.name ?? fromGame?.name ?? clips?.[0]?.run?.level.name ?? "Level")}
             {level?.level.aredlRank != null && (
               <span className="gd-title-rank" title="Extreme demon list rank">#{level.level.aredlRank}</span>
             )}
@@ -515,6 +519,31 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           {level && <button className="gd-tool" onClick={() => setEntering("video")}>Add video</button>}
           {level && <GdLevelMenu switches={switches} items={actions} dot={newCopies} />}
         </div>
+        {fromGame && overview && !(level && isBeaten(level)) && (
+          <div className="gd-level-facts">
+            {!level && (
+              <>
+                {fromGame.creator && <span className="muted">by {fromGame.creator}</span>}
+                <Difficulty name={fromGame.difficulty} faces={faces} />
+                <span className="muted">Not in your list</span>
+              </>
+            )}
+            <button
+              className="gd-tool"
+              aria-pressed={!!level?.working}
+              onClick={() => void changeTodo(gdMarkWorking(level?.level ?? fromGame, !level?.working))}
+            >
+              {level?.working ? "✓ In progress" : "Add to In progress"}
+            </button>
+            <button
+              className="gd-tool"
+              aria-pressed={onTodo}
+              onClick={() => (onTodo && level ? unlist(level) : void changeTodo(gdTodoAdd(fromGame)))}
+            >
+              {onTodo ? "✓ In Wishlist" : "Add to Wishlist"}
+            </button>
+          </div>
+        )}
         {page === "none" && (
           <div className="gd-level-facts">
             <span className="muted">Geometry Dash clips that aren't linked to a level yet.</span>

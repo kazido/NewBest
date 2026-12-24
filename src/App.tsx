@@ -22,6 +22,7 @@ import {
   type ScanSummary,
   type Settings,
   type ToolStatus,
+  type GdLevel,
 } from "./api";
 import { Library } from "./Library";
 import { useObs } from "./useObs";
@@ -48,6 +49,7 @@ import { GdView } from "./GdView";
 import { useGameCards } from "./useGameCards";
 import { GdAutoclipNotes } from "./GdAutoclipNotes";
 import { GdCelebration } from "./GdCelebration";
+import { GdOpenFromGame } from "./GdOpenFromGame";
 import { GdImport } from "./GdImport";
 
 /** How often the grid refreshes while a scan is adding clips. */
@@ -132,6 +134,16 @@ export default function App() {
   const openClip = place.clipId !== null ? (seenClips.current.get(place.clipId) ?? null) : null;
 
   const openGdPage = useCallback((level: GdPage | null) => go({ ...GD_HOME, level }), [go]);
+  // A level opened from inside the game: its page offers to list it.
+  const [fromGame, setFromGame] = useState<GdLevel | null>(null);
+  useEffect(() => setFromGame((f) => (f && f.levelId === place.level ? f : null)), [place.level]);
+  const openFromGame = useCallback(
+    (level: GdLevel) => {
+      setFromGame(level);
+      openGdPage(level.levelId);
+    },
+    [openGdPage],
+  );
   const openView = (next: View) => go({ view: next, folder: place.folder, clipId: null });
   const setShownOrder = useCallback((list: Clip[]) => (shownOrder.current = list), []);
 
@@ -391,6 +403,7 @@ export default function App() {
     <NoticeProvider>
       <GdAutoclipNotes />
     <GdCelebration onShowList={() => openGdPage(null)} />
+    <GdOpenFromGame onOpen={openFromGame} />
     {premium && <premium.Background theme={theme} motion={motion} paused={inPlayer || cleanupPlaying} quality={fxQuality} onSlow={setFxQuality} />}
     <MenuProvider>
     <div className="shell">
@@ -473,6 +486,7 @@ export default function App() {
         {!inPlayer && view === "gd" && place.level === "import" && <GdImport onDone={() => openGdPage(null)} />}
         {!inPlayer && view === "gd" && place.level !== "import" && (
           <GdView
+            fromGame={fromGame && fromGame.levelId === place.level ? fromGame : null}
             page={place.level ?? null}
             onOpenPage={openGdPage}
             onOpenClip={showClip}

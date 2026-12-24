@@ -114,7 +114,8 @@ pub fn start(app: &AppHandle) {
             let captures = tail.poll();
             *CURRENT_LEVEL.lock().unwrap() = tail.current_level().cloned();
             for run in tail.take_attempts() {
-                if !gd_autoclip::is_recent(&run, now_ms()) {
+                // A test copy reads the same log: clipping is the real one's job.
+                if !gd_autoclip::is_recent(&run, now_ms()) || crate::is_test_copy(&app) {
                     continue;
                 }
                 match library.gd_wants_autoclip(&run) {
@@ -130,6 +131,12 @@ pub fn start(app: &AppHandle) {
             // Drawn by the app's own window, which has the card's font and art.
             for card in tail.take_cards() {
                 let _ = app.emit("gd-card-request", card);
+            }
+            // The one time New Best comes in front of the game: they clicked for
+            // it. A test copy reads the same log and must stay where it is.
+            if let Some(level) = tail.take_opened().filter(|_| !crate::is_test_copy(&app)) {
+                let _ = app.emit("gd-open-level", level);
+                crate::tray::show_main_window(&app);
             }
             if now_ms() - news_read_ms >= LOG_NEWS_EVERY_MS {
                 news_read_ms = now_ms();
