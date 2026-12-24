@@ -30,6 +30,9 @@ fn refuse(why: &str) -> Error {
     Error::GdProgress(why.into())
 }
 
+/// The most that is kept of a level's thoughts: what fits a video description.
+const MAX_THOUGHTS_CHARS: usize = 5000;
+
 /// The address if it is an https YouTube one, the only kind ever opened.
 pub fn youtube_url(text: &str) -> Option<&str> {
     let text = text.trim();
@@ -93,7 +96,7 @@ impl Library {
     pub fn forget_unrated_leftovers(&self) -> Result<()> {
         self.conn().execute(
             "DELETE FROM gd_levels WHERE stars = 0 AND difficulty LIKE 'Unrated%'
-                AND own_best IS NULL AND own_ms IS NULL AND rating IS NULL AND youtube = '' AND level_favorite = 0
+                AND own_best IS NULL AND own_ms IS NULL AND rating IS NULL AND youtube = '' AND thoughts = '' AND level_favorite = 0
                 AND working IS NULL AND beaten_date IS NULL AND attempts_fix = 0
                 AND level_id NOT IN (SELECT level_id FROM gd_runs)
                 AND level_id NOT IN (SELECT level_id FROM gd_todo)
@@ -154,6 +157,14 @@ impl Library {
         forget_unused_level(&conn, level_id)
     }
 
+    /// Keep what you wrote about a level, as typed; only blank space is nothing.
+    pub fn set_gd_thoughts(&self, level_id: i64, text: &str) -> Result<()> {
+        let text: String = if text.trim().is_empty() { String::new() } else { text.chars().take(MAX_THOUGHTS_CHARS).collect() };
+        let conn = self.conn();
+        conn.execute("UPDATE gd_levels SET thoughts = ?2 WHERE level_id = ?1", params![level_id, text])?;
+        forget_unused_level(&conn, level_id)
+    }
+
     /// Link your video of a level; empty takes the link away.
     pub fn set_gd_youtube(&self, level_id: i64, url: &str) -> Result<()> {
         let url = match url.trim() {
@@ -210,8 +221,10 @@ mod tests {
         library.set_gd_rating(2, Some(7)).unwrap();
         assert!(library.set_gd_rating(2, Some(11)).is_err());
         library.set_gd_youtube(2, " https://youtu.be/abc ").unwrap();
+        library.set_gd_thoughts(2, "Fun.\nHard end.").unwrap();
         let second = library.gd_overview().unwrap().todo.pop().unwrap();
         assert_eq!((second.rating, second.youtube.as_str()), (Some(7), "https://youtu.be/abc"));
+        assert_eq!(second.thoughts, "Fun.\nHard end.");
         // Removed from the list, what you said about it is kept.
         library.remove_gd_todo(2).unwrap();
         assert_eq!(listed(), [3]);

@@ -235,6 +235,8 @@ pub struct GdLevelSummary {
     pub rating: Option<i64>,
     /// Your video of it; empty if none.
     pub youtube: String,
+    /// What you wrote about it; empty if nothing.
+    pub thoughts: String,
     pub favorite: bool,
 }
 
@@ -795,11 +797,12 @@ impl Library {
                     l.rating, l.youtube,
                     (SELECT MIN(position) FROM gd_todo t WHERE t.level_id = l.level_id) AS todo,
                     l.level_favorite,
-                    EXISTS(SELECT 1 FROM gd_seen s WHERE s.level_id = l.level_id AND s.answer = 1) AS added
+                    EXISTS(SELECT 1 FROM gd_seen s WHERE s.level_id = l.level_id AND s.answer = 1) AS added,
+                    l.thoughts
              FROM gd_levels l
              LEFT JOIN (gd_shown r JOIN clips c ON c.id = r.clip_id AND {live}) ON r.level_id = l.level_id
              GROUP BY l.level_id
-             HAVING COUNT(c.id) > 0 OR l.own_best IS NOT NULL OR todo IS NOT NULL OR l.rating IS NOT NULL OR l.youtube <> '' OR l.working = 1 OR added
+             HAVING COUNT(c.id) > 0 OR l.own_best IS NOT NULL OR todo IS NOT NULL OR l.rating IS NOT NULL OR l.youtube <> '' OR l.thoughts <> '' OR l.working = 1 OR added
              ORDER BY COALESCE(MAX(c.created_at_ms), l.own_ms, NULLIF(l.last_played_ms, 0), 0) DESC, l.level_name COLLATE NOCASE",
             aredl_rank_of!("l.level_id")
         ))?;
@@ -838,6 +841,7 @@ impl Library {
                     played_ms: row.get(19)?,
                     rating: row.get(20)?,
                     youtube: row.get(21)?,
+                    thoughts: row.get(25)?,
                     favorite: row.get(23)?,
                 };
                 Ok((todo, row.get::<_, bool>(24)?, summary))
@@ -1994,7 +1998,7 @@ fn alias_of(tx: &rusqlite::Transaction, level: &GdLevel) -> Result<Option<GdLeve
 pub(crate) fn forget_unused_level(conn: &rusqlite::Connection, level_id: i64) -> Result<()> {
     conn.execute(
         "DELETE FROM gd_levels WHERE level_id = ?1 AND last_played_ms = 0
-            AND own_best IS NULL AND rating IS NULL AND youtube = '' AND level_favorite = 0
+            AND own_best IS NULL AND rating IS NULL AND youtube = '' AND thoughts = '' AND level_favorite = 0
             AND COALESCE(working, 0) = 0
             AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)
             AND NOT EXISTS (SELECT 1 FROM gd_aliases WHERE target_id = ?1)
@@ -2020,6 +2024,7 @@ fn carry_choices(tx: &rusqlite::Transaction, from: i64, to: i64) -> Result<()> {
             beaten_date = COALESCE(beaten_date, (SELECT beaten_date FROM gd_levels WHERE level_id = ?1)),
             rating = COALESCE(rating, (SELECT rating FROM gd_levels WHERE level_id = ?1)),
             youtube = COALESCE(NULLIF(youtube, ''), (SELECT youtube FROM gd_levels WHERE level_id = ?1), ''),
+            thoughts = COALESCE(NULLIF(thoughts, ''), (SELECT thoughts FROM gd_levels WHERE level_id = ?1), ''),
             level_favorite = MAX(level_favorite, COALESCE((SELECT level_favorite FROM gd_levels WHERE level_id = ?1), 0))
          WHERE level_id = ?2 AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)",
         params![from, to],

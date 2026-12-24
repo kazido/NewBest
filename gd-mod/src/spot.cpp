@@ -1,5 +1,5 @@
-// The practice spot, after Skate's session marker: one key saves the start position
-// you're on (usually in a start position copy), another jumps to it and back.
+// The practice spot, after Skate's session marker: holding one key saves the start
+// position you're on (usually in a start position copy), another jumps to it and back.
 // The jump stays in the level being played, so it is instant: the saved start
 // position is made again there, and the game treats it like any other, so nothing
 // done from it counts as progress.
@@ -9,6 +9,8 @@
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/utils/string.hpp>
 #include <algorithm>
+#include <chrono>
+#include <thread>
 
 using namespace geode::prelude;
 
@@ -167,7 +169,27 @@ static void onSpotKey(char const* setting, void (SpotPlayLayer::*action)()) {
     });
 }
 
+// Saving takes a hold, so a tap never overwrites the spot.
+static constexpr auto HOLD_TO_SAVE = std::chrono::milliseconds(500);
+
+static void onSaveKey() {
+    listenForKeybindSettingPresses("spot-set", [](Keybind const&, bool down, bool repeat, double) {
+        // Changed by every press and release, so letting go early cancels the wait.
+        static int held = 0;
+        if (repeat) return;
+        int press = ++held;
+        if (!down) return;
+        std::thread([press] {
+            std::this_thread::sleep_for(HOLD_TO_SAVE);
+            queueInMainThread([press] {
+                auto play = PlayLayer::get();
+                if (play && press == held) static_cast<SpotPlayLayer*>(play)->saveSpot();
+            });
+        }).detach();
+    });
+}
+
 $on_mod(Loaded) {
-    onSpotKey("spot-set", &SpotPlayLayer::saveSpot);
+    onSaveKey();
     onSpotKey("spot-load", &SpotPlayLayer::loadSpot);
 }
