@@ -99,7 +99,7 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 .gd-row-lead, .gd-row-text { text-shadow: 0 1px 2px #000, 0 0 6px rgb(0 0 0 / 0.9); }
 .gd-row-lead { display: flex; align-items: center; overflow: hidden; font-family: var(--font-heading); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .gd-row-lead .gd-face { height: 34px; }
-.gd-row-lead > span { font-size: 10px; line-height: 1.15; text-align: center; }
+.gd-row-lead > span { font-size: 10px; line-height: 1.15; text-align: center; white-space: normal; }
 .gd-row-text { display: grid; gap: 1px; min-width: 0; }
 .gd-row-end { display: grid; justify-items: end; width: 100px; }
 .gd-row-name { display: flex; align-items: center; gap: 6px; font-family: var(--font-heading); font-size: 16px; font-weight: 600; white-space: nowrap; }
