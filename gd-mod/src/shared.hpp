@@ -42,8 +42,19 @@ matjson::Value levelLine(char const* type, GJGameLevel* level);
 // Adds a line to the log New Best reads, without waiting for the disk.
 void appendLine(matjson::Value const& line);
 
-// Ends the attempt in progress, before the practice spot restarts the level.
+// Ends the attempt in progress, before a jump to a start position restarts the level.
 void leaveAttempt();
+
+// A start position of a level, and its text as one object of it.
+struct StartPosData {
+    float x;
+    float y;
+    std::string object;
+};
+// The level data of each linked copy saved in the game. On the game thread.
+std::vector<std::string> copyData(matjson::Value const& copies);
+// Every start position in them. Slow for a big level; safe on any thread.
+std::vector<StartPosData> startPositionsIn(std::vector<std::string> const& levels);
 
 enum class ClipStatus { Closed, NotRecording, Ready };
 ClipStatus clipStatus();

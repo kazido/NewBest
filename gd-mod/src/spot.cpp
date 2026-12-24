@@ -1,21 +1,32 @@
-// The practice spot, after Skate's session marker: holding one key saves the start
-// position you're on (usually in a start position copy), another jumps to it and back.
-// The jump stays in the level being played, so it is instant: the saved start
-// position is made again there, and the game treats it like any other: its test
-// mode, which saves no percent, completion, coins, orbs or rewards. Attempts and
-// jumps still count, as with every start position.
+// Practicing from start positions without leaving the level.
+//
+// In a level with linked copies, the game's own "previous / next start position"
+// keys go through every copy's start positions. Holding one key marks the one
+// you're on as the favorite, and another jumps to it (after Skate's session
+// marker).
+//
+// Each is made again in the level being played, which is never changed, and the
+// game treats it like any start position: its test mode, which saves no percent,
+// completion, coins, orbs or rewards. Attempts and jumps still count. From 0 is
+// a normal attempt again.
 #include "shared.hpp"
 #include <Geode/Geode.hpp>
 #include <Geode/loader/SettingV3.hpp>
 #include <Geode/modify/PlayLayer.hpp>
+#include <Geode/modify/UILayer.hpp>
 #include <Geode/utils/string.hpp>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <map>
 #include <thread>
 
 using namespace geode::prelude;
 
 namespace {
+
+// Start positions closer than this, in percent, are offered as one.
+constexpr float APART = 5.f;
 
 // Whether a saved level is this one: by ID, or by name for one made on this PC.
 bool isLevel(matjson::Value const& saved, int id, std::string const& name) {
@@ -28,14 +39,14 @@ std::vector<matjson::Value> spots() {
     return Mod::get()->getSavedValue<std::vector<matjson::Value>>("spots");
 }
 
-// The newest spot that belongs to this level: set in it, or in a copy of it, as
-// the game records or New Best links them.
-std::optional<matjson::Value> spotFor(GJGameLevel* level) {
+// The newest favorite that belongs to this level: marked in it, or in a copy of
+// it, as the game records or New Best links them.
+std::optional<StartPosData> favoriteFor(GJGameLevel* level) {
     int id = level->m_levelID.value();
     std::string name = level->m_levelName;
     int original = level->m_originalLevel.value();
     auto info = id > 0 ? savedInfo(id) : matjson::Value(nullptr);
-    std::optional<matjson::Value> found;
+    std::optional<StartPosData> found;
     int64_t newest = 0;
     for (auto const& spot : spots()) {
         int from = spot["original"].asInt().unwrapOr(0);
@@ -50,61 +61,139 @@ std::optional<matjson::Value> spotFor(GJGameLevel* level) {
         auto at = spot["at_ms"].asInt().unwrapOr(0);
         if (belongs && at >= newest) {
             newest = at;
-            found = spot;
+            found = StartPosData{
+                static_cast<float>(spot["x"].asDouble().unwrapOr(0.0)),
+                static_cast<float>(spot["y"].asDouble().unwrapOr(0.0)),
+                spot["object"].asString().unwrapOr(""),
+            };
         }
     }
     return found;
 }
 
-// A start position like the saved one, belonging to no level.
-StartPosObject* makeStartPos(matjson::Value const& spot) {
-    auto settings = spot["object"].asString().unwrapOr("");
-    if (settings.empty()) return nullptr;
-    auto object = static_cast<StartPosObject*>(GameObject::createWithKey(31));
-    if (!object) return nullptr;
-    object->firstSetup();
-    object->customSetup();
-    CCPoint at{
-        static_cast<float>(spot["x"].asDouble().unwrapOr(0.0)),
-        static_cast<float>(spot["y"].asDouble().unwrapOr(0.0)),
-    };
-    object->setStartPos(at);
-    object->setPosition(at);
-    object->loadSettingsFromString(settings);
-    return object;
+bool samePlace(StartPosObject* startPos, StartPosData const& data) {
+    auto at = startPos->getStartPos();
+    return std::abs(at.x - data.x) < 1.f && std::abs(at.y - data.y) < 1.f;
 }
 
 }
 
 class $modify(SpotPlayLayer, PlayLayer) {
+    // One to switch to, and how far into the level it is.
+    struct Place {
+        StartPosData data;
+        float percent = 0.f;
+    };
+
     struct Fields {
         // Keys pressed while the level is still loading, or closing, do nothing.
         bool playing = false;
-        // The start position made for the spot, and what it took the place of.
-        Ref<StartPosObject> spot;
+        // Whether New Best links copies to this level, and their start positions
+        // once read, in order.
+        bool linked = false;
+        std::vector<Place> places;
+        // Which reading of the copies this level is waiting for.
+        int reading = 0;
+        // The start positions made here, by their text. Nothing played from one
+        // counts.
+        std::map<std::string, Ref<StartPosObject>> made;
+        // Where the jump to the favorite was made from.
         Ref<StartPosObject> from;
     };
 
-    // Whether the run being played is one from the spot.
-    bool atSpot() {
-        auto spot = m_fields->spot.data();
-        return spot && m_startPosObject == spot;
+    // The text of the start position being played from, if it was made here.
+    std::string const* madeText() {
+        if (!m_startPosObject) return nullptr;
+        for (auto const& [text, object] : m_fields->made) {
+            if (object.data() == m_startPosObject) return &text;
+        }
+        return nullptr;
+    }
+
+    // A start position like the saved one, belonging to no level.
+    StartPosObject* make(StartPosData const& data) {
+        auto f = m_fields.self();
+        if (auto found = f->made.find(data.object); found != f->made.end()) return found->second.data();
+        if (data.object.empty()) return nullptr;
+        auto object = static_cast<StartPosObject*>(GameObject::createWithKey(31));
+        if (!object) return nullptr;
+        object->firstSetup();
+        object->customSetup();
+        CCPoint at{data.x, data.y};
+        object->setStartPos(at);
+        object->setPosition(at);
+        object->loadSettingsFromString(data.object);
+        f->made[data.object] = object;
+        return object;
+    }
+
+    // As the game counts percent: by time in newer levels, by distance in older.
+    float percentAt(float x, float y) {
+        if (m_level->m_timestamp > 0) {
+            float end = this->timeForPos({m_levelLength, 0.f}, 0, 0, false, 0);
+            if (end > 0.f) return this->timeForPos({x, y}, 0, 0, false, 0) / end * 100.f;
+        }
+        return m_levelLength > 0.f ? x / m_levelLength * 100.f : 0.f;
+    }
+
+    // Reads the linked copies' start positions, away from the game thread so a
+    // big level costs no time.
+    void readCopies() {
+        auto f = m_fields.self();
+        int id = m_level->m_levelID.value();
+        if (id <= 0 || m_level->isPlatformer()) return;
+        auto info = savedInfo(id);
+        if (!info.contains("copies") || info["copies"].size() == 0) return;
+        f->linked = true;
+        static int readings = 0;
+        int reading = f->reading = ++readings;
+        std::thread([reading, levels = copyData(info["copies"])] {
+            auto found = startPositionsIn(levels);
+            queueInMainThread([reading, found = std::move(found)] {
+                auto play = static_cast<SpotPlayLayer*>(PlayLayer::get());
+                if (play && play->m_fields->reading == reading) play->takeStartPositions(found);
+            });
+        }).detach();
+    }
+
+    void takeStartPositions(std::vector<StartPosData> const& found) {
+        auto f = m_fields.self();
+        for (auto const& data : found) {
+            // Past the end: from another version of the level.
+            if (data.x < m_levelLength) f->places.push_back({data, this->percentAt(data.x, data.y)});
+        }
+        std::ranges::stable_sort(f->places, {}, &Place::percent);
+    }
+
+    // The ones to switch between, in order: far enough apart, keeping the
+    // favorite over its neighbors, and otherwise the earlier one.
+    std::vector<Place> offered() {
+        std::vector<Place> kept;
+        if (auto favorite = favoriteFor(m_level)) kept.push_back({*favorite, this->percentAt(favorite->x, favorite->y)});
+        for (auto const& place : m_fields->places) {
+            bool clear = std::ranges::all_of(kept, [&](Place const& other) {
+                return std::abs(place.percent - other.percent) >= APART;
+            });
+            if (clear) kept.push_back(place);
+        }
+        std::ranges::sort(kept, {}, &Place::percent);
+        return kept;
     }
 
     // The game sets test mode with every start position. Made sure of again
-    // where it saves, so nothing from the spot can ever count.
+    // where it saves, so nothing from one of these can ever count.
     void destroyPlayer(PlayerObject* player, GameObject* object) {
-        if (this->atSpot()) m_isTestMode = true;
+        if (this->madeText()) m_isTestMode = true;
         PlayLayer::destroyPlayer(player, object);
     }
 
     void levelComplete() {
-        if (this->atSpot()) m_isTestMode = true;
+        if (this->madeText()) m_isTestMode = true;
         PlayLayer::levelComplete();
     }
 
     void onQuit() {
-        if (this->atSpot()) m_isTestMode = true;
+        if (this->madeText()) m_isTestMode = true;
         m_fields->playing = false;
         PlayLayer::onQuit();
     }
@@ -112,6 +201,13 @@ class $modify(SpotPlayLayer, PlayLayer) {
     void setupHasCompleted() {
         PlayLayer::setupHasCompleted();
         m_fields->playing = true;
+        if (m_level) this->readCopies();
+    }
+
+    bool canRestart() {
+        // A full restart in a platformer would lose the checkpoints it saves.
+        return m_fields->playing && !m_isPaused && !m_hasCompletedLevel && !m_levelEndAnimationStarted
+            && m_level && !m_level->isPlatformer();
     }
 
     // Restarts the level from a start position, or from 0 with none.
@@ -128,40 +224,63 @@ class $modify(SpotPlayLayer, PlayLayer) {
         this->startMusic();
     }
 
-    // To the spot, or if already there, back to where the jump was made from.
+    // Moves to the next (1) or previous (-1) start position, 0 being one of the
+    // stops, or straight to 0 (0). False leaves the key to the game.
+    bool switchStartPos(int step) {
+        if (!m_fields->linked || !m_level) return false;
+        auto places = this->offered();
+        if (places.empty()) return false;
+        if (!this->canRestart()) return true;
+
+        auto current = m_startPosObject;
+        float now = current ? this->percentAt(current->getStartPos().x, current->getStartPos().y) : -1.f;
+        Place const* to = nullptr;
+        if (step > 0) {
+            auto next = std::ranges::find_if(places, [&](Place const& place) { return place.percent > now + .01f; });
+            if (next != places.end()) to = &*next;
+        }
+        else if (step < 0) {
+            for (auto const& place : places) {
+                if (!current || place.percent < now - .01f) to = &place;
+            }
+        }
+        if (to) {
+            if (auto made = this->make(to->data)) this->restartFrom(made);
+        }
+        else if (current) this->restartFrom(nullptr);
+        return true;
+    }
+
+    // To the favorite. Pressed there again: from 0 in a level with linked copies,
+    // else back to where the jump was made from.
     void loadSpot() {
         auto f = m_fields.self();
-        if (!f->playing || m_isPaused || m_hasCompletedLevel || m_levelEndAnimationStarted || !m_level) return;
-        // A full restart there would lose the checkpoints a platformer saves.
-        if (m_level->isPlatformer()) return;
-        if (this->atSpot()) {
-            this->restartFrom(f->from);
+        if (!this->canRestart()) return;
+        auto favorite = favoriteFor(m_level);
+        if (!favorite) return;
+        if (this->madeText() && samePlace(m_startPosObject, *favorite)) {
+            this->restartFrom(f->linked ? nullptr : f->from.data());
             return;
         }
-        auto saved = spotFor(m_level);
-        if (!saved) return;
-        auto made = makeStartPos(*saved);
+        auto made = this->make(*favorite);
         if (!made) return;
         f->from = m_startPosObject;
-        f->spot = made;
         this->restartFrom(made);
     }
 
-    // Saves the start position being played from. Nothing is shown while playing:
-    // a sound says it worked.
+    // Marks the start position being played from as the favorite. Nothing is
+    // shown while playing: a sound says it worked.
     void saveSpot() {
-        auto f = m_fields.self();
-        if (!f->playing || !m_level) return;
+        if (!m_fields->playing || !m_level) return;
         auto startPos = m_startPosObject;
         if (!startPos) {
             if (m_isPaused) Notification::create("No start position to save", NotificationIcon::Warning)->show();
             return;
         }
-        // Already the saved one.
-        if (startPos == f->spot.data()) return;
 
         int id = m_level->m_levelID.value();
         std::string name = m_level->m_levelName;
+        auto text = this->madeText();
         auto all = spots();
         std::erase_if(all, [&](matjson::Value const& spot) { return isLevel(spot, id, name); });
         auto at = startPos->getStartPos();
@@ -171,7 +290,7 @@ class $modify(SpotPlayLayer, PlayLayer) {
             {"original", m_level->m_originalLevel.value()},
             {"x", at.x},
             {"y", at.y},
-            {"object", std::string(startPos->getSaveString(this))},
+            {"object", text ? *text : std::string(startPos->getSaveString(this))},
             {"at_ms", nowMs()},
         }));
         Mod::get()->setSavedValue("spots", all);
@@ -179,7 +298,23 @@ class $modify(SpotPlayLayer, PlayLayer) {
         (void)Mod::get()->saveData();
 
         FMODAudioEngine::sharedEngine()->playEffect("buyItem01.ogg");
-        if (m_isPaused) Notification::create("Practice spot saved", NotificationIcon::Success)->show();
+        if (m_isPaused) Notification::create("Favorite start position saved", NotificationIcon::Success)->show();
+    }
+};
+
+// The game's own keys for switching start positions, which outside its editor and
+// practice mode do nothing.
+class $modify(SwitchUILayer, UILayer) {
+    bool handleAction(int action, bool down, double timestamp) {
+        auto play = static_cast<SpotPlayLayer*>(PlayLayer::get());
+        if (down && play) {
+            std::optional<int> step;
+            if (action == static_cast<int>(GJActionID::StartPosNext)) step = 1;
+            if (action == static_cast<int>(GJActionID::StartPosPrev)) step = -1;
+            if (action == static_cast<int>(GJActionID::StartPosNone)) step = 0;
+            if (step && play->switchStartPos(*step)) return true;
+        }
+        return UILayer::handleAction(action, down, timestamp);
     }
 };
 
@@ -190,7 +325,7 @@ static void onSpotKey(char const* setting, void (SpotPlayLayer::*action)()) {
     });
 }
 
-// Saving takes a hold, so a tap never overwrites the spot.
+// Saving takes a hold, so a tap never overwrites the favorite.
 static constexpr auto HOLD_TO_SAVE = std::chrono::milliseconds(500);
 
 static void onSaveKey() {

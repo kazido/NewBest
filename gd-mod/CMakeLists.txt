@@ -19,6 +19,7 @@ add_library(${PROJECT_NAME} SHARED
     src/player.cpp
     src/ingame.cpp
     src/spot.cpp
+    src/copies.cpp
     # Add any extra C++ source files here
 )
 

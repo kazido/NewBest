@@ -441,12 +441,17 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         appendLine(line);
     }
 
-    // Ends the attempt for a jump to or from the practice spot. A run from 0 is
+    // Ends the attempt for a jump to or from a start position. A run from 0 is
     // dropped rather than logged: it didn't die, so it is no death and no new best.
+    // So is one that got nowhere, passed through on the way to another.
     void leave() {
         auto f = m_fields.self();
         if (!f->open) return;
-        if (this->fromStartPos() || f->startPercent > 0) writeAttempt("restart", this->getCurrentPercentInt());
+        if (this->fromStartPos() || f->startPercent > 0) {
+            int percent = this->getCurrentPercentInt();
+            if (percent > f->startPercent) writeAttempt("restart", percent);
+            else f->open = false;
+        }
         else {
             f->open = false;
             // Or Capture would take the run before this one for it.
