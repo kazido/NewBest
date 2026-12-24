@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Clip, GdLevelSummary } from "./api";
 import { GdRowPicture } from "./GdRowPicture";
+import { GdCardLookSwitch } from "./GdCardLook";
 import { GdTabs } from "./GdTabs";
 import { useEscapeCloses } from "./useEscapeCloses";
 import { useMenu, type MenuSpec } from "./ContextMenu";
@@ -196,6 +197,7 @@ export function GdLevelList({
       <div className="gd-list-tools">
         <GdTabs tabs={TABS} value={view.search.trim() ? "all" : shownTab(levels, view)} onChange={(tab) => change({ tab, search: "" })} />
         <input type="search" placeholder="Name or creator" value={view.search} onChange={(e) => change({ search: e.target.value })} />
+        <GdCardLookSwitch />
         <FilterButton view={view} change={change} active={active} tiers={difficultyTiers(levels)} faces={faces} />
         <button
           className={view.recent ? "gd-tool on" : "gd-tool"}
@@ -225,9 +227,9 @@ export function GdLevelList({
         <div key={level.levelId} data-level={level.levelId} className={["gd-row-box", leaving === level.levelId && "leaving", glow.includes(level.levelId) && "fresh"].filter(Boolean).join(" ")} onContextMenu={(e) => showMenu(e, menuFor(summary))} onPointerEnter={() => playUiSound("hover")}>
         <button className="gd-row" onClick={() => onOpenPage(level.levelId)}>
           <GdRowPicture levelId={level.levelId} clips={byLevel.get(level.levelId) ?? NO_CLIPS} />
-          <span className="gd-row-rank">{level.aredlRank != null && `#${level.aredlRank}`}</span>
-          <span className="gd-row-face">
-            <Difficulty name={level.difficulty} faces={faces} />
+          {/* The demon list rank, or the difficulty face for a level without one. */}
+          <span className="gd-row-lead">
+            {level.aredlRank != null ? `#${level.aredlRank}` : <Difficulty name={level.difficulty} faces={faces} />}
           </span>
           <span className="gd-row-text">
             <span className="gd-row-name">
@@ -277,8 +279,7 @@ export function GdLevelList({
 
       {unlinked > 0 && !narrowed && (
         <button className="gd-row unlinked" onClick={() => onOpenPage("none")}>
-          <span className="gd-row-rank" />
-          <span className="gd-row-face" />
+          <span className="gd-row-lead" />
           <span className="gd-row-text">
             <span className="gd-row-name">No level</span>
             <span className="gd-row-sub">GD clips not linked to a level</span>
