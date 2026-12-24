@@ -4,8 +4,6 @@ A Geometry Dash progress tracker and OBS clip manager for Windows. It keeps your
 the videos of them in one place, and files the clips from your other games too. Everything stays on your
 PC: no account, no cloud, no tracking.
 
-![The Geometry Dash tracker](docs/screenshots/tracker.png)
-
 ![A level's page](docs/screenshots/level.png)
 
 ![The clip library](docs/screenshots/clips.png)
@@ -22,12 +20,8 @@ PC: no account, no cloud, no tracking.
 
 You need Windows 10 or 11.
 
-1. Download **NewBest-1.0.0-setup.exe** from the [latest release](../../releases/latest) and run it.
-2. The installer isn't signed, so Windows may say "Windows protected your PC". Click **More info**, then
-   **Run anyway**.
-
-There are no automatic updates. To update, run the newer installer over the old one. If the mod changed, the
-Guide offers **Update the mod**.
+**The 1.0.0 installer isn't out yet.** The download on the Releases page is an earlier version without the
+Geometry Dash tracker. Until then, [build from source](#building-from-source).
 
 ## Setup
 
@@ -69,7 +63,7 @@ you do from a start position counts as progress.
 - **No popup over the game:** popups can't draw over exclusive fullscreen. You still hear the sound, or use
   borderless fullscreen.
 - **The Guide says Geometry Dash wasn't found:** it looks in your Steam libraries. For another copy, put
-  `bry400.newbest.geode` from the release into the game's `geode\mods` folder yourself.
+  `bry400.newbest.geode` into the game's `geode\mods` folder yourself.
 - **Runs don't show up:** check that the mod is enabled in Geode, and restart the game after installing it.
 
 ## Uninstall
