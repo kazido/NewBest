@@ -146,22 +146,21 @@ export function Visualizer({
       </button>
     );
   }
-  const mark = (on: boolean, text: string) => (on ? `\u2713 ${text}` : `\u2003${text}`);
+  const style = (value: typeof prefs.style, label: string, icon: "bars" | "mirror" | "wave") => ({ label, icon, on: prefs.style === value, onClick: () => change({ style: value }) });
+  const colour = (value: typeof prefs.colour, label: string, swatch: string) => ({ label, swatch, on: prefs.colour === value, onClick: () => change({ colour: value }) });
   return (
     <canvas
       ref={canvas}
       className="visualizer"
       title="Right-click to change the style"
       onContextMenu={(e) =>
-        showMenu(e, [
-          { label: mark(prefs.style === "bars", "Bars"), onClick: () => change({ style: "bars" }) },
-          { label: mark(prefs.style === "mirror", "Mirrored"), onClick: () => change({ style: "mirror" }) },
-          { label: mark(prefs.style === "line", "Line"), onClick: () => change({ style: "line" }) },
-          { label: mark(prefs.colour === "blue", "Blue"), onClick: () => change({ colour: "blue" }) },
-          { label: mark(prefs.colour === "rainbow", "Rainbow"), onClick: () => change({ colour: "rainbow" }) },
-          { label: mark(prefs.colour === "white", "White"), onClick: () => change({ colour: "white" }) },
-          { label: "Turn off", onClick: () => change({ off: true }) },
-        ])
+        showMenu(e, {
+          choices: [
+            [style("bars", "Bars", "bars"), style("mirror", "Mirrored", "mirror"), style("line", "Line", "wave")],
+            [colour("blue", "Blue", "#4c8dff"), colour("rainbow", "Rainbow", "conic-gradient(#f55, #fd5, #5d8, #59f, #c6f, #f55)"), colour("white", "White", "#fff")],
+          ],
+          items: [{ label: "Turn off", onClick: () => change({ off: true }) }],
+        })
       }
     />
   );

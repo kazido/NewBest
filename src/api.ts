@@ -1,3 +1,4 @@
+import { getVersion } from "@tauri-apps/api/app";
 // The only file that talks to the Rust backend. Types mirror the Rust structs.
 
 import { convertFileSrc, invoke as rawInvoke } from "@tauri-apps/api/core";
@@ -834,3 +835,7 @@ export const onGdOpenLevel = (handler: (level: GdLevel) => void): Promise<Unlist
   listen<GdLevel>("gd-open-level", (e) => handler(e.payload));
 export const onGdChanged = (handler: () => void): Promise<UnlistenFn> => listen("gd-changed", () => handler());
 
+
+/** The version this copy of the app was built with. */
+export const appVersion = () => getVersion();
+export const openModPage = () => invoke<void>("open_mod_page");

@@ -497,23 +497,24 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         on: onTodo,
         onChange: async (on) => (on ? changeTodo(gdTodoAdd(level.level)) : unlist(level)),
       });
-    actions.push({ label: "Add video…", onClick: () => setEntering("video") });
-    if (stats.stats) actions.push({ label: "Attempts and copies…", dot: newCopies, onClick: () => setEntering("attempts") });
+    actions.push({ label: "Add video", icon: "plus", onClick: () => setEntering("video") });
+    if (stats.stats) actions.push({ label: "Attempts and copies", icon: "link", dot: newCopies, onClick: () => setEntering("attempts") });
     if (beaten && known && kit === null)
       actions.push({
-        label: "Use my current icons here",
+        label: "Use my current icons",
+        icon: "refresh",
         onClick: () =>
           void gdUseCurrentKit(level.level.levelId)
             .then(reload)
             .catch((e) => notify(errorMessage(e), "bad")),
       });
     if (known) {
-      actions.push({ label: "Progress…", onClick: () => setEntering("progress") });
+      actions.push({ label: "Progress", icon: "chart", onClick: () => setEntering("progress") });
     }
     if (clips && clips.length > 0) {
-      actions.push({ label: "Make level video…", onClick: () => setEntering("join") });
-      actions.push({ label: "Make thumbnail", hint: "Coming soon", disabled: true, onClick: () => {} });
-      actions.push({ label: "Change level…", divider: true, onClick: () => selectionTools.setToLevel(clips) });
+      actions.push({ label: "Level video", icon: "film", onClick: () => setEntering("join") });
+      actions.push({ label: "Thumbnail", icon: "image", hint: "Coming soon", disabled: true, onClick: () => {} });
+      actions.push({ label: "Change level", icon: "swap", divider: true, onClick: () => selectionTools.setToLevel(clips) });
     }
   }
 

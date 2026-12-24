@@ -194,6 +194,7 @@ pub fn run() {
             commands::library::move_clips,
             commands::library::get_clip,
             commands::app::reveal_in_folder,
+            commands::app::open_mod_page,
             commands::app::import_sound,
             commands::library::set_favorite,
             commands::library::clip_audio_levels,

@@ -48,7 +48,8 @@ import { AppSounds } from "./AppSounds";
 import { Licenses } from "./Licenses";
 import { GdAutoclipSettings } from "./GdAutoclipSettings";
 import { GdTrackerSettings } from "./GdTrackerSettings";
-import { Heading, Line, Toggle, VolumeSlider } from "./SettingsParts";
+import { Heading, IconButton, Line, Toggle, VolumeSlider } from "./SettingsParts";
+import { AboutSettings } from "./AboutSettings";
 
 interface Props {
   settings: Settings | null;
@@ -74,11 +75,12 @@ interface Props {
   onUiScaleChange: (scale: number) => void;
 }
 
-export type SettingsPage = "recording" | "app" | "games" | "licenses";
+export type SettingsPage = "recording" | "app" | "games" | "about" | "licenses";
 export const SETTINGS_PAGES: { key: SettingsPage; label: string }[] = [
   { key: "recording", label: "Recording" },
   { key: "app", label: "App" },
   { key: "games", label: "Games" },
+  { key: "about", label: "About" },
   { key: "licenses", label: "Licenses" },
 ];
 
@@ -101,21 +103,25 @@ export function SettingsView(props: Props) {
 
         <Line label="Clips folder" hint="The folder OBS saves replays to. Subfolders are included.">
           <code className="path">{settings?.sourceDir ?? "Not set"}</code>
-          <button data-hint="Pick a different folder. Nothing is moved or deleted." onClick={props.onChooseFolder}>
-            Change…
-          </button>
-          <button
-            data-hint="Look through the folder again for clips that were added, changed or removed."
+          <IconButton icon="folder" label="Change folder" hint="Pick a different folder. Nothing is moved or deleted." onClick={props.onChooseFolder} />
+          <IconButton
+            icon="refresh"
+            label="Rescan"
+            hint={scanning ? "Scanning…" : "Rescan: look for clips that were added, changed or removed."}
             onClick={props.onRescan}
             disabled={scanning || !settings?.sourceDir}
-          >
-            {scanning ? "Scanning…" : "Rescan"}
-          </button>
+          />
         </Line>
         {lastScan && (
           <p className="muted small">
-            Last scan: {lastScan.found} video files found, {lastScan.indexed} newly indexed,{" "}
-            {lastScan.missing} missing, {lastScan.failed.length} unreadable.
+            {[
+              `${lastScan.found} found`,
+              lastScan.indexed && `${lastScan.indexed} new`,
+              lastScan.missing && `${lastScan.missing} missing`,
+              lastScan.failed.length && `${lastScan.failed.length} unreadable`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </p>
         )}
         {lastScan && lastScan.failed.length > 0 && (
@@ -156,19 +162,15 @@ export function SettingsView(props: Props) {
         <ObsSettingsForm />
       </section>
 
-      <section hidden={props.page !== "app"}>
-        <Heading>General</Heading>
+      {props.page === "about" && <AboutSettings />}
+
+      <div hidden={props.page !== "app"}>
         <AppPrefsForm />
-      </section>
+      </div>
 
       <section hidden={props.page !== "app"}>
         <Heading hint="Little sounds inside New Best. They only play while New Best is in front, never over your game.">App sounds</Heading>
         <AppSounds />
-      </section>
-
-      <section hidden={props.page !== "app"}>
-        <Heading>Playback</Heading>
-        <DefaultAudioSetting />
       </section>
 
       <section hidden={props.page !== "app"}>
@@ -268,7 +270,7 @@ function AutoGames({ onChanged }: { onChanged: () => void }) {
           </button>
         )}
         <button onClick={look} disabled={busy}>
-          {busy ? "Looking…" : found ? "Look again" : "Look for clips without a game"}
+          {busy ? "Looking…" : found ? "Look again" : "Look"}
         </button>
       </Line>
       {found && found.length === 0 && <p className="muted">Nothing to suggest. Every clip either has a game or gives no clue.</p>}
@@ -346,8 +348,10 @@ function GamesList({ onChanged }: { onChanged: () => void }) {
             </span>
             <span className="spacer" />
             <span className="row-actions">
-              <button
-                data-hint="Pick the game's program (.exe). New Best then shows its icon, and clips made while it is in front are sorted into this game."
+              <IconButton
+                icon="link"
+                label={`Link ${game} to its program`}
+                hint="Link program: pick the game's .exe. New Best then shows its icon and sorts its clips into this game."
                 onClick={async () => {
                   try {
                     setProblem(null);
@@ -360,19 +364,18 @@ function GamesList({ onChanged }: { onChanged: () => void }) {
                     setProblem(errorMessage(e));
                   }
                 }}
-              >
-                Link program…
-              </button>
+              />
               {/* Level linking finds its clips by this name, so it stays. */}
               {game !== "Geometry Dash" && (
-                <button
+                <IconButton
+                  icon="pencil"
+                  label={`Rename ${game}`}
+                  hint="Rename"
                   onClick={() => {
                     setEditing(game);
                     setName(game);
                   }}
-                >
-                  Rename
-                </button>
+                />
               )}
             </span>
           </div>
@@ -470,7 +473,7 @@ function ObsSettingsForm() {
         >
           {downloaded === null ? (
             <button className="primary" onClick={setUp}>
-              Set up New Best's OBS
+              Set up
             </button>
           ) : (
             <span className="muted">
@@ -483,7 +486,7 @@ function ObsSettingsForm() {
       )}
       {usingOwn && (
         <Line label="Overlays and more" hint="Opens New Best's OBS itself, for things New Best doesn't set, such as text or images on screen.">
-          <button onClick={() => showObs().catch((e) => setProblem(errorMessage(e)))}>Open New Best's OBS</button>
+          <button onClick={() => showObs().catch((e) => setProblem(errorMessage(e)))}>Open</button>
         </Line>
       )}
       {choice === "mine" && (
@@ -508,7 +511,7 @@ function ObsSettingsForm() {
               onClick={() => save({ ...saved, port: draft.port, password: draft.password })}
               disabled={!changed || !validPort}
             >
-              Save and connect
+              Connect
             </button>
           </Line>
         </>
@@ -647,9 +650,7 @@ function RecordingForm() {
           {applying ? "Applying…" : "Apply"}
         </button>
         {changed && !applying && (
-          <button className="text-btn" onClick={() => setDraft(info.current)}>
-            Undo changes
-          </button>
+          <IconButton icon="undo" label="Undo changes" onClick={() => setDraft(info.current)} />
         )}
       </Line>
       {problem && <p className="bad">{problem}</p>}
@@ -673,7 +674,14 @@ function AppPrefsForm() {
       .catch((e) => setProblem(errorMessage(e)));
   }, []);
 
-  if (!prefs) return problem ? <p className="bad">{problem}</p> : null;
+  if (!prefs)
+    return (
+      <section>
+        <Heading>General</Heading>
+        <DefaultAudioSetting />
+        {problem && <p className="bad">{problem}</p>}
+      </section>
+    );
 
   // Apply a change, and only show it as applied once the app has accepted it.
   function change(action: Promise<void>, applied: Partial<AppPrefs>) {
@@ -694,6 +702,8 @@ function AppPrefsForm() {
 
   return (
     <>
+    <section>
+      <Heading>General</Heading>
       <Line
         label="Show / hide hotkey"
         hint="Shows or hides New Best from anywhere. Click the button, then press the keys you want, such as Alt+Z. Escape cancels; Backspace removes the hotkey."
@@ -712,10 +722,29 @@ function AppPrefsForm() {
         </p>
       )}
 
+      <Line
+        label="Start with Windows"
+        hint="Opens New Best hidden in the system tray when you sign in. Only works from an installed copy, not the development build."
+      >
+        <Toggle
+          checked={prefs.startWithWindows}
+          onChange={(startWithWindows) => change(setStartWithWindows(startWithWindows), { startWithWindows })}
+        />
+      </Line>
+      <Line label="Sound when New Best opens" hint="Plays a short sound as New Best opens, while the window fades in. It uses the popup volume.">
+        <Toggle
+          checked={prefs.startupSound}
+          onChange={(startupSound) => change(setStartupSound(startupSound), { startupSound })}
+        />
+      </Line>
+      <DefaultAudioSetting />
+    </section>
+
+    <section>
+      <Heading>Popups</Heading>
       <Line label="Show popups" hint="A small note in the top right of the screen when a clip is saved, or recording starts or stops.">
         <Toggle checked={prefs.popups} onChange={(popups) => change(setPopups(popups), { popups })} />
       </Line>
-      <div className="option-group">
         <Line label="Stay for" hint="How long each popup stays on screen, from 0.5 to 15 seconds.">
           <NumberBox
             label="Seconds each popup stays"
@@ -767,8 +796,10 @@ function AppPrefsForm() {
           />
         </Line>
         <Line label="Your sounds" hint="Any .wav in the sounds folder can be picked above.">
-          <button
-            data-hint="Pick an audio file (MP3, WAV, OGG and more). It is converted and added to the list, keeping the first 8 seconds."
+          <IconButton
+            icon="plus"
+            label="Add sound"
+            hint="Add a sound: pick an audio file (MP3, WAV, OGG and more). It is converted, keeping the first 8 seconds."
             onClick={async () => {
               try {
                 const file = await pickAudioFile();
@@ -779,34 +810,16 @@ function AppPrefsForm() {
                 setProblem(errorMessage(e));
               }
             }}
-          >
-            Add sound…
-          </button>
-          <button
-            data-hint="Opens the folder of sound files. Any .wav you put there can be chosen too."
+          />
+          <IconButton
+            icon="folder"
+            label="Sounds folder"
+            hint="Open the sounds folder. Any .wav you put there can be chosen too."
             onClick={() => openSoundsFolder().catch((e) => setProblem(errorMessage(e)))}
-          >
-            Sounds folder
-          </button>
+          />
         </Line>
-      </div>
-
-      <Line
-        label="Start with Windows"
-        hint="Opens New Best hidden in the system tray when you sign in. Only works from an installed copy, not the development build."
-      >
-        <Toggle
-          checked={prefs.startWithWindows}
-          onChange={(startWithWindows) => change(setStartWithWindows(startWithWindows), { startWithWindows })}
-        />
-      </Line>
-      <Line label="Sound when New Best opens" hint="Plays a short sound as New Best opens, while the window fades in. It uses the popup volume.">
-        <Toggle
-          checked={prefs.startupSound}
-          onChange={(startupSound) => change(setStartupSound(startupSound), { startupSound })}
-        />
-      </Line>
       {problem && <p className="bad">{problem}</p>}
+    </section>
     </>
   );
 }

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Select } from "./Select";
-import { Line, Toggle, VolumeSlider } from "./SettingsParts";
+import { IconButton, Line, Toggle, VolumeSlider } from "./SettingsParts";
 import { previewUiSound, saveUiSoundChoice, UI_SOUNDS, uiSoundChoice, type UiSound, type UiSoundChoice } from "./uiSounds";
 
 /** Switch, version and volume for each of ClipDeck's own sounds. */
@@ -33,11 +33,7 @@ function SoundLine({ sound }: { sound: UiSound }) {
         options={versions.map((v, i) => ({ value: String(i), label: v.name }))}
         onChange={(v) => change({ version: Number(v) })}
       />
-      <button onClick={() => previewUiSound(sound, choice)} aria-label={`Test the ${label} sound`} data-hint="Plays this sound.">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M7 4v16l13-8z" />
-        </svg>
-      </button>
+      <IconButton icon="play" label={`Test the ${label} sound`} hint="Plays this sound." onClick={() => previewUiSound(sound, choice)} />
       <VolumeSlider label={`${label} volume`} value={choice.volume} disabled={!choice.on} onCommit={(volume) => change({ volume })} />
       <Toggle checked={choice.on} onChange={(on) => change({ on })} />
     </Line>

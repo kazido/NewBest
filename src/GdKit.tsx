@@ -91,8 +91,8 @@ export function GdKit({ levelId, kit, version, onChange }: { levelId: number; ki
               { preventDefault: () => e.preventDefault(), stopPropagation: () => e.stopPropagation(), clientX: at.left, clientY: at.bottom + 6 },
               {
                 items: [
-                  { label: "Use the icons I'm wearing now", onClick: () => change(gdUseCurrentKit(levelId)) },
-                  { label: "Remove these icons", onClick: () => change(gdRemoveKit(levelId)) },
+                  { label: "Use my current icons", icon: "refresh", onClick: () => change(gdUseCurrentKit(levelId)) },
+                  { label: "Remove icons", icon: "trash", onClick: () => change(gdRemoveKit(levelId)) },
                 ],
               },
             );
