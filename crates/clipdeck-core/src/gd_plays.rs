@@ -63,6 +63,10 @@ struct AttemptLine {
     #[serde(default)]
     creator: String,
     #[serde(default)]
+    stars: i64,
+    #[serde(default)]
+    difficulty: String,
+    #[serde(default)]
     length: i64,
     #[serde(default)]
     start_percent: i64,
@@ -128,7 +132,10 @@ impl Library {
         for line in String::from_utf8_lossy(&bytes[..=end]).lines() {
             match serde_json::from_str::<Line>(line) {
                 Ok(Line::Attempt(a)) => {
-                    added += tx.execute(
+                    if a.level_id > 0 {
+                        added += note_level(&tx, &a)?;
+                    }
+                    let new = tx.execute(
                         "INSERT OR IGNORE INTO gd_plays (start_ms, end_ms, source_id, name, creator, length,
                             start_percent, end_percent, practice, start_pos, noclip, result, best_before)
                          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
@@ -137,6 +144,14 @@ impl Library {
                             a.start_percent, a.end_percent, a.practice, a.start_pos, a.noclip, a.result, a.best_before
                         ],
                     )?;
+                    // So a level listed without clips sorts by when it was played.
+                    if new > 0 {
+                        tx.execute(
+                            "UPDATE gd_levels SET last_played_ms = max(last_played_ms, ?2) WHERE level_id = ?1",
+                            params![a.level_id, a.end_ms],
+                        )?;
+                    }
+                    added += new;
                 }
                 // Links clips captured before this was kept. A new capture's
                 // clip doesn't exist yet: `set_gd_play` links it.
@@ -199,6 +214,19 @@ impl Library {
 
 /// A clip filed under another level (a copy the game names keeps its own)
 /// isn't on this level's page, so its run still shows here.
+/// Keep what the mod says about a level. The number of rows that changed.
+fn note_level(conn: &Connection, a: &AttemptLine) -> Result<usize> {
+    let mut stmt = conn.prepare_cached(
+        "INSERT INTO gd_seen (level_id, level_name, creator, stars, level_length, difficulty)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT(level_id) DO UPDATE SET level_name = excluded.level_name, creator = excluded.creator,
+            stars = excluded.stars, level_length = excluded.level_length, difficulty = excluded.difficulty
+         WHERE excluded.difficulty != ''
+           AND (level_name, stars, difficulty) IS NOT (excluded.level_name, excluded.stars, excluded.difficulty)",
+    )?;
+    Ok(stmt.execute(params![a.level_id, a.level_name, a.creator, a.stars, a.length, a.difficulty])?)
+}
+
 fn read_rows(conn: &Connection, level_id: i64, source: &Source, rows: &mut Vec<Row>) -> Result<()> {
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT start_percent, end_percent, start_pos, end_ms, best_before, result = 'died',
