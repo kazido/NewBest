@@ -8,6 +8,8 @@
    Remove this block to go back to one column beside the list. */
 @container (min-width: 1100px) {
   .gd-columns { grid-template-columns: minmax(0, 1fr) clamp(554px, 47cqw, 752px); }
+  /* The narrower list still fits its tabs and buttons on one line. */
+  .gd-columns .gd-list-tools > input { flex-basis: 100px; }
 }
 .gd-side { display: grid; align-content: start; gap: 14px; min-width: 0; container-type: inline-size; }
 /* Rows of one pixel, each card spanning its own height (GdSidePanels measures
