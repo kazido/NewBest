@@ -37,7 +37,6 @@ export function GdKit({ levelId, kit, version }: { levelId: number; kit: Kit; ve
       >
         {open ? kit.iconPaths.map(picture) : picture(kit.iconPaths[kit.main] ?? kit.iconPaths[0])}
       </button>
-      {open && (
         <button
           className="gd-tool"
           onClick={() =>
@@ -46,9 +45,8 @@ export function GdKit({ levelId, kit, version }: { levelId: number; kit: Kit; ve
               .catch((e) => notify(errorMessage(e), "bad"))
           }
         >
-          Use in game
+          Use this kit
         </button>
-      )}
     </div>
   );
 }

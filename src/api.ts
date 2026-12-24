@@ -284,6 +284,7 @@ export const gdSetPercent = (clipId: number, percent: [number, number] | null) =
 export const gdSetProgress = (level: GdLevel, best: number, dateMs: number | null) =>
   retagging(invoke<void>("gd_set_progress", { level, best, dateMs }));
 export const gdTodoChoices = (challenges: boolean) => invoke<GdLevel[]>("gd_todo_choices", { challenges });
+export const gdMarkWorking = (level: GdLevel, on: boolean) => invoke<void>("gd_mark_working", { level, on });
 export const gdTodoAdd = (level: GdLevel) => invoke<void>("gd_todo_add", { level });
 export const gdTodoRemove = (levelId: number) => invoke<void>("gd_todo_remove", { levelId });
 export const gdTodoOrder = (levelIds: number[]) => invoke<void>("gd_todo_order", { levelIds });
@@ -796,5 +797,8 @@ export const gdWins = () => invoke<GdWin[]>("gd_wins");
 export const gdWinSeen = (levelId: number) => invoke<void>("gd_win_seen", { levelId });
 
 /** Kits or lists were changed from inside the game. */
+/** The mod's button on a level's page was pressed. */
+export const onGdOpenLevel = (handler: (level: GdLevel) => void): Promise<UnlistenFn> =>
+  listen<GdLevel>("gd-open-level", (e) => handler(e.payload));
 export const onGdChanged = (handler: () => void): Promise<UnlistenFn> => listen("gd-changed", () => handler());
 

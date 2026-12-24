@@ -235,6 +235,8 @@ enum LogLine {
     Card(CardRequest),
     LevelEnter(LevelLine),
     LevelExit,
+    /// The mod's button on a level's page: show that level.
+    Open(LevelLine),
     #[serde(other)]
     Other,
 }
@@ -251,13 +253,15 @@ pub struct LogTail {
     current_level: Option<GdLevel>,
     /// Cards asked for and not handed out yet.
     cards: Vec<CardRequest>,
+    /// A level asked to be shown, and not handed out yet.
+    opened: Option<GdLevel>,
 }
 
 impl LogTail {
     pub fn new(path: PathBuf) -> Self {
         let len = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         let start = len.saturating_sub(STARTUP_READ_BYTES);
-        let mut tail = Self { path, offset: start, partial: Vec::new(), current_level: None, cards: Vec::new() };
+        let mut tail = Self { path, offset: start, partial: Vec::new(), current_level: None, cards: Vec::new(), opened: None };
         let mut lines = tail.read_new_lines();
         if start > 0 && !lines.is_empty() {
             lines.remove(0); // probably cut in the middle
@@ -266,6 +270,7 @@ impl LogTail {
             tail.apply(line); // old captures are dropped
         }
         tail.cards.clear(); // and old card requests
+        tail.opened = None;
         tail
     }
 
@@ -277,6 +282,11 @@ impl LogTail {
     /// Cards asked for in the lines `poll` has read.
     pub fn take_cards(&mut self) -> Vec<CardRequest> {
         std::mem::take(&mut self.cards)
+    }
+
+    /// The level the game asked to have shown, in the lines `poll` has read.
+    pub fn take_opened(&mut self) -> Option<GdLevel> {
+        self.opened.take()
     }
 
     /// New captures since the last call.
@@ -304,6 +314,10 @@ impl LogTail {
             }
             LogLine::LevelExit => {
                 self.current_level = None;
+                None
+            }
+            LogLine::Open(l) => {
+                self.opened = Some(l.into());
                 None
             }
             LogLine::Other => None,

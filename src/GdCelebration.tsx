@@ -16,7 +16,7 @@ const SWING = "cubic-bezier(0.55, 0, 0.18, 1)";
 const LIMIT_MS = 12_000;
 const SPARKS = 18;
 /** Screens with work that leaving would lose. */
-const BUSY = "dialog[open], .trim-panel, .cleanup, [data-busy]";
+export const BUSY = "dialog[open], .trim-panel, .cleanup, [data-busy]";
 
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
 

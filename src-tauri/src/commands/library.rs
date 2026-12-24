@@ -1028,6 +1028,13 @@ pub async fn gd_set_working(state: State<'_, AppState>, level_id: i64, on: Optio
     blocking(move || library.set_gd_working(level_id, on)).await
 }
 
+/// Put a level in progress, or take it out, one with no page yet included.
+#[tauri::command]
+pub async fn gd_mark_working(state: State<'_, AppState>, level: clipdeck_core::library::GdLevel, on: bool) -> CommandResult<()> {
+    let library = state.library.clone();
+    blocking(move || library.mark_gd_working(&level, on)).await
+}
+
 #[tauri::command]
 pub async fn gd_set_favorite(state: State<'_, AppState>, level_id: i64, on: bool) -> CommandResult<()> {
     let library = state.library.clone();

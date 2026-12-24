@@ -52,8 +52,7 @@ export function cover<T extends Range>(
 /** The covered stretches of a level, one for each run the video would use, plus
  *  what only recorded runs without a clip reach. Of runs that get equally far,
  *  one with a clip is taken. Practice runs are left out, as they are from the
- *  video. The game's popup makes the same choice (`bar` in gd_ingame.rs):
- *  change both together. */
+ *  video. */
 export function coveredParts(clips: Clip[], plays: GdPlay[] = []): Part[] {
   type Run = Range & { clip?: Clip; atMs: number };
   const runs: Run[] = [
