@@ -63,6 +63,10 @@ try {
     # Opened by hand, so show the window, even if an OBS left running makes this a quiet takeover.
     Remove-Item (Join-Path $env:APPDATA 'com.bryson.clipdeck\window-hidden') -ErrorAction SilentlyContinue
 
+    # Tells the app a person opened it, so this start comes to the front. Restarts after code changes don't.
+    $byHand = Join-Path $env:APPDATA 'com.bryson.clipdeck\opened-by-hand'
+    New-Item -ItemType File -Force -Path $byHand | Out-Null
+
     $tray = New-Object System.Windows.Forms.NotifyIcon
     $tray.Icon = New-Object System.Drawing.Icon($icon)
     $tray.Text = 'New Best Dev is starting'
@@ -97,8 +101,8 @@ try {
                 break
             }
             $tray.Text = 'New Best Dev: waiting for a fix'
+            # No balloon: it would pop up over a game.
             $tray.Visible = $true
-            $tray.ShowBalloonTip(10000, 'New Best Dev', 'The update did not build. OBS is still recording and Alt+S still saves clips. New Best opens again once it is fixed.', 'Warning')
         }
         elseif ($opened -and ((Get-Date) - $lastSeen) -gt $giveUpAfter -and
             ((Get-Date) - (Get-Item $log).LastWriteTime) -gt $giveUpAfter) {
@@ -111,6 +115,8 @@ try {
         $lines = @(Get-Content $log -Encoding UTF8 -ErrorAction SilentlyContinue) -replace '\x1b\[[0-9;]*m', ''
         $first = ($lines | Select-String -Pattern '^\s*error' | Select-Object -Last 3 | Select-Object -First 1).LineNumber
         $shown = if ($first) { $lines | Select-Object -Skip ($first - 1) -First 15 } else { $lines | Select-Object -Last 15 }
+        # Not over a game. OBS keeps recording until it is closed.
+        while ($opened -and (Get-Process GeometryDash -ErrorAction SilentlyContinue)) { Start-Sleep -Seconds 5 }
         # Before the message, which waits for a click that may be hours away.
         Stop-Dev
         $what = if ($opened) { 'New Best Dev could not update and has stopped recording.' } else { 'New Best Dev did not start.' }
@@ -121,6 +127,7 @@ catch {
     Show-Message "New Best Dev did not start.`n`n$_"
 }
 finally {
+    if ($byHand) { Remove-Item $byHand -ErrorAction SilentlyContinue }
     if ($tray) { $tray.Dispose() }
     Stop-Dev
     if ($owned) { $mutex.ReleaseMutex() }

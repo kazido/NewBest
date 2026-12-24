@@ -111,14 +111,21 @@ pub fn run() {
             // Unless Windows launched us at login, the main window appears once
             // its page has drawn. Armed before the windows exist so the page
             // can't report "ready" too early.
+            let by_hand = dev_restart::opened_by_hand(app.handle());
             let interactive = !std::env::args().any(|arg| arg == STARTED_AT_LOGIN)
-                && !(takeover && dev_restart::was_hidden(app.handle()));
+                && !((takeover || !by_hand) && dev_restart::was_hidden(app.handle()));
+            if !by_hand {
+                tray::launch_quietly();
+            }
             if interactive {
                 tray::show_when_ready();
             }
             for window in &app.config().app.windows {
                 if app.get_webview_window(&window.label).is_none() {
-                    let built = tauri::WebviewWindowBuilder::from_config(app.handle(), window)?.build()?;
+                    let mut window = window.clone();
+                    // A new web view otherwise takes the keyboard even while its window is hidden.
+                    window.focus &= by_hand;
+                    let built = tauri::WebviewWindowBuilder::from_config(app.handle(), &window)?.build()?;
                     // Set after building: a see-through window ignores a color given to the builder.
                     if window.label == "main" {
                         let _ = built.set_background_color(Some(tray::BOOT_BACKGROUND));
@@ -136,7 +143,7 @@ pub fn run() {
             gd::start(app.handle());
             stream_share::start(app.handle());
 
-            if interactive && !takeover {
+            if interactive && by_hand && !takeover {
                 // The opening sound is only for an interactive launch.
                 let state = app.state::<state::AppState>();
                 if state.library.startup_sound().unwrap_or(true) {

@@ -41,6 +41,19 @@ pub fn was_hidden(app: &AppHandle) -> bool {
     hidden_marker(app).is_some_and(|marker| marker.exists())
 }
 
+/// True when a person asked for this start, so the window may come to the front. A development
+/// build starts itself after every code change, so there only the dev launcher's note counts (used
+/// up here). Test copies never count.
+pub fn opened_by_hand(app: &AppHandle) -> bool {
+    if crate::is_test_copy(app) {
+        return false;
+    }
+    if !cfg!(debug_assertions) {
+        return true;
+    }
+    app.path().app_data_dir().is_ok_and(|dir| std::fs::remove_file(dir.join("opened-by-hand")).is_ok())
+}
+
 /// Close ClipDeck's OBS when no ClipDeck is left to do it (the dev launcher
 /// runs this after a rebuild that never came back). Politely, as on quit.
 pub fn close_own_obs(identifier: &str) {

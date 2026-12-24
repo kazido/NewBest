@@ -55,6 +55,52 @@ static SHOW_WHEN_READY: AtomicBool = AtomicBool::new(false);
 /// "still loading" note from index.html.
 const READY_TIMEOUT: Duration = Duration::from_secs(3);
 
+/// Set when nobody asked for this start (a restart after a code change, a test copy): the window
+/// opens behind everything else and leaves the keyboard where it is.
+static QUIET_LAUNCH: AtomicBool = AtomicBool::new(false);
+/// Such a window is showing and has not been used yet.
+static SHOWN_BEHIND: AtomicBool = AtomicBool::new(false);
+
+pub fn launch_quietly() {
+    QUIET_LAUNCH.store(true, Ordering::SeqCst);
+}
+
+fn show_at_launch(app: &AppHandle) {
+    if !QUIET_LAUNCH.load(Ordering::SeqCst) {
+        return show_main_window(app);
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        show_behind(&window);
+        SHOWN_BEHIND.store(true, Ordering::SeqCst);
+    }
+    dev_restart::remember_hidden(app, false);
+}
+
+/// Put the window on screen at the bottom of the pile without activating it. Tauri's `show` always
+/// activates, so Windows is asked directly; the first focus tells Tauri the window is visible.
+#[cfg(windows)]
+fn show_behind(window: &tauri::WebviewWindow) {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn ShowWindow(window: *mut std::ffi::c_void, command: i32) -> i32;
+        fn SetWindowPos(window: *mut std::ffi::c_void, after: isize, x: i32, y: i32, w: i32, h: i32, flags: u32) -> i32;
+    }
+    const SW_SHOWNOACTIVATE: i32 = 4;
+    const HWND_BOTTOM: isize = 1;
+    const KEEP_SIZE_AND_PLACE_WITHOUT_ACTIVATING: u32 = 0x0001 | 0x0002 | 0x0010;
+    let Ok(handle) = window.hwnd() else { return };
+    // SAFETY: the handle belongs to a window this process owns.
+    unsafe {
+        ShowWindow(handle.0.cast(), SW_SHOWNOACTIVATE);
+        SetWindowPos(handle.0.cast(), HWND_BOTTOM, 0, 0, 0, 0, KEEP_SIZE_AND_PLACE_WITHOUT_ACTIVATING);
+    }
+}
+
+#[cfg(not(windows))]
+fn show_behind(window: &tauri::WebviewWindow) {
+    let _ = window.show();
+}
+
 /// Call before the windows exist, so an early "ready" is not missed.
 pub fn show_when_ready() {
     SHOW_WHEN_READY.store(true, Ordering::SeqCst);
@@ -67,7 +113,7 @@ pub fn start_ready_timeout(app: &AppHandle) {
         std::thread::sleep(READY_TIMEOUT);
         if SHOW_WHEN_READY.swap(false, Ordering::SeqCst) {
             startup_log::mark(&app, "page not ready in time, showing the window anyway");
-            show_main_window(&app);
+            show_at_launch(&app);
         }
     });
 }
@@ -76,7 +122,7 @@ pub fn start_ready_timeout(app: &AppHandle) {
 pub fn page_ready(app: &AppHandle) {
     startup_log::mark(app, "page ready");
     if SHOW_WHEN_READY.swap(false, Ordering::SeqCst) {
-        show_main_window(app);
+        show_at_launch(app);
     }
 }
 
@@ -123,6 +169,9 @@ pub fn toggle_main_window(app: &AppHandle) {
 
 /// Turn "close" into "hide to tray".
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
+    if matches!(event, WindowEvent::Focused(true)) && window.label() == "main" && SHOWN_BEHIND.swap(false, Ordering::SeqCst) {
+        let _ = window.show();
+    }
     if let WindowEvent::CloseRequested { api, .. } = event {
         api.prevent_close();
         if window.label() == "main" {
