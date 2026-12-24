@@ -1,5 +1,7 @@
 // The first time you come back after beating a level: its row rises off the
 // list, the percentage climbs to 100, it shrinks away and Completed sparkles.
+// For a level beaten before, it starts without noticing there is no card, stops,
+// and goes to find the level in Completed.
 
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
@@ -21,6 +23,11 @@ const BUSY = "dialog[open], .trim-panel, .cleanup, [data-busy]";
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
 
 class Stopped extends Error {}
+
+type Move = (el: Element, frames: Keyframe[] | PropertyIndexedKeyframes, ms: number, easing?: string) => Promise<void>;
+
+/** First wins still show as they were; a level beaten again already is in Completed. */
+const unbeaten = (wins: GdWin[]) => new Map(wins.filter((w) => !w.again).map((w) => [w.levelId, w.fromPercent]));
 
 function wait(ms: number, stop: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
@@ -69,12 +76,45 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
       const box = stageBox.current!;
       const part = <T extends HTMLElement>(name: string) => box.querySelector<T>(`.win-${name}`)!;
       const row = `[data-level="${win.levelId}"]`;
-      setStage({ levelId: win.levelId }, new Map(waiting));
-      showList.current();
+      const moves: Animation[] = [];
+      const move = (el: Element, frames: Keyframe[] | PropertyIndexedKeyframes, ms: number, easing = EASE) => {
+        const animation = el.animate(frames, { duration: ms * pace, easing, fill: "forwards" });
+        moves.push(animation);
+        const done = wait(ms * pace, stop);
+        // Many are never awaited, and a skip rejects them all.
+        done.catch(() => {});
+        return done;
+      };
+      const title = part("title");
+      title.textContent = win.again ? "Beaten again" : "Level complete";
+      // Its own transforms are undone with the rest.
+      const forget = () => moves.splice(0).forEach((a) => a.cancel());
+
+      try {
+        if (win.again) {
+          setStage({ levelId: win.levelId, tab: still() ? "beaten" : "working" }, new Map(waiting));
+          showList.current();
+          if (!still()) {
+            await confused(part, pace, stop, move);
+            setStage({ levelId: win.levelId, tab: "beaten" }, new Map(waiting));
+          }
+        } else {
+          setStage({ levelId: win.levelId }, new Map(waiting));
+          showList.current();
+        }
+        return await finish();
+      } finally {
+        forget();
+      }
+
+      /** The part with the card, on the level's own row. */
+      async function finish() {
       const source = await find(row, stop);
       if (!source) return false;
       await wait(250, stop);
       source.scrollIntoView({ block: "center" });
+      // Let a switch of tab be seen before anything covers it.
+      if (win.again) await wait(450 * pace, stop);
       const from = source.getBoundingClientRect();
 
       const card = part<HTMLDivElement>("card");
@@ -93,16 +133,6 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
       };
       show(win.fromPercent);
       source.style.visibility = "hidden";
-
-      const moves: Animation[] = [];
-      const move = (el: Element, frames: Keyframe[] | PropertyIndexedKeyframes, ms: number, easing = EASE) => {
-        const animation = el.animate(frames, { duration: ms * pace, easing, fill: "forwards" });
-        moves.push(animation);
-        const done = wait(ms * pace, stop);
-        // Many are never awaited, and a skip rejects them all.
-        done.catch(() => {});
-        return done;
-      };
       try {
         const scale = Math.min(1.35, (window.innerWidth * 0.82) / from.width);
         const middle = { x: window.innerWidth / 2 - (from.left + from.width / 2), y: window.innerHeight / 2 - (from.top + from.height / 2) };
@@ -127,7 +157,7 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
         }
 
         playWinPart("rise");
-        void move(part("shine"), { opacity: [0, 1], scale: [0.5, 1] }, 1400);
+        void move(part("shine"), { opacity: [win.again ? 0.4 : 0, 1], scale: [win.again ? 0.8 : 0.5, 1] }, 1400);
         // A small dip first, a little past the top, then at rest.
         const rise = move(
           card,
@@ -143,12 +173,13 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
         await wait(620 * pace, stop);
         void move(part("bar"), { opacity: [0, 1], translate: ["-50% 10px", "-50% 0"] }, 450);
 
-        // The climb starts before the rise has ended: slow, fast, slow.
-        const length = 1700 * pace;
+        // The climb starts before the rise has ended: slow, fast, slow. A level
+        // already at 100 has nowhere to climb.
+        const length = win.fromPercent >= 100 ? 0 : 1700 * pace;
         const began = performance.now();
         let shown = win.fromPercent;
         let ticked = 0;
-        for (let t = 0; t < 1; ) {
+        for (let t = length ? 0 : 1; t < 1; ) {
           await frame(stop);
           t = Math.min(1, (performance.now() - began) / length);
           const eased = t * t * t * (t * (t * 6 - 15) + 10);
@@ -172,11 +203,16 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
         sparkle(box, window.innerWidth / 2, window.innerHeight / 2, 190, 1200, move);
         await wait(1500 * pace, stop);
 
-        // Back down to its place, where it shrinks away and the list closes up.
+        // Back down to its place. A new one shrinks away there and the list
+        // closes up; one beaten again stays.
         for (const name of ["shine", "bar", "title"]) void move(part(name), { opacity: 0 }, 450, "ease-in-out");
         void move(part("shade"), { opacity: 0 }, 900, "ease-in-out");
         playWinPart("fall");
         const home = move(card, [{ transform: raised }, { transform: "translate(0, 0) scale(1)" }], 750, SWING);
+        if (win.again) {
+          await home;
+          return true;
+        }
         await wait(520 * pace, stop);
         void move(card, [{ opacity: 1, scale: 1 }, { opacity: 0, scale: 0.55 }], 480, "cubic-bezier(0.5, 0, 0.75, 0.4)");
         await wait(200 * pace, stop);
@@ -199,12 +235,35 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
         source.style.visibility = "";
         card.replaceChildren();
         card.style.transform = "";
-        moves.forEach((a) => a.cancel());
+      }
       }
     }
 
+    /** The celebration starting around an empty spot, then noticing. */
+    async function confused(part: <T extends HTMLElement>(name: string) => T, pace: number, stop: AbortSignal, move: Move) {
+      // Once the list is there, so it is the list that sits behind.
+      await find(".gd-list-tools", stop);
+      await wait(250, stop);
+      part("shine").style.top = "50%";
+      part("lost").style.top = `${window.innerHeight / 2 - 40}px`;
+      playWinPart("rise");
+      void move(part("shade"), { opacity: [0, 1] }, 300);
+      void move(part("shine"), { opacity: [0, 1], scale: [0.5, 0.95] }, 950);
+      await wait(950 * pace, stop);
+      // Everything stops, and it looks about.
+      part("shine").style.animationPlayState = "paused";
+      await wait(350 * pace, stop);
+      playWinPart("confused");
+      void move(part("lost"), [{ opacity: 0, rotate: "0deg", scale: 0.6 }, { opacity: 1, rotate: "-14deg", scale: 1.1, offset: 0.25 }, { opacity: 1, rotate: "12deg", scale: 1, offset: 0.6 }, { opacity: 1, rotate: "0deg", scale: 1 }], 800, "ease-in-out");
+      await wait(1150 * pace, stop);
+      void move(part("lost"), { opacity: 0 }, 250, "ease-in-out");
+      void move(part("shade"), { opacity: 0 }, 350, "ease-in-out");
+      await move(part("shine"), { opacity: 0 }, 350, "ease-in-out");
+      part("shine").style.animationPlayState = "";
+    }
+
     /** A burst of dots around a point, reaching about `far` pixels. */
-    function sparkle(box: HTMLElement, x: number, y: number, far: number, ms: number, move: (el: Element, frames: Keyframe[], ms: number, easing?: string) => Promise<void>) {
+    function sparkle(box: HTMLElement, x: number, y: number, far: number, ms: number, move: Move) {
       box.querySelectorAll<HTMLElement>(".win-spark").forEach((spark, i) => {
         const angle = (i / SPARKS) * Math.PI * 2;
         const reach = far * (1 + (i % 3) * 0.35);
@@ -221,7 +280,7 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
       const stop = (current = new AbortController());
       const limit = setTimeout(() => stop.abort(), LIMIT_MS * wins.length);
       const app = document.querySelector<HTMLElement>(".shell");
-      const waiting = new Map(wins.map((w) => [w.levelId, w.fromPercent]));
+      const waiting = unbeaten(wins);
       blockInput(() => stop.abort());
       if (app) app.inert = true;
       stageBox.current!.hidden = false;
@@ -243,7 +302,11 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
         clearTimeout(limit);
         blockInput(null);
         if (app) app.inert = false;
-        if (stageBox.current) stageBox.current.hidden = true;
+        if (stageBox.current) {
+          stageBox.current.hidden = true;
+          // A skip can leave the rays stopped.
+          stageBox.current.querySelector<HTMLElement>(".win-shine")!.style.animationPlayState = "";
+        }
         setStage(null, new Map());
         running = false;
       }
@@ -259,7 +322,7 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
         const wins = (await gdWins().catch(() => [])).filter((w) => !missed.has(w.levelId));
         if (running || wins.length === 0) return;
         // Held as soon as they are known, so the list never shows them beaten first.
-        setStage(null, new Map(wins.map((w) => [w.levelId, w.fromPercent])));
+        setStage(null, unbeaten(wins));
         if (!document.hasFocus()) return;
         // Never over a dialog or unsaved work: looked at again shortly.
         if (document.querySelector(BUSY)) return check(2000);
@@ -291,7 +354,8 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
       {Array.from({ length: SPARKS }, (_, i) => (
         <span key={i} className="win-spark" />
       ))}
-      <div className="win-title">Level complete</div>
+      <div className="win-title" />
+      <div className="win-lost">?</div>
       <div className="win-card" />
       <div className="win-bar">
         <div />

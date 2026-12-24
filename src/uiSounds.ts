@@ -146,7 +146,7 @@ export function playUiSound(sound: UiSound) {
  * swapped by replacing the file. A build without them is silent. */
 const WIN_FILES = import.meta.glob<string>("./assets/sounds/win/*.wav", { eager: true, query: "?url", import: "default" });
 
-export type WinPart = "rise" | "tick" | "win" | "fall" | "sparkle";
+export type WinPart = "rise" | "tick" | "win" | "fall" | "sparkle" | "confused";
 
 function playFile(part: WinPart, volume: number, rate = 1) {
   const url = WIN_FILES[`./assets/sounds/win/${part}.wav`];
