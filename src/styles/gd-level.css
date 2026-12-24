@@ -24,7 +24,6 @@
 .gd-notes { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--panel); }
 .gd-detail-name { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; color: var(--muted); font-size: 13px; }
 .gd-detail-name b { color: var(--text); }
-.menu-item button:has(.menu-hint) { white-space: nowrap; }
 .gd-page .gd-history .gd-charts { padding-top: 12px; }
 .gd-fold, .gd-fold:hover:not(:disabled) { display: grid; place-items: center; width: 22px; height: 20px; padding: 0; border-color: transparent; background: none; color: var(--muted); }
 .gd-fold svg { transition: rotate 0.2s; }

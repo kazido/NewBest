@@ -95,10 +95,8 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
       })
       .catch((e) => notify(errorMessage(e), "bad"));
   const useFrame = () => changeThumbnail(time);
-  const thumbnailItems = [
-    { label: "Use this frame as thumbnail", onClick: useFrame },
-    ...(hasPickedThumbnail(clip) ? [{ label: "Reset thumbnail", onClick: () => changeThumbnail(null) }] : []),
-  ];
+  // Using the frame has its own button at the top, so right-click only offers the way back.
+  const thumbnailItems = hasPickedThumbnail(clip) ? [{ label: "Reset thumbnail", icon: "undo" as const, onClick: () => changeThumbnail(null) }] : [];
   const audioOptions: SelectOption<string>[] = [
     ...state.audioTracks.map((_, i) => ({ value: String(i), label: trackName(i) })),
     { value: MIX, label: "All tracks mixed" },
@@ -243,7 +241,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
 
         {/* Transparent: mpv's picture shows through here. */}
         <div className="video-wrap">
-          <div className="video-area" ref={videoArea} onClick={togglePlay} onContextMenu={(e) => showMenu(e, thumbnailItems)} />
+          <div className="video-area" ref={videoArea} onClick={togglePlay} onContextMenu={(e) => thumbnailItems.length > 0 && showMenu(e, thumbnailItems)} />
           {dragging && strip && <BigFrame strip={strip} time={dragTime} />}
           {onPrev && (
             <button className="nav-arrow prev" onClick={onPrev} title="Previous clip (Ctrl+Left)" aria-label="Previous clip">

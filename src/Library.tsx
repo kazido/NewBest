@@ -226,7 +226,7 @@ export function Library(props: Props) {
       <div
         style={{ display: "contents" }}
         onContextMenu={(e) => {
-          if (props.layout === "folders") showBackMenu(e, [{ label: "New folder…", onClick: () => setNewFolder(true) }]);
+          if (props.layout === "folders") showBackMenu(e, [{ label: "New folder…", icon: "folderPlus", onClick: () => setNewFolder(true) }]);
         }}
       >
       {empty && props.loading ? (

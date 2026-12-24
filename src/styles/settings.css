@@ -44,10 +44,6 @@
 .tool-found[data-hint] { cursor: help; }
 .tool-found[data-hint]:hover::after { white-space: pre-line; }
 
-/* Popup options sit indented under "Show popups" */
-.option-group { margin-left: 20px; padding-left: 16px; border-left: 1px solid color-mix(in srgb, var(--border) 55%, transparent); }
-.option-group .setting-line { padding: 8px 0; border-top: none; }
-
 .unit { color: var(--muted); }
 .switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; color: var(--muted); }
 .switch input { accent-color: var(--accent); width: 18px; height: 18px; margin: 0; }
