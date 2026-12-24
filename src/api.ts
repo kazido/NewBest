@@ -495,7 +495,7 @@ export const clipPercent = (id: number) => invoke<PercentCurve>("clip_percent", 
 /** One stretch of a new video. */
 export type JoinItem =
   | { kind: "whole"; id: number }
-  | { kind: "stretch"; id: number; from: number; to: number; label?: string; fadeIn?: boolean; fadeOut?: boolean }
+  | { kind: "stretch"; id: number; from: number; to: number; label?: string; fadeIn?: boolean; fadeOut?: number }
   | { kind: "gap"; text: string };
 /** Make one new video out of these, in order. */
 export const joinClips = (items: JoinItem[], name: string) => invoke<Clip>("join_clips", { items, name });

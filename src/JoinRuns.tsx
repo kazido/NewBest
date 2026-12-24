@@ -18,7 +18,7 @@ const MODES: [Mode, string][] = [
   ["splice", "Level in runs"],
 ];
 const ABOUT: Record<Mode, string> = {
-  bests: "Your best runs in order, each cut to its death. A run that beat the level plays in full.",
+  bests: "Your best runs in order, each from just before its death to the end of the clip. A run that beat the level plays in full.",
   splice: "The whole level from 0 to 100, stitched together from as few runs as possible.",
 };
 
@@ -37,7 +37,7 @@ export function JoinRunsDialog({ clips, levelName, onClose }: { clips: Clip[]; l
   const [done, setDone] = useState<Clip | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const busy = fraction !== null;
-  const [lead, setLead] = useState(2);
+  const [lead, setLead] = useState(1);
   const [lastInFull, setLastInFull] = useState(false);
   // Choices and fixes made by hand, by clip.
   const [fulls, setFulls] = useState<ReadonlyMap<number, boolean>>(new Map());
@@ -54,6 +54,7 @@ export function JoinRunsDialog({ clips, levelName, onClose }: { clips: Clip[]; l
   const beaten = clips.some(isCompletion);
   const pieces = planBests(chosen, curves, { lead, lastInFull: !beaten && lastInFull, fulls, deaths });
   const shorts = pieces.filter((p) => !p.full);
+  const untrimmed = shorts.filter((p) => !p.found).length;
   const totalMs = pieces.reduce((n, p) => n + (p.to - p.from) * 1000, 0);
 
   // While a video is being made, only Cancel stops it.
@@ -119,7 +120,7 @@ export function JoinRunsDialog({ clips, levelName, onClose }: { clips: Clip[]; l
           {mode === "bests" && (
           <>
           <div className="join-options">
-            <label title="How much of each short run shows before its death">
+            <label title="How much of each run shows before its death">
               Seconds before death
               <input type="number" min={0.5} max={15} step={0.5} defaultValue={lead} onChange={(e) => Number(e.target.value) >= 0.5 && setLead(Math.min(15, Number(e.target.value)))} />
             </label>
@@ -147,10 +148,10 @@ export function JoinRunsDialog({ clips, levelName, onClose }: { clips: Clip[]; l
                       <Frame
                         clip={p.clip}
                         time={p.death}
-                        label="Dies"
-                        onMove={(by) => setDeaths(new Map(deaths).set(p.clip.id, Math.min(p.clip.durationMs / 1000, Math.max(0.5, p.death + by))))}
+                        label={p.found ? "Dies" : "Picture at"}
+                        onMove={(by) => setDeaths(new Map(deaths).set(p.clip.id, Math.min(p.clip.durationMs / 1000, Math.max(0, p.death + by))))}
                       />
-                      {!p.found && !deaths.has(p.clip.id) && <p className="small splice-warn">Couldn't find the death. This is a guess: move it.</p>}
+                      {!p.found && <p className="small splice-warn">Not trimmed: the death couldn't be found, so it plays in full. Move the picture to the death to trim it.</p>}
                     </div>
                   ))}
                 </div>
@@ -201,7 +202,7 @@ export function JoinRunsDialog({ clips, levelName, onClose }: { clips: Clip[]; l
               ? splice.length > 0 && formatDuration(spliceMs)
               : chosen.length === 1
                 ? "Pick one more clip"
-                : `${chosen.length} clips${reading ? "" : ` · ${formatDuration(totalMs)}`}`}
+                : `${chosen.length} clips${reading ? "" : ` · ${formatDuration(totalMs)}${untrimmed ? ` · ${untrimmed} not trimmed` : ""}`}`}
           </span>
           {busy ? (
             <>
@@ -325,10 +326,12 @@ function OrderList({ pieces, onOrder, onFull, locked }: {
           <button
             className={pieces[i].full ? "chip on" : "chip"}
             aria-pressed={pieces[i].full}
-            title="Play this whole run, or only its death"
+            title={pieces[i].full || pieces[i].found
+              ? "Play this whole run, or start just before its death"
+              : "The death couldn't be found, so this clip plays in full"}
             onClick={() => onFull(c.id, !pieces[i].full)}
           >
-            {pieces[i].full ? "Full" : "Short"}
+            {pieces[i].full ? "Full" : pieces[i].found ? "Short" : "Not trimmed"}
           </button>
           <button className="icon-only" aria-label={`Remove ${clipNameInLevel(c)}`} title="Remove" onClick={() => onOrder(ids.filter((id) => id !== c.id))}>
             ✕

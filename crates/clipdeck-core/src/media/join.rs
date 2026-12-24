@@ -37,15 +37,15 @@ pub enum Part {
         label: Option<String>,
         /// Comes out of black, picture and sound.
         fade_in: bool,
-        /// Goes to black at the end.
-        fade_out: bool,
+        /// Seconds at the end over which picture and sound fade out; 0 for none.
+        fade_out: f64,
     },
     /// A short title card with this text and no sound.
     Card(String),
 }
 
 const CARD_SECONDS: f64 = 1.5;
-const FADE_SECONDS: f64 = 0.35;
+const FADE_IN_SECONDS: f64 = 0.35;
 /// Windows' own bold interface font, written the way a filter graph needs it.
 const FONT: &str = r"C\:/Windows/Fonts/segoeuib.ttf";
 
@@ -206,17 +206,17 @@ fn piece_command(
     tracks: usize,
     seconds: f64,
     label: Option<&str>,
-    fades: (bool, bool),
+    fades: (bool, f64),
 ) -> Command {
     // `fade` is "fade" for the picture and "afade" for sound.
     let faded = |fade: &str| {
-        let length = FADE_SECONDS.min(seconds / 2.0);
         let mut chain = String::new();
         if fades.0 {
-            chain.push_str(&format!(",{fade}=t=in:st=0:d={length:.3}"));
+            chain.push_str(&format!(",{fade}=t=in:st=0:d={:.3}", FADE_IN_SECONDS.min(seconds / 2.0)));
         }
-        if fades.1 {
-            chain.push_str(&format!(",{fade}=t=out:st={:.6}:d={length:.3}", seconds - length));
+        let out = fades.1.min(seconds / 2.0);
+        if out > 0.0 {
+            chain.push_str(&format!(",{fade}=t=out:st={:.6}:d={out:.3}", seconds - out));
         }
         chain
     };
@@ -346,7 +346,7 @@ pub fn join(
     // Copying needs every piece to be a whole clip of one shape.
     let plain = parts
         .iter()
-        .all(|p| matches!(p, Part::Clip { range: None, label: None, fade_in: false, fade_out: false, .. }));
+        .all(|p| matches!(p, Part::Clip { range: None, label: None, fade_in: false, fade_out, .. } if *fade_out == 0.0));
     let same_video = plain && clips.iter().all(|i| i.shape == clips[0].shape);
     let target = (!same_video).then(|| target(&clips));
     // The clip with the most tracks names them.
@@ -380,7 +380,7 @@ pub fn join(
             (Some(input), target) => {
                 let fades = match part {
                     Part::Clip { fade_in, fade_out, .. } => (*fade_in, *fade_out),
-                    Part::Card(_) => (false, false),
+                    Part::Card(_) => (false, 0.0),
                 };
                 piece_command(tools, input, target, names.len(), seconds, text.map(|_| text_file.as_str()), fades)
             }
