@@ -198,6 +198,7 @@ pub fn run() {
             commands::library::set_favorite,
             commands::library::clip_audio_levels,
             commands::library::delete_clips,
+            commands::library::clean_up_clips,
             commands::library::mark_pending_delete,
             commands::library::finish_pending_deletes,
             commands::library::discard_pending_deletes,

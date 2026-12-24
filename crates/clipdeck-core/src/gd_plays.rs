@@ -194,7 +194,7 @@ impl Library {
         let mut seen = 0;
         for source in sources {
             seen += conn.query_row(
-                "SELECT count(*) FROM gd_plays WHERE source_id = ?1 AND (?1 > 0 OR name = ?2)",
+                "SELECT count(*) FROM gd_plays WHERE source_id = ?1 AND (?1 > 0 OR name = ?2) AND NOT kept",
                 params![source.id, source.name],
                 |r| r.get::<_, i64>(0),
             )?;

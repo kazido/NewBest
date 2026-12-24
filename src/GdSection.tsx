@@ -16,7 +16,7 @@ export function GdSection({
   children,
 }: {
   title: string;
-  count: number;
+  count?: number;
   open: boolean;
   onToggle?: () => void;
   /** Shown beside the heading. */

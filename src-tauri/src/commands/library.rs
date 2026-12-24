@@ -245,6 +245,12 @@ fn when_free(path: &Path, attempt: impl Fn() -> Result<(), String>) -> clipdeck_
 
 /// Move a file to the Recycle Bin.
 pub fn move_to_bin(path: &Path) -> clipdeck_core::Result<()> {
+    // Asked first: Windows would delete for good what its bin can't keep.
+    #[cfg(windows)]
+    if path.exists() {
+        clipdeck_core::recycle::check(path)
+            .map_err(|why| clipdeck_core::Error::Io(std::io::Error::other(format!("{}: {why}.", path.display()))))?;
+    }
     when_free(path, || trash::delete(path).map_err(|e| e.to_string()))
 }
 
@@ -291,6 +297,53 @@ pub async fn delete_clips(
                 Err(clipdeck_core::Error::Io(std::io::Error::other(format!("{n} clips could not be deleted. First problem: {first}"))))
             }
         }
+    })
+    .await
+}
+
+#[derive(Default, serde::Serialize)]
+pub struct CleanedUp {
+    removed: usize,
+    /// Why each clip left where it was could not be moved.
+    failed: Vec<String>,
+}
+
+/// One clip of a cleanup. False if it was gone from the library already.
+fn clean_up(library: &clipdeck_core::library::Library, id: i64) -> clipdeck_core::Result<bool> {
+    let Some(clip) = library.get(id)? else { return Ok(false) };
+    let path = Path::new(&clip.path);
+    let kept = |why: String| clipdeck_core::Error::Io(std::io::Error::other(format!("{}: {why}.", clip.file_name)));
+    // Its drive may only be unplugged, so it is not forgotten.
+    if !path.exists() {
+        return Err(kept("its file can't be found, so it was left in the library".into()));
+    }
+    #[cfg(windows)]
+    clipdeck_core::recycle::check_room(path).map_err(kept)?;
+    move_to_bin(path)?;
+    library.forget_cleaned_clip(id)?;
+    if let Some(thumb) = &clip.thumb_path {
+        let _ = std::fs::remove_file(thumb);
+    }
+    Ok(true)
+}
+
+/// A level's cleanup: move clips to the Recycle Bin, never deleting for good,
+/// and forget them while keeping their runs in the level's history.
+#[tauri::command]
+pub async fn clean_up_clips(state: State<'_, AppState>, ids: Vec<i64>) -> CommandResult<CleanedUp> {
+    let library = state.library.clone();
+    blocking(move || {
+        let mut done = CleanedUp::default();
+        let _files = library.hold_files();
+        // One that fails never hides what happened to the others.
+        for id in ids {
+            match clean_up(&library, id) {
+                Ok(true) => done.removed += 1,
+                Ok(false) => {}
+                Err(e) => done.failed.push(e.to_string()),
+            }
+        }
+        Ok(done)
     })
     .await
 }

@@ -54,7 +54,9 @@
 .gd-win { width: 100%; max-width: 720px; margin: 0 0 24px; }
 .gd-win .gd-run-label { font-size: 24px; }
 .gd-win-video { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; aspect-ratio: 16 / 9; font-size: 18px; }
-.gd-more { display: block; margin: 8px auto 24px; color: var(--muted); }
+.gd-more-row { display: flex; justify-content: center; gap: 10px; margin: 8px auto 24px; }
+.gd-more { color: var(--muted); }
+.gd-more-row:empty { display: none; }
 
 @container (max-width: 900px) {
   .gd-cols { display: flex; flex-direction: column; align-items: stretch; }
