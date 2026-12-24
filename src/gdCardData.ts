@@ -53,13 +53,12 @@ export async function loadCardData(faces: Faces | null, profile: GdProfile | nul
 }
 
 /** The card for a level just beaten, from what the game says about it. */
-export async function loadBeatenData(level: CardRequest, faces: Faces | null, profile: GdProfile | null, typedName: string): Promise<BeatenData> {
-  const [wholeTime, art, face, icons] = await Promise.all([
+export async function loadBeatenData(level: CardRequest, profile: GdProfile | null, typedName: string): Promise<BeatenData> {
+  const [wholeTime, art, icons] = await Promise.all([
     gdTimeIsWhole(level.levelId, level.attempts).catch(() => false),
     levelPicture(level.levelId).then(bitmap),
-    faceOf(faces, level.difficulty),
     iconsOf(profile),
     loadCardFont(),
   ]);
-  return { ...level, playedMs: wholeTime ? level.playedMs : 0, name: profile?.name || typedName, art, face, icons };
+  return { ...level, playedMs: wholeTime ? level.playedMs : 0, name: profile?.name || typedName, art, icons };
 }

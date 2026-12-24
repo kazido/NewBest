@@ -259,6 +259,7 @@ export const gdCardFavorite = (level: GdLevel) => invoke<void>("gd_card_favorite
 /** Whether the time the mod has logged covers this many attempts. */
 export const gdTimeIsWhole = (levelId: number, attempts: number) => invoke<boolean>("gd_time_is_whole", { levelId, attempts });
 export const gdCardSave = (path: string, png: Uint8Array) => invoke<void>("gd_card_save", { path, png: Array.from(png) });
+export const gdThumbSave = (path: string, jpg: Uint8Array) => invoke<void>("gd_thumb_save", { path, jpg: Array.from(jpg) });
 /** The game's progress bar picture, if the game is installed. */
 export const gdBarArt = () => invoke<string | null>("gd_bar_art");
 /** The clips of a level, or with null the GD clips not linked to one. */
