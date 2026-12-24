@@ -2,7 +2,7 @@
 // plays to the end of the clip, and a run that beat the level plays in full.
 
 import type { Clip, PercentCurve } from "./api";
-import { spliceRun, whole } from "./gdSplice";
+import { spliceRun } from "./gdSplice";
 
 /** Seconds shown before a death. */
 const LEAD = 1;
@@ -50,12 +50,10 @@ export interface BestPiece {
   /** When it dies, and whether that is known. Without it the clip isn't trimmed. */
   death: number;
   found: boolean;
-  /** The card on screen. */
-  label: string;
 }
 
 export function planBests(clips: Clip[], curves: ReadonlyMap<number, PercentCurve>): BestPiece[] {
-  return clips.map((clip, i) => {
+  return clips.map((clip) => {
     const length = clip.durationMs / 1000;
     const curve = curves.get(clip.id);
     const run = curve ? spliceRun(clip, curve) : null;
@@ -69,7 +67,6 @@ export function planBests(clips: Clip[], curves: ReadonlyMap<number, PercentCurv
     const full = completed;
     // In full: from where this attempt began, leaving out any before it.
     const from = full ? (read ? Math.max(0, run.points[0][0] - LEAD_IN) : 0) : found ? Math.max(0, death - LEAD) : 0;
-    const shows = read ? `: ${clip.run?.startPercent ?? whole(run.from)}-${whole(run.to)}%` : end !== null ? `: ${clip.run?.startPercent ?? 0}-${end}%` : "";
-    return { clip, full, completed, from, to: length, death, found, label: `Run ${i + 1}${shows}` };
+    return { clip, full, completed, from, to: length, death, found };
   });
 }

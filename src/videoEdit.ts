@@ -58,14 +58,12 @@ export function templateClips(tpl: Template, clips: Clip[]): Clip[] {
   return ids.flatMap((id) => clips.find((c) => c.id === id) ?? []);
 }
 
-const cornerText = (value: string): Txt => ({ key: newKey(), value, x: 0.14, y: 0.92, size: SIZES.Small });
-
 export function build(tpl: Template, clips: Clip[], curves: ReadonlyMap<number, PercentCurve>, levelName: string): Edit {
   const used = templateClips(tpl, clips);
   if (tpl === "progress") {
     const planned = planBests(used, curves);
     const pieces = planned.map((p) => ({
-      key: newKey(), id: p.clip.id, from: p.from, to: p.to, untrimmed: !p.full && !p.found, texts: [cornerText(p.label)],
+      key: newKey(), id: p.clip.id, from: p.from, to: p.to, untrimmed: !p.full && !p.found, texts: [],
     }));
     return { name: `${levelName} progress`, fades: true, pieces };
   }
@@ -95,6 +93,11 @@ export function toItems({ pieces, fades }: Edit): JoinItem[] {
 
 export const storageKey = (level: number, tpl: Template) => `video-edit:${level}:${tpl}`;
 
+/** Progress edits saved before the template lost its run tags still hold them.
+ *  A bare "Run 2" counts only where the tag sat, so typed text stays. */
+const isOldTag = (t: Txt) =>
+  /^Run \d+: [\d.]+-[\d.]+%$/.test(t.value) || (/^Run \d+$/.test(t.value) && t.x === 0.14 && t.y === 0.92);
+
 /** A saved edit, unless one of its clips has gone. */
 export function load(key: string, clips: Clip[]): Edit | null {
   try {
@@ -102,7 +105,9 @@ export function load(key: string, clips: Clip[]): Edit | null {
     const fits = (p: Piece) => p.id === null || clips.some((c) => c.id === p.id && p.to <= c.durationMs / 1000 + 0.05);
     if (!edit) return null;
     const all = [...edit.pieces, ...(edit.removed ?? []).map((r) => r.piece)];
-    return all.length && all.every(fits) ? edit : null;
+    if (!all.length || !all.every(fits)) return null;
+    if (key.endsWith(":progress")) for (const p of all) p.texts = p.texts.filter((t) => !isOldTag(t));
+    return edit;
   } catch {
     return null;
   }
