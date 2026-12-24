@@ -19,7 +19,7 @@ use crate::Result;
 
 const OFFSET: &str = "gd_plays_offset";
 /// The game's length number for a platformer level, where percentages mean nothing.
-const PLATFORMER: i64 = 5;
+pub(crate) const PLATFORMER: i64 = 5;
 /// From here a death from 0 is one of a level's worst fails.
 const WORST_FROM: i64 = 80;
 

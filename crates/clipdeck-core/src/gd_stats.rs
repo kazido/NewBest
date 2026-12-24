@@ -29,6 +29,9 @@ pub struct SaveLevel {
     pub attempts: i64,
     /// The level the game says this was copied from, 0 if it doesn't say.
     pub original: i64,
+    /// The game's own count of deaths from 0, as (percent, deaths). It has
+    /// no dates, and starts where the game began keeping it.
+    pub deaths: Vec<(i64, i64)>,
 }
 
 /// What a copy is told apart by: its ID, or its name for a local one.

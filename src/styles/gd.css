@@ -384,3 +384,25 @@ button.gd-match { padding: 0; background: transparent; border: none; text-align:
 .gd-video-list { display: flex; flex-direction: column; max-height: min(320px, 40vh); overflow-y: auto; }
 .gd-video-list .gd-side-row { flex: none; }
 .gd-video-picked { margin: 0; overflow-wrap: anywhere; }
+
+/* The death map (GdDeathMap.tsx): the progress bar's layout with its looks
+   taken off, so a percent is at the same place in both. */
+.gd:has(> .gd-deaths) { display: flex; flex-direction: column; }
+.gd:has(> .gd-deaths) > * { flex-shrink: 0; }
+.gd-deaths { order: -1; display: flex; justify-content: center; margin-bottom: 14px; }
+.gd-deaths.under { margin-top: -4px; }
+.gd-deaths-head { display: flex; align-items: center; justify-content: space-between; height: 24px; }
+.gd-deaths-head h2 { line-height: 24px; }
+.gd-deaths-head [role="group"] { display: flex; gap: 2px; margin-left: auto; }
+.gd-deaths-head button { display: flex; align-items: center; justify-content: center; width: 52px; height: 22px; min-height: 0; padding: 0; border: none; border-radius: 999px; background: none; font-family: var(--font-heading); font-size: 13px; font-size-adjust: 0.5; font-weight: 600; color: var(--text-dim); }
+.gd-deaths-head button:hover:not(:disabled) { background: none; color: var(--text); }
+.gd-deaths-head button[aria-pressed="true"], .gd-deaths-head button[aria-pressed="true"]:hover:not(:disabled) { background: rgb(255 255 255 / 0.12); color: var(--text); }
+.gd-deaths.under .gd-cover-line > span, .gd-deaths .gd-cover-groove.art::after { visibility: hidden; }
+.gd-deaths .gd-cover-groove { padding-top: 0; padding-bottom: 0; height: auto; border-color: transparent; border-radius: 0; background: none; box-shadow: none; }
+.gd-deaths .gd-cover-groove .gd-cover-track { height: 46px; border-top: none; border-bottom: none; border-color: transparent; border-radius: 0; overflow: visible; background: linear-gradient(rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.2)) bottom / 100% 1px no-repeat; }
+.gd-deaths .gd-cover-track > i { top: auto; width: max(2px, calc(1% - 1px)); min-height: 3px; border-radius: 2px 2px 0 0; background: color-mix(in srgb, var(--page-accent) 48%, transparent); }
+.gd-deaths .gd-cover-track > i[data-spot] { background: var(--page-accent); }
+.gd-deaths .gd-cover-track > i[data-on] { background: color-mix(in srgb, var(--page-accent), #fff 55%); }
+.gd-deaths .gd-cover-track > span { top: auto; bottom: calc(100% + 4px); left: clamp(64px, var(--at), 100% - 64px); translate: -50%; z-index: 31; pointer-events: none; padding: 2px 10px; border-radius: 999px; background: #000; color: #fff; font-weight: 600; white-space: nowrap; }
+.gd-deaths:not(.under) .gd-cover-line { align-items: flex-end; }
+.gd-deaths:not(.under) .gd-cover-line > span { translate: 0 7px; }
