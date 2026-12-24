@@ -494,7 +494,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               {level.level.levelId < 0 && <GdConfirmLevel level={level.level} faces={faces} onDone={onOpenPage} />}
               <Difficulty name={level.level.difficulty} faces={faces} />
               <BestBar percent={level.bestPercent} />
-              {kit && <GdKit key={level.level.levelId} levelId={level.level.levelId} kit={kit} version={reloads} />}
+              {kit && <GdKit key={level.level.levelId} levelId={level.level.levelId} kit={kit} version={reloads} onChange={reload} />}
             </div>
             <div className="gd-level-counts">
               {(stats.stats || charts) && (
@@ -504,12 +504,14 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               {level.completions > 0 && <span>{plural(level.completions, "completion")}</span>}
               {level.ownMs != null && level.ownBest !== 100 && <span>{`${level.ownBest}% ${formatDate(level.ownMs)}`}</span>}
             </div>
-            {beaten && (
+            {(beaten || known) && (
               <div className="gd-level-beaten">
-                <button className="gd-beaten" onClick={() => setEntering("date")} title="Change the date">
-                  {level.beatenDate ? `Completed ${formatRoughDate(level.beatenDate)}` : "Add completion date"}
-                </button>
-                {known && <GdEnjoyment key={page} summary={level} onChange={reload} />}
+                {beaten && (
+                  <button className="gd-beaten" onClick={() => setEntering("date")} title="Change the date">
+                    {level.beatenDate ? `Completed ${formatRoughDate(level.beatenDate)}` : "Add completion date"}
+                  </button>
+                )}
+                {beaten && known && <GdEnjoyment key={page} summary={level} onChange={reload} />}
                 {known && <GdThoughts key={`thoughts-${page}`} summary={level} onChange={reload} />}
               </div>
             )}

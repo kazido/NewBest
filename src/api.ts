@@ -784,6 +784,7 @@ export interface GdKit {
 }
 export const gdKit = (levelId: number) => invoke<GdKit | null>("gd_kit", { levelId });
 export const gdUseCurrentKit = (levelId: number) => invoke<void>("gd_use_current_kit", { levelId });
+export const gdRemoveKit = (levelId: number) => invoke<void>("gd_remove_kit", { levelId });
 export const gdEquipKit = (levelId: number) => invoke<void>("gd_equip_kit", { levelId });
 
 export type GdGameState = "closed" | "starting" | "running";

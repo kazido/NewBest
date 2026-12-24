@@ -44,15 +44,24 @@ pub async fn gd_kit(state: State<'_, AppState>, level_id: i64) -> CommandResult<
     .await
 }
 
-/// Give a level the icons equipped in the game now, for one beaten before kits
-/// were saved.
+/// Give a level the icons equipped in the game now.
 #[tauri::command]
 pub async fn gd_use_current_kit(state: State<'_, AppState>, level_id: i64) -> CommandResult<()> {
     let kit = clipdeck_core::gd_profile::current_kit(&shared_dir()?)
         .ok_or("The game hasn't sent your icons yet. Open Geometry Dash with the new mod first.")?;
     let library = state.library.clone();
-    let now = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_millis() as i64);
-    blocking(move || library.set_gd_kit(level_id, &kit, now)).await
+    blocking(move || library.choose_gd_kit(level_id, Some(&kit), now_ms())).await
+}
+
+/// Take a level's icons away.
+#[tauri::command]
+pub async fn gd_remove_kit(state: State<'_, AppState>, level_id: i64) -> CommandResult<()> {
+    let library = state.library.clone();
+    blocking(move || library.choose_gd_kit(level_id, None, now_ms())).await
+}
+
+fn now_ms() -> i64 {
+    std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_millis() as i64)
 }
 
 /// Equip a level's icons in the running game.

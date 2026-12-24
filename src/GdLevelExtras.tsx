@@ -29,7 +29,7 @@ export function GdEnjoyment({ summary, onChange }: { summary: GdLevelSummary; on
 // One save at a time, so an older text never lands after a newer one.
 let saving: Promise<unknown> = Promise.resolve();
 
-/** What you thought of a level you beat. Saved as you type. */
+/** What you think of a level. Saved as you type. */
 export function GdThoughts({ summary, onChange }: { summary: GdLevelSummary; onChange: () => void }) {
   const notify = useNotice();
   const [text, setText] = useState(summary.thoughts);

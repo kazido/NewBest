@@ -79,6 +79,8 @@ struct CopyInfo {
 }
 
 impl Library {
+    /// The kit the game says a level was just beaten with. Never replaces one
+    /// chosen by hand, or brings back one removed by hand.
     pub fn set_gd_kit(&self, level_id: i64, kit: &Kit, at_ms: i64) -> Result<()> {
         if level_id <= 0 || !kit.is_sound() {
             return Ok(());
@@ -86,13 +88,33 @@ impl Library {
         let json = serde_json::to_string(kit).expect("a kit is plain data");
         self.conn().execute(
             "INSERT INTO gd_kits (level_id, kit, at_ms) VALUES (?1, ?2, ?3)
-             ON CONFLICT(level_id) DO UPDATE SET kit = excluded.kit, at_ms = excluded.at_ms",
+             ON CONFLICT(level_id) DO UPDATE SET kit = excluded.kit, at_ms = excluded.at_ms
+             WHERE json_extract(gd_kits.kit, '$.chosen') IS NOT 1",
             params![level_id, json, at_ms],
         )?;
         Ok(())
     }
 
-    /// The kit a level was beaten with, if one is known.
+    /// The kit chosen by hand for a level; None for no icons at all.
+    pub fn choose_gd_kit(&self, level_id: i64, kit: Option<&Kit>, at_ms: i64) -> Result<()> {
+        if level_id <= 0 || kit.is_some_and(|k| !k.is_sound()) {
+            return Ok(());
+        }
+        let mut json = match kit {
+            Some(kit) => serde_json::to_value(kit).expect("a kit is plain data"),
+            None => serde_json::json!({}),
+        };
+        // The mark `set_gd_kit` leaves alone. Without a kit it is all there is.
+        json["chosen"] = true.into();
+        self.conn().execute(
+            "INSERT INTO gd_kits (level_id, kit, at_ms) VALUES (?1, ?2, ?3)
+             ON CONFLICT(level_id) DO UPDATE SET kit = excluded.kit, at_ms = excluded.at_ms",
+            params![level_id, json.to_string(), at_ms],
+        )?;
+        Ok(())
+    }
+
+    /// The kit a level shows, if it has one.
     pub fn gd_kit(&self, level_id: i64) -> Result<Option<Kit>> {
         let json: Option<String> = self
             .conn()
@@ -181,6 +203,36 @@ mod tests {
         library.forget_unrated_leftovers().unwrap();
         assert!(library.gd_overview().unwrap().levels.iter().any(|l| l.level.level_id == 7));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_kit_chosen_by_hand_stays() {
+        let dir = std::env::temp_dir().join(format!("clipdeck-gd-kit-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let library = Library::open(&dir.join("test.db"), &dir.join("thumbs")).unwrap();
+        let kit = |look: &str| Kit {
+            look: look.into(),
+            icons: [("cube".to_string(), 3)].into(),
+            primary: 1,
+            secondary: 2,
+            glow: None,
+            main: "cube".into(),
+        };
+        let look = |level| library.gd_kit(level).unwrap().map(|k| k.look);
+
+        library.set_gd_kit(5, &kit("first"), 1).unwrap();
+        library.choose_gd_kit(5, Some(&kit("mine")), 2).unwrap();
+        library.set_gd_kit(5, &kit("beatagain"), 3).unwrap();
+        assert_eq!(look(5).as_deref(), Some("mine"));
+
+        library.choose_gd_kit(5, None, 4).unwrap();
+        library.set_gd_kit(5, &kit("beatagain"), 5).unwrap();
+        assert_eq!(look(5), None);
+
+        library.choose_gd_kit(5, Some(&kit("new")), 6).unwrap();
+        assert_eq!(look(5).as_deref(), Some("new"));
+        library.set_gd_kit(6, &kit("other"), 7).unwrap();
+        assert_eq!(look(6).as_deref(), Some("other"));
     }
 
     #[test]

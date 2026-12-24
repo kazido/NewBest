@@ -257,6 +257,7 @@ pub fn run() {
             commands::gd_game::gd_kit,
             commands::gd_game::gd_use_current_kit,
             commands::gd_game::gd_equip_kit,
+            commands::gd_game::gd_remove_kit,
             commands::gd_game::gd_game_state,
             commands::gd_game::gd_play,
             commands::gd_game::gd_card_ready,
