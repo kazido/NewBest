@@ -260,6 +260,7 @@ pub fn run() {
             commands::gd_todo::gd_todo_order,
             commands::gd_todo::gd_todo_choices,
             commands::gd_todo::gd_set_rating,
+            commands::gd_todo::gd_set_thoughts,
             commands::gd_todo::gd_set_youtube,
             commands::gd_todo::gd_open_youtube,
             commands::library::gd_faces,

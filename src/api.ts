@@ -126,6 +126,8 @@ export interface GdLevelSummary {
   rating: number | null;
   /** Your video of it; empty if none. */
   youtube: string;
+  /** What you wrote about it; empty if nothing. */
+  thoughts: string;
   favorite: boolean;
 }
 
@@ -286,6 +288,7 @@ export const gdTodoAdd = (level: GdLevel) => invoke<void>("gd_todo_add", { level
 export const gdTodoRemove = (levelId: number) => invoke<void>("gd_todo_remove", { levelId });
 export const gdTodoOrder = (levelIds: number[]) => invoke<void>("gd_todo_order", { levelIds });
 export const gdSetRating = (levelId: number, rating: number | null) => invoke<void>("gd_set_rating", { levelId, rating });
+export const gdSetThoughts = (levelId: number, text: string) => invoke<void>("gd_set_thoughts", { levelId, text });
 export const gdSetYoutube = (levelId: number, url: string) => invoke<void>("gd_set_youtube", { levelId, url });
 export const gdOpenYoutube = (levelId: number) => invoke<void>("gd_open_youtube", { levelId });
 export const gdClearProgress = (levelId: number) => retagging(invoke<void>("gd_clear_progress", { levelId }));

@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { errorMessage, gdOpenYoutube, gdSetRating, gdSetYoutube, type GdLevelSummary } from "./api";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { errorMessage, gdOpenYoutube, gdSetRating, gdSetThoughts, gdSetYoutube, type GdLevelSummary } from "./api";
 import { useNotice } from "./Notice";
 import { Select } from "./Select";
 import { useDialog } from "./useDialog";
@@ -23,6 +23,88 @@ export function GdEnjoyment({ summary, onChange }: { summary: GdLevelSummary; on
         }
       />
     </span>
+  );
+}
+
+// One save at a time, so an older text never lands after a newer one.
+let saving: Promise<unknown> = Promise.resolve();
+
+/** What you thought of a level you beat. Saved as you type. */
+export function GdThoughts({ summary, onChange }: { summary: GdLevelSummary; onChange: () => void }) {
+  const notify = useNotice();
+  const [text, setText] = useState(summary.thoughts);
+  const [open, setOpen] = useState(false);
+  const edited = useRef(false);
+  const reload = useRef(onChange);
+  reload.current = onChange;
+
+  const refresh = () => {
+    if (!edited.current) return;
+    edited.current = false;
+    void saving.then(() => reload.current());
+  };
+  // Also when the page is left with the box still open.
+  useEffect(() => refresh, []);
+
+  function write(next: string) {
+    setText(next);
+    edited.current = true;
+    saving = saving.then(() => gdSetThoughts(summary.level.levelId, next)).catch((e) => notify(errorMessage(e), "bad"));
+  }
+
+  return (
+    <>
+      <button className="gd-thoughts" onClick={() => setOpen(true)}>
+        <span className="muted">Thoughts</span>
+        {text && <span className="gd-thoughts-preview">{text}</span>}
+      </button>
+      {open && (
+        <ThoughtsDialog
+          text={text}
+          onWrite={write}
+          onClose={() => {
+            setOpen(false);
+            refresh();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function ThoughtsDialog({ text, onWrite, onClose }: { text: string; onWrite: (text: string) => void; onClose: () => void }) {
+  const notify = useNotice();
+  useDialog(onClose);
+  return (
+    <div className="modal-back" data-busy onMouseDown={onClose}>
+      <div className="modal gd-thoughts-box" onMouseDown={(e) => e.stopPropagation()}>
+        <h2>Thoughts</h2>
+        <textarea
+          autoFocus
+          aria-label="Thoughts"
+          value={text}
+          maxLength={5000}
+          onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
+          onChange={(e) => onWrite(e.target.value)}
+        />
+        <div className="modal-actions">
+          <button
+            disabled={!text}
+            onClick={() =>
+              void navigator.clipboard
+                .writeText(text)
+                .then(() => notify("Copied"))
+                .catch((e) => notify(errorMessage(e), "bad"))
+            }
+          >
+            Copy
+          </button>
+          <button className="primary" onClick={onClose}>
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
