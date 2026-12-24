@@ -358,14 +358,14 @@ button.gd-play:hover:not(:disabled) { filter: brightness(1.08); }
 
 /* Attempts and playtime, and the copies behind them */
 /* One quiet line under the level's facts; attempts are a button that reads as text. */
-.gd-level-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; color: var(--muted); font-size: 13px; }
-.gd-level-counts > * + *::before { content: "·"; margin-right: 8px; }
-.gd-stats { display: inline-flex; align-items: center; gap: 3px; padding: 0; border: 0; background: none; font-size: inherit; color: var(--text); }
+.gd-level-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; margin-top: 8px; color: var(--muted); font-size: 13px; }
+.gd-stats { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font-size: inherit; color: var(--text); }
 .gd-stats:hover { background: none; text-decoration: underline; }
+.gd-stats > span + span { margin-left: 14px; }
 .gd-stats svg { color: var(--muted); transition: rotate 0.2s; }
 .gd-stats[aria-expanded="true"] svg { rotate: 90deg; }
 :root[data-motion="off"] .gd-stats svg { transition: none; }
-.gd-title-rank { margin-left: 10px; font-size: 16px; font-weight: 300; color: var(--muted); }
+.gd-title-rank { font-size: 16px; font-weight: 300; color: var(--muted); }
 .gd-maybe { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--page-accent); vertical-align: 1px; }
 .gd-settings { position: relative; }
 .gd-settings .gd-maybe { position: absolute; top: 5px; right: 5px; margin: 0; }

@@ -26,12 +26,11 @@ export function useLevelStats(levelId: number | null, clips: number) {
  */
 export function GdAttempts({ stats, open, onToggle }: { stats: GdLevelStats | null; open: boolean | null; onToggle: () => void }) {
   const attempts = stats?.attempts ?? null;
-  const text = [
+  const parts = [
     attempts !== null ? attemptCount(attempts) : open === null ? "No attempts yet" : "History",
     !!stats?.playedMs && `${formatPlaytime(stats.playedMs)} played`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  ].filter((t): t is string => !!t);
+  const text = parts.map((t) => <span key={t}>{t}</span>);
   const help = "Attempts include linked copies. Playtime is counted by the New Best game mod, without pauses.";
   if (open === null) return <span title={help}>{text}</span>;
   return (

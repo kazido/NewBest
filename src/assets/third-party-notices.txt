@@ -65,7 +65,7 @@ Pusab (Ryoichi Tsunekawa, Flat-it, http://flat-it.com/): freeware.
 
 SOUNDS
 
-The level-beaten celebration uses recordings from Soundza's sound effects pack,
+The level-beaten celebration and the rating stars use recordings from Soundza's sound effects pack,
 cut and tuned for New Best.
 
 ==============================================================================

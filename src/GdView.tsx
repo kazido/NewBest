@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   errorMessage,
   fileUrl,
@@ -54,9 +55,9 @@ import { GdLevelList } from "./GdLevelList";
 import { GdLevelMenu } from "./GdLevelMenu";
 import type { MenuItem, MenuSwitch } from "./ContextMenu";
 import { VideoEditor } from "./VideoEditor";
-import { ThumbnailDialog } from "./ThumbnailDialog";
 import { GdSection } from "./GdSection";
-import { GdLevelSide } from "./GdLevelSide";
+import { GdLevelDetails } from "./GdLevelDetails";
+import { GdGoldPercent } from "./GdGoldPercent";
 import { tagStyle } from "./tags";
 import { GdLevelSearch } from "./GdLevelSearch";
 import { GdTodoList } from "./GdTodoList";
@@ -121,7 +122,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const [accent, setAccent] = useState<{ page: number; color: Color | null } | null>(null);
   // The dialog open: adding a level (listed, or to the wishlist), or one about the level
   // on the page.
-  const [entering, setEntering] = useState<"add" | "progress" | "todo" | "date" | "video" | "join" | "attempts" | "thumbnail" | null>(null);
+  const [entering, setEntering] = useState<"add" | "progress" | "todo" | "date" | "video" | "join" | "attempts" | null>(null);
 
   // The known levels offered when adding one to the wishlist.
   const [choices, setChoices] = useState<GdLevel[]>([]);
@@ -472,13 +473,6 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         on: level.working,
         onChange: async (on) => void (await setWorking(level.level.levelId, on)),
       });
-    if (level.clips > 0 || level.ownBest != null)
-      switches.push({
-        label: "Favorite",
-        hint: "Marked with a star in the level list",
-        on: level.favorite,
-        onChange: async (on) => void (await setFavorite(level.level.levelId, on)),
-      });
     switches.push({
       label: "Challenge",
       hint: "Challenges are listed under the Challenges button",
@@ -495,15 +489,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         on: onTodo,
         onChange: async (on) => (on ? changeTodo(gdTodoAdd(level.level)) : unlist(level)),
       });
-    switches.push({
-      label: "Narrow view",
-      hint: "Level pages in one column, with the sidebar under the title",
-      on: narrow,
-      onChange: async (on) => {
-        localStorage.setItem(NARROW, on ? "on" : "off");
-        setNarrow(on);
-      },
-    });
+    actions.push({ label: "Add video…", onClick: () => setEntering("video") });
     if (stats.stats) actions.push({ label: "Attempts and copies…", dot: newCopies, onClick: () => setEntering("attempts") });
     if (beaten && known && kit === null)
       actions.push({
@@ -518,27 +504,51 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     }
     if (clips && clips.length > 0) {
       actions.push({ label: "Make level video…", onClick: () => setEntering("join") });
-      actions.push({ label: "Make thumbnail…", onClick: () => setEntering("thumbnail") });
+      actions.push({ label: "Make thumbnail", hint: "Coming soon", disabled: true, onClick: () => {} });
       actions.push({ label: "Change level…", divider: true, onClick: () => selectionTools.setToLevel(clips) });
     }
   }
 
   const best = level?.bestPercent ?? null;
+  // Grows or shrinks to the other width, staying in the middle.
+  async function toggleNarrow() {
+    const box = document.querySelector<HTMLElement>(".gd-page");
+    const from = box?.offsetWidth ?? 0;
+    flushSync(() => setNarrow(!narrow));
+    localStorage.setItem(NARROW, narrow ? "off" : "on");
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
+    if (!box || still) return;
+    box.getAnimations().forEach((a) => a.cancel());
+    box.animate({ width: [`${from}px`, `${box.offsetWidth}px`], maxWidth: ["none", "none"] }, { duration: 320, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" });
+  }
   return (
     <div className="gd">
-      <div className={narrow ? "gd-page narrow" : "gd-page"}>
-      {best !== null && <div className="gd-top">{beaten ? "Complete" : `${best}%`}</div>}
-      <div className={level ? "gd-cols" : undefined}>
-      <div className="gd-main">
+      {level && (
+        <div className="gd-corner">
+          <button className="gd-tool" onClick={toggleNarrow} aria-pressed={narrow} aria-label="Narrow view" title={narrow ? "Wide view" : "Narrow view"}>
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d={narrow ? "M9 12H3M6 9l-3 3 3 3M15 12h6M18 9l3 3-3 3" : "M3 12h6M6 9l3 3-3 3M21 12h-6M18 9l-3 3 3 3"} />
+            </svg>
+          </button>
+          <GdLevelMenu switches={switches} items={actions} dot={newCopies} />
+        </div>
+      )}
+      <div className={["gd-page", narrow && "narrow", level && "level"].filter(Boolean).join(" ")}>
       <header className="gd-head">
         <div className="gd-title">
           {level && <Difficulty name={level.level.difficulty} faces={faces} />}
           <h1>
             {page === "none" ? "No level" : (level?.level.name ?? fromGame?.name ?? clips?.[0]?.run?.level.name ?? "Level")}
-            {level?.level.aredlRank != null && (
-              <span className="gd-title-rank" title="Extreme demon list rank">#{level.level.aredlRank}</span>
-            )}
           </h1>
+          {best !== null && (
+            <span className="gd-title-percent">
+              <span aria-hidden="true">{"\u2013"}</span>
+              {beaten ? <GdGoldPercent /> : `${best}%`}
+            </span>
+          )}
+          {level?.level.aredlRank != null && (
+            <span className="gd-title-rank" title="Extreme demon list rank">#{level.level.aredlRank}</span>
+          )}
         </div>
         {level && (
           <>
@@ -552,6 +562,25 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               {level.completions > 0 && <span>{plural(level.completions, "completion")}</span>}
               {level.ownMs != null && level.ownBest !== 100 && <span>{`${level.ownBest}% ${formatDate(level.ownMs)}`}</span>}
             </div>
+            {charts && (
+              <div key={`history-${page}`} className={historyOpen ? "gd-history open" : "gd-history"}>
+                <div>
+                  <div className="gd-charts">
+                    {timeline.length > 1 && (
+                      <GdTimeline
+                        steps={timeline}
+                        onOpen={(clip) => {
+                          // The player's previous/next then walk the timeline.
+                          onOrder(timeline.flatMap((s) => s.clip ?? []));
+                          onOpenClip(clip);
+                        }}
+                      />
+                    )}
+                    {levelDeaths && <GdDeathMap deaths={levelDeaths} />}
+                  </div>
+                </div>
+              </div>
+            )}
             {kit && <GdKit key={level.level.levelId} levelId={level.level.levelId} kit={kit} version={reloads} onChange={reload} />}
           </>
         )}
@@ -620,9 +649,6 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
       {level && entering === "join" && (
         <VideoEditor key={`join-${page}`} levelId={Number(page)} clips={clips ?? []} levelName={level.level.name} onClose={() => setEntering(null)} />
       )}
-      {level && entering === "thumbnail" && !!clips?.length && (
-        <ThumbnailDialog key={`thumbnail-${page}`} clips={clips} levelName={level.level.name} onClose={() => setEntering(null)} />
-      )}
       {level && entering === "date" && (
         <GdBeatenDate
           level={level}
@@ -643,6 +669,18 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           }}
         />
       )}
+      {level && (
+        <GdLevelDetails
+          key={level.level.levelId}
+          summary={level}
+          faces={faces}
+          known={known}
+          beaten={beaten}
+          onChange={reload}
+          onDate={() => setEntering("date")}
+          onFavorite={level.clips > 0 || level.ownBest != null ? (on) => void setFavorite(level.level.levelId, on) : undefined}
+        />
+      )}
       {completion ? (
         <div className="gd-win">
           <RunCard clip={completion} extra={false} onOpen={onOpenClip} onChange={changeClip} selection={selectionTools.selection} />
@@ -661,25 +699,12 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           </button>
         )
       )}
-      {charts && (
-        <div key={`history-${page}`} className={historyOpen ? "gd-history open" : "gd-history"}>
-          <div>
-            <div className="gd-charts">
-              {timeline.length > 1 && (
-                <GdTimeline
-                  steps={timeline}
-                  onOpen={(clip) => {
-                    // The player's previous/next then walk the timeline.
-                    onOrder(timeline.flatMap((s) => s.clip ?? []));
-                    onOpenClip(clip);
-                  }}
-                />
-              )}
-              {levelDeaths && <GdDeathMap deaths={levelDeaths} />}
-            </div>
-          </div>
-        </div>
+      {headline && listed.length > 0 && (
+        <button className="gd-more" aria-expanded={showRest} onClick={() => toggleOpened(moreKey)}>
+          {showRest ? "Hide clips" : "More clips"}
+        </button>
       )}
+      <div className={headline ? "gd-rest" : undefined}>
       {showRest && listed.map((g) => {
         const toggles = g.best.length < g.all.length;
         return (
@@ -722,24 +747,6 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           </GdSection>
         );
       })}
-      {headline && listed.length > 0 && (
-        <button className="gd-more" aria-expanded={showRest} onClick={() => toggleOpened(moreKey)}>
-          {showRest ? "Fewer clips" : "More clips"}
-        </button>
-      )}
-      </div>
-      {level && (
-        <GdLevelSide
-          key={level.level.levelId}
-          summary={level}
-          known={known}
-          beaten={beaten}
-          onChange={reload}
-          onAddVideo={() => setEntering("video")}
-          onDate={() => setEntering("date")}
-          menu={<GdLevelMenu switches={switches} items={actions} dot={newCopies} />}
-        />
-      )}
       </div>
       </div>
       <SelectionTools
