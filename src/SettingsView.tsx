@@ -46,6 +46,7 @@ import {
 import type { ScanSummary, Settings, ToolStatus } from "./api";
 import { AppSounds } from "./AppSounds";
 import { Licenses } from "./Licenses";
+import { GdTrackerSettings } from "./GdTrackerSettings";
 import { Heading, Line, Toggle, VolumeSlider } from "./SettingsParts";
 
 interface Props {
@@ -207,6 +208,8 @@ export function SettingsView(props: Props) {
         </div>
         <GamesList onChanged={props.onGamesChanged} />
       </section>
+
+      {props.page === "games" && <GdTrackerSettings />}
 
       {props.page === "licenses" && <Licenses />}
     </div>

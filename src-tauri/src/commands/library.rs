@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
 use clipdeck_core::gd;
+use clipdeck_core::gd_tracker::{self, GdTrackerCount};
 use clipdeck_core::gd_profile::{self, Profile};
 use clipdeck_core::library::{Clip, ClipQuery, Folder};
 use clipdeck_core::media::{probe, ClipInfo};
@@ -883,6 +884,58 @@ pub async fn gd_level_deaths(state: State<'_, AppState>, level_id: i64) -> Comma
         library.gd_level_deaths(level_id, &save, saved_at, std::time::SystemTime::now())
     })
     .await
+}
+
+/// The Death Tracker history on this PC, and what of it has been imported.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GdTracker {
+    /// None when Death Tracker has never saved anything here.
+    found: Option<GdTrackerFound>,
+    imported: GdTrackerCount,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GdTrackerFound {
+    #[serde(flatten)]
+    count: GdTrackerCount,
+    unreadable: usize,
+    old_format: usize,
+}
+
+fn read_tracker() -> Option<gd_tracker::TrackerData> {
+    gd_tracker::mod_dir().and_then(|dir| gd_tracker::read(&dir))
+}
+
+#[tauri::command]
+pub async fn gd_tracker_status(state: State<'_, AppState>) -> CommandResult<GdTracker> {
+    let library = state.library.clone();
+    blocking(move || {
+        let found = read_tracker().map(|d| GdTrackerFound { count: d.count(), unreadable: d.unreadable, old_format: d.old_format });
+        Ok(GdTracker { found, imported: library.gd_tracker_imported()? })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn gd_import_tracker(app: AppHandle, state: State<'_, AppState>) -> CommandResult<()> {
+    let library = state.library.clone();
+    blocking(move || match read_tracker() {
+        Some(data) => library.import_gd_tracker(&data).map(drop),
+        None => Ok(()),
+    })
+    .await?;
+    let _ = app.emit("gd-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn gd_remove_tracker(app: AppHandle, state: State<'_, AppState>) -> CommandResult<()> {
+    let library = state.library.clone();
+    blocking(move || library.remove_gd_tracker()).await?;
+    let _ = app.emit("gd-changed", ());
+    Ok(())
 }
 
 /// Levels played enough to ask about adding them to the list.

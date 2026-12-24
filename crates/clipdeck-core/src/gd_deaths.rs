@@ -1,10 +1,19 @@
 //! Where a level is died on: deaths from 0 at each percent, and the runs from
 //! 0 that got to the end, so how often a part is passed can be told.
 //!
-//! Two records say this. The runs the mod logs are dated; the game's save only
-//! counts, from further back, and is written when the game closes. They
-//! overlap, so they are never added up: all time is the save's count and the
-//! runs logged after it was written, or the logged runs alone if that is more.
+//! Three records say this. The runs the mod logs are dated; the game's save only
+//! counts, from further back, and is written when the game closes; Death
+//! Tracker's imported history (`gd_tracker.rs`) goes further back still. They
+//! overlap, so they are never added up whole. All time is the most that any of
+//! these says, none of which can count a death twice:
+//! - the runs logged;
+//! - the save's count and the runs logged after it was written;
+//! - Death Tracker's history;
+//! - its deaths from before the save could count, the save's count and the runs
+//!   logged after that. Newer versions of Death Tracker write their whole
+//!   history into the save, so this is only used for a save that is visibly
+//!   short of that history somewhere;
+//! - its deaths from before anything was logged, and the runs logged.
 
 use std::time::SystemTime;
 
@@ -13,6 +22,7 @@ use serde::Serialize;
 
 use crate::gd_plays::PLATFORMER;
 use crate::gd_stats::SaveLevel;
+use crate::gd_tracker::SAVE_COUNTS_FROM_MS;
 use crate::library::Library;
 use crate::Result;
 
@@ -38,6 +48,16 @@ pub struct GdDeaths {
 /// Where completions are counted, after the percents.
 const CLEARED: usize = 100;
 
+/// Imported deaths at one percent: all of them, those the save and the log
+/// can't have, and those of the last week.
+#[derive(Debug, Clone, Copy, Default)]
+struct Tracked {
+    total: i64,
+    before_save: i64,
+    before_log: i64,
+    recent: i64,
+}
+
 fn time_ms(time: SystemTime) -> i64 {
     time.duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
@@ -58,6 +78,13 @@ impl Library {
         let (mut other, mut other_week) = (vec![0; CLEARED], vec![0; CLEARED]);
         let sources = self.gd_sources(&[level_id], save)?;
         let conn = self.conn();
+        let logged_from: i64 = conn.query_row("SELECT COALESCE(MIN(start_ms), ?1) FROM gd_plays", [i64::MAX], |r| r.get(0))?;
+        // Death Tracker counts a platformer's checkpoints, not percentages.
+        let platformer: bool = conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM gd_levels WHERE level_id = ?1 AND level_length = ?2)",
+            params![level_id, PLATFORMER],
+            |r| r.get(0),
+        )?;
         for source in sources.iter().flat_map(|(_, s)| s) {
             // An online level can sit in several of the save's lists, which
             // repeat it; local levels sharing a name really are several.
@@ -92,8 +119,44 @@ impl Library {
                     further[at] = (total, recent);
                 }
             }
+            // Imported runs from 0 and from further in, as above.
+            let mut tracked = [[Tracked::default(); CLEARED + 1]; 2];
+            let mut stmt = conn.prepare(
+                "SELECT end_percent, start_percent IS NULL, SUM(deaths), SUM(IIF(to_ms < ?3, deaths, 0)),
+                        SUM(IIF(to_ms < ?4, deaths, 0)), SUM(IIF(from_ms > ?5, deaths, 0))
+                 FROM gd_tracker_deaths
+                 WHERE source_id = ?1 AND (?1 > 0 OR name = ?2) AND NOT ?6 AND end_percent BETWEEN 0 AND 100
+                 GROUP BY 1, 2",
+            )?;
+            let rows = stmt.query_map(
+                params![source.id, source.name, SAVE_COUNTS_FROM_MS, logged_from, week_from, platformer],
+                |r| {
+                    let found = Tracked { total: r.get(2)?, before_save: r.get(3)?, before_log: r.get(4)?, recent: r.get(5)? };
+                    Ok((r.get::<_, usize>(0)?, r.get::<_, bool>(1)?, found))
+                },
+            )?;
+            for row in rows {
+                let (at, from_zero, found) = row?;
+                tracked[usize::from(!from_zero)][at] = found;
+            }
+            // A save that Death Tracker wrote into holds at least its old deaths
+            // at every percent. It writes one folder's at a time, so a level with
+            // two (a daily) can't be told and is taken to have been.
+            let folders: i64 = conn.query_row(
+                "SELECT COUNT(DISTINCT level_key) FROM gd_tracker_deaths
+                 WHERE source_id = ?1 AND (?1 > 0 OR name = ?2) AND start_percent IS NULL",
+                params![source.id, source.name],
+                |r| r.get(0),
+            )?;
+            let apart = folders == 1 && counted.iter().zip(&tracked[0]).any(|(&count, old)| count < old.before_save);
             for (at, (total, unsaved, recent)) in logged.into_iter().enumerate() {
-                let zero = total.max(counted[at] + unsaved);
+                let [old, old_further] = [tracked[0][at], tracked[1][at]];
+                let zero = total
+                    .max(counted[at] + unsaved)
+                    .max(old.total)
+                    .max(if apart { old.before_save + counted[at] + unsaved } else { 0 })
+                    .max(old.before_log + total);
+                let recent = recent.max(old.recent);
                 // A copy's 0 is not the level's, and finishing one is not either.
                 if !source.copy {
                     all[at] += zero;
@@ -103,8 +166,9 @@ impl Library {
                     other_week[at] += recent;
                 }
                 if at < CLEARED {
-                    other[at] += further[at].0;
-                    other_week[at] += further[at].1;
+                    let (total, recent) = further[at];
+                    other[at] += total.max(old_further.total).max(old_further.before_log + total);
+                    other_week[at] += recent.max(old_further.recent);
                 }
             }
         }
@@ -120,6 +184,44 @@ mod tests {
     use super::*;
     use crate::library::GdLevel;
     use std::time::Duration;
+
+    #[test]
+    fn imported_history_is_never_counted_twice() {
+        let dir = std::env::temp_dir().join(format!("clipdeck-deaths-tracked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let library = Library::open(&dir.join("db.sqlite"), &dir.join("thumbs")).unwrap();
+        library.set_gd_progress(&GdLevel { level_id: 7, name: "L".into(), ..GdLevel::default() }, 10, None).unwrap();
+        let before = SAVE_COUNTS_FROM_MS - 1000;
+        let after = SAVE_COUNTS_FROM_MS + 1000;
+        let add = |start: Option<i64>, end: i64, deaths: i64, when: Option<i64>| {
+            library
+                .conn()
+                .execute(
+                    "INSERT INTO gd_tracker_deaths VALUES ('7', 7, 'L', ?1, ?2, ?3, ?4, ?4)",
+                    params![start, end, deaths, when],
+                )
+                .unwrap();
+        };
+        add(None, 10, 6, Some(before)); // only Death Tracker has these
+        add(None, 10, 4, Some(after)); // the save counts these too
+        add(None, 20, 9, None); // undated: could be any of the save's
+        add(None, 100, 1, Some(before));
+        add(Some(30), 60, 3, Some(before));
+        let save = [SaveLevel { id: 7, deaths: vec![(10, 5), (20, 2)], ..SaveLevel::default() }];
+        let at = |ms: i64| SystemTime::UNIX_EPOCH + Duration::from_millis(ms as u64);
+        let deaths = library.gd_level_deaths(7, &save, Some(at(after)), at(after)).unwrap();
+        assert_eq!((deaths.all[10], deaths.all[20], deaths.cleared), (11, 9, 1));
+        assert_eq!((deaths.other[60], deaths.week[10]), (3, 10));
+        // Death Tracker wrote its history into this save: nothing to put in front of it.
+        let synced = [SaveLevel { id: 7, deaths: vec![(10, 12), (20, 9), (100, 1)], ..SaveLevel::default() }];
+        let both = library.gd_level_deaths(7, &synced, Some(at(after)), at(after)).unwrap();
+        assert_eq!((both.all[10], both.all[20], both.cleared), (12, 9, 1));
+        library.remove_gd_tracker().unwrap();
+        let without = library.gd_level_deaths(7, &save, Some(at(after)), at(after)).unwrap();
+        assert_eq!((without.all[10], without.all[20], without.cleared, without.other[60]), (5, 2, 0, 0));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn the_save_and_the_log_are_not_added_up() {
