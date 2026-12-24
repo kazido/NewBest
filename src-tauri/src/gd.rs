@@ -123,15 +123,17 @@ pub fn start(app: &AppHandle) {
                     Ok(false) => {}
                     Err(e) => eprintln!("could not read the game's log: {e}"),
                 }
-            }
-            if now_ms() - runs_read_ms >= RUNS_EVERY_MS {
-                runs_read_ms = now_ms();
-                match library.read_gd_plays(&path) {
-                    Ok(true) => {
-                        let _ = app.emit("gd-changed", ());
+                // Only after the above, so a level's celebration is noted before
+                // its completing run can list it as beaten.
+                if now_ms() - runs_read_ms >= RUNS_EVERY_MS {
+                    runs_read_ms = now_ms();
+                    match library.read_gd_plays(&path) {
+                        Ok(true) => {
+                            let _ = app.emit("gd-changed", ());
+                        }
+                        Ok(false) => {}
+                        Err(e) => eprintln!("could not keep the game's runs: {e}"),
                     }
-                    Ok(false) => {}
-                    Err(e) => eprintln!("could not keep the game's runs: {e}"),
                 }
             }
             std::thread::sleep(Duration::from_millis(250));

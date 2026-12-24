@@ -172,7 +172,7 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 .gd-cover-track button[data-alt] { background: color-mix(in srgb, var(--page-accent), #000 28%); }
 .gd-cover-track button:hover:not(:disabled) { background: color-mix(in srgb, var(--page-accent), #fff 45%); }
 /* Reached only by runs without a clip. */
-.gd-cover-track [data-unclipped] { background: color-mix(in srgb, var(--page-accent) 45%, #262626); }
+.gd-cover-track [data-unclipped] { background: color-mix(in srgb, var(--page-accent) 55%, #262626); }
 .gd-cover-track > :focus-visible { outline: 3px solid var(--accent-bright); outline-offset: -3px; }
 /* With the game installed, its own groove is laid over the fill. The picture is
    drawn at half size: the pill is 21px of its 32, the opening 10px. */

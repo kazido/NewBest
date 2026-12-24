@@ -41,7 +41,7 @@ pub struct GdFail {
 }
 
 /// What a level's recorded runs add to its clips.
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdPlays {
     /// The furthest run without a clip from each start.
@@ -91,9 +91,11 @@ enum Line {
 /// session's by when it was made.
 const CAPTURE_WITHIN_MS: i64 = 10 * 60 * 1000;
 
-/// True of a run `p` that no clip in the library shows.
-const UNCLIPPED: &str = "NOT EXISTS (SELECT 1 FROM gd_runs r JOIN clips c ON c.id = r.clip_id
-    WHERE r.play_ms = p.start_ms AND c.status != 'missing' AND c.pending_delete = 0)";
+/// The clips that show all of a run `p`. One captured from the pause menu
+/// stops short of a run that was played on, so it doesn't stand for it.
+const CLIPS_OF_RUN: &str = "SELECT 1 FROM gd_runs r JOIN clips c ON c.id = r.clip_id
+    WHERE r.play_ms = p.start_ms AND COALESCE(r.end_percent, 100) >= p.end_percent
+      AND c.status != 'missing' AND c.pending_delete = 0";
 
 struct Row {
     play: GdPlay,
@@ -122,7 +124,7 @@ impl Library {
         let Some(end) = bytes.iter().rposition(|&b| b == b'\n') else { return Ok(false) };
         let mut conn = self.conn();
         let tx = conn.transaction()?;
-        let mut added = 0;
+        let (mut added, mut linked) = (0, 0);
         for line in String::from_utf8_lossy(&bytes[..=end]).lines() {
             match serde_json::from_str::<Line>(line) {
                 Ok(Line::Attempt(a)) => {
@@ -138,13 +140,14 @@ impl Library {
                 }
                 // Links clips captured before this was kept. A new capture's
                 // clip doesn't exist yet: `set_gd_play` links it.
-                Ok(Line::Capture(c)) if c.level_id > 0 => {
-                    tx.execute(
+                // Not by level: the clip may be filed under another than was played.
+                Ok(Line::Capture(c)) => {
+                    linked += tx.execute(
                         "UPDATE gd_runs SET play_ms = ?1
-                         WHERE play_ms IS NULL AND level_id = ?2 AND attempt = ?3 AND start_percent = ?4 AND end_percent = ?5
-                           AND clip_id IN (SELECT id FROM clips WHERE abs(created_at_ms - ?6) < ?7)",
+                         WHERE play_ms IS NULL AND attempt = ?2 AND start_percent = ?3 AND end_percent = ?4
+                           AND clip_id IN (SELECT id FROM clips WHERE abs(created_at_ms - ?5) < ?6)",
                         params![
-                            c.start_ms, c.level_id, c.attempt, c.start_percent,
+                            c.start_ms, c.attempt, c.start_percent,
                             if c.result == "completed" { 100 } else { c.end_percent },
                             c.captured_ms, CAPTURE_WITHIN_MS
                         ],
@@ -153,12 +156,16 @@ impl Library {
                 _ => {}
             }
         }
-        tx.execute(
-            "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            params![OFFSET, (offset + end as u64 + 1).to_string()],
-        )?;
+        // Lines with nothing to keep are read again next time, rather than
+        // changing the library (and redrawing everything) for them.
+        if added + linked > 0 {
+            tx.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![OFFSET, (offset + end as u64 + 1).to_string()],
+            )?;
+        }
         tx.commit()?;
-        Ok(added > 0)
+        Ok(added + linked > 0)
     }
 
     /// Note which recorded run a clip shows.
@@ -180,7 +187,7 @@ impl Library {
         for (level_id, sources) in sources {
             let mut rows = Vec::new();
             for source in &sources {
-                read_rows(&conn, source, &mut rows)?;
+                read_rows(&conn, level_id, source, &mut rows)?;
             }
             if !rows.is_empty() {
                 all.insert(level_id, gather(rows));
@@ -190,14 +197,16 @@ impl Library {
     }
 }
 
-fn read_rows(conn: &Connection, source: &Source, rows: &mut Vec<Row>) -> Result<()> {
+/// A clip filed under another level (a copy the game names keeps its own)
+/// isn't on this level's page, so its run still shows here.
+fn read_rows(conn: &Connection, level_id: i64, source: &Source, rows: &mut Vec<Row>) -> Result<()> {
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT start_percent, end_percent, start_pos, end_ms, best_before, result = 'died',
                 practice = 0 AND noclip IS 0 AND length != {PLATFORMER} AND end_percent > start_percent,
-                NOT {UNCLIPPED}
+                EXISTS ({CLIPS_OF_RUN} AND r.level_id = ?3)
          FROM gd_plays p WHERE source_id = ?1 AND (?1 > 0 OR name = ?2)"
     ))?;
-    let found = stmt.query_map(params![source.id, source.name], |r| {
+    let found = stmt.query_map(params![source.id, source.name, level_id], |r| {
         Ok(Row {
             play: GdPlay {
                 from: r.get(0)?,
@@ -269,7 +278,7 @@ pub(crate) fn own_bests(conn: &Connection) -> Result<HashMap<(i64, String), OwnB
                 MIN(CASE WHEN end_percent = 100 THEN end_ms END)
          FROM gd_plays p
          WHERE practice = 0 AND start_pos = 0 AND start_percent = 0 AND noclip IS 0 AND length != {PLATFORMER}
-           AND end_percent > 0 AND {UNCLIPPED}
+           AND end_percent > 0 AND NOT EXISTS ({CLIPS_OF_RUN})
            AND NOT EXISTS (SELECT 1 FROM gd_aliases a WHERE a.source_id = p.source_id AND (p.source_id > 0 OR a.name = p.name))
          GROUP BY source_id, local"
     ))?;
@@ -388,6 +397,39 @@ mod tests {
         // Without the clip it is still a run.
         library.delete(clip).unwrap();
         assert_eq!(library.gd_level_plays(7, &[]).unwrap().best[0].to, 88);
+    }
+
+    #[test]
+    fn a_capture_mid_run_leaves_the_rest_of_it_and_a_noclip_mark_stays() {
+        let (library, path) = library("mid", &line(1000, 7, 0, 98, ""));
+        library
+            .conn()
+            .execute(
+                "INSERT INTO clips (id, path, file_name, title, size_bytes, file_mtime_ms, created_at_ms, imported_at_ms,
+                    duration_ms, width, height, fps_num, fps_den, video_codec, container, audio_tracks, status)
+                 VALUES (1, 'a.mp4', 'a', 'a', 1, 0, 2500, 0, 1000, 1920, 1080, 60, 1, 'h264', 'mp4', 1, 'ok')",
+                [],
+            )
+            .unwrap();
+        let run = GdRun {
+            level: level(7),
+            attempt: Some(3),
+            start_percent: Some(0),
+            end_percent: Some(40),
+            practice: false,
+            start_pos: false,
+            result: Some("in_progress".into()),
+            new_best: false,
+            noclip: false,
+            by_hand: false,
+        };
+        library.set_gd_run(1, &run, 2000).unwrap();
+        library.set_gd_play(1, 1000).unwrap();
+        library.read_gd_plays(&path).unwrap();
+        assert_eq!(library.gd_level_plays(7, &[]).unwrap().best[0].to, 98);
+        library.set_gd_noclip(&[1], true).unwrap();
+        library.delete(1).unwrap();
+        assert_eq!(library.gd_level_plays(7, &[]).unwrap(), GdPlays::default());
     }
 
     #[test]

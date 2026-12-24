@@ -1006,19 +1006,37 @@ impl Library {
 
     /// Mark or unmark runs as made with noclip.
     pub fn set_gd_noclip(&self, clip_ids: &[i64], on: bool) -> Result<()> {
-        self.mark_gd_runs("UPDATE gd_runs SET noclip = ?2 WHERE clip_id = ?1", clip_ids, on)
+        self.mark_gd_runs(
+            &[
+                "UPDATE gd_runs SET noclip = ?2 WHERE clip_id = ?1",
+                "UPDATE gd_plays SET noclip = ?2 WHERE start_ms IN (SELECT play_ms FROM gd_runs WHERE clip_id = ?1)",
+            ],
+            clip_ids,
+            on,
+        )
     }
 
     /// The same for practice. The player's choice wins over what the mod said.
     pub fn set_gd_practice(&self, clip_ids: &[i64], on: bool) -> Result<()> {
-        self.mark_gd_runs("UPDATE gd_runs SET hand_practice = ?2 WHERE clip_id = ?1", clip_ids, on)
+        self.mark_gd_runs(
+            &[
+                "UPDATE gd_runs SET hand_practice = ?2 WHERE clip_id = ?1",
+                "UPDATE gd_plays SET practice = ?2 WHERE start_ms IN (SELECT play_ms FROM gd_runs WHERE clip_id = ?1)",
+            ],
+            clip_ids,
+            on,
+        )
     }
 
-    fn mark_gd_runs(&self, update: &str, clip_ids: &[i64], on: bool) -> Result<()> {
+    /// A mark is made on the clip and on its recorded run, so it holds after the
+    /// clip is deleted.
+    fn mark_gd_runs(&self, updates: &[&str], clip_ids: &[i64], on: bool) -> Result<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         for &clip in clip_ids {
-            tx.execute(update, params![clip, on])?;
+            for update in updates {
+                tx.execute(update, params![clip, on])?;
+            }
         }
         tx.commit()?;
         Ok(())
