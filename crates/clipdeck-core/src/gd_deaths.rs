@@ -78,7 +78,7 @@ impl Library {
         let (mut other, mut other_week) = (vec![0; CLEARED], vec![0; CLEARED]);
         let sources = self.gd_sources(&[level_id], save)?;
         let conn = self.conn();
-        let logged_from: i64 = conn.query_row("SELECT COALESCE(MIN(start_ms), ?1) FROM gd_plays", [i64::MAX], |r| r.get(0))?;
+        let logged_from: i64 = conn.query_row("SELECT COALESCE(MIN(start_ms), ?1) FROM gd_plays WHERE NOT kept", [i64::MAX], |r| r.get(0))?;
         // Death Tracker counts a platformer's checkpoints, not percentages.
         let platformer: bool = conn.query_row(
             "SELECT EXISTS (SELECT 1 FROM gd_levels WHERE level_id = ?1 AND level_length = ?2)",
@@ -101,7 +101,7 @@ impl Library {
                 "SELECT IIF(result = 'completed', {CLEARED}, end_percent) AS at, start_pos = 0 AND start_percent = 0,
                         COUNT(*), SUM(end_ms > ?3), SUM(end_ms > ?4)
                  FROM gd_plays
-                 WHERE source_id = ?1 AND (?1 > 0 OR name = ?2) AND practice = 0
+                 WHERE source_id = ?1 AND (?1 > 0 OR name = ?2) AND practice = 0 AND NOT kept
                    AND noclip IS 0 AND length != {PLATFORMER}
                    AND (result = 'completed' OR (result = 'died' AND end_percent BETWEEN 0 AND 99))
                  GROUP BY 1, 2"

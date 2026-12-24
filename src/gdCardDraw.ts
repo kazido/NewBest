@@ -339,17 +339,18 @@ const gameFont = (size: number) => `400 ${size}px Pusab, ${FAMILY}, Arial, sans-
 const OFF_WHITE = "#f4f2ef";
 const BLACK = (alpha: number) => `rgba(10,10,11,${alpha})`;
 
-/** One line in the game's font, shrunk to `max`, its ink starting exactly at x.
- *  `gold` shades it like the game's golden lettering. */
-function gameText(ctx: Ctx, value: string, x: number, y: number, size: number, { color = OFF_WHITE, max = Infinity, gold = false } = {}) {
+/** One line of the beaten card, shrunk to `max`, its ink starting exactly at x.
+ *  `face` is its font, the game's unless given. `gold` shades it like the
+ *  game's golden lettering. */
+function inkText(ctx: Ctx, value: string, x: number, y: number, size: number, { color = OFF_WHITE, max = Infinity, gold = false, face = gameFont } = {}) {
   ctx.save();
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
   let at = size;
   const measure = () => {
-    ctx.font = gameFont(at);
-    // The font's own space is very wide.
-    ctx.wordSpacing = `${-0.2 * at}px`;
+    ctx.font = face(at);
+    // The game font's own space is very wide.
+    ctx.wordSpacing = face === gameFont ? `${-0.2 * at}px` : "0px";
     return ctx.measureText(value);
   };
   let m = measure();
@@ -410,36 +411,50 @@ export function drawBeaten(ctx: Ctx, data: BeatenData) {
   const cap = ctx.measureText("H").actualBoundingBoxAscent;
   ctx.restore();
   const top = left + cap;
-  gameText(ctx, data.levelName, left, top, size, { max: 660 });
-  if (data.creator) gameText(ctx, `by ${data.creator}`, left, top + 52, 30, { color: "#a5a5aa", max: 600 });
-  gameText(ctx, "100%", left, top + 146, 88, { gold: true });
+  inkText(ctx, data.levelName, left, top, size, { max: 660 });
+  if (data.creator) inkText(ctx, `by ${data.creator}`, left, top + 52, 30, { color: "#a5a5aa", max: 600, face: font });
+  inkText(ctx, "100%", left, top + 146, 88, { gold: true });
   let took = data.attempts > 0 ? `${number(data.attempts)} ${data.attempts === 1 ? "attempt" : "attempts"}` : "";
   if (data.playedMs > 0) took += `${took ? "   " : ""}${formatPlaytime(data.playedMs)}`;
-  if (took) gameText(ctx, took, left, top + 204, 32, { color: "#a5a5aa", max: 600 });
+  if (took) inkText(ctx, took, left, top + 204, 32, { color: "#a5a5aa", max: 600, face: font });
 
   const base = 611;
   let x = left;
   let middle = base - 12;
   if (data.name) {
-    const who = gameText(ctx, data.name, left, base, 34, { max: 400 });
+    const who = inkText(ctx, data.name, left, base, 34, { max: 400 });
     x += who.width + 24;
     middle = base - who.ascent / 2;
   }
   iconRow(ctx, data.icons, x, middle, 34, 460, 11);
 
-  // The mark alone, on a triangle that covers the far corner.
-  const corner = 150;
-  ctx.beginPath();
-  ctx.moveTo(WIDTH, HEIGHT - corner);
-  ctx.lineTo(WIDTH, HEIGHT);
-  ctx.lineTo(WIDTH - corner, HEIGHT);
-  ctx.closePath();
-  ctx.fillStyle = "#19191c";
-  ctx.fill();
+  cornerMark(ctx, WIDTH - left - 40, base - 40, 43);
+}
+
+/** The mark alone over the picture: black where all of it behind is bright,
+ *  else white, with a faint soft shade if parts of it are bright. */
+function cornerMark(ctx: Ctx, x: number, y: number, size: number) {
+  const pixels = ctx.getImageData(x, y, size, size).data;
+  const light: number[] = [];
+  const linear = (v: number) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+  for (let i = 0; i < pixels.length; i += 4) light.push(0.2126 * linear(pixels[i]) + 0.7152 * linear(pixels[i + 1]) + 0.0722 * linear(pixels[i + 2]));
+  light.sort((a, b) => a - b);
+  const at = (part: number) => light[Math.floor(part * (light.length - 1))];
+  // 0.18 is where black and white stand out equally well.
+  const black = at(0.1) > 0.18;
+  if (!black && at(0.9) > 0.18) {
+    const middle = size / 2;
+    const shade = ctx.createRadialGradient(x + middle, y + middle, 0, x + middle, y + middle, size * 1.6);
+    shade.addColorStop(0, BLACK(0.5));
+    shade.addColorStop(0.45, BLACK(0.32));
+    shade.addColorStop(1, BLACK(0));
+    ctx.fillStyle = shade;
+    ctx.fillRect(x - size * 1.2, y - size * 1.2, size * 3.4, size * 3.4);
+  }
   ctx.save();
-  ctx.translate(WIDTH - 64, HEIGHT - 66);
-  ctx.scale(40 / 240, 40 / 240);
-  ctx.fillStyle = OFF_WHITE;
+  ctx.translate(x, y);
+  ctx.scale(size / 240, size / 240);
+  ctx.fillStyle = black ? BLACK(1) : OFF_WHITE;
   ctx.fill(new Path2D(MARK_N));
   ctx.fill(new Path2D(MARK_TIP));
   ctx.restore();

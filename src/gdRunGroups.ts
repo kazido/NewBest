@@ -4,19 +4,20 @@ import { formatRoughDate, roughDateEndMs, roughDateMs } from "./format";
 
 import type { Clip, GdPlay, GdPlays } from "./api";
 
-/** A card of a section: a clip, or a recorded run without one. */
-export type RunItem = { clip: Clip; play?: undefined } | { clip?: undefined; play: GdPlay };
-
 export interface RunGroup {
   title: string;
-  /** Every card of the section, in the order shown when it is open. */
-  all: RunItem[];
+  /** Every clip of the section, in the order shown when it is open. */
+  all: Clip[];
   /** What shows while it is closed. */
-  best: RunItem[];
+  best: Clip[];
+  /** The runs without a clip worth naming, listed under the clips. */
+  plays: GdPlay[];
 }
 
 interface Run {
-  item: RunItem;
+  /** The clip of it, or the recorded run without one. */
+  clip?: Clip;
+  play?: GdPlay;
   atMs: number;
   /** Null when the run began at a start position that was not recorded. */
   from: number | null;
@@ -33,21 +34,21 @@ function readRun(clip: Clip): Run | null {
   if (!run || to === null) return null;
   const from = run.startPercent ?? (run.startPos ? null : 0);
   const whole = from === 0 && !run.startPos && !run.practice && !run.noclip;
-  return { item: { clip }, atMs: clip.createdAtMs, from, to, practice: run.practice, noclip: run.noclip, whole };
+  return { clip, atMs: clip.createdAtMs, from, to, practice: run.practice, noclip: run.noclip, whole };
 }
 
 function playRun(play: GdPlay): Run {
   const whole = play.from === 0 && !play.startPos;
-  return { item: { play }, atMs: play.atMs, from: play.from, to: play.to, practice: false, noclip: false, whole };
+  return { play, atMs: play.atMs, from: play.from, to: play.to, practice: false, noclip: false, whole };
 }
 
 const newestFirst = (a: Run, b: Run) => b.atMs - a.atMs;
-const clipFirst = (a: Run, b: Run) => Number(!a.item.clip) - Number(!b.item.clip);
+const clipFirst = (a: Run, b: Run) => Number(!a.clip) - Number(!b.clip);
 const furthestFirst = (a: Run, b: Run) => b.to - a.to || (a.from ?? 101) - (b.from ?? 101) || clipFirst(a, b) || newestFirst(a, b);
-const itemsOf = (runs: Run[]) => runs.map((r) => r.item);
-const clipsOf = (runs: Run[]) => runs.flatMap((r) => r.item.clip ?? []);
+const clipsOf = (runs: Run[]) => runs.flatMap((r) => r.clip ?? []);
+const playsOf = (runs: Run[]) => runs.flatMap((r) => r.play ?? []);
 
-/** The runs without a clip worth a card: the new bests from 0, the furthest from
+/** The runs without a clip worth naming: the new bests from 0, the furthest from
  *  0 if no clip got as far, and the furthest from each start. None that a clip
  *  shows already. */
 function quietRuns(plays: GdPlays | null, clipped: Run[]): Run[] {
@@ -66,23 +67,26 @@ export const OPENED = "Start positions and practice";
 
 export function groupRuns(clips: Clip[], plays: GdPlays | null = null): RunGroup[] {
   const read = clips.map((clip) => ({ clip, run: readRun(clip) }));
-  const clipped = read.flatMap((c) => (c.run ? [c.run] : []));
-  const quiet = quietRuns(plays, clipped);
-  const runs = [...clipped, ...quiet].sort(furthestFirst);
-  const other = read.filter((c) => !c.run).map((c): RunItem => ({ clip: c.clip }));
-  const progress = itemsOf(runs.filter((r) => r.whole));
-  const partial = runs.filter((r) => !r.whole && !r.noclip);
-  const widest = widestRanges(partial);
-  // Open, every clip shows, but still only the best of the runs without one.
-  const opened = partial.filter((r) => r.item.clip || widest.includes(r));
-  const noclip = itemsOf(runs.filter((r) => r.noclip));
-  const inFull = (title: string, all: RunItem[]): RunGroup => ({ title, all, best: all });
+  const clipped = read.flatMap((c) => (c.run ? [c.run] : [])).sort(furthestFirst);
+  const quiet = quietRuns(plays, clipped).sort(furthestFirst);
+  const other = read.filter((c) => !c.run).map((c) => c.clip);
+  const whole = (runs: Run[]) => runs.filter((r) => r.whole);
+  const partial = (runs: Run[]) => runs.filter((r) => !r.whole && !r.noclip);
+  const progress = clipsOf(whole(clipped));
+  const noclip = clipsOf(clipped.filter((r) => r.noclip));
+  const inFull = (title: string, all: Clip[]): RunGroup => ({ title, all, best: all, plays: [] });
   return [
-    { title: PROGRESS, all: progress, best: progress.slice(0, 1) },
-    { title: OPENED, all: itemsOf(opened), best: itemsOf(widest) },
+    { title: PROGRESS, all: progress, best: progress.slice(0, 1), plays: playsOf(whole(quiet)) },
+    {
+      title: OPENED,
+      all: clipsOf(partial(clipped)),
+      best: clipsOf(widestRanges(partial(clipped))),
+      // Only the best of the runs without a clip.
+      plays: playsOf(widestRanges(partial([...clipped, ...quiet]))),
+    },
     inFull("Noclip", noclip),
     inFull(clipped.length > 0 ? "Other clips" : "Clips", other),
-  ].filter((g) => g.all.length > 0);
+  ].filter((g) => g.all.length > 0 || g.plays.length > 0);
 }
 
 /** The runs whose range does not fit inside another's. A practice run never
@@ -120,7 +124,7 @@ export function progressTimeline(clips: Clip[], beatenDate: string | null = null
   for (const run of runs.sort((a, b) => a.atMs - b.atMs || clipFirst(a, b))) {
     if (run.to <= best) continue;
     best = run.to;
-    steps.push({ clip: run.item.clip, ms: run.atMs, percent: run.to });
+    steps.push({ clip: run.clip, ms: run.atMs, percent: run.to });
   }
   if (!beatenDate) return steps;
   // The 100% goes on the day given, and nothing after it was a new best.

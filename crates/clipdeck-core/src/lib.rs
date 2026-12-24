@@ -11,6 +11,7 @@ pub mod games;
 pub mod gd;
 pub mod gd_autoclip;
 pub mod gd_card;
+pub mod gd_cleanup;
 pub mod gd_curve;
 pub mod gd_deaths;
 pub mod gd_faces;
@@ -37,6 +38,8 @@ pub mod obs;
 pub mod obs_mark;
 pub mod own_obs;
 pub mod recording;
+#[cfg(windows)]
+pub mod recycle;
 pub mod obs_setup;
 pub mod organize;
 pub mod scan;

@@ -86,3 +86,17 @@
   .cleanup-actions { padding: 6px 16px; }
   .cleanup-actions .big { padding: 8px 0; }
 }
+
+/* A beaten level's cleanup list (GdCleanup.tsx) */
+.gd-cleanup { display: flex; flex-direction: column; gap: 10px; max-height: 85vh; }
+.gd-cleanup h2, .gd-cleanup p { margin: 0; }
+.gd-cleanup-list { overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.gd-cleanup-list li { display: grid; grid-template-columns: auto 96px 1fr auto auto; align-items: center; gap: 12px; padding: 6px 2px; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.gd-cleanup-list li:first-child { border-top: 0; }
+.gd-cleanup-thumb { padding: 0; width: 96px; aspect-ratio: 16 / 9; overflow: hidden; background: #000; }
+.gd-cleanup-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.gd-cleanup-what { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.gd-cleanup-star { background: none; border-color: transparent; font-size: 16px; color: var(--muted); }
+.gd-cleanup-star[aria-pressed="true"] { color: inherit; }
+.gd-cleanup .modal-actions { margin-top: 0; justify-content: flex-end; align-items: center; }
+.gd-cleanup .modal-actions > span { margin-right: auto; }

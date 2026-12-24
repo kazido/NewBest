@@ -302,6 +302,10 @@ const MIGRATIONS: &[&str] = &[
         at_ms     INTEGER NOT NULL,
         state     TEXT NOT NULL
     );",
+    // 35: a level's cleanup (see gd_cleanup.rs). Runs it added for clips the
+    // mod never logged are `kept`, and a cleaned level stays listed.
+    "ALTER TABLE gd_plays ADD COLUMN kept INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE gd_levels ADD COLUMN cleaned INTEGER NOT NULL DEFAULT 0;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
