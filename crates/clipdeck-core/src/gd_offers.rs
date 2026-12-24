@@ -81,7 +81,9 @@ impl Library {
                     SUM(p.start_pos) * 2 > COUNT(*)
              FROM gd_seen s JOIN gd_plays p ON p.source_id = s.level_id
              WHERE s.answer IS NULL AND NOT EXISTS (SELECT 1 FROM gd_aliases a WHERE a.source_id = s.level_id)
-               AND NOT EXISTS (SELECT 1 FROM gd_levels l WHERE l.level_id = s.level_id AND l.removed)
+               AND NOT EXISTS (SELECT 1 FROM gd_levels l WHERE l.removed AND (l.level_id = s.level_id
+                   -- or taken off while it was known by name only
+                   OR l.level_id < 0 AND l.creator = '' AND l.level_name = s.level_name COLLATE NOCASE))
              GROUP BY s.level_id
              ORDER BY MAX(p.end_ms) DESC"
         ))?;

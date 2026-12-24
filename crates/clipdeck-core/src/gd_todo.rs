@@ -115,7 +115,10 @@ impl Library {
             return Err(refuse("Only a confirmed level can be listed."));
         }
         if beaten_in_game.contains(&level.level_id)
-            || self.gd_overview()?.levels.iter().any(|l| l.level.level_id == level.level_id && l.beaten()) {
+            || {
+                let overview = self.gd_overview()?;
+                overview.levels.iter().chain(&overview.others).any(|l| l.level.level_id == level.level_id && l.beaten())
+            } {
             return Err(refuse("Already completed."));
         }
         let mut conn = self.conn();

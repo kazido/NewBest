@@ -82,6 +82,15 @@ impl Library {
         if !again && !known.is_some_and(|l| l.beaten()) {
             self.set_gd_progress(&level, 100, Some(win.end_ms))?;
         }
+        // Off the list, it has no row to celebrate on.
+        let removed: bool = self.conn().query_row(
+            "SELECT EXISTS(SELECT 1 FROM gd_levels WHERE level_id = ?1 AND removed)",
+            [level.level_id],
+            |row| row.get(0),
+        )?;
+        if removed {
+            return Ok(());
+        }
         let _saving = SAVING.lock().unwrap();
         let mut wins = self.saved_wins()?;
         if wins.iter().all(|w| w.level_id != level.level_id) {

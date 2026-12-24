@@ -864,6 +864,10 @@ impl Library {
                 summary.beaten_date = crate::gd_plays::local_day(&conn, ms)?;
             }
         }
+        // Off the list is not "In progress": its page offers to add it again.
+        for (_, _, removed, summary) in &mut rows {
+            summary.working &= !*removed;
+        }
         let mut todo: Vec<_> = rows.iter().filter(|(at, .., l)| at.is_some() && !l.beaten()).collect();
         todo.sort_by_key(|(at, ..)| *at);
         let todo = todo.into_iter().map(|(.., l)| l.clone()).collect();

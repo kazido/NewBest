@@ -75,6 +75,8 @@ impl Library {
         let mut beaten: Vec<GdLevel> = overview
             .levels
             .iter()
+            // Taking a level off the list doesn't undo beating it.
+            .chain(&overview.others)
             .filter(|s| s.beaten())
             .map(|s| GdLevel {
                 level_id: s.level.level_id,
