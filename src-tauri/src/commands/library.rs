@@ -320,7 +320,7 @@ fn clean_up(library: &clipdeck_core::library::Library, id: i64) -> clipdeck_core
     #[cfg(windows)]
     clipdeck_core::recycle::check_room(path).map_err(kept)?;
     move_to_bin(path)?;
-    library.forget_cleaned_clip(id)?;
+    library.delete(id)?;
     if let Some(thumb) = &clip.thumb_path {
         let _ = std::fs::remove_file(thumb);
     }

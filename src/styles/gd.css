@@ -75,8 +75,8 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 .gd-tool .filter-count { margin: 0; }
 .gd-row {
   position: relative; isolation: isolate; overflow: hidden;
-  display: grid; grid-template-columns: 52px 42px minmax(0, 1fr) auto; align-items: center; gap: 12px;
-  padding: 6px 14px 6px 8px; text-align: left; border-color: transparent; background: var(--panel-2);
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 6px 14px; text-align: left; border-color: transparent; background: var(--panel-2);
 }
 .gd-row:hover:not(:disabled) { background: var(--panel-2); border-color: transparent; }
 .gd-row:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: -2px; }
@@ -96,11 +96,10 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
   background: linear-gradient(to right, rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.5) 16%, rgb(0 0 0 / 0.35) 40%, transparent 62%);
 }
 .gd-row:has(.gd-row-picture) .gd-row-sub { color: color-mix(in srgb, var(--text) 82%, transparent); }
-.gd-row-rank, .gd-row-text { text-shadow: 0 1px 2px #000, 0 0 6px rgb(0 0 0 / 0.9); }
-.gd-row-rank { font-family: var(--font-heading); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-.gd-row-face { display: flex; justify-content: center; overflow: hidden; }
-.gd-row-face .gd-face { height: 34px; }
-.gd-row-face > span { font-size: 10px; line-height: 1.15; text-align: center; }
+.gd-row-lead, .gd-row-text { text-shadow: 0 1px 2px #000, 0 0 6px rgb(0 0 0 / 0.9); }
+.gd-row-lead { display: flex; align-items: center; overflow: hidden; font-family: var(--font-heading); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gd-row-lead .gd-face { height: 34px; }
+.gd-row-lead > span { font-size: 10px; line-height: 1.15; text-align: center; }
 .gd-row-text { display: grid; gap: 1px; min-width: 0; }
 .gd-row-end { display: grid; justify-items: end; width: 100px; }
 .gd-row-name { display: flex; align-items: center; gap: 6px; font-family: var(--font-heading); font-size: 16px; font-weight: 600; white-space: nowrap; }
