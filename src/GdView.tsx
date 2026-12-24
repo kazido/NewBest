@@ -53,6 +53,7 @@ import { GdLevelList } from "./GdLevelList";
 import { GdLevelMenu } from "./GdLevelMenu";
 import type { MenuItem, MenuSwitch } from "./ContextMenu";
 import { VideoEditor } from "./VideoEditor";
+import { ThumbnailDialog } from "./ThumbnailDialog";
 import { GdSection } from "./GdSection";
 import { GdEnjoyment, GdThoughts, GdYoutubeButton, GdYoutubeDialog } from "./GdLevelExtras";
 import { GdLevelSearch } from "./GdLevelSearch";
@@ -114,7 +115,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const [accent, setAccent] = useState<{ page: number; color: Color | null } | null>(null);
   // The dialog open: adding a level (listed, or to the wishlist), or one about the level
   // on the page.
-  const [entering, setEntering] = useState<"add" | "progress" | "todo" | "date" | "video" | "join" | "youtube" | "attempts" | null>(null);
+  const [entering, setEntering] = useState<"add" | "progress" | "todo" | "date" | "video" | "join" | "youtube" | "attempts" | "thumbnail" | null>(null);
 
   // The known levels offered when adding one to the wishlist.
   const [choices, setChoices] = useState<GdLevel[]>([]);
@@ -478,6 +479,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     }
     if (clips && clips.length > 0) {
       actions.push({ label: "Make level video…", onClick: () => setEntering("join") });
+      actions.push({ label: "Make thumbnail…", onClick: () => setEntering("thumbnail") });
       actions.push({ label: "Change level…", divider: true, onClick: () => selectionTools.setToLevel(clips) });
     }
   }
@@ -592,6 +594,9 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
       )}
       {level && entering === "join" && (
         <VideoEditor key={`join-${page}`} levelId={Number(page)} clips={clips ?? []} levelName={level.level.name} onClose={() => setEntering(null)} />
+      )}
+      {level && entering === "thumbnail" && !!clips?.length && (
+        <ThumbnailDialog key={`thumbnail-${page}`} clips={clips} levelName={level.level.name} onClose={() => setEntering(null)} />
       )}
       {level && entering === "youtube" && (
         <GdYoutubeDialog
