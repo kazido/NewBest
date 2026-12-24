@@ -5,8 +5,8 @@
 
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { gdWins, gdWinSeen, onGdChanged, type GdWin } from "./api";
-import { TAB_NAMES } from "./gdLevelSort";
+import { gdOverview, gdWins, gdWinSeen, onGdChanged, type GdWin } from "./api";
+import { isBeaten, TAB_NAMES } from "./gdLevelSort";
 import { addFreshWins, blockInput, onReplay, setStage } from "./gdWins";
 import { playWinPart } from "./uiSounds";
 
@@ -18,7 +18,7 @@ const SWING = "cubic-bezier(0.55, 0, 0.18, 1)";
 const LIMIT_MS = 12_000;
 const SPARKS = 18;
 /** Screens with work that leaving would lose. */
-const BUSY = "dialog[open], .trim-panel, .cleanup, [data-busy]";
+export const BUSY = "dialog[open], .trim-panel, .cleanup, [data-busy]";
 
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
 
@@ -319,7 +319,7 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
     function check(delay = 400) {
       clearTimeout(pending);
       pending = window.setTimeout(async () => {
-        const wins = (await gdWins().catch(() => [])).filter((w) => !missed.has(w.levelId));
+        const wins = await listed((await gdWins().catch(() => [])).filter((w) => !missed.has(w.levelId)));
         if (running || wins.length === 0) return;
         // Held as soon as they are known, so the list never shows them beaten first.
         setStage(null, unbeaten(wins));
@@ -364,6 +364,19 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
     </div>,
     document.body,
   );
+}
+
+/** Without rebeats of levels the library doesn't list as completed (beaten
+ *  in the game long ago): there is no row to go to, so they are dropped. */
+async function listed(wins: GdWin[]) {
+  if (!wins.some((w) => w.again)) return wins;
+  const overview = await gdOverview().catch(() => null);
+  // Can't tell now: left for next time.
+  if (!overview) return wins.filter((w) => !w.again);
+  const completed = new Set(overview.levels.filter(isBeaten).map((l) => l.level.levelId));
+  const unlisted = wins.filter((w) => w.again && !completed.has(w.levelId));
+  await Promise.all(unlisted.map((w) => gdWinSeen(w.levelId).catch(() => {})));
+  return wins.filter((w) => !unlisted.includes(w));
 }
 
 function without(map: Map<number, number>, key: number) {

@@ -39,7 +39,7 @@ pub fn start(app: &AppHandle) {
         // popup. Without it, this is the first we hear of the clip.
         if let LiveEvent::Added { id, path, .. } = &event {
             crate::gd::on_clip_added(&emitter, *id);
-            if !crate::obs::is_connected(&emitter) {
+            if !crate::obs::is_connected(&emitter) && !crate::gd::is_autoclip(std::path::Path::new(path)) {
                 let name = std::path::Path::new(path)
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())

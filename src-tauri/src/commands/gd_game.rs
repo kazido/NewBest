@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use clipdeck_core::gd_autoclip::Autoclip;
 use clipdeck_core::gd_ingame::{write_whole, CARD_DIR};
 use clipdeck_core::media::share::copy_file_to_clipboard;
 use serde::Serialize;
@@ -63,6 +64,28 @@ pub async fn gd_equip_kit(state: State<'_, AppState>, level_id: i64) -> CommandR
     }
     crate::gd::equip(kit);
     Ok(())
+}
+
+/// The autoclip choices; None without the mod, which is what reports runs.
+#[tauri::command]
+pub async fn gd_autoclip(state: State<'_, AppState>) -> CommandResult<Option<Autoclip>> {
+    if !clipdeck_core::gd::log_path().is_some_and(|log| log.exists()) {
+        return Ok(None);
+    }
+    let library = state.library.clone();
+    blocking(move || library.gd_autoclip().map(Some)).await
+}
+
+#[tauri::command]
+pub async fn set_gd_autoclip(state: State<'_, AppState>, choices: Autoclip) -> CommandResult<Autoclip> {
+    let library = state.library.clone();
+    blocking(move || library.set_gd_autoclip(&choices)).await
+}
+
+/// What went wrong with an autoclip, if not told yet.
+#[tauri::command]
+pub fn gd_autoclip_note() -> Option<String> {
+    crate::gd::take_autoclip_note()
 }
 
 /// A card asked for in game couldn't be drawn.

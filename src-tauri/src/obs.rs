@@ -120,7 +120,9 @@ pub fn connect(app: &AppHandle) {
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                toast::show(&emitter, Kind::Good, SoundEvent::Saved, "Clip saved", &name);
+                if !crate::gd::is_autoclip(std::path::Path::new(&path)) {
+                    toast::show(&emitter, Kind::Good, SoundEvent::Saved, "Clip saved", &name);
+                }
                 emitter.emit("replay-saved", ReplaySaved { path })
             }
             ObsEvent::Problem { message } => emitter.emit("obs-problem", message),

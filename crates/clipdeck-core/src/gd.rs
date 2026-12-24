@@ -71,9 +71,21 @@ pub struct Capture {
     /// (ms since `start_ms`, percent), about four a second.
     #[serde(default)]
     pub samples: Vec<(i64, f64)>,
+    /// Saved by itself, not by the Capture button.
+    #[serde(skip)]
+    pub auto: bool,
 }
 
 impl Capture {
+    /// Whether a clip of this shows everything `run` would. One captured in the
+    /// middle of a run doesn't show how it went on to end.
+    pub fn shows_all_of(&self, run: &Capture) -> bool {
+        let stopped_short = self.result == "in_progress" && (run.result == "died" || run.result == "completed");
+        self.start_ms == run.start_ms
+            && crate::gd_autoclip::reached(self) >= crate::gd_autoclip::reached(run)
+            && !stopped_short
+    }
+
     /// The run as players say it: "100%" for a completion, "34-87%" for a run
     /// from a start position, "49%" otherwise.
     pub fn run_label(&self) -> String {
@@ -235,6 +247,8 @@ enum LogLine {
     Card(CardRequest),
     LevelEnter(LevelLine),
     LevelExit,
+    /// The mod's button on a level's page: show that level.
+    Open(LevelLine),
     #[serde(other)]
     Other,
 }
@@ -251,13 +265,25 @@ pub struct LogTail {
     current_level: Option<GdLevel>,
     /// Cards asked for and not handed out yet.
     cards: Vec<CardRequest>,
+    /// Finished attempts not handed out yet.
+    attempts: Vec<Capture>,
+    /// A level asked to be shown, and not handed out yet.
+    opened: Option<GdLevel>,
 }
 
 impl LogTail {
     pub fn new(path: PathBuf) -> Self {
         let len = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         let start = len.saturating_sub(STARTUP_READ_BYTES);
-        let mut tail = Self { path, offset: start, partial: Vec::new(), current_level: None, cards: Vec::new() };
+        let mut tail = Self {
+            path,
+            offset: start,
+            partial: Vec::new(),
+            current_level: None,
+            cards: Vec::new(),
+            attempts: Vec::new(),
+            opened: None,
+        };
         let mut lines = tail.read_new_lines();
         if start > 0 && !lines.is_empty() {
             lines.remove(0); // probably cut in the middle
@@ -266,6 +292,7 @@ impl LogTail {
             tail.apply(line); // old captures are dropped
         }
         tail.cards.clear(); // and old card requests
+        tail.opened = None;
         tail
     }
 
@@ -277,6 +304,16 @@ impl LogTail {
     /// Cards asked for in the lines `poll` has read.
     pub fn take_cards(&mut self) -> Vec<CardRequest> {
         std::mem::take(&mut self.cards)
+    }
+
+    /// Attempts finished in the lines `poll` has read.
+    pub fn take_attempts(&mut self) -> Vec<Capture> {
+        std::mem::take(&mut self.attempts)
+    }
+
+    /// The level the game asked to have shown, in the lines `poll` has read.
+    pub fn take_opened(&mut self) -> Option<GdLevel> {
+        self.opened.take()
     }
 
     /// New captures since the last call.
@@ -291,6 +328,8 @@ impl LogTail {
                 if let Some(l) = level {
                     self.current_level = Some(l.into());
                 }
+                // An attempt's line says what a capture of it would.
+                self.attempts.extend(serde_json::from_str::<Capture>(line));
                 None
             }
             LogLine::Capture(capture) => Some(capture),
@@ -304,6 +343,10 @@ impl LogTail {
             }
             LogLine::LevelExit => {
                 self.current_level = None;
+                None
+            }
+            LogLine::Open(l) => {
+                self.opened = Some(l.into());
                 None
             }
             LogLine::Other => None,
@@ -360,10 +403,30 @@ const FILE_WITHIN_MS: i64 = 10_000;
 const CLOCK_SLACK_MS: i64 = 100;
 /// How long a request is kept: longer than the folder watcher keeps trying a file.
 const FORGET_AFTER_MS: i64 = 180_000;
+/// How long a request is expected to still be on its way to a linked clip.
+const UNDER_WAY_MS: i64 = 30_000;
+/// After this long with no file, a save isn't coming.
+const LOST_AFTER_MS: i64 = 60_000;
 
-/// Captures whose replay OBS was asked to save, waiting for the file.
+/// One replay asked of OBS for a run.
+struct Pending {
+    capture: Capture,
+    asked_at_ms: i64,
+    /// Its file has come.
+    claimed: bool,
+    /// Already told that it never did.
+    reported: bool,
+}
+
+/// Whether a replay file made then can be the one asked for then.
+fn answers(file_created_ms: i64, asked_at_ms: i64) -> bool {
+    (-CLOCK_SLACK_MS..=FILE_WITHIN_MS).contains(&(file_created_ms - asked_at_ms))
+}
+
+/// Captures whose replay OBS was asked to save. Kept for a while after the file
+/// comes, until the clip is linked to its run.
 #[derive(Default)]
-pub struct PendingSaves(Vec<(Capture, i64)>);
+pub struct PendingSaves(Vec<Pending>);
 
 impl PendingSaves {
     pub const fn new() -> Self {
@@ -371,8 +434,35 @@ impl PendingSaves {
     }
 
     pub fn push(&mut self, capture: Capture, asked_at_ms: i64) {
-        self.0.retain(|&(_, earlier)| asked_at_ms - earlier < FORGET_AFTER_MS);
-        self.0.push((capture, asked_at_ms));
+        self.0.retain(|p| asked_at_ms - p.asked_at_ms < FORGET_AFTER_MS);
+        self.0.push(Pending { capture, asked_at_ms, claimed: false, reported: false });
+    }
+
+    /// Whether a save is still waiting for its file.
+    pub fn busy(&self, now_ms: i64) -> bool {
+        self.0.iter().any(|p| !p.claimed && now_ms - p.asked_at_ms < UNDER_WAY_MS)
+    }
+
+    /// Whether a save just asked for shows all of this run already.
+    pub fn covers(&self, run: &Capture, now_ms: i64) -> bool {
+        self.0.iter().any(|p| p.capture.shows_all_of(run) && now_ms - p.asked_at_ms < UNDER_WAY_MS)
+    }
+
+    /// Whether this file is the replay of a clip nobody pressed anything for.
+    pub fn is_autoclip(&self, file_created_ms: i64) -> bool {
+        self.0.iter().any(|p| p.capture.auto && answers(file_created_ms, p.asked_at_ms))
+    }
+
+    /// Autoclips whose file never came, each told once.
+    pub fn take_lost(&mut self, now_ms: i64) -> Vec<Capture> {
+        let lost = self.0.iter_mut().filter(|p| {
+            p.capture.auto && !p.claimed && !p.reported && now_ms - p.asked_at_ms >= LOST_AFTER_MS
+        });
+        lost.map(|p| {
+            p.reported = true;
+            p.capture.clone()
+        })
+        .collect()
     }
 
     /// The capture a new clip was saved for, with when OBS was asked. Goes by
@@ -380,10 +470,9 @@ impl PendingSaves {
     /// request (Alt+S) is never taken for it, however late it shows up.
     /// Clips can arrive out of order, so other requests are left waiting.
     pub fn claim(&mut self, file_created_ms: i64) -> Option<(Capture, i64)> {
-        let index = self.0.iter().rposition(|&(_, asked_at_ms)| {
-            (-CLOCK_SLACK_MS..=FILE_WITHIN_MS).contains(&(file_created_ms - asked_at_ms))
-        })?;
-        Some(self.0.remove(index))
+        let found = self.0.iter_mut().rev().find(|p| !p.claimed && answers(file_created_ms, p.asked_at_ms))?;
+        found.claimed = true;
+        Some((found.capture.clone(), found.asked_at_ms))
     }
 }
 
@@ -509,5 +598,52 @@ mod tests {
         assert_eq!(got.len(), 1);
         assert_eq!((got[0].start_ms, got[0].end_ms), (5, 6));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_save_covers_its_run_until_its_clip_can_be_linked() {
+        let mut pending = PendingSaves::new();
+        let run = Capture { end_percent: 70, ..capture(1_000, 2_000) };
+        pending.push(run.clone(), 10_000);
+        assert!(pending.busy(10_100) && pending.covers(&run, 10_100));
+        assert!(!pending.covers(&Capture { end_percent: 90, ..run.clone() }, 10_100), "played on since");
+        assert!(pending.claim(10_200).is_some());
+        assert!(pending.claim(10_200).is_none(), "one file per save");
+        assert!(!pending.busy(10_300));
+        assert!(pending.covers(&run, 10_300), "still being cut");
+        assert!(!pending.covers(&run, 50_000));
+    }
+
+    #[test]
+    fn a_capture_from_the_middle_of_a_run_does_not_show_its_death() {
+        let at = |result: &str| Capture { end_percent: 70, result: result.into(), ..capture(1_000, 2_000) };
+        assert!(!at("in_progress").shows_all_of(&at("died")));
+        assert!(at("in_progress").shows_all_of(&at("quit")), "left where it was paused");
+        assert!(at("died").shows_all_of(&at("died")));
+    }
+
+    #[test]
+    fn a_save_with_no_file_is_told_once() {
+        let mut pending = PendingSaves::new();
+        pending.push(Capture { auto: true, ..capture(1_000, 2_000) }, 10_000);
+        assert!(pending.is_autoclip(10_500) && !pending.is_autoclip(5_000), "an Alt+S from before");
+        assert!(pending.take_lost(20_000).is_empty());
+        assert_eq!(pending.take_lost(80_000).len(), 1);
+        assert!(pending.take_lost(90_000).is_empty());
+    }
+
+    #[test]
+    fn finished_attempts_are_handed_out() {
+        let path = std::env::temp_dir().join(format!("gd-attempts-tail-{}.jsonl", std::process::id()));
+        let line = r#"{"type":"attempt","start_ms":1,"end_ms":2,"level_id":7,"end_percent":40}
+"#;
+        std::fs::write(&path, line).unwrap();
+        let mut tail = LogTail::new(path.clone());
+        // The one from just before a restart may still be worth clipping.
+        assert!(tail.poll().is_empty() && tail.take_attempts().len() == 1);
+        std::fs::write(&path, line.repeat(2)).unwrap();
+        tail.poll();
+        assert_eq!(tail.take_attempts().len(), 1);
+        std::fs::remove_file(path).unwrap();
     }
 }

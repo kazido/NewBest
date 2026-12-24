@@ -1,5 +1,5 @@
-// What New Best shows inside the game: its button and popup on level pages, this
-// session's numbers in the pause menu, the player card on your own profile, a
+// What New Best shows inside the game: its button on level pages (which opens the
+// level in New Best), this session's numbers in the pause menu, the player card on your own profile, a
 // card after beating a level, and short messages. Nothing shows while playing.
 #include "shared.hpp"
 #include <Geode/modify/EndLevelLayer.hpp>
@@ -10,7 +10,6 @@
 #include <Geode/ui/Popup.hpp>
 #include <Geode/utils/string.hpp>
 #include <fstream>
-#include <map>
 
 using namespace geode::prelude;
 
@@ -74,194 +73,6 @@ void askForCard(matjson::Value line, char const* card, bool copy) {
     line["copy"] = copy;
     appendLine(line);
 }
-
-// Pressed this session, so a popup opened again shows it before New Best has
-// caught up (or while it is closed).
-struct Mark {
-    bool on;
-    int64_t atMs;
-};
-struct Marks {
-    std::optional<Mark> wishlist, working;
-};
-std::map<int, Marks> g_marks;
-
-// Info written this long after a press has it, or has a later change.
-constexpr int64_t MARK_TAKEN_MS = 6000;
-
-// When New Best last wrote what it knows; 0 if it never has.
-int64_t savedAt() {
-    std::error_code ec;
-    auto written = std::filesystem::last_write_time(sharedDir() / "gd-levels.json", ec);
-    if (ec) return 0;
-    auto age = std::filesystem::file_time_type::clock::now() - written;
-    return nowMs() - std::chrono::duration_cast<std::chrono::milliseconds>(age).count();
-}
-
-// The popup on a level's page.
-class LevelPopup : public Popup {
-    Ref<GJGameLevel> m_level;
-    matjson::Value m_info;
-    CCMenu* m_menu = nullptr;
-    CCMenuItemSpriteExtra* m_wishButton = nullptr;
-    CCMenuItemSpriteExtra* m_workButton = nullptr;
-
-    bool beaten() {
-        return m_level->m_normalPercent.value() >= 100 || m_info["beaten"].asBool().unwrapOr(false);
-    }
-
-    void addBar(float width, float y) {
-        if (m_level->isPlatformer() && !beaten()) return;
-        auto left = (m_size.width - width) / 2.f;
-        box(m_mainLayer, {left, y}, {width, 14.f}, {0, 0, 0}, 140);
-        auto fill = [&](double from, double to) {
-            if (to <= from) return;
-            box(m_mainLayer, {left + width * float(from / 100.0), y + 2.f}, {width * float((to - from) / 100.0), 10.f},
-                {90, 220, 90}, 255);
-        };
-        auto best = std::max<int>(m_level->m_normalPercent.value(), m_info["best"].asInt().unwrapOr(0));
-        std::string caption = beaten() ? "Completed" : fmt::format("Best {}%", best);
-        auto parts = m_info["parts"].asArray();
-        if (beaten()) {
-            fill(0, 100);
-        } else if (parts && !parts.unwrap().empty()) {
-            double covered = 0;
-            for (auto const& part : parts.unwrap()) {
-                auto from = part[0].asDouble().unwrapOr(0), to = part[1].asDouble().unwrapOr(0);
-                fill(from, to);
-                covered += to - from;
-                // Where one run hands over to the next.
-                if (to < 100) box(m_mainLayer, {left + width * float(to / 100.0) - .5f, y}, {1.f, 14.f}, {255, 255, 255}, 200);
-            }
-            caption += fmt::format("  -  {:.0f}% on video", covered);
-        } else {
-            fill(0, best);
-        }
-        label(m_mainLayer, caption, {m_size.width / 2.f, y + 7.f}, .3f);
-    }
-
-    std::string runs() {
-        std::string text;
-        if (auto list = m_info["runs"].asArray()) {
-            for (auto const& run : list.unwrap()) {
-                if (!text.empty()) text += ",  ";
-                text += run.asString().unwrapOr("");
-            }
-        }
-        return text.empty() ? "No runs clipped yet" : "Best runs: " + text;
-    }
-
-    void addKit(float y) {
-        auto middle = m_size.width / 2.f;
-        if (!m_info["kit"].isObject()) {
-            if (beaten()) label(m_mainLayer, "Beat it again to save your icons", {middle, y}, .35f, "chatFont.fnt")->setScale(.6f);
-            return;
-        }
-        auto const& kit = m_info["kit"];
-        label(m_mainLayer, "Beaten with", {middle, y + 24.f}, .5f, "goldFont.fnt");
-        float x = 36.f;
-        for (auto const& kind : ICON_KINDS) {
-            if (!kit["icons"].contains(kind.name)) continue;
-            auto icon = kitIcon(kit, kind);
-            icon->setScale(.75f);
-            icon->setPosition({x, y});
-            m_mainLayer->addChild(icon);
-            x += 28.f;
-        }
-        button(m_menu, "Use this kit", {m_size.width - 52.f, y}, this, menu_selector(LevelPopup::onUseKit), "GJ_button_02.png", .5f);
-    }
-
-    bool listed(char const* key, std::optional<Mark> const& pressed) {
-        return pressed ? pressed->on : m_info[key].asBool().unwrapOr(false);
-    }
-
-    // The two list buttons, drawn again when one is pressed.
-    void addListButtons() {
-        if (m_wishButton) m_wishButton->removeFromParent();
-        if (m_workButton) m_workButton->removeFromParent();
-        m_wishButton = m_workButton = nullptr;
-        auto id = m_level->m_levelID.value();
-        // Only online levels have pages in New Best, and beaten ones are done.
-        if (id <= 0 || beaten()) return;
-        auto const& marks = g_marks[id];
-        bool wished = listed("wishlist", marks.wishlist), working = listed("working", marks.working);
-        m_wishButton = button(m_menu, wished ? "In Wishlist" : "Add to Wishlist", {m_size.width / 2.f - 72.f, 26.f}, this,
-                              menu_selector(LevelPopup::onWishlist), wished ? "GJ_button_01.png" : "GJ_button_04.png");
-        m_workButton = button(m_menu, working ? "In progress" : "Add to In progress", {m_size.width / 2.f + 72.f, 26.f}, this,
-                              menu_selector(LevelPopup::onWorking), working ? "GJ_button_01.png" : "GJ_button_04.png");
-    }
-
-    void mark(char const* list, bool on) {
-        auto line = levelLine("mark", m_level);
-        line["list"] = list;
-        line["on"] = on;
-        line["at_ms"] = nowMs();
-        appendLine(line);
-    }
-
-    void onWishlist(CCObject*) {
-        auto& marks = g_marks[m_level->m_levelID.value()];
-        marks.wishlist = Mark{!listed("wishlist", marks.wishlist), nowMs()};
-        mark("wishlist", marks.wishlist->on);
-        this->addListButtons();
-    }
-
-    void onWorking(CCObject*) {
-        auto& marks = g_marks[m_level->m_levelID.value()];
-        marks.working = Mark{!listed("working", marks.working), nowMs()};
-        mark("working", marks.working->on);
-        this->addListButtons();
-    }
-
-    void onUseKit(CCObject*) {
-        auto locked = equipKit(m_info["kit"]);
-        Notification::create(
-            locked ? fmt::format("Equipped, except {} you haven't unlocked", locked) : "Icons equipped",
-            NotificationIcon::Success)->show();
-    }
-
-    bool init(GJGameLevel* level) {
-        if (!Popup::init(360.f, 230.f)) return false;
-        m_level = level;
-        m_info = savedInfo(level->m_levelID.value());
-        auto& marks = g_marks[level->m_levelID.value()];
-        auto written = savedAt();
-        for (auto* pressed : {&marks.wishlist, &marks.working}) {
-            if (*pressed && written > (*pressed)->atMs + MARK_TAKEN_MS) pressed->reset();
-        }
-        this->setTitle(std::string(level->m_levelName));
-        m_menu = CCMenu::create();
-        m_menu->setPosition({0.f, 0.f});
-        m_mainLayer->addChild(m_menu);
-
-        auto middle = m_size.width / 2.f;
-        this->addBar(300.f, 172.f);
-        label(m_mainLayer, runs(), {middle, 156.f}, .35f, "goldFont.fnt", 320.f);
-        auto attempts = std::max<int>(level->m_attempts.value(), m_info["attempts"].asInt().unwrapOr(0));
-        auto played = std::max<int64_t>(m_info["played_ms"].asInt().unwrapOr(0), sessionFor(level).playedMs);
-        label(m_mainLayer,
-              played > 0 ? fmt::format("Attempts: {}    Time played: {}", attempts, playtime(played))
-                         : fmt::format("Attempts: {}", attempts),
-              {middle, 136.f}, .4f, "bigFont.fnt", 320.f);
-        this->addKit(80.f);
-        this->addListButtons();
-        if (clipStatus() == ClipStatus::Closed) {
-            label(m_mainLayer, "New Best is closed: this is what it last saved", {middle, 8.f}, .4f, "chatFont.fnt");
-        }
-        return true;
-    }
-
-public:
-    static LevelPopup* create(GJGameLevel* level) {
-        auto made = new LevelPopup();
-        if (made->init(level)) {
-            made->autorelease();
-            return made;
-        }
-        delete made;
-        return nullptr;
-    }
-};
 
 // The player card, from your own profile.
 class CardPopup : public Popup {
@@ -460,8 +271,7 @@ class $modify(NewBestLevelPage, LevelInfoLayer) {
         if (!LevelInfoLayer::init(level, challenge)) return false;
         auto menu = this->getChildByID("left-side-menu");
         if (!menu) return true;
-        auto top = CCLabelBMFont::create("NB", "bigFont.fnt");
-        top->setScale(.8f);
+        auto top = CCSprite::create("newbest.png"_spr);
         auto sprite = CircleButtonSprite::create(top, CircleBaseColor::Green, CircleBaseSize::Medium);
         auto made = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(NewBestLevelPage::onNewBest));
         made->setID("newbest-button"_spr);
@@ -471,7 +281,14 @@ class $modify(NewBestLevelPage, LevelInfoLayer) {
     }
 
     void onNewBest(CCObject*) {
-        if (m_level) LevelPopup::create(m_level)->show();
+        if (!m_level) return;
+        if (clipStatus() == ClipStatus::Closed) {
+            Notification::create("Open New Best to see this level", NotificationIcon::Warning)->show();
+            return;
+        }
+        // Only the program in front may hand that on, and the click was in the game.
+        AllowSetForegroundWindow(ASFW_ANY);
+        appendLine(levelLine("open", m_level));
     }
 };
 

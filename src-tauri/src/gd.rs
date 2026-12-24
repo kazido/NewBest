@@ -9,6 +9,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use clipdeck_core::gd::{self, Capture, Equip, GameMessages, LogTail, Message, PendingSaves};
+use clipdeck_core::gd_autoclip::{self, Due, Queue};
 use clipdeck_core::gd_ingame::{self, Kit};
 use clipdeck_core::library::{GdLevel, GdRun};
 use clipdeck_core::live::LiveEvent;
@@ -19,6 +20,11 @@ use crate::toast::{self, Kind, SoundEvent};
 
 /// Saves we asked OBS for, waiting for their clips to show up.
 static PENDING: Mutex<PendingSaves> = Mutex::new(PendingSaves::new());
+
+/// Runs to be clipped by themselves, once their endings are recorded.
+static AUTOCLIPS: Mutex<Queue> = Mutex::new(Queue::new());
+/// What went wrong with autoclips, until the app has shown it.
+static MISSED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// The level open in the game, as the mod's log last said.
 static CURRENT_LEVEL: Mutex<Option<GdLevel>> = Mutex::new(None);
@@ -107,12 +113,30 @@ pub fn start(app: &AppHandle) {
             }
             let captures = tail.poll();
             *CURRENT_LEVEL.lock().unwrap() = tail.current_level().cloned();
+            for run in tail.take_attempts() {
+                // A test copy reads the same log: clipping is the real one's job.
+                if !gd_autoclip::is_recent(&run, now_ms()) || crate::is_test_copy(&app) {
+                    continue;
+                }
+                match library.gd_wants_autoclip(&run) {
+                    Ok(true) => AUTOCLIPS.lock().unwrap().push(run, now_ms()),
+                    Ok(false) => {}
+                    Err(e) => eprintln!("could not check a run for autoclip: {e}"),
+                }
+            }
             for capture in captures {
                 request_save(&app, capture);
             }
+            autoclip_next(&app);
             // Drawn by the app's own window, which has the card's font and art.
             for card in tail.take_cards() {
                 let _ = app.emit("gd-card-request", card);
+            }
+            // The one time New Best comes in front of the game: they clicked for
+            // it. A test copy reads the same log and must stay where it is.
+            if let Some(level) = tail.take_opened().filter(|_| !crate::is_test_copy(&app)) {
+                let _ = app.emit("gd-open-level", level);
+                crate::tray::show_main_window(&app);
             }
             if now_ms() - news_read_ms >= LOG_NEWS_EVERY_MS {
                 news_read_ms = now_ms();
@@ -205,7 +229,73 @@ pub fn clear_status() {
     }
 }
 
+/// Clip the next run waiting for it. Nothing shows over the game: what goes
+/// wrong is told in the app.
+fn autoclip_next(app: &AppHandle) {
+    let now = now_ms();
+    let (busy, lost) = {
+        let mut pending = PENDING.lock().unwrap();
+        (pending.busy(now), pending.take_lost(now))
+    };
+    for run in lost {
+        missed(app, &run, "OBS never saved it");
+    }
+    let ready = crate::obs::replay_ready(app);
+    let Some(due) = AUTOCLIPS.lock().unwrap().next(now, busy, ready) else { return };
+    match due {
+        Due::Missed(run) => missed(app, &run, "it was over too long ago"),
+        Due::Save(run) if has_clip(app, &run) => {}
+        Due::Save(run) if !ready => {
+            let why = if crate::obs::is_connected(app) { "the replay buffer is off" } else { "OBS isn't connected" };
+            missed(app, &run, why);
+        }
+        Due::Save(run) => ask_obs(app, run),
+    }
+}
+
+/// Whether this run already has a clip, or one on its way.
+fn has_clip(app: &AppHandle, run: &Capture) -> bool {
+    PENDING.lock().unwrap().covers(run, now_ms())
+        || app.state::<AppState>().library.gd_run_has_clip(run).unwrap_or(false)
+}
+
+fn ask_obs(app: &AppHandle, run: Capture) {
+    let state = app.state::<AppState>();
+    let obs = state.obs.lock().unwrap();
+    let Some(obs) = obs.as_ref() else { return };
+    PENDING.lock().unwrap().push(run, now_ms());
+    obs.save_replay();
+}
+
+/// Whether a saved replay is an autoclip's, so it gets no popup.
+pub fn is_autoclip(replay: &Path) -> bool {
+    let created = std::fs::metadata(replay).and_then(|m| m.created()).ok();
+    let created_ms = created.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64);
+    created_ms.is_some_and(|ms| PENDING.lock().unwrap().is_autoclip(ms))
+}
+
+fn missed(app: &AppHandle, run: &Capture, why: &str) {
+    note(app, format!("No clip of {} {}: {why}", run.level_name, run.run_label()));
+}
+
+fn note(app: &AppHandle, text: String) {
+    eprintln!("autoclip: {text}");
+    MISSED.lock().unwrap().push(text);
+    let _ = app.emit("gd-autoclip-note", ());
+}
+
+/// What is left to tell about autoclips, once: the latest, and how many more.
+pub fn take_autoclip_note() -> Option<String> {
+    let mut notes = std::mem::take(&mut *MISSED.lock().unwrap());
+    let latest = notes.pop()?;
+    Some(if notes.is_empty() { latest } else { format!("{latest} (and {} more)", notes.len()) })
+}
+
 fn request_save(app: &AppHandle, capture: Capture) {
+    if has_clip(app, &capture) {
+        tell_saved(format!("Already clipped: {}", capture.run_label()));
+        return;
+    }
     // Also covers a stopped replay buffer: asking then would leave a pending
     // capture that the next unrelated clip would be cut by.
     if !crate::obs::replay_ready(app) {
@@ -213,11 +303,11 @@ fn request_save(app: &AppHandle, capture: Capture) {
         toast::show(app, Kind::Warning, SoundEvent::Stopped, "Can't capture", why);
         return;
     }
-    let state = app.state::<AppState>();
-    let obs = state.obs.lock().unwrap();
-    let Some(obs) = obs.as_ref() else { return };
-    PENDING.lock().unwrap().push(capture, now_ms());
-    obs.save_replay();
+    // About to be clipped anyway, with the whole of its ending.
+    if AUTOCLIPS.lock().unwrap().covers(&capture) {
+        return;
+    }
+    ask_obs(app, capture);
 }
 
 /// Called for every new clip. If it is the replay we asked for, cut it down to
@@ -251,8 +341,12 @@ pub fn on_clip_added(app: &AppHandle, id: i64) {
                     let _ = app.emit("live-event", LiveEvent::Added { id, path: clip.path, game: clip.game });
                 }
             }
-            toast::show(&app, Kind::Warning, SoundEvent::Stopped, "Couldn't cut the attempt", &e);
-            tell_saved("Clip saved (not cut)");
+            if capture.auto {
+                note(&app, format!("Couldn't cut the clip of {}: {e}", capture.level_name));
+            } else {
+                toast::show(&app, Kind::Warning, SoundEvent::Stopped, "Couldn't cut the attempt", &e);
+                tell_saved("Clip saved (not cut)");
+            }
         }
     });
 }
@@ -264,6 +358,11 @@ fn trim_to_attempt(app: &AppHandle, id: i64, c: &Capture, saved_at_ms: i64) -> R
     let clip = library.get(id).map_err(|e| e.to_string())?.ok_or("the clip is gone")?;
     let (from, to) = gd::trim_window(c, saved_at_ms, clip.duration_ms)
         .ok_or("the attempt is older than the replay buffer")?;
+
+    // The replay only reaches so far back: the end of a longer run is kept.
+    if c.auto && c.start_ms < saved_at_ms - clip.duration_ms as i64 {
+        note(app, format!("Only the end of {} {} fit the replay length", c.level_name, c.run_label()));
+    }
 
     let to_bin = |path: &Path| crate::commands::library::move_to_bin(path);
     let new_id = clipdeck_core::scan::export_trim(&library, &tools, id, from, to, false, Some(&to_bin))
@@ -300,7 +399,10 @@ fn trim_to_attempt(app: &AppHandle, id: i64, c: &Capture, saved_at_ms: i64) -> R
         let _ = library.set_game(new_id, Some(GAME_NAME));
     }
     // The save already made its sound when OBS reported it.
-    toast::show_silent(app, Kind::Good, SoundEvent::Saved, &c.level_name, &run);
+    if !c.auto {
+        toast::show_silent(app, Kind::Good, SoundEvent::Saved, &c.level_name, &run);
+    }
+    // Held by the mod until nothing is being played.
     tell_saved(format!("Clip saved: {run}"));
     if let Ok(Some(clip)) = library.get(new_id) {
         let _ = app.emit("live-event", LiveEvent::Added { id: new_id, path: clip.path, game: clip.game });
