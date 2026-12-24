@@ -1,6 +1,7 @@
 //! Level folders from the command line (see level_folders.rs):
 //!
 //! `cargo run --example level_folders -- <app data folder> list|check|on|off|move|put-back`
+//! `cargo run --example level_folders -- <app data folder> keep <folder in the clips folder>`
 //!
 //! `list` only shows what would move. `check` looks for every clip's file.
 //! `move` is for when the app isn't moving them itself (the setting is off).
@@ -10,14 +11,14 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use clipdeck_core::level_folders::{file_clips, is_on, plan, put_back, set_on};
+use clipdeck_core::level_folders::{file_clips, is_on, leave_in, plan, put_back, set_on};
 use clipdeck_core::library::{ClipQuery, Library};
 use clipdeck_core::Result;
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let [data, command] = args.as_slice() else {
-        eprintln!("usage: level_folders <app data folder> list|check|on|off|move|put-back");
+    let [data, command, rest @ ..] = args.as_slice() else {
+        eprintln!("usage: level_folders <app data folder> list|check|on|off|move|put-back|keep <folder>");
         std::process::exit(2);
     };
     let data = Path::new(data);
@@ -56,6 +57,10 @@ fn main() -> Result<()> {
             }
             println!("clips: {}, bytes: {bytes}, missing or changed: {}", clips.len(), wrong.len());
             wrong.iter().for_each(|p| println!("  {p}"));
+        }
+        "keep" => {
+            let folder = rest.first().expect("which folder?");
+            println!("left in {folder}: {}", leave_in(&library, &root, &root.join(folder))?);
         }
         "on" => set_on(&library, true)?,
         "off" => set_on(&library, false)?,

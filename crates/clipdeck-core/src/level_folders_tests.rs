@@ -187,6 +187,22 @@ fn clips_are_filed_by_level_and_follow_it() {
 }
 
 #[test]
+fn a_folder_sorted_by_hand_can_be_left_alone() {
+    let Some(f) = Fixture::new("keep") else { return };
+    let one = level(5, "Flat Major", "ann");
+    let sorted = f.clip("Geometry Dash/waves/a.mp4", Some(&one));
+    let loose = f.clip("b.mp4", Some(&one));
+    assert_eq!(leave_in(&f.library, &f.clips, &f.clips.join("Geometry Dash").join("waves")).unwrap(), 1);
+    assert_eq!(f.file(), 1);
+    assert_eq!(f.at(sorted), "Geometry Dash/waves/a.mp4");
+    assert_eq!(f.at(loose), "Geometry Dash/Flat Major/b.mp4");
+    // Given another level, it goes there like any clip.
+    f.library.set_gd_level(&[sorted], &level(6, "Sharp Minor", "bo"), false).unwrap();
+    assert_eq!(f.file(), 1);
+    assert_eq!(f.at(sorted), "Geometry Dash/Sharp Minor/a.mp4");
+}
+
+#[test]
 fn busy_files_wait() {
     let Some(f) = Fixture::new("busy") else { return };
     let one = level(5, "Flat Major", "ann");

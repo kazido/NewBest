@@ -83,6 +83,8 @@ pub fn plan(library: &Library, root: &Path) -> Result<Plan> {
     let game_dir = child_dir(root, &safe_file_name(crate::gd::GAME_NAME));
     // Paths already promised to an earlier move of this pass.
     let mut promised = HashSet::new();
+    // Each level's folder, looked for once: this runs every few seconds.
+    let mut folders: HashMap<i64, PathBuf> = HashMap::new();
 
     for row in rows(library)? {
         if !inside(root, &row.path) {
@@ -98,7 +100,7 @@ pub fn plan(library: &Library, root: &Path) -> Result<Plan> {
         let folder = match row.level_id {
             Some(level) => {
                 let Some(name) = names.get(&level) else { continue };
-                let folder = child_dir(&game_dir, name);
+                let folder = folders.entry(level).or_insert_with(|| child_dir(&game_dir, name)).clone();
                 let wanted = match &row.filed {
                     None => true,
                     Some((filed_level, _)) if *filed_level != level => true,
@@ -132,6 +134,22 @@ pub fn plan(library: &Library, root: &Path) -> Result<Plan> {
         plan.moves.push(Move { clip_id: row.id, from: row.path, to, level_id: row.level_id });
     }
     Ok(plan)
+}
+
+/// Leave the clips in `dir`, a folder the player sorted by hand, where they
+/// are: as if moved there after filing, so only a change of level moves one.
+/// Returns how many there were.
+pub fn leave_in(library: &Library, root: &Path, dir: &Path) -> Result<usize> {
+    let plan = plan(library, root)?;
+    save_names(library, &plan.names)?;
+    let mut left = 0;
+    for step in plan.moves.iter().filter(|m| m.from.parent().is_some_and(|p| same(p, dir))) {
+        if let Some(folder) = step.to.parent() {
+            remember(library, step.clip_id, step.level_id, folder)?;
+            left += 1;
+        }
+    }
+    Ok(left)
 }
 
 /// Move every clip that isn't in its level's folder. Returns each one moved and
@@ -548,6 +566,13 @@ fn rows(library: &Library) -> Result<Vec<Row>> {
 fn save_names(library: &Library, names: &[(i64, String, String)]) -> Result<()> {
     let mut conn = library.conn();
     let tx = conn.transaction()?;
+    let kept = tx
+        .prepare("SELECT level_id, name, level_name FROM gd_level_folders")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .collect::<rusqlite::Result<HashSet<(i64, String, String)>>>()?;
+    if kept.len() == names.len() && names.iter().all(|n| kept.contains(n)) {
+        return Ok(());
+    }
     tx.execute("DELETE FROM gd_level_folders", [])?;
     for (id, name, level_name) in names {
         tx.execute(
