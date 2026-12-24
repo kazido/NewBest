@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { gameColor } from "./format";
+import { keepInWindow } from "./keepInWindow";
 import { useGameIcons } from "./GameIcons";
 import { tagColor } from "./tags";
 import { type ClipQuery, type SortKey } from "./api";
@@ -108,7 +109,7 @@ export function FilterMenu({
       {open && (
         <>
           <div className="filter-back" onMouseDown={() => setOpen(false)} />
-          <div className="filter-pop">
+          <div className="filter-pop" ref={keepInWindow}>
             <h4>Show</h4>
             <button
               className={filters.favoritesOnly ? "fav-toggle on" : "fav-toggle"}
