@@ -282,16 +282,17 @@ int equipKit(matjson::Value const& kit) {
     for (size_t i = 0; i < std::size(ICON_KINDS); ++i) {
         if (auto id = icon(ICON_KINDS[i])) (game->*set[i])(*id);
     }
-    auto color = [&](char const* key) -> std::optional<int> {
+    // Each slot has its own unlocks; the game's glow takes either.
+    auto color = [&](char const* key, bool first, bool second) -> std::optional<int> {
         auto id = number(kit[key], -1);
         if (id < 0) return std::nullopt;
-        if (game->isColorUnlocked(id, UnlockType::Col1) || game->isColorUnlocked(id, UnlockType::Col2)) return id;
+        if ((first && game->isColorUnlocked(id, UnlockType::Col1)) || (second && game->isColorUnlocked(id, UnlockType::Col2))) return id;
         ++locked;
         return std::nullopt;
     };
-    if (auto id = color("primary")) game->setPlayerColor(*id);
-    if (auto id = color("secondary")) game->setPlayerColor2(*id);
-    auto glow = color("glow");
+    if (auto id = color("primary", true, false)) game->setPlayerColor(*id);
+    if (auto id = color("secondary", false, true)) game->setPlayerColor2(*id);
+    auto glow = color("glow", true, true);
     if (glow) game->setPlayerColor3(*glow);
     game->setPlayerGlow(number(kit["glow"], -1) >= 0);
     savePlayerCard();

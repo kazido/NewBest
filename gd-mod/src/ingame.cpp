@@ -77,10 +77,26 @@ void askForCard(matjson::Value line, char const* card, bool copy) {
 
 // Pressed this session, so a popup opened again shows it before New Best has
 // caught up (or while it is closed).
+struct Mark {
+    bool on;
+    int64_t atMs;
+};
 struct Marks {
-    std::optional<bool> wishlist, working;
+    std::optional<Mark> wishlist, working;
 };
 std::map<int, Marks> g_marks;
+
+// Info written this long after a press has it, or has a later change.
+constexpr int64_t MARK_TAKEN_MS = 6000;
+
+// When New Best last wrote what it knows; 0 if it never has.
+int64_t savedAt() {
+    std::error_code ec;
+    auto written = std::filesystem::last_write_time(sharedDir() / "gd-levels.json", ec);
+    if (ec) return 0;
+    auto age = std::filesystem::file_time_type::clock::now() - written;
+    return nowMs() - std::chrono::duration_cast<std::chrono::milliseconds>(age).count();
+}
 
 // The popup on a level's page.
 class LevelPopup : public Popup {
@@ -95,6 +111,7 @@ class LevelPopup : public Popup {
     }
 
     void addBar(float width, float y) {
+        if (m_level->isPlatformer() && !beaten()) return;
         auto left = (m_size.width - width) / 2.f;
         box(m_mainLayer, {left, y}, {width, 14.f}, {0, 0, 0}, 140);
         auto fill = [&](double from, double to) {
@@ -154,8 +171,8 @@ class LevelPopup : public Popup {
         button(m_menu, "Use this kit", {m_size.width - 52.f, y}, this, menu_selector(LevelPopup::onUseKit), "GJ_button_02.png", .5f);
     }
 
-    bool listed(char const* key, std::optional<bool> pressed) {
-        return pressed.value_or(m_info[key].asBool().unwrapOr(false));
+    bool listed(char const* key, std::optional<Mark> const& pressed) {
+        return pressed ? pressed->on : m_info[key].asBool().unwrapOr(false);
     }
 
     // The two list buttons, drawn again when one is pressed.
@@ -184,15 +201,15 @@ class LevelPopup : public Popup {
 
     void onWishlist(CCObject*) {
         auto& marks = g_marks[m_level->m_levelID.value()];
-        marks.wishlist = !listed("wishlist", marks.wishlist);
-        mark("wishlist", *marks.wishlist);
+        marks.wishlist = Mark{!listed("wishlist", marks.wishlist), nowMs()};
+        mark("wishlist", marks.wishlist->on);
         this->addListButtons();
     }
 
     void onWorking(CCObject*) {
         auto& marks = g_marks[m_level->m_levelID.value()];
-        marks.working = !listed("working", marks.working);
-        mark("working", *marks.working);
+        marks.working = Mark{!listed("working", marks.working), nowMs()};
+        mark("working", marks.working->on);
         this->addListButtons();
     }
 
@@ -207,6 +224,11 @@ class LevelPopup : public Popup {
         if (!Popup::init(360.f, 230.f)) return false;
         m_level = level;
         m_info = savedInfo(level->m_levelID.value());
+        auto& marks = g_marks[level->m_levelID.value()];
+        auto written = savedAt();
+        for (auto* pressed : {&marks.wishlist, &marks.working}) {
+            if (*pressed && written > (*pressed)->atMs + MARK_TAKEN_MS) pressed->reset();
+        }
         this->setTitle(std::string(level->m_levelName));
         m_menu = CCMenu::create();
         m_menu->setPosition({0.f, 0.f});
@@ -248,6 +270,8 @@ class CardPopup : public Popup {
     CCNode* m_preview = nullptr;
     CCMenuItemSpriteExtra* m_tabs[2] = {};
     int64_t m_shown = 0;
+    bool m_drawn = false;
+    float m_waited = 0.f;
 
     void showPicture() {
         m_preview->removeAllChildren();
@@ -259,6 +283,7 @@ class CardPopup : public Popup {
             CCTextureCache::sharedTextureCache()->removeTextureForKey(path.c_str());
             picture = CCSprite::create(path.c_str());
         }
+        m_drawn = picture != nullptr;
         if (!picture) {
             label(m_preview, clipStatus() == ClipStatus::Closed ? "Open New Best to draw your card" : "Drawing your card...",
                   {0.f, 0.f}, .4f);
@@ -296,7 +321,14 @@ class CardPopup : public Popup {
     }
 
     // Shows the picture New Best has just drawn.
-    void refresh(float) {
+    void refresh(float dt) {
+        // With nothing to show yet, New Best may only just have been opened.
+        m_waited = m_drawn || clipStatus() == ClipStatus::Closed ? 0.f : m_waited + dt;
+        if (m_waited >= 5.f) {
+            m_waited = 0.f;
+            askForCard(matjson::makeObject({}), m_card, false);
+            this->showPicture();
+        }
         if (cardStamp() == m_shown) return;
         m_shown = cardStamp();
         this->showPicture();
@@ -349,6 +381,7 @@ class Messages : public CCNode {
     CCScale9Sprite* m_back = nullptr;
     CCLabelBMFont* m_label = nullptr;
     std::vector<std::string> m_waiting;
+    std::optional<matjson::Value> m_equip;
     float m_seen = 0.f;
 
     bool init() override {
@@ -372,11 +405,14 @@ class Messages : public CCNode {
     void refresh(float dt) {
         auto news = takeInbox();
         for (auto& text : news.messages) m_waiting.push_back(std::move(text));
-        if (news.equip) {
-            auto locked = equipKit(*news.equip);
-            m_waiting.push_back(locked ? fmt::format("Equipped, except {} you haven't unlocked", locked) : "Icons equipped");
-        }
+        if (news.equip) m_equip = std::move(news.equip);
         bool busy = playing();
+        // Drawing the new icons' pictures would cost frames mid-attempt.
+        if (m_equip && !busy) {
+            auto locked = equipKit(*m_equip);
+            m_waiting.push_back(locked ? fmt::format("Equipped, except {} you haven't unlocked", locked) : "Icons equipped");
+            m_equip.reset();
+        }
         if (busy && m_seen >= SEEN) next();
         else if (m_seen >= SHOWN_FOR) next();
         bool show = !busy && !m_waiting.empty();
@@ -444,13 +480,9 @@ class $modify(NewBestPause, PauseLayer) {
         PauseLayer::customSetup();
         auto play = PlayLayer::get();
         if (!play || !play->m_level) return;
-        auto session = sessionFor(play->m_level);
+        auto const& session = sessionFor(play->m_level);
         std::string best;
         if (!play->m_level->isPlatformer()) {
-            // The attempt in progress counts too.
-            if (!play->m_isPracticeMode && !play->m_isTestMode && !play->m_startPosObject) {
-                session.reached(0, play->getCurrentPercentInt());
-            }
             if (session.best > 0) best = fmt::format("\nBest: {}%", session.best);
             else if (session.runTo > 0) best = fmt::format("\nBest run: {}-{}%", session.runFrom, session.runTo);
         }

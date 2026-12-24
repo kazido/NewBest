@@ -65,6 +65,12 @@ pub async fn gd_equip_kit(state: State<'_, AppState>, level_id: i64) -> CommandR
     Ok(())
 }
 
+/// A card asked for in game couldn't be drawn.
+#[tauri::command]
+pub fn gd_card_failed() {
+    crate::gd::tell("Couldn't make the card");
+}
+
 /// A card asked for in game has been drawn: keep the picture for the game to
 /// show, and put it on the clipboard if that was asked for too.
 #[tauri::command]

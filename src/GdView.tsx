@@ -33,7 +33,7 @@ import { GdPlayerBar } from "./GdPlayerBar";
 import { knownLevelColor, prepareLevelColors, useLevelAccent, type Color } from "./gdBannerPick";
 import { GdColumns } from "./GdColumns";
 import { GdCoverageBar } from "./GdCoverageBar";
-import { GdKit } from "./GdKit";
+import { GdKit, useGdKit } from "./GdKit";
 import { coveredParts } from "./gdCoverage";
 import { isBeaten, TAB_NAMES } from "./gdLevelSort";
 import { Difficulty, type Faces } from "./GdDifficulty";
@@ -85,6 +85,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const [problem, setProblem] = useState<string | null>(null);
   const notify = useNotice();
   const [reloads, setReloads] = useState(0);
+  const kit = useGdKit(typeof page === "number" ? page : undefined, reloads);
   const [opened, setOpened] = useState(rememberedOpen);
   const [challenges, setChallenges] = useState(rememberedChallenges);
   // Fades the new list in, but only after the switch itself.
@@ -413,7 +414,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         onChange: async (on) => (on ? changeTodo(gdTodoAdd(level.level)) : unlist(level)),
       });
     if (stats.stats) actions.push({ label: "Attempts and copies…", dot: newCopies, onClick: () => setEntering("attempts") });
-    if (beaten && known)
+    if (beaten && known && kit === null)
       actions.push({
         label: "Use my current icons here",
         onClick: () =>
@@ -450,7 +451,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               {level.level.levelId < 0 && <GdConfirmLevel level={level.level} faces={faces} onDone={onOpenPage} />}
               <Difficulty name={level.level.difficulty} faces={faces} />
               <BestBar percent={level.bestPercent} />
-              <GdKit key={level.level.levelId} levelId={level.level.levelId} version={reloads} />
+              {kit && <GdKit key={level.level.levelId} levelId={level.level.levelId} kit={kit} version={reloads} />}
             </div>
             <div className="gd-level-counts">
               {(stats.stats || timeline.length > 1) && (

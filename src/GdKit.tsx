@@ -2,24 +2,27 @@ import { useEffect, useState } from "react";
 import { errorMessage, fileUrl, gdEquipKit, gdKit, type GdKit as Kit } from "./api";
 import { useNotice } from "./Notice";
 
-/** The icons a level was beaten with: one, which opens into them all. Nothing
- *  until they are known. `version` asks again after they are changed. */
-export function GdKit({ levelId, version }: { levelId: number; version: number }) {
-  const [kit, setKit] = useState<Kit | null>(null);
-  const [open, setOpen] = useState(false);
-  const notify = useNotice();
-
+/** The icons a level was beaten with: undefined while unknown, null if none are
+ *  saved. `version` asks again after they are changed. */
+export function useGdKit(levelId: number | undefined, version: number): Kit | null | undefined {
+  const [found, setFound] = useState<{ levelId: number; kit: Kit | null }>();
   useEffect(() => {
+    if (levelId === undefined) return;
     let live = true;
     gdKit(levelId)
-      .then((found) => live && setKit(found))
+      .then((kit) => live && setFound({ levelId, kit }))
       .catch(() => {});
     return () => {
       live = false;
     };
   }, [levelId, version]);
+  return found && found.levelId === levelId ? found.kit : undefined;
+}
 
-  if (!kit) return null;
+/** One icon, which opens into them all. */
+export function GdKit({ levelId, kit, version }: { levelId: number; kit: Kit; version: number }) {
+  const [open, setOpen] = useState(false);
+  const notify = useNotice();
   // The same look keeps its file names, so a new version is asked for by name.
   const picture = (path: string) => <img key={path} src={`${fileUrl(path)}?v=${version}`} alt="" draggable={false} />;
 

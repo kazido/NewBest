@@ -2,7 +2,7 @@
 // here: the game shows the picture, or says it was copied.
 
 import { useEffect } from "react";
-import { gdCardReady, gdFaces, gdProfile, onGdCardRequest, type CardRequest } from "./api";
+import { gdCardFailed, gdCardReady, gdFaces, gdProfile, onGdCardRequest, type CardRequest } from "./api";
 import { loadBeatenData, loadCardData } from "./gdCardData";
 import { BEATEN_CARD, CARDS, drawBeaten } from "./gdCardDraw";
 import { png } from "./gdCardPng";
@@ -34,7 +34,13 @@ export function useGameCards() {
     // One at a time, so a preview asked for first never lands after a share.
     let last: Promise<unknown> = Promise.resolve();
     const off = onGdCardRequest((request) => {
-      last = last.then(() => draw(request)).catch((e) => console.error("card for the game", e));
+      last = last
+        .then(() => draw(request))
+        .catch((e) => {
+          console.error("card for the game", e);
+          // Only worth saying for a share: a preview just stays as it was.
+          if (request.copy) return gdCardFailed();
+        });
     });
     return () => void off.then((stop) => stop());
   }, []);

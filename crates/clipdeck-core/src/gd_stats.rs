@@ -227,11 +227,9 @@ impl Library {
     pub fn read_gd_log(&self, log: &Path) -> Result<bool> {
         let Ok(mut file) = std::fs::File::open(log) else { return Ok(false) };
         let len = file.metadata().map(|m| m.len()).unwrap_or(0);
-        let mut conn = self.conn();
-        let tx = conn.transaction()?;
         let number = |key: &str| -> Result<i64> {
             let value: Option<String> =
-                tx.query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get(0)).optional()?;
+                self.conn().query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get(0)).optional()?;
             Ok(value.and_then(|v| v.parse().ok()).unwrap_or(0))
         };
         let mut offset = number(LOG_OFFSET)? as u64;
@@ -248,55 +246,37 @@ impl Library {
         // Guards against counting a line twice if the log is rewritten.
         let counted_until = number(PLAYED_UNTIL_MS)?;
         let mut until = counted_until;
-        // Applied after the commit: they take the database themselves.
-        let mut beaten = Vec::new();
-        let mut marks = Vec::new();
-        {
-            for line in text.lines() {
-                if line.contains("\"type\":\"beaten\"") {
-                    if let Ok(b) = serde_json::from_str::<BeatenLine>(line) {
-                        if b.at_ms > counted_until {
-                            until = until.max(b.at_ms);
-                            beaten.push(b);
-                        }
+        let (mut played, mut beaten, mut marks) = (Vec::new(), Vec::new(), Vec::new());
+        for line in text.lines() {
+            if line.contains("\"type\":\"beaten\"") {
+                if let Ok(b) = serde_json::from_str::<BeatenLine>(line) {
+                    if b.at_ms > counted_until {
+                        until = until.max(b.at_ms);
+                        beaten.push(b);
                     }
-                    continue;
                 }
-                if line.contains("\"type\":\"mark\"") {
-                    if let Ok(m) = serde_json::from_str::<MarkLine>(line) {
-                        if m.at_ms > counted_until {
-                            until = until.max(m.at_ms);
-                            marks.push(m);
-                        }
+            } else if line.contains("\"type\":\"mark\"") {
+                if let Ok(m) = serde_json::from_str::<MarkLine>(line) {
+                    if m.at_ms > counted_until {
+                        until = until.max(m.at_ms);
+                        marks.push(m);
                     }
-                    continue;
                 }
-                if !line.contains("\"played\"") {
-                    continue;
-                }
+            } else if line.contains("\"played\"") {
                 let Ok(p) = serde_json::from_str::<PlayedLine>(line) else { continue };
-                if p.kind != "played" || p.at_ms <= counted_until || p.ms < 0 {
-                    continue;
+                if p.kind == "played" && p.at_ms > counted_until && p.ms >= 0 {
+                    until = until.max(p.at_ms);
+                    played.push(p);
                 }
-                until = until.max(p.at_ms);
-                let (name, creator) =
-                    if p.level_id > 0 { ("", "") } else { (p.level_name.as_str(), p.creator.as_str()) };
-                tx.execute(
-                    "INSERT INTO gd_playtime (source_id, name, creator, ms, attempts) VALUES (?1, ?2, ?3, ?4, ?5)
-                     ON CONFLICT(source_id, name, creator) DO UPDATE SET
-                        ms = ms + excluded.ms, attempts = max(attempts, excluded.attempts)",
-                    params![p.level_id.max(0), name, creator, p.ms, p.attempts],
-                )?;
             }
         }
-        for (key, value) in [(PLAYED_UNTIL_MS, until), (LOG_OFFSET, (offset + end as u64 + 1) as i64)] {
-            tx.execute(
-                "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                params![key, value.to_string()],
-            )?;
+        // Attempt lines alone leave nothing to remember: they are read again
+        // until something counts, rather than changing the library each time.
+        if played.is_empty() && beaten.is_empty() && marks.is_empty() {
+            return Ok(false);
         }
-        tx.commit()?;
-        drop(conn);
+        // Kits and lists first: applying one twice does no harm, so the place
+        // in the log is only saved once they are in.
         let changed = !beaten.is_empty() || !marks.is_empty();
         for b in beaten {
             self.set_gd_kit(b.level_id, &b.kit, b.at_ms)?;
@@ -314,6 +294,25 @@ impl Library {
                 eprintln!("could not apply a list change from the game: {e}");
             }
         }
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        for p in played {
+            let (name, creator) =
+                if p.level_id > 0 { ("", "") } else { (p.level_name.as_str(), p.creator.as_str()) };
+            tx.execute(
+                "INSERT INTO gd_playtime (source_id, name, creator, ms, attempts) VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(source_id, name, creator) DO UPDATE SET
+                    ms = ms + excluded.ms, attempts = max(attempts, excluded.attempts)",
+                params![p.level_id.max(0), name, creator, p.ms, p.attempts],
+            )?;
+        }
+        for (key, value) in [(PLAYED_UNTIL_MS, until), (LOG_OFFSET, (offset + end as u64 + 1) as i64)] {
+            tx.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![key, value.to_string()],
+            )?;
+        }
+        tx.commit()?;
         Ok(changed)
     }
 

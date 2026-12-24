@@ -235,6 +235,7 @@ pub fn run() {
             commands::gd_game::gd_use_current_kit,
             commands::gd_game::gd_equip_kit,
             commands::gd_game::gd_card_ready,
+            commands::gd_game::gd_card_failed,
             commands::gd_todo::gd_todo_add,
             commands::gd_todo::gd_todo_remove,
             commands::gd_todo::gd_todo_order,

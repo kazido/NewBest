@@ -686,6 +686,7 @@ export interface CardRequest {
   playedMs: number;
 }
 export const gdCardReady = (name: string, copy: boolean, png: Uint8Array) => invoke<void>("gd_card_ready", { name, copy, png: Array.from(png) });
+export const gdCardFailed = () => invoke<void>("gd_card_failed");
 export const onGdCardRequest = (handler: (request: CardRequest) => void): Promise<UnlistenFn> =>
   listen<CardRequest>("gd-card-request", (e) => handler(e.payload));
 /** Kits or lists were changed from inside the game. */

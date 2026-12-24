@@ -10,7 +10,7 @@
 		"show-status": {
 			"type": "bool",
 			"name": "Clipping status text",
-			"description": "A faint line of text in the top right corner, on every screen. It is part of the game's picture, so it also shows in clips and streams.",
+			"description": "A faint line of text in the top right corner, in menus and while paused. It is part of the game's picture, so it also shows in clips and streams.",
 			"default": true
 		}
 	}

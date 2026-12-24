@@ -236,7 +236,10 @@ class StatusIndicator : public CCNode {
 
     void refresh(float) {
         auto status = g_status.load();
-        this->setVisible(Mod::get()->getSettingValue<bool>("show-status"));
+        auto play = PlayLayer::get();
+        // Not while playing. A death counts as playing, or it would blink.
+        bool inMenus = !play || play->m_isPaused || play->m_hasCompletedLevel;
+        this->setVisible(inMenus && Mod::get()->getSettingValue<bool>("show-status"));
         if (m_shown == status) return;
         m_shown = status;
 
@@ -343,6 +346,16 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         PlayLayer::postUpdate(dt);
         this->takeSample();
         this->countPlaytime();
+        this->noteReached(this->getCurrentPercentInt());
+    }
+
+    // The session's bests, the attempt in progress included.
+    void noteReached(int percent) {
+        auto f = m_fields.self();
+        if (!f->open || !this->counts()) return;
+        // A start position at 0% still isn't a run from the start.
+        bool startPos = m_startPosObject != nullptr || m_isTestMode;
+        sessionFor(m_level).reached(startPos ? std::max(1, f->startPercent) : f->startPercent, percent);
     }
 
     matjson::Value describe(char const* result, int endPercent, int64_t endMs) {
@@ -415,8 +428,8 @@ class $modify(LoggedPlayLayer, PlayLayer) {
     void writeAttempt(char const* result, int endPercent) {
         auto f = m_fields.self();
         if (!f->open || !m_level) return;
+        this->noteReached(endPercent);
         f->open = false;
-        if (this->counts()) sessionFor(m_level).reached(f->startPercent, endPercent);
         auto line = describe(result, endPercent, nowMs());
         g_lastAttempt = line;
         line["type"] = "attempt";
