@@ -38,6 +38,7 @@ import { GdPlayerBar } from "./GdPlayerBar";
 import { knownLevelColor, prepareLevelColors, useLevelAccent, type Color } from "./gdBannerPick";
 import { GdColumns } from "./GdColumns";
 import { GdOffers } from "./GdOffers";
+import { GdRecap } from "./GdRecap";
 import { GdCoverageBar } from "./GdCoverageBar";
 import { GdKit, useGdKit } from "./GdKit";
 import { coveredParts } from "./gdCoverage";
@@ -319,6 +320,17 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         <div className={banner ? "gd-home-body gd-bar-over" : "gd-bar-box"}>
           <GdPlayerBar levels={overview.levels} others={overview.others} faces={faces} onOpen={onOpenPage} />
         </div>
+        <GdRecap
+          version={reloads}
+          levels={[...overview.levels, ...overview.others]}
+          clips={newest ?? []}
+          faces={faces}
+          onOpenLevel={onOpenPage}
+          onOpenClip={(clip, list) => {
+            onOrder(list);
+            onOpenClip(clip);
+          }}
+        />
         {!challenges && <GdOffers version={reloads} faces={faces} onAdded={reload} />}
         {empty ? (
           <div className="gd-empty muted">

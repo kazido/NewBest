@@ -885,6 +885,13 @@ pub async fn gd_level_deaths(state: State<'_, AppState>, level_id: i64) -> Comma
     .await
 }
 
+/// Each stretch of play, the latest first.
+#[tauri::command]
+pub async fn gd_sessions(state: State<'_, AppState>) -> CommandResult<Vec<clipdeck_core::gd_recap::GdSession>> {
+    let library = state.library.clone();
+    blocking(move || library.gd_sessions(&gd_save_levels())).await
+}
+
 /// Levels played enough to ask about adding them to the list.
 #[tauri::command]
 pub async fn gd_offers(state: State<'_, AppState>) -> CommandResult<Vec<clipdeck_core::gd_offers::GdOffer>> {

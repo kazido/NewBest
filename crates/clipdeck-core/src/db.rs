@@ -258,6 +258,13 @@ const MIGRATIONS: &[&str] = &[
     DELETE FROM settings WHERE key = 'gd_plays_offset';",
     // 30: what you thought of a level, written after beating it
     "ALTER TABLE gd_levels ADD COLUMN thoughts TEXT NOT NULL DEFAULT '';",
+    // 31: when the game was being played, from the mod, for the session recap
+    // (see gd_recap.rs). The log is read again from the start to fill it.
+    "CREATE TABLE gd_played (
+        at_ms INTEGER PRIMARY KEY,
+        ms    INTEGER NOT NULL
+    );
+    DELETE FROM settings WHERE key = 'gd_plays_offset';",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

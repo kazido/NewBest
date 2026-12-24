@@ -416,3 +416,35 @@ button.gd-match { padding: 0; background: transparent; border: none; text-align:
 .gd-offers ul { display: grid; gap: 8px; max-height: 240px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .gd-offers li { display: flex; align-items: center; gap: 10px; }
 .gd-offer-name { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The latest session on the front page, and the recap it opens (GdRecap.tsx). */
+.gd-recap-line { display: flex; align-items: center; gap: 14px; width: fit-content; max-width: 100%; margin: 0 auto 20px; padding: 8px 14px; border-radius: var(--radius-lg); background: var(--panel); white-space: nowrap; overflow: hidden; }
+.gd-recap-new { color: var(--media-gold); }
+.gd-recap { display: flex; flex-direction: column; gap: 14px; width: min(560px, 90vw); max-height: 86vh; }
+.gd-recap header { display: flex; align-items: center; justify-content: space-between; text-align: center; }
+.gd-recap h2 { margin: 0; font-size: 19px; }
+.gd-recap-step { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; }
+.gd-recap-totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; text-align: center; }
+.gd-recap-totals div { display: flex; flex-direction: column-reverse; gap: 2px; padding: 10px 6px; border-radius: var(--radius); background: var(--panel-2); }
+.gd-recap-totals dd { margin: 0; font-size: 22px; font-weight: 600; white-space: nowrap; }
+.gd-recap ul { display: grid; gap: 8px; min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.gd-recap li { display: grid; flex-shrink: 0; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+.gd-recap li.best { border-color: color-mix(in srgb, var(--media-gold) 55%, transparent); }
+.gd-recap-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.gd-recap-name { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0; font-weight: 600; }
+.gd-recap-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gd-recap-name, button.gd-recap-name:hover:not(:disabled) { background: transparent; border-color: transparent; }
+button.gd-recap-name:hover span { text-decoration: underline; }
+.gd-recap-name .gd-face { width: 26px; height: 26px; object-fit: contain; }
+.gd-recap-runs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gd-recap-run { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px; border: 1px solid transparent; border-radius: var(--radius); background: var(--panel-2); }
+span.gd-recap-run { padding-left: 10px; }
+.gd-recap-value { font-weight: 600; }
+.gd-recap li.best .gd-recap-runs > :first-child .gd-recap-value { color: var(--media-gold); }
+.gd-recap-bar { position: relative; height: 4px; border-radius: 2px; overflow: hidden; background: var(--panel-2); }
+.gd-recap-bar i { position: absolute; inset: 0 auto 0 0; background: var(--muted); }
+.gd-recap-bar i:first-child:not(:only-child) { background: var(--media-gold); }
+.gd-recap-worst { display: flex; align-items: baseline; justify-content: center; gap: 10px; margin: 0; }
+.gd-recap-worst .gd-recap-value { font-size: 18px; }
+/* The game's lettering, where a font choice puts it on numbers: only those standing alone. */
+:root[data-font="headings"] .gd-recap :is(.gd-recap-totals dd, .gd-recap-value) { font-family: var(--font-heading); }
