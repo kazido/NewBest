@@ -1,7 +1,7 @@
 //! Videos made for a level, such as the one rendered to upload. One belongs to
 //! its level (its page shows it, and it lives in the level's folder) without
-//! being a run: it has no percent, counts toward nothing, is never material for
-//! another video and no cleanup offers it.
+//! being a run (no `gd_runs` row): it has no percent, counts toward nothing, is
+//! never material for another video and no cleanup offers it.
 
 use rusqlite::params;
 
@@ -108,6 +108,7 @@ mod tests {
         assert_eq!(library.gd_overview().unwrap().unlinked, 0);
         let shown = &library.gd_level_videos(5).unwrap()[0];
         assert!(shown.run.is_none() && shown.tags.is_empty());
+        assert_eq!(library.cleanup_batch(10).unwrap().len(), 0, "no cleanup offers a video, nor the win");
 
         // Given another level, it moves there and still isn't a run.
         library.set_gd_level(&[video], &level(6, "Other"), false).unwrap();

@@ -160,7 +160,8 @@ macro_rules! untouched_sql {
         "NOT EXISTS (SELECT 1 FROM clip_tags ct JOIN tags t ON t.id = ct.tag_id
              WHERE ct.clip_id = clips.id
                AND NOT (t.name IN ('Run', 'Completion') AND EXISTS (SELECT 1 FROM gd_runs r WHERE r.clip_id = ct.clip_id)))
-         AND NOT EXISTS (SELECT 1 FROM auto_tags a WHERE a.clip_id = clips.id AND a.tag = 'Completion')"
+         AND NOT EXISTS (SELECT 1 FROM auto_tags a WHERE a.clip_id = clips.id AND a.tag = 'Completion')
+         AND clips.id NOT IN (SELECT clip_id FROM gd_level_videos)"
     };
 }
 
