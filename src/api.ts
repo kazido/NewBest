@@ -556,6 +556,8 @@ export const cleanupBatch = (count: number, olderThanDays: number | null = null)
 export const setReviewed = (id: number, reviewed: boolean) => invoke<Clip>("set_reviewed", { id, reviewed });
 export const resetReviewed = () => invoke<void>("reset_reviewed");
 export const clipKeyframes = (id: number) => invoke<number[]>("clip_keyframes", { id });
+/** Path of a sharp copy of the clip's thumbnail, for a large card (made on first use). */
+export const clipPoster = (id: number) => invoke<string>("clip_poster", { id });
 /** Path of the large banner frame for a clip (made on first use). */
 export const clipBanner = (id: number) => invoke<string>("clip_banner", { id });
 /** Takes the thumbnail from `atSecs`, or with null goes back to the automatic one. */

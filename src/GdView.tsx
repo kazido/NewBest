@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import {
   errorMessage,
   fileUrl,
+  clipPoster,
   gdFaces,
   gdLevelClips,
   gdLevelDeaths,
@@ -692,7 +693,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
       )}
       {completion ? (
         <div className="gd-win">
-          <RunCard clip={completion} extra={false} onOpen={onOpenClip} onChange={changeClip} selection={selectionTools.selection} />
+          <RunCard key={completion.id} large clip={completion} extra={false} onOpen={onOpenClip} onChange={changeClip} selection={selectionTools.selection} />
         </div>
       ) : (
         headline &&
@@ -822,8 +823,10 @@ function RunCard({
   onOpen,
   onChange,
   selection,
+  large,
 }: {
   clip: Clip;
+  large?: boolean;
   /** Only there while its section is open. */
   extra: boolean;
   onOpen: (clip: Clip) => void;
@@ -833,6 +836,17 @@ function RunCard({
   const { isSelected, renaming, renameInput, onContextMenu, onKeyDown } = useClipActions(clip, onOpen, onChange, selection);
   const run = clip.run;
   const label = run ? formatRun(run) : null;
+  // A large card gets a sharp picture; the small one stands in while it is made.
+  const [poster, setPoster] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    setPoster(null);
+    if (large) clipPoster(clip.id).then((path) => current && setPoster(path), () => {});
+    return () => {
+      current = false;
+    };
+  }, [large, clip.id, clip.thumbPath, clip.sizeBytes]);
+  const picture = poster ?? clip.thumbPath;
   const tags = [run?.noclip && "Noclip", run?.practice && "Practice", ...clip.tags].filter((t): t is string => !!t);
   return (
     <div
@@ -846,7 +860,7 @@ function RunCard({
       title={clipNameInLevel(clip)}
     >
       <span className="gd-thumb">
-        {clip.thumbPath && <img src={fileUrl(clip.thumbPath)} alt="" loading="lazy" />}
+        {picture && <img src={fileUrl(picture)} alt="" loading="lazy" />}
         <span className="gd-duration">{formatDuration(clip.durationMs)}</span>
         {label && <span className={run && isCompletion(run) ? "gd-percent done" : "gd-percent"}>{label}</span>}
         {clip.favorite && <span className="gd-favorite" title="Favorite">{"\u2605"}</span>}
