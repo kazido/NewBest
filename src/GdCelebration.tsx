@@ -256,7 +256,8 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
     function check(delay = 400) {
       clearTimeout(pending);
       pending = window.setTimeout(async () => {
-        const wins = (await gdWins().catch(() => [])).filter((w) => !missed.has(w.levelId));
+        // Ones beaten again wait for an animation of their own.
+        const wins = (await gdWins().catch(() => [])).filter((w) => !w.again && !missed.has(w.levelId));
         if (running || wins.length === 0) return;
         // Held as soon as they are known, so the list never shows them beaten first.
         setStage(null, new Map(wins.map((w) => [w.levelId, w.fromPercent])));

@@ -1978,7 +1978,7 @@ fn alias_key(level: &GdLevel) -> (i64, &str, &str) {
     if level.level_id > 0 { (level.level_id, "", "") } else { (0, &level.name, &level.creator) }
 }
 
-fn alias_of(tx: &rusqlite::Transaction, level: &GdLevel) -> Result<Option<GdLevel>> {
+pub(crate) fn alias_of(tx: &rusqlite::Transaction, level: &GdLevel) -> Result<Option<GdLevel>> {
     let (id, name, creator) = alias_key(level);
     let target: Option<i64> = tx
         .query_row(

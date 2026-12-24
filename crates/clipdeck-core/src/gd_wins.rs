@@ -25,6 +25,9 @@ pub struct GdWin {
     /// The game's best before the run that beat it.
     pub from_percent: i64,
     pub at_ms: i64,
+    /// A level beaten before, beaten again. Not a first completion.
+    #[serde(default)]
+    pub again: bool,
 }
 
 /// A finished attempt of the mod's log, if it is a real completion.
@@ -57,11 +60,12 @@ impl WinLine {
 }
 
 impl Library {
-    /// Keep a completion to be celebrated, unless the level was beaten before.
-    /// One with no clip is also entered as progress, so it lists as completed.
+    /// Keep a completion to be celebrated, marked if the level was beaten
+    /// before. A first one with no clip is also entered as progress, so it lists
+    /// as completed.
     pub(crate) fn note_gd_win(&self, win: WinLine) -> Result<()> {
         let level = GdLevel::from(win.level);
-        if level.level_id <= 0 || win.best_before >= 100 {
+        if level.level_id <= 0 {
             return Ok(());
         }
         // Not counting recorded runs: this very completion may already be one.
@@ -74,16 +78,14 @@ impl Library {
             [level.level_id, win.end_ms - EARLIER_MS],
             |row| row.get(0),
         )?;
-        if earlier || known.is_some_and(|l| l.own_best == Some(100)) {
-            return Ok(());
-        }
-        if !known.is_some_and(|l| l.beaten()) {
+        let again = win.best_before >= 100 || earlier || known.is_some_and(|l| l.own_best == Some(100));
+        if !again && !known.is_some_and(|l| l.beaten()) {
             self.set_gd_progress(&level, 100, Some(win.end_ms))?;
         }
         let _saving = SAVING.lock().unwrap();
         let mut wins = self.saved_wins()?;
         if wins.iter().all(|w| w.level_id != level.level_id) {
-            wins.push(GdWin { level_id: level.level_id, from_percent: win.best_before.max(0), at_ms: win.end_ms });
+            wins.push(GdWin { level_id: level.level_id, from_percent: win.best_before.max(0), at_ms: win.end_ms, again });
             self.save_wins(&wins)?;
         }
         Ok(())
@@ -124,7 +126,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_first_completion_from_the_start_is_a_win() {
+    fn completions_from_the_start_say_whether_they_are_the_first() {
         let root = std::env::temp_dir().join(format!("clipdeck-wins-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let library = Library::open(&root.join("db"), &root.join("thumbs")).unwrap();
@@ -132,12 +134,16 @@ mod tests {
         for l in [line(1, 62, 0, 5), line(1, 62, 0, 6), line(2, 100, 0, 7)] {
             library.note_gd_win(WinLine::parse(&l).unwrap()).unwrap();
         }
-        assert_eq!(library.gd_wins(10).unwrap(), [GdWin { level_id: 1, from_percent: 62, at_ms: 5 }]);
+        assert_eq!(library.gd_wins(10).unwrap(), [
+            GdWin { level_id: 1, from_percent: 62, at_ms: 5, again: false },
+            GdWin { level_id: 2, from_percent: 100, at_ms: 7, again: true },
+        ]);
         assert!(library.gd_overview().unwrap().levels.iter().any(|l| l.level.level_id == 1 && l.beaten()));
         library.gd_win_seen(1).unwrap();
-        // Beaten again: nothing new.
+        library.gd_win_seen(2).unwrap();
+        // Beaten again is told apart from the first time.
         library.note_gd_win(WinLine::parse(&line(1, 62, 0, 8)).unwrap()).unwrap();
-        assert!(library.gd_wins(10).unwrap().is_empty());
+        assert!(library.gd_wins(10).unwrap()[0].again);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

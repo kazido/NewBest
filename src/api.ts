@@ -404,6 +404,17 @@ export interface GdTracker {
   found: (GdTrackerCount & { unreadable: number; oldFormat: number }) | null;
   imported: GdTrackerCount;
 }
+export interface GdAutoclip {
+  longOn: boolean;
+  longPercent: number;
+  bestOn: boolean;
+  bestPercent: number;
+}
+/** Null without the mod. */
+export const getGdAutoclip = () => invoke<GdAutoclip | null>("gd_autoclip");
+export const setGdAutoclip = (choices: GdAutoclip) => invoke<GdAutoclip>("set_gd_autoclip", { choices });
+export const takeGdAutoclipNote = () => invoke<string | null>("gd_autoclip_note");
+export const onGdAutoclipNote = (handler: () => void): Promise<UnlistenFn> => listen("gd-autoclip-note", handler);
 export const gdTrackerStatus = () => invoke<GdTracker>("gd_tracker_status");
 export const gdImportTracker = () => invoke<void>("gd_import_tracker");
 export const gdRemoveTracker = () => invoke<void>("gd_remove_tracker");
@@ -791,7 +802,7 @@ export const gdCardFailed = () => invoke<void>("gd_card_failed");
 export const onGdCardRequest = (handler: (request: CardRequest) => void): Promise<UnlistenFn> =>
   listen<CardRequest>("gd-card-request", (e) => handler(e.payload));
 /** A level beaten in the game and not yet celebrated. */
-export type GdWin = { levelId: number; fromPercent: number; atMs: number };
+export type GdWin = { levelId: number; fromPercent: number; atMs: number; again: boolean };
 export const gdWins = () => invoke<GdWin[]>("gd_wins");
 export const gdWinSeen = (levelId: number) => invoke<void>("gd_win_seen", { levelId });
 

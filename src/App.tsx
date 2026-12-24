@@ -46,6 +46,7 @@ import { SettingsView, type SettingsPage } from "./SettingsView";
 import { GD_HOME, HOME, holdTransition, useNavigation, type GdPage, type View } from "./navigation";
 import { GdView } from "./GdView";
 import { useGameCards } from "./useGameCards";
+import { GdAutoclipNotes } from "./GdAutoclipNotes";
 import { GdCelebration } from "./GdCelebration";
 import { GdImport } from "./GdImport";
 
@@ -388,6 +389,7 @@ export default function App() {
     <GameIconProvider>
     <>
     <NoticeProvider>
+      <GdAutoclipNotes />
     <GdCelebration onShowList={() => openGdPage(null)} />
     {premium && <premium.Background theme={theme} motion={motion} paused={inPlayer || cleanupPlaying} quality={fxQuality} onSlow={setFxQuality} />}
     <MenuProvider>
