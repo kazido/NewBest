@@ -1,3 +1,4 @@
+import { keepInWindow } from "./keepInWindow";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Clip, GdLevelSummary } from "./api";
 import { GdRowPicture } from "./GdRowPicture";
@@ -327,7 +328,7 @@ function FilterButton({
       {open && (
         <>
           <div className="filter-back" onMouseDown={() => setOpen(false)} />
-          <div className="filter-pop">
+          <div className="filter-pop" ref={keepInWindow}>
             <h4>Favorites</h4>
             <label>
               <input type="checkbox" checked={view.favoritesOnly} onChange={() => change({ favoritesOnly: !view.favoritesOnly })} />

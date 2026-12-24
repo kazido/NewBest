@@ -67,6 +67,9 @@
 /* Black theme extras */
 :root[data-theme="black"] { --keep: #fff; --keep-hover: #d8d8d8; --on-keep: #000; }
 :root[data-theme="black"] .trim-range { background: rgb(255 255 255 / 0.18); }
+/* Black's usual row color barely shows on its menus, and a menu has no focus ring. */
+:root[data-theme="black"] .menu button:hover:not(:disabled), :root[data-theme="black"] .menu button:focus-visible,
+:root[data-theme="black"] .select-list button.active { background: #2a2a2a; }
 
 /* ===== More dark themes ===== */
 :root[data-theme="nord"] {
