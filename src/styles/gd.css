@@ -384,3 +384,10 @@ button.gd-match { padding: 0; background: transparent; border: none; text-align:
 .gd-video-list { display: flex; flex-direction: column; max-height: min(320px, 40vh); overflow-y: auto; }
 .gd-video-list .gd-side-row { flex: none; }
 .gd-video-picked { margin: 0; overflow-wrap: anywhere; }
+
+/* Levels to add, asked about on the front page. */
+.gd-offers { max-width: 560px; margin: 0 auto 20px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--panel); }
+.gd-offers h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+.gd-offers ul { display: grid; gap: 8px; max-height: 240px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.gd-offers li { display: flex; align-items: center; gap: 10px; }
+.gd-offer-name { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

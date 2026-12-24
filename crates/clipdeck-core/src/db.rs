@@ -242,6 +242,20 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX gd_plays_source ON gd_plays(source_id, name);
     ALTER TABLE gd_runs ADD COLUMN play_ms INTEGER;
     CREATE INDEX gd_runs_play ON gd_runs(play_ms);",
+    // 29: what the mod says about each online level played, to offer adding
+    // the ones not in the list (see gd_offers.rs), and the answer: 1 added,
+    // 0 turned down, NULL not answered.
+    // The log is read again from the start to fill it.
+    "CREATE TABLE gd_seen (
+        level_id     INTEGER PRIMARY KEY,
+        level_name   TEXT NOT NULL,
+        creator      TEXT NOT NULL,
+        stars        INTEGER NOT NULL,
+        level_length INTEGER NOT NULL,
+        difficulty   TEXT NOT NULL,
+        answer       INTEGER
+    );
+    DELETE FROM settings WHERE key = 'gd_plays_offset';",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

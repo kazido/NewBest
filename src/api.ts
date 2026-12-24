@@ -340,6 +340,17 @@ export interface GdPlays {
 }
 
 export const gdLevelPlays = (levelId: number) => invoke<GdPlays>("gd_level_plays", { levelId });
+
+/** A level played enough to ask about adding it to the list. */
+export interface GdOffer {
+  level: GdLevel;
+  /** The furthest run from 0, if any. */
+  best: number | null;
+  attempts: number | null;
+}
+
+export const gdOffers = () => invoke<GdOffer[]>("gd_offers");
+export const gdAnswerOffer = (level: GdLevel, add: boolean) => invoke<void>("gd_answer_offer", { level, add });
 export const gdSetCopy = (levelId: number, copy: GdCopy, linked: boolean) => retagging(invoke<void>("gd_set_copy", { levelId, copy, linked }));
 export const gdSetFavorite = (levelId: number, on: boolean) => invoke<void>("gd_set_favorite", { levelId, on });
 /** Each level's total attempts by level ID; levels with none known are left out. */

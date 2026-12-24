@@ -872,6 +872,19 @@ pub async fn gd_level_plays(state: State<'_, AppState>, level_id: i64) -> Comman
     blocking(move || library.gd_level_plays(level_id, &gd_save_levels())).await
 }
 
+/// Levels played enough to ask about adding them to the list.
+#[tauri::command]
+pub async fn gd_offers(state: State<'_, AppState>) -> CommandResult<Vec<clipdeck_core::gd_offers::GdOffer>> {
+    let library = state.library.clone();
+    blocking(move || library.gd_offers(&gd_save_levels())).await
+}
+
+#[tauri::command]
+pub async fn gd_answer_offer(state: State<'_, AppState>, level: clipdeck_core::library::GdLevel, add: bool) -> CommandResult<()> {
+    let library = state.library.clone();
+    blocking(move || library.answer_gd_offer(&level, add)).await
+}
+
 /// The player card's details from the game, once the mod has written them.
 #[tauri::command]
 pub async fn gd_profile(state: State<'_, AppState>) -> CommandResult<Option<Profile>> {

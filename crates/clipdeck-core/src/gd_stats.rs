@@ -382,6 +382,23 @@ impl Library {
         Ok(totals)
     }
 
+    /// Attempts of online levels that need not be in the library, each with its
+    /// copies. Levels with none known are left out.
+    pub(crate) fn gd_attempts_of(&self, level_ids: &[i64], save: &[SaveLevel]) -> Result<HashMap<i64, i64>> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let Copies { known, links, by_original } = Copies::load(&tx, save)?;
+        let none = HashSet::new();
+        Ok(level_ids
+            .iter()
+            .filter_map(|&id| {
+                let found = members(id, &Key::Online(id), &links, &by_original, &none);
+                let attempts: i64 = found.keys().filter_map(|key| known.get(key)).map(|(copy, _)| copy.attempts).sum();
+                (attempts > 0).then_some((id, attempts))
+            })
+            .collect())
+    }
+
     /// For each of these levels, what counts as playing it: itself and the
     /// copies its page shows as linked.
     pub(crate) fn gd_sources(&self, level_ids: &[i64], save: &[SaveLevel]) -> Result<Vec<(i64, Vec<Source>)>> {
@@ -449,7 +466,7 @@ impl Library {
                 continue;
             }
             // A "no" stops the suggestion; linking by hand stays possible.
-            let list = if !refused.contains(key) && looks_like_copy(&level, copy) { &mut suggestions } else { &mut others };
+            let list = if !refused.contains(key) && looks_like_copy(&level.name, copy.source_id, &copy.name) { &mut suggestions } else { &mut others };
             list.push(copy.clone());
         }
         suggestions.sort_by_key(|c| std::cmp::Reverse(c.attempts));
@@ -565,14 +582,14 @@ fn fill(copy: &mut GdCopy, id: i64, name: &str, creator: &str) {
 /// The level's name as whole words with more text around it ("Rust startpos",
 /// "SP Rust"), or a level on this PC with the very same name, as made to add
 /// start positions. Only ever a suggestion: many different levels share names.
-fn looks_like_copy(level: &GdLevel, copy: &GdCopy) -> bool {
+pub(crate) fn looks_like_copy(level_name: &str, copy_id: i64, copy_name: &str) -> bool {
     let words = |name: &str| -> Vec<String> {
         name.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_string).collect()
     };
-    let (wanted, theirs) = (words(&level.name), words(&copy.name));
+    let (wanted, theirs) = (words(level_name), words(copy_name));
     !wanted.is_empty()
         && theirs.windows(wanted.len()).any(|w| w == wanted)
-        && (theirs.len() > wanted.len() || copy.source_id == 0)
+        && (theirs.len() > wanted.len() || copy_id == 0)
 }
 
 #[cfg(test)]
