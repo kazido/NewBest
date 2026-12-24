@@ -1,5 +1,5 @@
 /* ClipDeck's own little sounds, made here from sine waves and noise, so there is
- * nothing to license. They go through Web Audio, not the popup player, so they
+ * nothing to license (the celebration's are recordings). They go through Web Audio, not the popup player, so they
  * never cut off a popup sound. */
 
 export type UiSound = "share" | "favorite" | "hover" | "win";
@@ -41,10 +41,8 @@ export const UI_SOUNDS: Record<UiSound, { label: string; hint: string; loudest: 
     label: "Level beaten",
     hint: "Played with the celebration after you beat a level.",
     loudest: 0.3,
-    versions: [
-      { name: "Fanfare", notes: [{ length: 0.5, pitch: 523 }, { at: 0.09, length: 0.5, pitch: 659 }, { at: 0.18, length: 0.5, pitch: 784 }, { at: 0.3, length: 1.3, pitch: 1047 }, { at: 0.3, length: 1.1, pitch: 1319, level: 0.5 }, { at: 0.3, length: 0.9, pitch: 1568, level: 0.3 }] },
-      { name: "Shine", notes: [{ length: 1.4, pitch: 880 }, { at: 0.06, length: 1.2, pitch: 1109, level: 0.7 }, { at: 0.12, length: 1.1, pitch: 1319, level: 0.6 }, { at: 0.2, length: 0.9, pitch: 1760, level: 0.35 }, { at: 0.3, length: 0.7, pitch: 2637, level: 0.15 }] },
-    ],
+    // Recordings, not notes: see WIN_FILES.
+    versions: [{ name: "Recorded", notes: [] }],
   },
   hover: {
     label: "Moving over levels",
@@ -134,6 +132,7 @@ function play(notes: Note[], loudest: number, volume: number) {
 
 /** Play one version at a volume (0-100), whether or not the sound is switched on. */
 export function previewUiSound(sound: UiSound, { volume, version }: UiSoundChoice) {
+  if (sound === "win") return playFile("win", volume);
   const { loudest, versions } = UI_SOUNDS[sound];
   play((versions[version] ?? versions[0]).notes, loudest, volume);
 }
@@ -143,19 +142,26 @@ export function playUiSound(sound: UiSound) {
   if (choice.on) previewUiSound(sound, choice);
 }
 
-/** The celebration's smaller sounds, under the same switch and volume. */
-const WIN_PARTS = {
-  rise: [{ length: 0.5, pitch: 180, to: 720, level: 0.7 }, { length: 0.45, pitch: 1400, noise: true, level: 0.5 }],
-  tick: [{ length: 0.05, pitch: 900, level: 0.35 }],
-  fly: [{ length: 0.35, pitch: 900, to: 420, level: 0.5 }, { length: 0.3, pitch: 2400, noise: true, level: 0.6 }],
-  land: [{ length: 0.22, pitch: 190, to: 90 }, { at: 0.02, length: 0.3, pitch: 1568, level: 0.3 }],
-} satisfies Record<string, Note[]>;
+/* The celebration's sounds are recordings: one file each in assets/sounds/win,
+ * swapped by replacing the file. A build without them is silent. */
+const WIN_FILES = import.meta.glob<string>("./assets/sounds/win/*.wav", { eager: true, query: "?url", import: "default" });
+
+export type WinPart = "rise" | "tick" | "win" | "fall" | "sparkle";
+
+function playFile(part: WinPart, volume: number, rate = 1) {
+  const url = WIN_FILES[`./assets/sounds/win/${part}.wav`];
+  if (!url || !document.hasFocus() || volume <= 0) return;
+  const audio = new Audio(url);
+  audio.volume = (volume / 100) ** 2;
+  audio.preservesPitch = false;
+  audio.playbackRate = rate;
+  void audio.play().catch(() => {});
+}
 
 /** `rise` (0 to 1) lifts the ticks as the percentage climbs. */
-export function playWinPart(part: keyof typeof WIN_PARTS, rise = 0) {
+export function playWinPart(part: WinPart, rise = 0) {
   const { on, volume } = uiSoundChoice("win");
-  if (!on) return;
-  play(WIN_PARTS[part].map((note: Note) => ({ ...note, pitch: note.pitch * (1 + rise) })), UI_SOUNDS.win.loudest, volume);
+  if (on) playFile(part, volume, 1 + rise * 0.5);
 }
 
 /** At most one hover sound in this many milliseconds. */

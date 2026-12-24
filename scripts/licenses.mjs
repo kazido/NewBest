@@ -86,6 +86,7 @@ const full = ["GPL-3.0", "LGPL-3.0", "LGPL-2.1", "MPL-2.0", "Apache-2.0", "OFL-1
 const fonts = "src/assets/fonts";
 const out = [
   ships,
+  "SOUNDS\n\nThe level-beaten celebration uses recordings from Soundza's sound effects pack,\ncut and tuned for New Best.",
   `LIBRARIES BUILT INTO NEW BEST\n\n${list}`,
   ...full.map((name) => `FULL TEXT: ${name}\n\n${read(`licenses/${name}.txt`)}`),
   `FONT LICENSES\n\n${read(`${fonts}/LICENSE.txt`)}\n\n${read(`${fonts}/GUST-FONT-LICENSE.txt`)}`,

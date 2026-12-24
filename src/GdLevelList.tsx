@@ -8,17 +8,21 @@ import { useNotice } from "./Notice";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { DEFAULT_VIEW, difficultyTiers, isBeaten, recentLabel, shownLevels, shownTab, TAB_NAMES, type LevelListView, type LevelTab } from "./gdLevelSort";
 import { playHoverSound } from "./uiSounds";
-import { replayWin, useWinStage } from "./gdWins";
+import { dropFreshWins, freshWins, replayWin, useWinStage } from "./gdWins";
 
 // Kept while the app runs, so opening a level or a clip does not reset the list.
 const remembered = { levels: DEFAULT_VIEW, challenges: DEFAULT_VIEW };
 
 const NO_CLIPS: Clip[] = [];
 
+const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
+
 const TABS = (["working", "fun", "beaten", "all"] satisfies LevelTab[]).map((key) => ({ key, label: TAB_NAMES[key] }));
 
 // Rows are added this many at a time as you scroll, so thousands stay quick.
 const STEP = 100;
+/** How long a newly completed level glows (the animation in win.css). */
+const GLOW_MS = 4200;
 const rememberedRows = { levels: STEP, challenges: STEP };
 
 /** Levels one per row, with search, filters and a choice of order: the front
@@ -66,14 +70,15 @@ export function GdLevelList({
   // While a win is celebrated, the list shows the tab its level is in, with nothing hiding it.
   const stage = useWinStage();
   const staged = stage && levels.find((l) => l.level.levelId === stage.levelId);
-  const stageTab: LevelTab | null = !staged ? null : stage.moved ? "beaten" : staged.working ? "working" : "fun";
+  // The tab it was in while unbeaten; the same after it has left.
+  const stageTab: LevelTab | null = !staged ? null : staged.workingChosen === false ? "fun" : "working";
   const view = useMemo(
     () => (stageTab ? { ...chosen, search: "", tiers: [], favoritesOnly: false, tab: stageTab } : chosen),
     [chosen, stageTab],
   );
-  // It stays on Completed afterwards, where the level now is.
+  // Stays there afterwards, so the list doesn't jump.
   useEffect(() => {
-    if (stageTab === "beaten") setView((v) => (remembered[kept] = { ...v, tab: "beaten" }));
+    if (stageTab) setView((v) => (remembered[kept] = { ...v, tab: stageTab }));
   }, [stageTab]);
   const change = (next: Partial<LevelListView>) => {
     setRows((rememberedRows[kept] = STEP));
@@ -96,6 +101,31 @@ export function GdLevelList({
     }
     return map;
   }, [clips]);
+  // Opening Completed after a win: scroll to the newest and make the new ones glow.
+  const [glow, setGlow] = useState<number[]>([]);
+  const onCompleted = !stage && !view.search.trim() && shownTab(levels, view) === "beaten";
+  useEffect(() => {
+    if (!onCompleted) return setGlow([]);
+    const new_ = freshWins().filter((id) => shown.some((s) => s.level.levelId === id));
+    if (new_.length === 0) return;
+    dropFreshWins(new_);
+    setGlow(new_);
+  }, [onCompleted, shown]);
+  const newest = glow[glow.length - 1];
+  const newestAt = shown.findIndex((s) => s.level.levelId === newest);
+  useEffect(() => {
+    if (newestAt >= rows) setRows((rememberedRows[kept] = newestAt + STEP));
+  }, [newestAt, rows]);
+  useEffect(() => {
+    if (glow.length === 0) return;
+    // After the row has been laid out, and rows added if it was far down.
+    const scroll = window.setTimeout(() => document.querySelector(`[data-level="${newest}"]`)?.scrollIntoView({ block: "center", behavior: still() ? "auto" : "smooth" }), 120);
+    const done = window.setTimeout(() => setGlow([]), GLOW_MS);
+    return () => {
+      clearTimeout(scroll);
+      clearTimeout(done);
+    };
+  }, [glow]);
   const more = useRef<HTMLButtonElement>(null);
   const addRows = () => setRows((n) => (rememberedRows[kept] = n + STEP));
   useEffect(() => {
@@ -174,7 +204,7 @@ export function GdLevelList({
         const { level, completions, bestPercent, favorite } = summary;
         const tried = attempts[level.levelId];
         return (
-        <div key={level.levelId} data-level={level.levelId} className={leaving === level.levelId ? "gd-row-box leaving" : "gd-row-box"} onContextMenu={(e) => showMenu(e, menuFor(summary))} onPointerEnter={playHoverSound}>
+        <div key={level.levelId} data-level={level.levelId} className={["gd-row-box", leaving === level.levelId && "leaving", glow.includes(level.levelId) && "fresh"].filter(Boolean).join(" ")} onContextMenu={(e) => showMenu(e, menuFor(summary))} onPointerEnter={playHoverSound}>
         <button className="gd-row" onClick={() => onOpenPage(level.levelId)}>
           <GdRowPicture levelId={level.levelId} clips={byLevel.get(level.levelId) ?? NO_CLIPS} />
           <span className="gd-row-rank">{level.aredlRank != null && `#${level.aredlRank}`}</span>

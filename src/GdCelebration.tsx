@@ -1,14 +1,17 @@
 // The first time you come back after beating a level: its row rises off the
-// list, the percentage climbs to 100, and it moves into Completed.
+// list, the percentage climbs to 100, it shrinks away and Completed sparkles.
 
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { gdWins, gdWinSeen, onGdChanged, type GdWin } from "./api";
 import { TAB_NAMES } from "./gdLevelSort";
-import { blockInput, onReplay, setStage } from "./gdWins";
-import { playUiSound, playWinPart } from "./uiSounds";
+import { addFreshWins, blockInput, onReplay, setStage } from "./gdWins";
+import { playWinPart } from "./uiSounds";
 
-const EASE = "cubic-bezier(0.22, 0.8, 0.2, 1)";
+/** Settling: quick to start, long to come to rest. */
+const EASE = "cubic-bezier(0.22, 0.9, 0.24, 1)";
+/** Travelling: gathers speed and slows again, like something with weight. */
+const SWING = "cubic-bezier(0.55, 0, 0.18, 1)";
 /** Input comes back after this however far things got. */
 const LIMIT_MS = 12_000;
 const SPARKS = 18;
@@ -32,6 +35,12 @@ function wait(ms: number, stop: AbortSignal) {
     }, ms);
     stop.addEventListener("abort", off, { once: true });
   });
+}
+
+/** The next screen frame, so the climbing number moves evenly. */
+async function frame(stop: AbortSignal) {
+  await Promise.race([new Promise((r) => requestAnimationFrame(r)), wait(50, stop)]);
+  if (stop.aborted) throw new Stopped();
 }
 
 /** An element once it is on screen, or null if it never is. */
@@ -60,7 +69,7 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
       const box = stageBox.current!;
       const part = <T extends HTMLElement>(name: string) => box.querySelector<T>(`.win-${name}`)!;
       const row = `[data-level="${win.levelId}"]`;
-      setStage({ levelId: win.levelId, moved: false }, new Map(waiting));
+      setStage({ levelId: win.levelId }, new Map(waiting));
       showList.current();
       const source = await find(row, stop);
       if (!source) return false;
@@ -108,79 +117,83 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
         if (still()) {
           show(100);
           card.style.transform = raised;
-          playUiSound("win");
+          playWinPart("win");
           void move(card, { opacity: [0, 1] }, 200);
           void move(part("title"), { opacity: [0, 1] }, 200);
           await wait(1600, stop);
           await move(box, { opacity: [1, 0] }, 250);
-          setStage({ levelId: win.levelId, moved: true }, without(waiting, win.levelId));
+          setStage({ levelId: win.levelId }, without(waiting, win.levelId));
           return true;
         }
 
         playWinPart("rise");
-        void move(part("shine"), { opacity: [0, 1], scale: [0.4, 1] }, 700);
-        void move(part("bar"), { opacity: [0, 1] }, 500);
-        await move(card, [{ transform: "none" }, { transform: raised }], 650);
+        void move(part("shine"), { opacity: [0, 1], scale: [0.5, 1] }, 1400);
+        // A small dip first, a little past the top, then at rest.
+        const rise = move(
+          card,
+          [
+            { transform: "translate(0, 0) scale(1)" },
+            { transform: "translate(0, 5px) scale(0.975)", offset: 0.16 },
+            { transform: `${raised} scale(1.035)`, offset: 0.76 },
+            { transform: raised },
+          ],
+          950,
+          "cubic-bezier(0.45, 0, 0.25, 1)",
+        );
+        await wait(620 * pace, stop);
+        void move(part("bar"), { opacity: [0, 1], translate: ["-50% 10px", "-50% 0"] }, 450);
 
-        // The climb, slowing as it nears the end.
-        const length = 1500 * pace;
+        // The climb starts before the rise has ended: slow, fast, slow.
+        const length = 1700 * pace;
         const began = performance.now();
         let shown = win.fromPercent;
         let ticked = 0;
         for (let t = 0; t < 1; ) {
-          await wait(16, stop);
+          await frame(stop);
           t = Math.min(1, (performance.now() - began) / length);
-          const value = Math.round(win.fromPercent + (100 - win.fromPercent) * (1 - (1 - t) ** 2.4));
+          const eased = t * t * t * (t * (t * 6 - 15) + 10);
+          const value = Math.round(win.fromPercent + (100 - win.fromPercent) * eased);
+          bar.style.width = `${win.fromPercent + (100 - win.fromPercent) * eased}%`;
           if (value !== shown) {
-            show((shown = value));
-            if (performance.now() - ticked > 70 && value < 100) {
+            percent.textContent = `${(shown = value)}%`;
+            if (performance.now() - ticked > 75 && value < 100) {
               ticked = performance.now();
-              playWinPart("tick", t);
+              playWinPart("tick", eased);
             }
           }
         }
+        await rise;
         show(100);
-        playUiSound("win");
-        void move(part("title"), { opacity: [0, 1], translate: ["0 14px", "0 0"] }, 400);
-        void move(part("ring"), { opacity: [0.9, 0], scale: [0.3, 2.4] }, 800);
-        box.querySelectorAll<HTMLElement>(".win-spark").forEach((spark, i) => {
-          const angle = (i / SPARKS) * Math.PI * 2;
-          const far = 190 + (i % 3) * 70;
-          void move(spark, [{ opacity: 1, translate: "0 0" }, { opacity: 0, translate: `${Math.cos(angle) * far}px ${Math.sin(angle) * far * 0.7}px` }], 900);
-        });
-        void move(card, [{ transform: raised }, { transform: `${raised} scale(1.07)`, offset: 0.35 }, { transform: raised }], 450);
-        await wait(1200 * pace, stop);
+        playWinPart("win");
+        void move(card, [{ transform: raised }, { transform: `${raised} scale(1.06)`, offset: 0.3 }, { transform: `${raised} scale(0.99)`, offset: 0.68 }, { transform: raised }], 700, "ease-in-out");
+        void move(percent, [{ scale: 1 }, { scale: 1.28, offset: 0.35 }, { scale: 1 }], 650, "ease-in-out");
+        void move(part("title"), { opacity: [0, 1], translate: ["0 18px", "0 0"] }, 600);
+        void move(part("ring"), { opacity: [0.7, 0], scale: [0.4, 2.4] }, 1200);
+        sparkle(box, window.innerWidth / 2, window.innerHeight / 2, 190, 1200, move);
+        await wait(1500 * pace, stop);
 
-        // Into the Completed tab, then down to its place there.
+        // Back down to its place, where it shrinks away and the list closes up.
+        for (const name of ["shine", "bar", "title"]) void move(part(name), { opacity: 0 }, 450, "ease-in-out");
+        void move(part("shade"), { opacity: 0 }, 900, "ease-in-out");
+        playWinPart("fall");
+        const home = move(card, [{ transform: raised }, { transform: "translate(0, 0) scale(1)" }], 750, SWING);
+        await wait(520 * pace, stop);
+        void move(card, [{ opacity: 1, scale: 1 }, { opacity: 0, scale: 0.55 }], 480, "cubic-bezier(0.5, 0, 0.75, 0.4)");
+        await wait(200 * pace, stop);
+        // The negative margin takes the list's own gap with it.
+        await move(source, { height: [`${from.height}px`, "0px"], marginBottom: ["0px", "-4px"], overflow: ["clip", "clip"] }, 520, SWING);
+        await home;
+        setStage({ levelId: win.levelId }, without(waiting, win.levelId));
+
         const tab = [...document.querySelectorAll<HTMLElement>(".gd-tabs button")].find((b) => b.textContent === TAB_NAMES.beaten);
-        const at = (to: DOMRect, size: number) =>
-          `translate(${to.left + to.width / 2 - (from.left + from.width / 2)}px, ${to.top + to.height / 2 - (from.top + from.height / 2)}px) scale(${size})`;
-        for (const name of ["shine", "bar", "title"]) void move(part(name), { opacity: 0 }, 250);
-        void move(part("shade"), { opacity: 0.35 }, 500);
-        let above = raised;
         if (tab) {
           tab.scrollIntoView({ block: "nearest" });
-          above = at(tab.getBoundingClientRect(), 0.14);
-          playWinPart("fly");
-          await move(card, [{ transform: raised }, { transform: above }], 550, "cubic-bezier(0.5, 0, 0.3, 1)");
-          void tab.animate({ scale: [1, 1.25, 1] }, { duration: 320, easing: EASE });
+          const at = tab.getBoundingClientRect();
+          playWinPart("sparkle");
+          void tab.animate([{ color: "var(--muted)" }, { color: "var(--good)", offset: 0.25 }, { color: "var(--good)", offset: 0.6 }, { color: "var(--muted)" }], { duration: 1400, easing: "ease-in-out" });
+          sparkle(box, at.left + at.width / 2, at.top + at.height / 2, 46, 900, move);
+          await wait(1000 * pace, stop);
         }
-        setStage({ levelId: win.levelId, moved: true }, without(waiting, win.levelId));
-        await wait(80, stop);
-        const landing = await find(`${row} .gd-row`, stop);
-        if (!landing) return true;
-        const slot = landing.parentElement!;
-        slot.style.visibility = "hidden";
-        slot.scrollIntoView({ block: "center" });
-        try {
-          await move(card, [{ transform: above }, { transform: at(slot.getBoundingClientRect(), slot.offsetWidth / from.width) }], 600);
-        } finally {
-          slot.style.visibility = "";
-        }
-        playWinPart("land");
-        slot.animate({ boxShadow: ["0 0 0 2px var(--good), 0 0 28px var(--good)", "0 0 0 2px transparent, 0 0 28px transparent"] }, { duration: 1300, easing: "ease-out" });
-        card.replaceChildren();
-        await move(part("shade"), { opacity: 0 }, 250, "linear");
         return true;
       } finally {
         source.style.visibility = "";
@@ -188,6 +201,18 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
         card.style.transform = "";
         moves.forEach((a) => a.cancel());
       }
+    }
+
+    /** A burst of dots around a point, reaching about `far` pixels. */
+    function sparkle(box: HTMLElement, x: number, y: number, far: number, ms: number, move: (el: Element, frames: Keyframe[], ms: number, easing?: string) => Promise<void>) {
+      box.querySelectorAll<HTMLElement>(".win-spark").forEach((spark, i) => {
+        const angle = (i / SPARKS) * Math.PI * 2;
+        const reach = far * (1 + (i % 3) * 0.35);
+        spark.style.left = `${x - 3}px`;
+        spark.style.top = `${y - 3}px`;
+        const end = `${Math.cos(angle) * reach}px ${Math.sin(angle) * reach * 0.7}px`;
+        void move(spark, [{ opacity: 0, translate: "0 0", scale: 0.4 }, { opacity: 1, scale: 1.2, offset: 0.2 }, { opacity: 0, translate: end, scale: 0.3 }], ms + (i % 4) * 90, EASE);
+      });
     }
 
     async function run(wins: GdWin[], real: boolean) {
@@ -200,6 +225,8 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
       blockInput(() => stop.abort());
       if (app) app.inert = true;
       stageBox.current!.hidden = false;
+      // Skipped or not, each glows the next time Completed is opened.
+      addFreshWins(wins.map((w) => w.levelId));
       try {
         for (const [i, win] of wins.entries()) {
           const shown = await celebrate(win, waiting, i === 0 ? 1 : 0.6, stop.signal);
