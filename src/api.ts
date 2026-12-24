@@ -650,7 +650,7 @@ export const setPopupOptions = (options: PopupOptions) =>
 export const openSoundsFolder = () => invoke<void>("open_sounds_folder");
 export type SoundEvent = "saved" | "ready" | "stopped";
 export const testPopup = (event: SoundEvent = "saved") => invoke<void>("test_popup", { event });
-/** Convert an audio file (MP3 and others) into a sound ClipDeck can use. Resolves to its name. */
+/** Convert an audio file (MP3 and others) into a sound New Best can use. Resolves to its name. */
 export const importSound = (path: string) => invoke<string>("import_sound", { path });
 export async function pickAudioFile(): Promise<string | null> {
   const picked = await open({
@@ -686,7 +686,7 @@ export interface ObsSettings {
   port: number;
   password: string;
   autostart: boolean;
-  /** Use ClipDeck's own OBS; port and password then come from it. */
+  /** Use New Best's own OBS; port and password then come from it. */
   own: boolean;
 }
 
@@ -703,14 +703,14 @@ export const setObsSettings = (settings: ObsSettings) =>
   invoke<void>("set_obs_settings", { settings });
 export const launchObs = () => invoke<void>("launch_obs");
 export const showObs = () => invoke<void>("show_obs");
-/** Streaming beside ClipDeck (see the Guide's Streaming page). */
+/** Streaming beside New Best (see the Guide's Streaming page). */
 export interface StreamingInfo {
-  /** ClipDeck clips with its own OBS, not the person's installed one. */
+  /** New Best clips with its own OBS, not the person's installed one. */
   ownObs: boolean;
   /** A streaming OBS gets the Game Capture while it is open. */
   share: boolean;
   otherObsOpen: boolean;
-  /** ClipDeck's OBS is recording the screen only right now. */
+  /** New Best's OBS is recording the screen only right now. */
   gameHidden: boolean;
 }
 export const streamingInfo = () => invoke<StreamingInfo>("streaming_info");
@@ -719,7 +719,7 @@ export const ownObsStatus = () => invoke<OwnObsStatus>("own_obs_status");
 
 export type Quality = "standard" | "high" | "max";
 export type Priority = "balanced" | "smooth" | "sharp";
-/** Recording settings of ClipDeck's OBS, in plain terms. */
+/** Recording settings of New Best's OBS, in plain terms. */
 export interface Recording {
   /** Height of the recorded picture; the width follows the screen's shape. */
   height: number;
@@ -745,9 +745,9 @@ export const recordingInfo = () => invoke<RecordingInfo>("recording_info");
 /** Roughly how many MB a minute takes at each quality. */
 export const recordingSizes = (screen: Hardware, height: number, fps: number) =>
   invoke<[Quality, number][]>("recording_sizes", { screenWidth: screen.width, screenHeight: screen.height, height, fps });
-/** Closes ClipDeck's OBS, saves the settings and starts it again. */
+/** Closes New Best's OBS, saves the settings and starts it again. */
 export const setRecording = (recording: Recording) => invoke<void>("set_recording", { recording });
-/** Downloads and sets up ClipDeck's own OBS, switches to it and starts it. */
+/** Downloads and sets up New Best's own OBS, switches to it and starts it. */
 export const installOwnObs = () => invoke<void>("install_own_obs");
 export const onOwnObsProgress = (handler: (bytes: number) => void): Promise<UnlistenFn> =>
   listen<number>("own-obs-progress", (e) => handler(e.payload));

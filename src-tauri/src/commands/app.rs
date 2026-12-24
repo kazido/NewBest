@@ -1,7 +1,7 @@
 //! App-level preferences: hotkey, popups, start with Windows.
 
-use clipdeck_core::library::PopupOptions;
-use clipdeck_core::sounds;
+use newbest_core::library::PopupOptions;
+use newbest_core::sounds;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_autostart::ManagerExt;
@@ -21,14 +21,14 @@ pub struct AppPrefs {
     popup_options: PopupOptions,
     /// File names of the sounds that can be chosen.
     sounds: Vec<String>,
-    /// The sounds ClipDeck uses until a person picks others.
+    /// The sounds New Best uses until a person picks others.
     default_sounds: PopupOptions,
     start_with_windows: bool,
-    /// A sound plays when ClipDeck opens.
+    /// A sound plays when New Best opens.
     startup_sound: bool,
 }
 
-/// A font kept on this PC only, for a typeface ClipDeck must not ship:
+/// A font kept on this PC only, for a typeface New Best must not ship:
 /// `fonts\bry.ttf` in the app's data folder. Empty when there is none.
 #[tauri::command]
 pub fn local_font(app: AppHandle) -> CommandResult<tauri::ipc::Response> {

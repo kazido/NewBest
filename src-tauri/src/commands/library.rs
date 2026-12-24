@@ -2,13 +2,13 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
-use clipdeck_core::gd;
-use clipdeck_core::gd_tracker::{self, GdTrackerCount};
-use clipdeck_core::gd_profile::{self, Profile};
-use clipdeck_core::library::{Clip, ClipQuery, Folder};
-use clipdeck_core::media::{probe, ClipInfo};
-use clipdeck_core::scan::{scan, ScanProgress, ScanSummary};
-use clipdeck_core::Error;
+use newbest_core::gd;
+use newbest_core::gd_tracker::{self, GdTrackerCount};
+use newbest_core::gd_profile::{self, Profile};
+use newbest_core::library::{Clip, ClipQuery, Folder};
+use newbest_core::media::{probe, ClipInfo};
+use newbest_core::scan::{scan, ScanProgress, ScanSummary};
+use newbest_core::Error;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -108,14 +108,14 @@ pub async fn clip_audio_levels(
     app: AppHandle,
     state: State<'_, AppState>,
     id: i64,
-) -> CommandResult<clipdeck_core::media::levels::AudioLevels> {
+) -> CommandResult<newbest_core::media::levels::AudioLevels> {
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
     let library = state.library.clone();
     blocking(move || {
         let clip = library
             .get(id)?
             .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
-        clipdeck_core::media::levels::analyze(&tools, Path::new(&clip.path), clip.audio_tracks as usize)
+        newbest_core::media::levels::analyze(&tools, Path::new(&clip.path), clip.audio_tracks as usize)
     })
     .await
 }
@@ -158,7 +158,7 @@ pub fn spawn_scan(app: AppHandle) {
     });
 }
 
-fn run_scan(app: &AppHandle, state: &AppState) -> clipdeck_core::Result<ScanSummary> {
+fn run_scan(app: &AppHandle, state: &AppState) -> newbest_core::Result<ScanSummary> {
     let Some(dir) = state.library.source_dir()? else {
         return Ok(ScanSummary::default());
     };
@@ -218,7 +218,7 @@ pub fn set_favorite(state: State<'_, AppState>, id: i64, favorite: bool) -> Comm
 /// Wait for a file to stop being "in use" and run `attempt` on it. Large clips
 /// can still be read by our own preview-making FFmpeg for a while, so after the
 /// first failure those are stopped, and the attempt is repeated for several seconds.
-fn when_free(path: &Path, attempt: impl Fn() -> Result<(), String>) -> clipdeck_core::Result<()> {
+fn when_free(path: &Path, attempt: impl Fn() -> Result<(), String>) -> newbest_core::Result<()> {
     let mut last = String::new();
     for round in 0..14 {
         match attempt() {
@@ -231,7 +231,7 @@ fn when_free(path: &Path, attempt: impl Fn() -> Result<(), String>) -> clipdeck_
             }
         }
         if round == 0 {
-            clipdeck_core::media::tools::stop_helpers_using(path);
+            newbest_core::media::tools::stop_helpers_using(path);
         }
         std::thread::sleep(std::time::Duration::from_millis(700));
     }
@@ -244,18 +244,18 @@ fn when_free(path: &Path, attempt: impl Fn() -> Result<(), String>) -> clipdeck_
 }
 
 /// Move a file to the Recycle Bin.
-pub fn move_to_bin(path: &Path) -> clipdeck_core::Result<()> {
+pub fn move_to_bin(path: &Path) -> newbest_core::Result<()> {
     // Asked first: Windows would delete for good what its bin can't keep.
     #[cfg(windows)]
     if path.exists() {
-        clipdeck_core::recycle::check(path)
-            .map_err(|why| clipdeck_core::Error::Io(std::io::Error::other(format!("{}: {why}.", path.display()))))?;
+        newbest_core::recycle::check(path)
+            .map_err(|why| newbest_core::Error::Io(std::io::Error::other(format!("{}: {why}.", path.display()))))?;
     }
     when_free(path, || trash::delete(path).map_err(|e| e.to_string()))
 }
 
 /// Delete a file for good, skipping the Recycle Bin.
-fn delete_for_good(path: &Path) -> clipdeck_core::Result<()> {
+fn delete_for_good(path: &Path) -> newbest_core::Result<()> {
     when_free(path, || std::fs::remove_file(path).map_err(|e| e.to_string()))
 }
 
@@ -294,7 +294,7 @@ pub async fn delete_clips(
             1 => Err(failed.remove(0)),
             n => {
                 let first = failed.remove(0);
-                Err(clipdeck_core::Error::Io(std::io::Error::other(format!("{n} clips could not be deleted. First problem: {first}"))))
+                Err(newbest_core::Error::Io(std::io::Error::other(format!("{n} clips could not be deleted. First problem: {first}"))))
             }
         }
     })
@@ -309,16 +309,16 @@ pub struct CleanedUp {
 }
 
 /// One clip of a cleanup. False if it was gone from the library already.
-fn clean_up(library: &clipdeck_core::library::Library, id: i64) -> clipdeck_core::Result<bool> {
+fn clean_up(library: &newbest_core::library::Library, id: i64) -> newbest_core::Result<bool> {
     let Some(clip) = library.get(id)? else { return Ok(false) };
     let path = Path::new(&clip.path);
-    let kept = |why: String| clipdeck_core::Error::Io(std::io::Error::other(format!("{}: {why}.", clip.file_name)));
+    let kept = |why: String| newbest_core::Error::Io(std::io::Error::other(format!("{}: {why}.", clip.file_name)));
     // Its drive may only be unplugged, so it is not forgotten.
     if !path.exists() {
         return Err(kept("its file can't be found, so it was left in the library".into()));
     }
     #[cfg(windows)]
-    clipdeck_core::recycle::check_room(path).map_err(kept)?;
+    newbest_core::recycle::check_room(path).map_err(kept)?;
     move_to_bin(path)?;
     library.delete(id)?;
     if let Some(thumb) = &clip.thumb_path {
@@ -357,11 +357,11 @@ pub async fn clip_banner(app: AppHandle, state: State<'_, AppState>, id: i64) ->
         let clip = library
             .get(id)?
             .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
-        let path = clipdeck_core::media::thumbnail::banner(
+        let path = newbest_core::media::thumbnail::banner(
             &tools,
             Path::new(&clip.path),
             clip.duration_ms,
-            clip.thumb_path.as_deref().and_then(|t| clipdeck_core::media::thumbnail::chosen_at_ms(Path::new(t))),
+            clip.thumb_path.as_deref().and_then(|t| newbest_core::media::thumbnail::chosen_at_ms(Path::new(t))),
             library.thumbs_dir(),
             clip.id,
             clip.size_bytes,
@@ -380,11 +380,11 @@ pub async fn clip_poster(app: AppHandle, state: State<'_, AppState>, id: i64) ->
         let clip = library
             .get(id)?
             .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
-        let path = clipdeck_core::media::thumbnail::poster(
+        let path = newbest_core::media::thumbnail::poster(
             &tools,
             Path::new(&clip.path),
             clip.duration_ms,
-            clip.thumb_path.as_deref().and_then(|t| clipdeck_core::media::thumbnail::chosen_at_ms(Path::new(t))),
+            clip.thumb_path.as_deref().and_then(|t| newbest_core::media::thumbnail::chosen_at_ms(Path::new(t))),
             library.thumbs_dir(),
             clip.id,
             clip.size_bytes,
@@ -400,7 +400,7 @@ pub async fn set_clip_thumbnail(app: AppHandle, state: State<'_, AppState>, id: 
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
     let library = state.library.clone();
     blocking(move || {
-        clipdeck_core::scan::set_thumbnail(&library, &tools, id, at_secs)?;
+        newbest_core::scan::set_thumbnail(&library, &tools, id, at_secs)?;
         library.get(id)?.ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))
     })
     .await
@@ -412,7 +412,7 @@ pub async fn set_clip_thumbnail(app: AppHandle, state: State<'_, AppState>, id: 
 pub async fn gd_level_picture(state: State<'_, AppState>, level_id: i64) -> CommandResult<Option<String>> {
     let dir = state.library.thumbs_dir().join("levels");
     blocking(move || {
-        let path = clipdeck_core::gd_pictures::level_picture(&dir, level_id)?;
+        let path = newbest_core::gd_pictures::level_picture(&dir, level_id)?;
         Ok(path.map(|p| p.to_string_lossy().into_owned()))
     })
     .await
@@ -427,7 +427,7 @@ pub async fn clip_colour(app: AppHandle, state: State<'_, AppState>, id: i64) ->
         let clip = library
             .get(id)?
             .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
-        clipdeck_core::media::thumbnail::clip_colour(
+        newbest_core::media::thumbnail::clip_colour(
             &tools,
             Path::new(&clip.path),
             clip.duration_ms,
@@ -448,7 +448,7 @@ pub async fn clip_keyframes(app: AppHandle, state: State<'_, AppState>, id: i64)
         let clip = library
             .get(id)?
             .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
-        clipdeck_core::media::trim::keyframes(&tools, Path::new(&clip.path))
+        newbest_core::media::trim::keyframes(&tools, Path::new(&clip.path))
     })
     .await
 }
@@ -469,12 +469,12 @@ pub async fn export_trim(
     let library = state.library.clone();
     blocking(move || {
         // Replacing: the original goes to the Recycle Bin, so it can still be restored.
-        let to_bin = |path: &Path| -> clipdeck_core::Result<()> {
+        let to_bin = |path: &Path| -> newbest_core::Result<()> {
             move_to_bin(path)
         };
-        let replace: Option<&dyn Fn(&Path) -> clipdeck_core::Result<()>> =
+        let replace: Option<&dyn Fn(&Path) -> newbest_core::Result<()>> =
             if keep_original { None } else { Some(&to_bin) };
-        let new_id = clipdeck_core::scan::export_trim(&library, &tools, id, start, end, precise, replace)?;
+        let new_id = newbest_core::scan::export_trim(&library, &tools, id, start, end, precise, replace)?;
         library
             .get(new_id)?
             .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {new_id}"))))
@@ -489,7 +489,7 @@ pub async fn export_trim(
 pub struct Filmstrip {
     page_paths: Vec<String>,
     #[serde(flatten)]
-    layout: clipdeck_core::media::strip::Layout,
+    layout: newbest_core::media::strip::Layout,
 }
 
 #[tauri::command]
@@ -506,14 +506,14 @@ pub async fn clip_filmstrip(app: AppHandle, state: State<'_, AppState>, id: i64)
             .map(|p| p.join("previews"))
             .unwrap_or_else(|| PathBuf::from("previews"));
         let base = folder.join(format!("{}-{}.jpg", clip.id, clip.size_bytes));
-        let layout = clipdeck_core::media::strip::ensure(
+        let layout = newbest_core::media::strip::ensure(
             &tools,
             Path::new(&clip.path),
             &base,
             clip.duration_ms as f64 / 1000.0,
         )?;
         let page_paths = (0..layout.pages)
-            .map(|page| clipdeck_core::media::strip::page_path(&base, page).to_string_lossy().into_owned())
+            .map(|page| newbest_core::media::strip::page_path(&base, page).to_string_lossy().into_owned())
             .collect();
         Ok(Filmstrip { page_paths, layout })
     })
@@ -540,7 +540,7 @@ pub async fn share_clip(
     limit_mb: f64,
     audio: String,
 ) -> CommandResult<Shared> {
-    use clipdeck_core::media::share::{self, Audio, Source};
+    use newbest_core::media::share::{self, Audio, Source};
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
     let library = state.library.clone();
     blocking(move || {
@@ -626,7 +626,7 @@ pub fn reset_reviewed(state: State<'_, AppState>) -> CommandResult<()> {
 
 /// Move every clip marked for deletion to the Recycle Bin and forget it.
 /// A clip that can't be moved stays marked and is listed in `failed`; the rest still go.
-pub fn apply_pending_deletes(library: &clipdeck_core::library::Library) -> clipdeck_core::Result<Deleted> {
+pub fn apply_pending_deletes(library: &newbest_core::library::Library) -> newbest_core::Result<Deleted> {
     let mut done = Deleted { count: 0, bytes: 0, failed: Vec::new() };
     let _files = library.hold_files();
     for clip in library.pending_deletes()? {
@@ -685,14 +685,14 @@ pub fn set_clip_notes(state: State<'_, AppState>, id: i64, notes: String) -> Com
 
 /// How the library's space is used.
 #[tauri::command]
-pub async fn storage_overview(state: State<'_, AppState>) -> CommandResult<clipdeck_core::library::Storage> {
+pub async fn storage_overview(state: State<'_, AppState>) -> CommandResult<newbest_core::library::Storage> {
     let library = state.library.clone();
     blocking(move || library.storage_overview()).await
 }
 
 /// Games that could be assigned to clips that have none.
 #[tauri::command]
-pub async fn suggest_games(state: State<'_, AppState>) -> CommandResult<Vec<clipdeck_core::library::GameSuggestion>> {
+pub async fn suggest_games(state: State<'_, AppState>) -> CommandResult<Vec<newbest_core::library::GameSuggestion>> {
     let library = state.library.clone();
     blocking(move || match library.source_dir()? {
         Some(root) => library.suggest_games(&root),
@@ -723,7 +723,7 @@ pub async fn copy_clip_files(state: State<'_, AppState>, ids: Vec<i64>) -> Comma
                 .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
             paths.push(PathBuf::from(clip.path));
         }
-        clipdeck_core::media::share::copy_files_to_clipboard(&paths)
+        newbest_core::media::share::copy_files_to_clipboard(&paths)
     })
     .await
 }
@@ -738,17 +738,17 @@ pub struct ProgramInfo {
 }
 
 /// Where icons taken from games are kept.
-/// Where Geometry Dash is, if ClipDeck has seen it.
-fn gd_exe(library: &clipdeck_core::library::Library) -> clipdeck_core::Result<Option<String>> {
+/// Where Geometry Dash is, if New Best has seen it.
+fn gd_exe(library: &newbest_core::library::Library) -> newbest_core::Result<Option<String>> {
     let game = library.game_programs()?.into_iter().find(|p| p.exe.eq_ignore_ascii_case(crate::gd::GAME_EXE));
     Ok(game.and_then(|g| g.path))
 }
 
-fn icons_dir(library: &clipdeck_core::library::Library) -> PathBuf {
+fn icons_dir(library: &newbest_core::library::Library) -> PathBuf {
     library.thumbs_dir().with_file_name("game-icons")
 }
 
-fn program_infos(library: &clipdeck_core::library::Library) -> clipdeck_core::Result<Vec<ProgramInfo>> {
+fn program_infos(library: &newbest_core::library::Library) -> newbest_core::Result<Vec<ProgramInfo>> {
     let folder = icons_dir(library);
     let mut out = Vec::new();
     for program in library.game_programs()? {
@@ -761,7 +761,7 @@ fn program_infos(library: &clipdeck_core::library::Library) -> clipdeck_core::Re
                 .zip(std::fs::metadata(path).and_then(|m| m.modified()).ok())
                 .is_none_or(|(icon, exe)| icon < exe);
             if stale {
-                let _ = clipdeck_core::games::extract_icon(Path::new(path), &file);
+                let _ = newbest_core::games::extract_icon(Path::new(path), &file);
             }
             if file.is_file() {
                 icon_path = Some(file.to_string_lossy().into_owned());
@@ -772,7 +772,7 @@ fn program_infos(library: &clipdeck_core::library::Library) -> clipdeck_core::Re
     Ok(out)
 }
 
-/// The programs ClipDeck knows for each game, with their icons.
+/// The programs New Best knows for each game, with their icons.
 #[tauri::command]
 pub async fn list_game_programs(state: State<'_, AppState>) -> CommandResult<Vec<ProgramInfo>> {
     let library = state.library.clone();
@@ -805,7 +805,7 @@ pub async fn create_folder(state: State<'_, AppState>, parent: String, name: Str
     let root = clips_root(&state)?;
     let library = state.library.clone();
     blocking(move || {
-        let path = clipdeck_core::organize::create_folder(&root, Path::new(&parent), &name)?;
+        let path = newbest_core::organize::create_folder(&root, Path::new(&parent), &name)?;
         library.add_new_folder(&path);
         Ok(path.to_string_lossy().into_owned())
     })
@@ -817,7 +817,7 @@ pub async fn create_folder(state: State<'_, AppState>, parent: String, name: Str
 pub async fn move_clips(state: State<'_, AppState>, ids: Vec<i64>, dest: String) -> CommandResult<Vec<i64>> {
     let root = clips_root(&state)?;
     let library = state.library.clone();
-    blocking(move || clipdeck_core::organize::move_clips(&library, &root, &ids, Path::new(&dest))).await
+    blocking(move || newbest_core::organize::move_clips(&library, &root, &ids, Path::new(&dest))).await
 }
 
 /// One clip as it is now (for example after it was moved).
@@ -828,14 +828,14 @@ pub fn get_clip(state: State<'_, AppState>, id: i64) -> CommandResult<Clip> {
 }
 
 /// What GD's save holds, for attempts.
-pub(crate) fn gd_save_levels() -> Vec<clipdeck_core::gd_stats::SaveLevel> {
-    use clipdeck_core::gd_import::{save_levels, save_path};
+pub(crate) fn gd_save_levels() -> Vec<newbest_core::gd_stats::SaveLevel> {
+    use newbest_core::gd_import::{save_levels, save_path};
     save_path().map(|p| save_levels(&p)).unwrap_or_default()
 }
 
 /// A level's attempts and playtime, with its copies.
 #[tauri::command]
-pub async fn gd_level_stats(state: State<'_, AppState>, level_id: i64) -> CommandResult<clipdeck_core::gd_stats::GdLevelStats> {
+pub async fn gd_level_stats(state: State<'_, AppState>, level_id: i64) -> CommandResult<newbest_core::gd_stats::GdLevelStats> {
     let library = state.library.clone();
     blocking(move || {
         library.gd_level_stats(level_id, &gd_save_levels())
@@ -847,7 +847,7 @@ pub async fn gd_level_stats(state: State<'_, AppState>, level_id: i64) -> Comman
 pub async fn gd_set_copy(
     state: State<'_, AppState>,
     level_id: i64,
-    copy: clipdeck_core::gd_stats::GdCopy,
+    copy: newbest_core::gd_stats::GdCopy,
     linked: bool,
 ) -> CommandResult<()> {
     let library = state.library.clone();
@@ -862,7 +862,7 @@ pub async fn gd_set_attempts(state: State<'_, AppState>, level_id: i64, total: O
 
 /// Levels beaten in the game that the app hasn't celebrated yet.
 #[tauri::command]
-pub async fn gd_wins(state: State<'_, AppState>) -> CommandResult<Vec<clipdeck_core::gd_wins::GdWin>> {
+pub async fn gd_wins(state: State<'_, AppState>) -> CommandResult<Vec<newbest_core::gd_wins::GdWin>> {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
     Ok(state.library.gd_wins(now).map_err(|e| e.to_string())?)
 }
@@ -874,13 +874,13 @@ pub async fn gd_win_seen(state: State<'_, AppState>, level_id: i64) -> CommandRe
 
 /// The Geometry Dash section's front page: levels with clips, and unlinked GD clips.
 #[tauri::command]
-pub async fn gd_overview(state: State<'_, AppState>) -> CommandResult<clipdeck_core::library::GdOverview> {
+pub async fn gd_overview(state: State<'_, AppState>) -> CommandResult<newbest_core::library::GdOverview> {
     let library = state.library.clone();
     blocking(move || {
         // Once per run is enough: levels played from here on arrive with their difficulty.
         static FILL: std::sync::Once = std::sync::Once::new();
         FILL.call_once(|| {
-            use clipdeck_core::gd_import::{save_path, saved_levels};
+            use newbest_core::gd_import::{save_path, saved_levels};
             let _ = library.fill_gd_difficulties(|| save_path().map(|p| saved_levels(&p)).unwrap_or_default());
         });
         library.forget_unrated_leftovers()?;
@@ -892,14 +892,14 @@ pub async fn gd_overview(state: State<'_, AppState>) -> CommandResult<clipdeck_c
 }
 
 /// Pictures of GD's difficulty faces by difficulty name, from the installed
-/// game. Empty when ClipDeck doesn't know where the game is.
+/// game. Empty when New Best doesn't know where the game is.
 #[tauri::command]
 pub async fn gd_faces(app: AppHandle, state: State<'_, AppState>) -> CommandResult<HashMap<&'static str, PathBuf>> {
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
     let library = state.library.clone();
     blocking(move || {
         match gd_exe(&library)? {
-            Some(exe) => clipdeck_core::gd_faces::faces(&tools, Path::new(&exe), &icons_dir(&library).join("gd-faces")),
+            Some(exe) => newbest_core::gd_faces::faces(&tools, Path::new(&exe), &icons_dir(&library).join("gd-faces")),
             None => Ok(HashMap::new()),
         }
     })
@@ -907,13 +907,13 @@ pub async fn gd_faces(app: AppHandle, state: State<'_, AppState>) -> CommandResu
 }
 
 /// Outlines of `count` of GD's cubes and ships, picked at random, for the page
-/// background. Empty when ClipDeck doesn't know where the game is.
+/// background. Empty when New Best doesn't know where the game is.
 #[tauri::command]
 pub async fn gd_outlines(app: AppHandle, state: State<'_, AppState>, count: usize) -> CommandResult<Vec<PathBuf>> {
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
     let library = state.library.clone();
     blocking(move || match gd_exe(&library)? {
-        Some(exe) => clipdeck_core::gd_outlines::outlines(&tools, Path::new(&exe), &icons_dir(&library).join("gd-outlines-v1"), count),
+        Some(exe) => newbest_core::gd_outlines::outlines(&tools, Path::new(&exe), &icons_dir(&library).join("gd-outlines-v1"), count),
         None => Ok(Vec::new()),
     })
     .await
@@ -953,19 +953,19 @@ pub async fn gd_level_videos(state: State<'_, AppState>, level_id: i64) -> Comma
 
 /// What a level's recorded runs add to its clips.
 #[tauri::command]
-pub async fn gd_level_plays(state: State<'_, AppState>, level_id: i64) -> CommandResult<clipdeck_core::gd_plays::GdPlays> {
+pub async fn gd_level_plays(state: State<'_, AppState>, level_id: i64) -> CommandResult<newbest_core::gd_plays::GdPlays> {
     let library = state.library.clone();
     blocking(move || library.gd_level_plays(level_id, &gd_save_levels())).await
 }
 
 /// Where a level is died on.
 #[tauri::command]
-pub async fn gd_level_deaths(state: State<'_, AppState>, level_id: i64) -> CommandResult<clipdeck_core::gd_deaths::GdDeaths> {
+pub async fn gd_level_deaths(state: State<'_, AppState>, level_id: i64) -> CommandResult<newbest_core::gd_deaths::GdDeaths> {
     let library = state.library.clone();
     blocking(move || {
         // Read in this order: a save written in between is then counted short, not twice.
         let save = gd_save_levels();
-        let saved_at = clipdeck_core::gd_import::save_path().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
+        let saved_at = newbest_core::gd_import::save_path().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
         library.gd_level_deaths(level_id, &save, saved_at, std::time::SystemTime::now())
     })
     .await
@@ -973,14 +973,14 @@ pub async fn gd_level_deaths(state: State<'_, AppState>, level_id: i64) -> Comma
 
 /// Each stretch of play, the latest first.
 #[tauri::command]
-pub async fn gd_sessions(state: State<'_, AppState>) -> CommandResult<Vec<clipdeck_core::gd_recap::GdSession>> {
+pub async fn gd_sessions(state: State<'_, AppState>) -> CommandResult<Vec<newbest_core::gd_recap::GdSession>> {
     let library = state.library.clone();
     blocking(move || library.gd_sessions(&gd_save_levels())).await
 }
 
 /// When each level was played and when its best rose, for the front page's cards.
 #[tauri::command]
-pub async fn gd_history(state: State<'_, AppState>) -> CommandResult<clipdeck_core::gd_history::GdHistory> {
+pub async fn gd_history(state: State<'_, AppState>) -> CommandResult<newbest_core::gd_history::GdHistory> {
     let library = state.library.clone();
     blocking(move || library.gd_history(&gd_save_levels())).await
 }
@@ -1039,13 +1039,13 @@ pub async fn gd_remove_tracker(app: AppHandle, state: State<'_, AppState>) -> Co
 
 /// Levels played enough to ask about adding them to the list.
 #[tauri::command]
-pub async fn gd_offers(state: State<'_, AppState>) -> CommandResult<Vec<clipdeck_core::gd_offers::GdOffer>> {
+pub async fn gd_offers(state: State<'_, AppState>) -> CommandResult<Vec<newbest_core::gd_offers::GdOffer>> {
     let library = state.library.clone();
     blocking(move || library.gd_offers(&gd_save_levels())).await
 }
 
 #[tauri::command]
-pub async fn gd_answer_offer(state: State<'_, AppState>, level: clipdeck_core::library::GdLevel, add: bool) -> CommandResult<()> {
+pub async fn gd_answer_offer(state: State<'_, AppState>, level: newbest_core::library::GdLevel, add: bool) -> CommandResult<()> {
     let library = state.library.clone();
     blocking(move || library.answer_gd_offer(&level, add)).await
 }
@@ -1062,13 +1062,13 @@ pub async fn gd_profile(state: State<'_, AppState>) -> CommandResult<Option<Prof
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdImport {
-    rows: Vec<clipdeck_core::gd_import::ImportRow>,
-    levels: Vec<clipdeck_core::library::GdLevel>,
+    rows: Vec<newbest_core::gd_import::ImportRow>,
+    levels: Vec<newbest_core::library::GdLevel>,
 }
 
 #[tauri::command]
 pub async fn gd_import(state: State<'_, AppState>) -> CommandResult<GdImport> {
-    use clipdeck_core::gd_import::{known_levels, save_path, saved_levels, suggest};
+    use newbest_core::gd_import::{known_levels, save_path, saved_levels, suggest};
     let library = state.library.clone();
     blocking(move || {
         let saved = save_path().map(|p| saved_levels(&p)).unwrap_or_default();
@@ -1081,8 +1081,8 @@ pub async fn gd_import(state: State<'_, AppState>) -> CommandResult<GdImport> {
 
 /// Any level online, by name or ID, for the importer.
 #[tauri::command]
-pub async fn gd_search(query: String) -> CommandResult<clipdeck_core::gd_search::Found> {
-    blocking(move || clipdeck_core::gd_search::search(&query)).await
+pub async fn gd_search(query: String) -> CommandResult<newbest_core::gd_search::Found> {
+    blocking(move || newbest_core::gd_search::search(&query)).await
 }
 
 /// Make a level that is only a name into the real level picked for it.
@@ -1090,7 +1090,7 @@ pub async fn gd_search(query: String) -> CommandResult<clipdeck_core::gd_search:
 pub async fn gd_confirm_level(
     state: State<'_, AppState>,
     name_only_id: i64,
-    level: clipdeck_core::library::GdLevel,
+    level: newbest_core::library::GdLevel,
 ) -> CommandResult<()> {
     let library = state.library.clone();
     blocking(move || library.confirm_gd_level(name_only_id, &level)).await
@@ -1101,7 +1101,7 @@ pub async fn gd_confirm_level(
 pub async fn gd_set_level(
     state: State<'_, AppState>,
     clip_ids: Vec<i64>,
-    level: clipdeck_core::library::GdLevel,
+    level: newbest_core::library::GdLevel,
     remember: bool,
 ) -> CommandResult<i64> {
     let library = state.library.clone();
@@ -1128,7 +1128,7 @@ pub async fn gd_set_working(state: State<'_, AppState>, level_id: i64, on: Optio
 
 /// Put a level in progress, or take it out, one with no page yet included.
 #[tauri::command]
-pub async fn gd_mark_working(state: State<'_, AppState>, level: clipdeck_core::library::GdLevel, on: bool) -> CommandResult<()> {
+pub async fn gd_mark_working(state: State<'_, AppState>, level: newbest_core::library::GdLevel, on: bool) -> CommandResult<()> {
     let library = state.library.clone();
     blocking(move || library.mark_gd_working(&level, on)).await
 }
@@ -1171,7 +1171,7 @@ pub async fn gd_set_percent(state: State<'_, AppState>, clip_id: i64, percent: O
 #[tauri::command]
 pub async fn gd_set_progress(
     state: State<'_, AppState>,
-    level: clipdeck_core::library::GdLevel,
+    level: newbest_core::library::GdLevel,
     best: i64,
     date_ms: Option<i64>,
 ) -> CommandResult<()> {
@@ -1196,7 +1196,7 @@ pub async fn gd_set_beaten_date(state: State<'_, AppState>, level_id: i64, date:
 pub async fn gd_add_video(
     app: AppHandle,
     state: State<'_, AppState>,
-    mut link: clipdeck_core::gd_import::GdLink,
+    mut link: newbest_core::gd_import::GdLink,
     file: Option<String>,
 ) -> CommandResult<()> {
     let library = state.library.clone();
@@ -1206,11 +1206,11 @@ pub async fn gd_add_video(
     };
     let linked = blocking(move || {
         if let Some((file, root, tools)) = from_file {
-            link.clip_id = clipdeck_core::organize::import_video(&library, &tools, &root, &file, clipdeck_core::gd::GAME_NAME)?;
+            link.clip_id = newbest_core::organize::import_video(&library, &tools, &root, &file, newbest_core::gd::GAME_NAME)?;
         }
         let linked = library.link_gd_clips(std::slice::from_ref(&link))?;
         if linked > 0 {
-            library.set_game(link.clip_id, Some(clipdeck_core::gd::GAME_NAME))?;
+            library.set_game(link.clip_id, Some(newbest_core::gd::GAME_NAME))?;
         }
         Ok(linked)
     })
@@ -1229,20 +1229,20 @@ pub async fn gd_clear_progress(state: State<'_, AppState>, level_id: i64) -> Com
 
 /// Demons the game's save shows as beaten that the library doesn't, to offer.
 #[tauri::command]
-pub async fn gd_beaten_in_game(state: State<'_, AppState>) -> CommandResult<Vec<clipdeck_core::library::GdLevel>> {
+pub async fn gd_beaten_in_game(state: State<'_, AppState>) -> CommandResult<Vec<newbest_core::library::GdLevel>> {
     let library = state.library.clone();
-    blocking(move || library.gd_beaten_elsewhere(clipdeck_core::gd_import::save_path().map(|p| clipdeck_core::gd_import::beaten_demons(&p)).unwrap_or_default())).await
+    blocking(move || library.gd_beaten_elsewhere(newbest_core::gd_import::save_path().map(|p| newbest_core::gd_import::beaten_demons(&p)).unwrap_or_default())).await
 }
 
 /// Names for those the save doesn't name.
 #[tauri::command]
-pub async fn gd_lookup(ids: Vec<i64>) -> CommandResult<Vec<clipdeck_core::library::GdLevel>> {
-    blocking(move || clipdeck_core::gd_search::lookup(&ids)).await
+pub async fn gd_lookup(ids: Vec<i64>) -> CommandResult<Vec<newbest_core::library::GdLevel>> {
+    blocking(move || newbest_core::gd_search::lookup(&ids)).await
 }
 
 /// Link the clips chosen in the importer.
 #[tauri::command]
-pub async fn gd_link_clips(state: State<'_, AppState>, links: Vec<clipdeck_core::gd_import::GdLink>) -> CommandResult<usize> {
+pub async fn gd_link_clips(state: State<'_, AppState>, links: Vec<newbest_core::gd_import::GdLink>) -> CommandResult<usize> {
     let library = state.library.clone();
     blocking(move || library.link_gd_clips(&links)).await
 }

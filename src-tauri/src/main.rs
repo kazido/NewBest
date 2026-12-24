@@ -3,5 +3,5 @@
 #![windows_subsystem = "windows"]
 
 fn main() {
-    clipdeck_lib::run()
+    newbest_lib::run()
 }

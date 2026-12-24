@@ -6,8 +6,8 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use clipdeck_core::library::{PopupOptions, PopupSize};
-use clipdeck_core::sounds;
+use newbest_core::library::{PopupOptions, PopupSize};
+use newbest_core::sounds;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition};
 

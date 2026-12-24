@@ -22,7 +22,7 @@ interface Props<T extends string> {
   "aria-label"?: string;
 }
 
-/** A dropdown drawn by ClipDeck (themed), instead of the plain Windows list a `<select>` opens. */
+/** A dropdown drawn by New Best (themed), instead of the plain Windows list a `<select>` opens. */
 export function Select<T extends string>({ value, options, onChange, disabled, title, className, icon, ...rest }: Props<T>) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);

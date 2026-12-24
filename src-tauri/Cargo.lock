@@ -552,41 +552,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "clipdeck"
-version = "1.0.0"
-dependencies = [
- "clipdeck-core",
- "serde",
- "tauri",
- "tauri-build",
- "tauri-plugin-autostart",
- "tauri-plugin-dialog",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-libmpv",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
- "trash",
-]
-
-[[package]]
-name = "clipdeck-core"
-version = "1.0.0"
-dependencies = [
- "base64 0.23.1",
- "flate2",
- "notify",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "thiserror 2.0.21",
- "tungstenite",
- "ureq",
- "windows",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "cmake"
 version = "0.1.58"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2462,6 +2427,41 @@ name = "new_debug_unreachable"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
+
+[[package]]
+name = "newbest"
+version = "1.0.0"
+dependencies = [
+ "newbest-core",
+ "serde",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-autostart",
+ "tauri-plugin-dialog",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-libmpv",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "trash",
+]
+
+[[package]]
+name = "newbest-core"
+version = "1.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "flate2",
+ "notify",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+ "tungstenite",
+ "ureq",
+ "windows",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "nix"

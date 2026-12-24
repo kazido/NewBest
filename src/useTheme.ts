@@ -128,7 +128,7 @@ const GD = { stack: "Pusab, Geist, sans-serif", headings: true };
 const BRY = { stack: '"Bry Local", Geist, sans-serif', headings: true, local: true };
 
 /** Fonts the person can choose in place of each theme's own. Pusab comes with
- *  ClipDeck and Bry is a local file; the rest come with Windows. */
+ *  New Best and Bry is a local file; the rest come with Windows. */
 export const FONTS: Font[] = [
   { key: "theme", label: "Each theme's own", stack: "" },
   { key: "gd", label: "Geometry Dash (headings)", ...GD },
