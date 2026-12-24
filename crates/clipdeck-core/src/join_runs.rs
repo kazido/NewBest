@@ -27,6 +27,10 @@ fn as_recorded() -> f64 {
     1.0
 }
 
+fn card_seconds() -> f64 {
+    1.5
+}
+
 /// What the new video is made of, in order.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -48,7 +52,13 @@ pub enum Item {
         volume: f64,
     },
     /// A black card with text, such as what is missing.
-    Gap { texts: Vec<Text> },
+    Gap {
+        texts: Vec<Text>,
+        #[serde(default = "card_seconds")]
+        seconds: f64,
+        #[serde(default, rename = "fadeOut")]
+        fade_out: f64,
+    },
 }
 
 /// Remove what a join that was cut off (a crash, a power cut) left behind.
@@ -105,7 +115,7 @@ pub fn join_runs(
                     fade_out: *fade_out,
                     volume: *volume,
                 },
-                Item::Gap { texts } => Part::Card(texts.clone()),
+                Item::Gap { texts, seconds, fade_out } => Part::Card { texts: texts.clone(), seconds: *seconds, fade_out: *fade_out },
             })
         })
         .collect::<Result<Vec<_>>>()?;
