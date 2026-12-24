@@ -1,7 +1,7 @@
 # Installs a new build of the Geometry Dash mod once the game is closed. Developer tool only.
 #   .\gd-mod-install.ps1 -Queue <file.geode>   keep this build to install (and try right away)
 #   .\gd-mod-install.ps1                       install the waiting build, if the game is closed
-# "ClipDeck Dev" runs the second form every second. The game is never closed, and nothing in it
+# "New Best Dev" runs the second form every second. The game is never closed, and nothing in it
 # changes while it runs. The replaced mod is kept in gd-mod\backups.
 param(
     [string]$Queue,

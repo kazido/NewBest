@@ -1,4 +1,4 @@
-# What the "ClipDeck Dev" desktop shortcut runs: opens the dev version of ClipDeck without a console
+# What the "New Best Dev" desktop shortcut runs: opens the dev version of New Best without a console
 # window. Developer tool only; nothing in scripts\ goes into the installer.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
