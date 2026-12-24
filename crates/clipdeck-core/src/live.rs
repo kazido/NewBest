@@ -221,6 +221,7 @@ impl Ingest {
 
     /// Sort (if wanted) and index a finished file. None if it was already indexed.
     fn add(&self, path: &Path, app: Option<&ForegroundApp>) -> Result<Option<LiveEvent>> {
+        let _files = self.library.hold_files();
         let stamp = FileStamp::of(&std::fs::metadata(path)?);
         let key = path.to_string_lossy();
         if self.library.is_indexed(&key, stamp.size_bytes, stamp.mtime_ms)? {

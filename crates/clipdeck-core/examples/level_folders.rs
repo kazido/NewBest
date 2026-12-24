@@ -3,12 +3,14 @@
 //! `cargo run --example level_folders -- <app data folder> list|check|on|off|move|put-back`
 //!
 //! `list` only shows what would move. `check` looks for every clip's file.
-//! `put-back` undoes every move and switches level folders off.
+//! `move` is for when the app isn't moving them itself (the setting is off).
+//! `put-back` undoes every move and switches level folders off; close the app
+//! first, so nothing else is working with the clips.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use clipdeck_core::level_folders::{file_clips, plan, put_back, set_on};
+use clipdeck_core::level_folders::{file_clips, is_on, plan, put_back, set_on};
 use clipdeck_core::library::{ClipQuery, Library};
 use clipdeck_core::Result;
 
@@ -57,11 +59,15 @@ fn main() -> Result<()> {
         }
         "on" => set_on(&library, true)?,
         "off" => set_on(&library, false)?,
+        "move" if is_on(&library)? => eprintln!("the app is moving clips itself; switch that off first"),
         "move" => {
             let moved = file_clips(&library, &root)?;
             println!("moved: {}", moved.len());
         }
         "put-back" => {
+            set_on(&library, false)?;
+            // Let a pass the app is in the middle of end.
+            std::thread::sleep(std::time::Duration::from_secs(5));
             let back = put_back(&library)?;
             println!("put back: {}", back.restored);
             back.left.iter().for_each(|why| println!("  left: {why}"));

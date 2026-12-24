@@ -174,7 +174,8 @@ fn clips_are_filed_by_level_and_follow_it() {
 
     // Everything goes back where it started, and stays.
     let back = put_back(&f.library).unwrap();
-    assert!(back.left.is_empty(), "{:?}", back.left);
+    // The one moved by hand is named, not moved.
+    assert_eq!(back.left.len(), 1, "{:?}", back.left);
     f.scan();
     assert_eq!(f.at(root_clip), "a.mp4");
     assert_eq!(f.at(same_name_file), "Geometry Dash/old/a.mp4");
@@ -221,20 +222,20 @@ fn cut_off_moves_are_finished_or_taken_back() {
 
     // Stopped after writing it down, before the file moved.
     let (from, to) = at("a.mp4");
-    write_down(&f.library, a, &from, &to).unwrap();
+    write_down(&f.library, a, &from, &to, "moving").unwrap();
     // Stopped after the file moved, before the library heard.
     let (from, to) = at("b.mp4");
-    write_down(&f.library, b, &from, &to).unwrap();
+    write_down(&f.library, b, &from, &to, "moving").unwrap();
     std::fs::rename(&from, &to).unwrap();
     // To another drive: copied, the original not yet removed, and a scan has
     // since taken the copy for a new clip.
     let (c_from, to) = at("c.mp4");
-    write_down(&f.library, c, &c_from, &to).unwrap();
+    write_down(&f.library, c, &c_from, &to, "moving").unwrap();
     std::fs::copy(&c_from, &to).unwrap();
     f.scan();
     // To another drive: stopped half way through the copy.
     let (from, to) = at("d.mp4");
-    write_down(&f.library, d, &from, &to).unwrap();
+    write_down(&f.library, d, &from, &to, "moving").unwrap();
     let partial = folder.join(format!("d.mp4{PARTIAL}"));
     std::fs::write(&partial, b"half").unwrap();
 
@@ -257,6 +258,44 @@ fn cut_off_moves_are_finished_or_taken_back() {
     for (id, name) in [a, b, c, d].into_iter().zip(names) {
         assert_eq!(f.at(id), name);
     }
+}
+
+#[test]
+fn old_entries_never_touch_another_clip() {
+    let Some(f) = Fixture::new("stale") else { return };
+    let one = level(5, "Flat Major", "ann");
+    let folder = f.clips.join("Geometry Dash").join("Flat Major");
+    let (from, to) = (f.clips.join("a.mp4"), folder.join("a.mp4"));
+    // Written down, never carried out, and the file then moved by hand.
+    let old = f.clip("a.mp4", Some(&one));
+    write_down(&f.library, old, &from, &to, "moving").unwrap();
+    std::fs::rename(&from, f.clips.join("kept.mp4")).unwrap();
+    // Another clip later takes the name the old entry points at.
+    std::fs::create_dir_all(&folder).unwrap();
+    let new = f.clip("Geometry Dash/Flat Major/a.mp4", Some(&one));
+    f.library.set_favorite(new, true).unwrap();
+    recover(&f.library).unwrap();
+    assert!(f.library.get(new).unwrap().unwrap().favorite);
+    assert_eq!(f.at(new), "Geometry Dash/Flat Major/a.mp4");
+    assert_eq!(f.at(old), "kept.mp4");
+    assert!(entries(&f.library, "moving").unwrap().is_empty());
+}
+
+#[test]
+fn an_undo_cut_off_is_finished_as_an_undo() {
+    let Some(f) = Fixture::new("undo") else { return };
+    let one = level(5, "Flat Major", "ann");
+    let clip = f.clip("a.mp4", Some(&one));
+    assert_eq!(f.file(), 1);
+    let (filed, home) = (f.clips.join("Geometry Dash").join("Flat Major").join("a.mp4"), f.clips.join("a.mp4"));
+    write_down(&f.library, clip, &filed, &home, "returning").unwrap();
+    std::fs::rename(&filed, &home).unwrap();
+    let back = put_back(&f.library).unwrap();
+    assert!(back.left.is_empty(), "{:?}", back.left);
+    assert_eq!(f.at(clip), "a.mp4");
+    // Nothing left to undo, so a second go doesn't move it out again.
+    assert_eq!(put_back(&f.library).unwrap().restored, 0);
+    assert_eq!(f.at(clip), "a.mp4");
 }
 
 #[test]

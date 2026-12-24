@@ -18,6 +18,7 @@ use rusqlite::{params, OptionalExtension};
 use crate::games::safe_file_name;
 use crate::library::{now_ms, Library};
 use crate::organize::inside;
+use crate::scan::FileStamp;
 use crate::Result;
 
 const SETTING: &str = "gd_level_folders";
@@ -149,13 +150,13 @@ pub fn file_clips(library: &Library, root: &Path) -> Result<Vec<(i64, PathBuf)>>
     let mut moved = Vec::new();
     for step in &plan.moves {
         let left_behind = filed_folder(library, step.clip_id)?;
-        if !move_one(library, step)? {
+        if move_one(library, step, "moving", "done")?.is_err() {
             continue;
         }
         if let Some(folder) = step.to.parent() {
             remember(library, step.clip_id, step.level_id, folder)?;
         }
-        // Only a folder this made, and only once nothing is in it.
+        // The folder it was filed in, once nothing is left there.
         if let Some(old) = left_behind.filter(|old| inside(&game_dir, old) && !same(old, &game_dir)) {
             let _ = std::fs::remove_dir(old);
         }
@@ -164,62 +165,86 @@ pub fn file_clips(library: &Library, root: &Path) -> Result<Vec<(i64, PathBuf)>>
     Ok(moved)
 }
 
-/// Move one clip's file and record it. False if it has to wait.
-fn move_one(library: &Library, step: &Move) -> Result<bool> {
-    // A trim, join or delete is working with clip files.
-    let Some(_files) = library.try_move_files() else { return Ok(false) };
-    let still_there = library.get(step.clip_id)?.is_some_and(|c| Path::new(&c.path) == step.from);
-    if !still_there || step.to.exists() || !not_in_use(&step.from) {
-        return Ok(false);
+/// Move one clip's file, writing it down first. The inner error is why it has
+/// to wait or can't go.
+fn move_one(library: &Library, step: &Move, pending: &str, finished: &str) -> Result<std::result::Result<(), String>> {
+    // A scan, trim, join or delete is working with clip files.
+    let Some(_files) = library.try_move_files() else { return Ok(Err("clips are being worked on".into())) };
+    if !library.get(step.clip_id)?.is_some_and(|c| Path::new(&c.path) == step.from) {
+        return Ok(Err("it has changed since".into()));
     }
-    let Some(folder) = step.to.parent() else { return Ok(false) };
+    if step.to.exists() || library.id_of_path(&step.to.to_string_lossy())?.is_some_and(|id| id != step.clip_id) {
+        return Ok(Err("another file is where it would go".into()));
+    }
+    if !not_in_use(&step.from) {
+        return Ok(Err("it is in use".into()));
+    }
+    let Some(folder) = step.to.parent() else { return Ok(Err("no folder to go to".into())) };
     if let Err(e) = std::fs::create_dir_all(folder) {
         eprintln!("level folders: could not make {}: {e}", folder.display());
-        return Ok(false);
+        return Ok(Err(e.to_string()));
     }
-    let entry = write_down(library, step.clip_id, &step.from, &step.to)?;
+    let entry = write_down(library, step.clip_id, &step.from, &step.to, pending)?;
     // The file first: if this stops here, the next pass (or the folder scan)
     // finds the file under its new name and nowhere else.
     if let Err(e) = move_file(&step.from, &step.to) {
         eprintln!("level folders: left {} where it is: {e}", step.from.display());
         forget_entry(library, entry)?;
         let _ = std::fs::remove_dir(folder);
-        return Ok(false);
+        return Ok(Err(e.to_string()));
     }
     set_path(library, step.clip_id, &step.to)?;
-    finish_entry(library, entry, "done")?;
-    Ok(true)
+    finish_entry(library, entry, finished)?;
+    Ok(Ok(()))
 }
 
 /// Finish or take back moves that were cut off part way.
 pub fn recover(library: &Library) -> Result<()> {
-    for (entry, clip, from, to) in entries(library, "moving")? {
-        let Some(_files) = library.try_move_files() else { return Ok(()) };
-        let mut partial = to.as_os_str().to_owned();
-        partial.push(PARTIAL);
-        match (from.is_file(), to.is_file()) {
-            (false, true) => {
-                arrived(library, clip, &to)?;
-                finish_entry(library, entry, "done")?;
-            }
-            (true, false) => {
-                let _ = std::fs::remove_file(&partial);
-                set_path(library, clip, &from)?;
+    for (pending, finished) in [("moving", "done"), ("returning", "undone")] {
+        for (entry, clip, from, to) in entries(library, pending)? {
+            let Some(_files) = library.try_move_files() else { return Ok(()) };
+            // What the library knows this clip's file by. An entry about a clip
+            // that is gone, or has gone elsewhere since, says nothing any more.
+            let Some((path, size, mtime)) = known_as(library, clip)? else {
                 forget_entry(library, entry)?;
+                continue;
+            };
+            if !same(&path, &from) && !same(&path, &to) {
+                forget_entry(library, entry)?;
+                continue;
             }
-            // Copied to another drive but the original not removed yet.
-            (true, true) if same_contents(&from, &to).unwrap_or(false) => {
-                if std::fs::remove_file(&from).is_ok() {
+            // Another file may since have taken either name.
+            let is_clip = |file: &Path| {
+                std::fs::metadata(file).is_ok_and(|m| {
+                    let stamp = FileStamp::of(&m);
+                    stamp.size_bytes == size && stamp.mtime_ms == mtime
+                })
+            };
+            let mut partial = to.as_os_str().to_owned();
+            partial.push(PARTIAL);
+            match (from.is_file(), to.is_file()) {
+                (false, true) if is_clip(&to) => {
                     arrived(library, clip, &to)?;
-                    finish_entry(library, entry, "done")?;
+                    finish_entry(library, entry, finished)?;
+                }
+                // Copied to another drive but the original not removed yet.
+                (true, true) if is_clip(&from) && same_contents(&from, &to).unwrap_or(false) => {
+                    if keep_times(&from, &to).and_then(|()| std::fs::remove_file(&from)).is_ok() {
+                        arrived(library, clip, &to)?;
+                        finish_entry(library, entry, finished)?;
+                    }
+                }
+                // Neither is there (a drive unplugged, say): look again later.
+                (false, false) => {}
+                // It never left, or what is at the new name isn't it.
+                (at_old, _) => {
+                    if at_old {
+                        let _ = std::fs::remove_file(&partial);
+                        set_path(library, clip, &from)?;
+                    }
+                    forget_entry(library, entry)?;
                 }
             }
-            (true, true) => {
-                set_path(library, clip, &from)?;
-                forget_entry(library, entry)?;
-            }
-            // Neither is there (a drive unplugged, say): look again later.
-            (false, false) => {}
         }
     }
     Ok(())
@@ -230,7 +255,7 @@ fn arrived(library: &Library, clip: i64, to: &Path) -> Result<()> {
     // A scan may have met the file first and taken it for a new one; the path
     // was free when the move was written down, so it can only be this clip.
     if let Some(other) = library.id_of_path(&to.to_string_lossy())? {
-        if other != clip && library.get(clip)?.is_some() {
+        if other != clip {
             library.delete(other)?;
         }
     }
@@ -242,32 +267,41 @@ pub fn put_back(library: &Library) -> Result<PutBack> {
     set_on(library, false)?;
     recover(library)?;
     let mut result = PutBack::default();
+    let mut stuck = HashSet::new();
     let mut moves = entries(library, "done")?;
     moves.reverse();
     for (entry, clip, from, to) in moves {
-        // Deleted since, or moved again by hand: nothing of ours to undo.
-        if !library.get(clip)?.is_some_and(|c| same(Path::new(&c.path), &to)) {
+        // Deleted since, or an earlier step of one that could not go back.
+        let Some((path, ..)) = known_as(library, clip)? else { continue };
+        if stuck.contains(&clip) {
             continue;
         }
-        let Some(_files) = library.try_move_files() else { continue };
-        if from.exists() || library.id_of_path(&from.to_string_lossy())?.is_some_and(|other| other != clip) {
-            result.left.push(format!("{}: another file is at its old place", to.display()));
+        // Already back: an undo that was cut off got this far.
+        if same(&path, &from) {
+            finish_entry(library, entry, "undone")?;
             continue;
         }
-        let moved = from
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| if not_in_use(&to) { move_file(&to, &from) } else { Err(std::io::Error::other("in use")) });
-        if let Err(e) = moved {
-            result.left.push(format!("{}: {e}", to.display()));
-            continue;
+        let back = Move { clip_id: clip, from: to.clone(), to: from, level_id: None };
+        let outcome = if same(&path, &to) {
+            // Spelled as the library has it now.
+            let back = Move { from: path, ..back };
+            move_one(library, &back, "returning", "undone")?
+        } else {
+            Err("it has been moved since".into())
+        };
+        match outcome {
+            Ok(()) => {
+                finish_entry(library, entry, "undone")?;
+                if let Some(folder) = to.parent() {
+                    let _ = std::fs::remove_dir(folder); // only if nothing is in it
+                }
+                result.restored += 1;
+            }
+            Err(why) => {
+                stuck.insert(clip);
+                result.left.push(format!("{}: {why}", to.display()));
+            }
         }
-        set_path(library, clip, &from)?;
-        finish_entry(library, entry, "undone")?;
-        if let Some(folder) = to.parent() {
-            let _ = std::fs::remove_dir(folder); // only if nothing is in it
-        }
-        result.restored += 1;
     }
     library.conn().execute_batch("DELETE FROM gd_filed; DELETE FROM gd_level_folders;")?;
     Ok(result)
@@ -442,6 +476,13 @@ fn copy_then_remove(from: &Path, to: &Path) -> std::io::Result<()> {
 
 /// The library knows a clip by its times too.
 fn keep_times(from: &Path, to: &Path) -> std::io::Result<()> {
+    // A read-only mark comes along with a copy and would refuse the change.
+    let mut access = std::fs::metadata(to)?.permissions();
+    let locked = access.readonly();
+    if locked {
+        access.set_readonly(false);
+        std::fs::set_permissions(to, access.clone())?;
+    }
     let meta = std::fs::metadata(from)?;
     let times = std::fs::FileTimes::new().set_modified(meta.modified()?);
     #[cfg(windows)]
@@ -452,7 +493,12 @@ fn keep_times(from: &Path, to: &Path) -> std::io::Result<()> {
             Err(_) => times,
         }
     };
-    std::fs::File::options().write(true).open(to)?.set_times(times)
+    std::fs::File::options().write(true).open(to)?.set_times(times)?;
+    if locked {
+        access.set_readonly(true);
+        std::fs::set_permissions(to, access)?;
+    }
+    Ok(())
 }
 
 fn same_contents(a: &Path, b: &Path) -> std::io::Result<bool> {
@@ -538,11 +584,21 @@ fn set_path(library: &Library, clip: i64, path: &Path) -> Result<()> {
     library.set_path(clip, &path.to_string_lossy(), &name)
 }
 
-fn write_down(library: &Library, clip: i64, from: &Path, to: &Path) -> Result<i64> {
+/// A clip's path, size and modified time as the library has them.
+fn known_as(library: &Library, clip: i64) -> Result<Option<(PathBuf, u64, i64)>> {
+    Ok(library
+        .conn()
+        .query_row("SELECT path, size_bytes, file_mtime_ms FROM clips WHERE id = ?1", [clip], |row| {
+            Ok((PathBuf::from(row.get::<_, String>(0)?), row.get(1)?, row.get(2)?))
+        })
+        .optional()?)
+}
+
+fn write_down(library: &Library, clip: i64, from: &Path, to: &Path, state: &str) -> Result<i64> {
     let conn = library.conn();
     conn.execute(
-        "INSERT INTO file_moves (clip_id, from_path, to_path, at_ms, state) VALUES (?1, ?2, ?3, ?4, 'moving')",
-        params![clip, from.to_string_lossy(), to.to_string_lossy(), now_ms()],
+        "INSERT INTO file_moves (clip_id, from_path, to_path, at_ms, state) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![clip, from.to_string_lossy(), to.to_string_lossy(), now_ms(), state],
     )?;
     Ok(conn.last_insert_rowid())
 }
