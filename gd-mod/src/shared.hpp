@@ -10,15 +10,8 @@
 #include <system_error>
 #include <vector>
 
-// The folder shared with New Best.
-inline std::filesystem::path sharedDir() {
-    wchar_t* base = nullptr;
-    size_t len = 0;
-    _wdupenv_s(&base, &len, L"LOCALAPPDATA");
-    auto dir = std::filesystem::path(base ? base : L".") / "ClipDeck";
-    free(base);
-    return dir;
-}
+// The folder shared with New Best (old_name.cpp).
+std::filesystem::path sharedDir();
 
 // Nine of them, named as New Best knows them.
 struct IconKind {

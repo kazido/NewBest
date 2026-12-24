@@ -102,7 +102,7 @@ bool drawIcon(SimplePlayer* player, std::filesystem::path const& file) {
     auto image = trimmed(drawn);
     drawn->release();
     if (!image) return false;
-    // Written aside and swapped in, like the card, so ClipDeck never loads half a
+    // Written aside and swapped in, like the card, so New Best never loads half a
     // picture. The name still ends in .png: that is how the format is chosen.
     auto aside = file;
     aside.replace_extension(".tmp.png");
@@ -156,7 +156,7 @@ std::map<int, std::pair<std::string, std::string>> knownNames(GameLevelManager* 
 }
 
 // Every beaten demon of the highest tier beaten. The game doesn't order demons
-// within a tier, so ClipDeck picks the hardest by its own ranking.
+// within a tier, so New Best picks the hardest by its own ranking.
 matjson::Value hardestBeaten() {
     int best = -1;
     std::string difficulty;
@@ -175,7 +175,7 @@ matjson::Value hardestBeaten() {
             levels = matjson::Value::array();
         }
         if (!seen.insert(level->m_levelID.value()).second) return;
-        // Empty when the game no longer has them; ClipDeck can still go by the id.
+        // Empty when the game no longer has them; New Best can still go by the id.
         std::pair<std::string, std::string> named{level->m_levelName, level->m_creatorName};
         if (named.first.empty()) {
             if (auto found = names.find(level->m_levelID.value()); found != names.end()) named = found->second;
@@ -197,7 +197,7 @@ matjson::Value hardestBeaten() {
     return matjson::makeObject({{"difficulty", difficulty}, {"levels", levels}});
 }
 
-// Written aside and swapped in, so ClipDeck never reads half a file.
+// Written aside and swapped in, so New Best never reads half a file.
 void replaceFile(std::filesystem::path const& file, std::string const& text) {
     auto aside = file;
     aside += ".tmp";

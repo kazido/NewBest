@@ -59,6 +59,9 @@ pub enum Tier {
     Low,
 }
 
+/// The section of the profile holding what only this app reads.
+pub(crate) const OWN_SECTION: &str = "NewBest";
+
 /// The settings shown in ClipDeck.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -190,7 +193,7 @@ pub fn read(profile: &Path) -> Option<Recording> {
     // The quality chosen in ClipDeck, unless the bitrate was changed in OBS since:
     // then the quality whose bitrate is closest. (Very big or small pictures can
     // give two qualities the same bitrate, hence remembering the choice.)
-    let chosen = ini_get(&ini, "ClipDeck", "Quality").and_then(|n| Quality::ALL.into_iter().find(|q| q.name() == n));
+    let chosen = ini_get(&ini, OWN_SECTION, "Quality").and_then(|n| Quality::ALL.into_iter().find(|q| q.name() == n));
     let quality = chosen.filter(|q| bitrate_kbps(width, height, fps, *q) == bitrate).unwrap_or_else(|| {
         Quality::ALL
             .into_iter()
@@ -216,7 +219,7 @@ pub fn write(profile: &Path, wanted: &Recording) -> std::io::Result<()> {
         ("AdvOut", "RecRBTime", wanted.replay_seconds.to_string()),
         // Room for the replay at this bitrate (OBS estimates it itself for CBR).
         ("AdvOut", "RecRBSize", "4096".to_string()),
-        ("ClipDeck", "Quality", wanted.quality.name().to_string()),
+        (OWN_SECTION, "Quality", wanted.quality.name().to_string()),
     ] {
         ini = ini_set(&ini, section, key, &value);
     }

@@ -1,5 +1,5 @@
 //! ClipDeck's own copy of OBS: a portable OBS in ClipDeck's data folder with
-//! its own profile and scene collection (both named "ClipDeck"), set up for
+//! its own profile and scene collection (both named "New Best"), set up for
 //! recording only. It shares nothing with an OBS the person installed
 //! themselves (no docks, plugins or streaming scenes), and runs beside it.
 //! Everything stays changeable in that OBS's own settings.
@@ -25,7 +25,7 @@ pub const DOWNLOAD_BYTES: u64 = 235_774_237;
 /// The WebSocket port of ClipDeck's OBS; an installed OBS keeps 4455.
 pub const PORT: u16 = 4466;
 /// The name of its profile and scene collection.
-pub const NAME: &str = "ClipDeck";
+pub const NAME: &str = "New Best";
 const REPLAY_SECONDS: u32 = 180;
 
 /// ClipDeck's OBS, in `root` (e.g. `%APPDATA%\com.bryson.clipdeck\obs`).

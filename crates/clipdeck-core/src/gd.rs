@@ -1,7 +1,7 @@
 //! Geometry Dash: reads the attempt log the ClipDeck Geode mod writes, and
 //! works out which part of a saved replay is the captured attempt.
 //!
-//! The mod appends one JSON line per event to `%LOCALAPPDATA%\ClipDeck\gd-attempts.jsonl`.
+//! The mod appends one JSON line per event to `%LOCALAPPDATA%\NewBest\gd-attempts.jsonl`.
 //! Lines with `"type":"capture"` mean the player pressed Capture in game.
 
 use std::fs::File;
@@ -125,9 +125,11 @@ impl Capture {
     }
 }
 
-/// Where the mod writes its log.
+pub const LOG_FILE: &str = "gd-attempts.jsonl";
+
+/// Where the mod writes its log. Ask again each time: updating the mod moves the folder.
 pub fn log_path() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("ClipDeck").join("gd-attempts.jsonl"))
+    std::env::var_os("LOCALAPPDATA").map(|d| crate::old_name::shared_dir(d.as_ref()).join(LOG_FILE))
 }
 
 /// Where ClipDeck tells the mod whether a Capture would work.
@@ -294,6 +296,11 @@ impl LogTail {
         tail.cards.clear(); // and old card requests
         tail.opened = None;
         tail
+    }
+
+    /// The log moved to `path`, a copy of the same lines: carry on from the same place.
+    pub fn follow(&mut self, path: PathBuf) {
+        self.path = path;
     }
 
     /// The level open in the game right now, as far as the log says.

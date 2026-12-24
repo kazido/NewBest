@@ -6,6 +6,9 @@ use rusqlite::Connection;
 
 use crate::Result;
 
+/// The library's file in the app's data folder.
+pub const FILE: &str = "newbest.db";
+
 /// Schema changes, oldest first. Never edit an entry that has shipped;
 /// append a new one instead. `PRAGMA user_version` records how many ran.
 const MIGRATIONS: &[&str] = &[
@@ -370,7 +373,7 @@ fn backup_before_migrating(conn: &Connection, path: &Path) -> Result<()> {
     if done == 0 || done >= MIGRATIONS.len() {
         return Ok(());
     }
-    let backup = path.with_file_name(format!("clipdeck-before-v{}.db", MIGRATIONS.len()));
+    let backup = path.with_file_name(format!("newbest-before-v{}.db", MIGRATIONS.len()));
     if !backup.exists() {
         // Written aside first, so a half-written copy is never taken for a backup.
         let partial = backup.with_extension("partial");

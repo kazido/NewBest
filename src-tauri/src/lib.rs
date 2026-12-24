@@ -14,6 +14,7 @@ mod toast;
 mod tray;
 
 use clipdeck_core::library::Library;
+use clipdeck_core::old_name;
 use tauri::Manager;
 
 /// Passed on the command line when Windows starts the app at login.
@@ -22,10 +23,36 @@ const STARTED_AT_LOGIN: &str = "--hidden";
 /// `clipdeck.exe --close-own-obs`: see [`dev_restart::close_own_obs`].
 const CLOSE_OWN_OBS: &str = "--close-own-obs";
 
+const IDENTIFIER: &str = "com.bry400.newbest";
+
+/// The library from before the app was renamed comes over on the first start. Test copies never
+/// touch the real one.
+fn bring_old_library(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    if is_test_copy(app) {
+        return Ok(());
+    }
+    let (data, web) = (app.path().app_data_dir()?, app.path().app_local_data_dir()?);
+    let folders = old_name::Folders {
+        old_data: data.with_file_name(old_name::OLD_IDENTIFIER),
+        old_web: web.with_file_name(old_name::OLD_IDENTIFIER),
+        new_data: data,
+        new_web: web,
+    };
+    if let Err(problem) = old_name::move_over(&folders) {
+        eprintln!("could not bring the library over: {problem}");
+        // Starting without it would look like everything was lost.
+        if dev_restart::opened_by_hand(app) {
+            old_name::tell(&format!("New Best could not bring your library over. Nothing was changed.\n\n{problem}"));
+        }
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
 /// A build under any other identifier is a copy made for testing, running beside the real app. It
 /// must not take the hotkey or put popups and sounds over whatever is on screen.
 fn is_test_copy<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
-    app.config().identifier != "com.bryson.clipdeck"
+    app.config().identifier != IDENTIFIER
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -50,9 +77,11 @@ pub fn run() {
             Some(vec![STARTED_AT_LOGIN]),
         ))
         .setup(|app| {
+            // Before anything reads or writes the app's folders, or opens a web view.
+            bring_old_library(app.handle())?;
             startup_log::start(app.handle());
             let data_dir = app.path().app_data_dir()?;
-            let library = Library::open(&data_dir.join("clipdeck.db"), &data_dir.join("thumbs"))?;
+            let library = Library::open(&data_dir.join(clipdeck_core::db::FILE), &data_dir.join("thumbs"))?;
             let source_dir = library.source_dir()?;
             // A cleanup round never finished (e.g. a crash): nothing is deleted without "Finish".
             let _ = library.clear_pending_deletes();
@@ -70,9 +99,11 @@ pub fn run() {
                 scope.allow_directory(dir, true)?;
             }
             // The player's icons, as the mod draws them.
-            if let Some(shared) = clipdeck_core::gd::log_path().and_then(|log| Some(log.parent()?.to_path_buf())) {
-                scope.allow_directory(shared.join(clipdeck_core::gd_profile::ICON_DIR), true)?;
-                scope.allow_directory(shared.join(clipdeck_core::gd_ingame::KIT_DIR), true)?;
+            if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+                for shared in old_name::shared_dirs(local.as_ref()) {
+                    scope.allow_directory(shared.join(clipdeck_core::gd_profile::ICON_DIR), true)?;
+                    scope.allow_directory(shared.join(clipdeck_core::gd_ingame::KIT_DIR), true)?;
+                }
             }
 
             // Notification sounds live in a folder the user can add .wav files to.

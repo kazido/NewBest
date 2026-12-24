@@ -3,7 +3,7 @@
 //! we cut it down to that attempt. This also passes on what the mod and the app
 //! tell each other in game.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -95,11 +95,16 @@ pub fn start(app: &AppHandle) {
     std::thread::spawn(move || {
         let library = app.state::<AppState>().library.clone();
         let mut tail = LogTail::new(path.clone());
-        let status = gd::status_path();
+        let mut path = path;
         let mut status_written_ms = 0;
         let mut news_read_ms = 0;
         let mut runs_read_ms = 0;
         loop {
+            if let Some(moved) = gd::log_path().filter(|now| *now != path) {
+                path = moved;
+                tail.follow(path.clone());
+            }
+            let status = gd::status_path();
             let new_message = SEND_NOW.swap(false, Ordering::Relaxed);
             if let Some(status) = status.as_deref().filter(|_| new_message || now_ms() - status_written_ms >= STATUS_EVERY_MS) {
                 status_written_ms = now_ms();
@@ -194,12 +199,16 @@ const INFO_CHECK: Duration = Duration::from_secs(3);
 fn keep_game_info(app: &AppHandle) {
     let app = app.clone();
     let library = app.state::<AppState>().library.clone();
-    let Some(path) = gd::log_path().map(|p| p.with_file_name(gd_ingame::INFO_FILE)) else { return };
     std::thread::spawn(move || {
         // What it was last made from: the library, and the game's save.
         let mut made_from = None;
         let mut written = String::new();
+        let mut path = PathBuf::new();
         loop {
+            let Some(now) = gd::log_path().map(|p| p.with_file_name(gd_ingame::INFO_FILE)) else { return };
+            if now != path {
+                (path, made_from, written) = (now, None, String::new());
+            }
             let save = clipdeck_core::gd_import::save_path().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
             match library.change_count() {
                 Ok(changes) if made_from != Some((changes, save)) => {

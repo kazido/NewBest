@@ -44,6 +44,7 @@ pub mod recording;
 #[cfg(windows)]
 pub mod recycle;
 pub mod obs_setup;
+pub mod old_name;
 pub mod organize;
 pub mod scan;
 pub mod sounds;

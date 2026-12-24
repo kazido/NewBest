@@ -38,5 +38,11 @@ foreach ($mod in $waiting) {
         Copy-Item $installed (Join-Path $backups ("{0}-{1:yyyyMMdd-HHmmss}.geode" -f $mod.BaseName, (Get-Item $installed).LastWriteTime)) -Force
     }
     Move-Item $mod.FullName $installed -Force
+    # The mod's id before 1.0. With both installed, everything would be logged twice.
+    $before = Join-Path $ModsDir 'clipdeck.attempt_log_test.geode'
+    if ($mod.Name -eq 'bry400.newbest.geode' -and (Test-Path $before)) {
+        New-Item -ItemType Directory -Force (Join-Path $Root 'gd-mod\backups') | Out-Null
+        Move-Item $before (Join-Path $Root 'gd-mod\backups\clipdeck.attempt_log_test.geode') -Force
+    }
     if ($Queue) { "Installed $($mod.Name)." }
 }
