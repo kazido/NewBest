@@ -100,7 +100,7 @@ fn matching_clips_are_copied_and_different_ones_are_brought_together() {
     // Stretches of clips with labels, and a card for a gap, as a splice uses.
     let cut = dir.join("cut.mp4");
     let stretch = |range, label: &str| Part::Clip { path: a.clone(), range: Some(range), texts: vec![text(label)], fade_in: 0.35, fade_out: 0.5, volume: 0.5 };
-    let parts = [stretch((0.513, 1.004), "Run 1: 0-18%"), Part::Card(vec![text("18 to 25% missing: it's gone"), Text { value: "%{x}: 'a',b".into(), x: 1.0, y: 0.0, size: 0.1, from: 0.0, to: None }]), stretch((1.0, 9.0), "Run 2: 25-59%")];
+    let parts = [stretch((0.513, 1.004), "Run 1: 0-18%"), Part::Card { seconds: 1.5, fade_out: 0.5, texts: vec![text("18 to 25% missing: it's gone"), Text { value: "%{x}: 'a',b".into(), x: 1.0, y: 0.0, size: 0.1, from: 0.0, to: None }] }, stretch((1.0, 9.0), "Run 2: 25-59%")];
     join(&tools, &parts, &work, &cut, &go, &|_| {}).unwrap();
     assert_clean(&tools, &cut);
     // Every frame follows the one before by the same step, across the joins too.

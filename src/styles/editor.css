@@ -42,7 +42,9 @@
 .ve-clip.narrow b { padding: 12px 2px 0; text-align: center; }
 .ve-clip.narrow small { display: none; }
 .ve-clip.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.ve-clip.card { background: repeating-linear-gradient(45deg, var(--panel-2) 0 6px, var(--panel) 6px 12px); }
+.ve-black { position: absolute; top: 8px; height: 64px; box-sizing: border-box; overflow: hidden; display: grid; place-items: center; font-size: 11px; color: var(--muted); background: #000; border: 1px dashed var(--border); border-radius: var(--radius); }
+.ve-knob.ve-end { top: 33px; z-index: 7; }
+.ve-ramp.ve-end-ramp { top: 32px; bottom: auto; height: 64px; z-index: 1; }
 .ve-track.moving .ve-clip { transition: left 0.14s ease; }
 .ve-track.moving .ve-clip.held { transition: none; z-index: 5; cursor: grabbing; border-color: var(--accent); box-shadow: 0 8px 18px #000a; }
 .ve-h { position: absolute; top: 0; bottom: 0; width: 9px; cursor: ew-resize; background: rgb(var(--accent-rgb) / 0.18); }

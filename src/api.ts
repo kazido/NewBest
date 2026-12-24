@@ -509,7 +509,7 @@ export interface JoinText {
 export type JoinItem =
   | { kind: "whole"; id: number }
   | { kind: "stretch"; id: number; from: number; to: number; texts?: JoinText[]; fadeIn?: number; fadeOut?: number; volume?: number }
-  | { kind: "gap"; texts: JoinText[] };
+  | { kind: "gap"; texts: JoinText[]; seconds?: number; fadeOut?: number };
 /** Make one new video out of these, in order. */
 export const joinClips = (items: JoinItem[], name: string) => invoke<Clip>("join_clips", { items, name });
 export const cancelJoin = () => invoke<void>("cancel_join");

@@ -41,8 +41,9 @@ pub enum Part {
         /// How loud its sound is, 1 as recorded, 0 silent.
         volume: f64,
     },
-    /// A short black card with this text and no sound.
-    Card(Vec<Text>),
+    /// Black with no sound, with this text on it, fading out over its last
+    /// `fade_out` seconds.
+    Card { texts: Vec<Text>, seconds: f64, fade_out: f64 },
 }
 
 /// A line of text on the picture. `x` and `y` are where its middle goes, as
@@ -81,7 +82,6 @@ fn drawn(texts: &[Text], piece: usize, height: u32, work: &Path) -> Result<Strin
     Ok(chain)
 }
 
-const CARD_SECONDS: f64 = 1.5;
 /// Windows' own bold interface font, written the way a filter graph needs it.
 const FONT: &str = r"C\:/Windows/Fonts/segoeuib.ttf";
 
@@ -248,11 +248,11 @@ fn piece_command(
     // `fade` is "fade" for the picture and "afade" for sound.
     let faded = |fade: &str| {
         let mut chain = String::new();
-        let into = fades.0.min(seconds / 2.0);
+        let into = fades.0.min(seconds);
         if into > 0.0 {
             chain.push_str(&format!(",{fade}=t=in:st=0:d={into:.3}"));
         }
-        let out = fades.1.min(seconds / 2.0);
+        let out = fades.1.min(seconds);
         if out > 0.0 {
             chain.push_str(&format!(",{fade}=t=out:st={:.6}:d={out:.3}", seconds - out));
         }
@@ -295,12 +295,14 @@ fn piece_command(
 }
 
 /// A title card shaped like the other pieces.
-fn card_command(tools: &Tools, t: &Target, tracks: usize, drawn: &str) -> Command {
+fn card_command(tools: &Tools, t: &Target, tracks: usize, seconds: f64, drawn: &str, fade_out: f64) -> Command {
+    let out = fade_out.min(seconds);
+    let fade = if out > 0.0 { format!(",fade=t=out:st={:.6}:d={out:.3}", seconds - out) } else { String::new() };
     let mut filters = vec![format!(
-        "color=c=black:s={}x{}:r={}:d={CARD_SECONDS}{drawn},setsar=1,format=yuv420p[v]",
+        "color=c=black:s={}x{}:r={}:d={seconds:.6}{drawn}{fade},setsar=1,format=yuv420p[v]",
         t.width, t.height, t.rate
     )];
-    filters.extend((0..tracks).map(|track| format!("anullsrc=r=48000:cl=stereo,atrim=0:{CARD_SECONDS},aformat={SOUND}[a{track}]")));
+    filters.extend((0..tracks).map(|track| format!("anullsrc=r=48000:cl=stereo,atrim=0:{seconds:.6},aformat={SOUND}[a{track}]")));
     let mut cmd = command(&tools.ffmpeg);
     cmd.args(["-filter_complex", &filters.join(";"), "-map", "[v]"]);
     cmd.args(["-c:v", "libx264", "-preset", "fast", "-crf", "18"]);
@@ -369,7 +371,7 @@ pub fn join(
         .iter()
         .map(|part| match part {
             Part::Clip { path, range, .. } => read(tools, path, *range).map(Some),
-            Part::Card(_) => Ok(None),
+            Part::Card { .. } => Ok(None),
         })
         .collect::<Result<Vec<_>>>()?;
     let clips: Vec<&Input> = inputs.iter().flatten().collect();
@@ -389,8 +391,13 @@ pub fn join(
     // A re-encoded picture ends on a whole frame, and the sound must match it.
     let lengths: Vec<f64> = inputs
         .iter()
-        .map(|input| {
-            let seconds = input.as_ref().map_or(CARD_SECONDS, |i| i.seconds);
+        .zip(parts)
+        .map(|(input, part)| {
+            let seconds = match (input, part) {
+                (Some(input), _) => input.seconds,
+                (None, Part::Card { seconds, .. }) => *seconds,
+                (None, Part::Clip { .. }) => 0.0,
+            };
             target.as_ref().map_or(seconds, |t| (seconds * t.fps).round() / t.fps)
         })
         .collect();
@@ -403,18 +410,24 @@ pub fn join(
         let piece = work.join(format!("{n}.piece"));
         let texts = match part {
             Part::Clip { texts, .. } => texts,
-            Part::Card(texts) => texts,
+            Part::Card { texts, .. } => texts,
         };
         let drawn = drawn(texts, n, target.as_ref().map_or(0, |t| t.height), work)?;
         let mut cmd = match (input, target.as_ref()) {
             (Some(input), target) => {
                 let (fades, volume) = match part {
                     Part::Clip { fade_in, fade_out, volume, .. } => ((*fade_in, *fade_out), *volume),
-                    Part::Card(_) => ((0.0, 0.0), 1.0),
+                    Part::Card { .. } => ((0.0, 0.0), 1.0),
                 };
                 piece_command(tools, input, target, names.len(), seconds, &drawn, fades, volume)
             }
-            (None, Some(target)) => card_command(tools, target, names.len(), &drawn),
+            (None, Some(target)) => {
+                let fade_out = match part {
+                    Part::Card { fade_out, .. } => *fade_out,
+                    Part::Clip { .. } => 0.0,
+                };
+                card_command(tools, target, names.len(), seconds, &drawn, fade_out)
+            }
             (None, None) => unreachable!("a card always means re-encoding"),
         };
         cmd.current_dir(work);

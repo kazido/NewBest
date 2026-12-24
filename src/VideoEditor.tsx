@@ -9,8 +9,8 @@ import { VideoTimeline } from "./VideoTimeline";
 import { formatDuration } from "./format";
 import { useDialog } from "./useDialog";
 import {
-  build, fadeOf, length, load, locate, moved, newKey, pieceName, shownAt, SIZES, startOf, storageKey, templateClips,
-  TEXT_SECONDS, toItems, total, withFades, type Edit, type Piece, type Template, type Txt,
+  build, durationOf, fadesOf, length, load, locate, newKey, pieceName, reorder, segments, shownAt, SIZES, startOf, storageKey,
+  templateClips, TEXT_SECONDS, toItems, withBack, withFades, without, type Edit, type Piece, type Template, type Txt,
 } from "./videoEdit";
 import "./styles/editor.css";
 
@@ -53,14 +53,17 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
   const textDrag = useRef<{ key: number; dx: number; dy: number; before: Edit; moved: boolean } | null>(null);
 
   const pieces = edit?.pieces ?? [];
-  const duration = total(pieces);
+  const duration = edit ? durationOf(edit) : 0;
   const now = Math.max(0, Math.min(time, duration - 0.001));
-  const { i: current, at } = locate(pieces, now);
-  const piece = pieces[current] as Piece | undefined;
+  const parts = edit ? segments(edit) : [];
+  const { segment, at } = locate(parts, now);
+  /** The clip on screen, or the next one while it is black. */
+  const current = segment?.i ?? 0;
+  const piece = segment?.piece ?? null;
   const texts = edit?.texts ?? [];
   const text = texts.find((t) => t.key === selText);
   const onScreen = texts.filter((t) => {
-    const { start, end } = shownAt(t, duration);
+    const { start, end } = shownAt(t);
     return now >= start && now < end;
   });
   const selected = pieces.find((p) => p.key === selPiece);
@@ -113,10 +116,8 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
     if (!edit || !pieces.length) return;
     setPlaying(false);
     const key = newKey();
-    const start = Math.max(0, Math.min(now, duration - 1));
-    const added = { key, value: "Your text", x: 0.5, y: 0.2, size: SIZES.Medium, start, end: Math.min(duration, start + TEXT_SECONDS) };
+    const added = { key, value: "Your text", x: 0.5, y: 0.2, size: SIZES.Medium, start: now, end: now + TEXT_SECONDS };
     change({ ...edit, texts: [...edit.texts, added] });
-    setTime(Math.max(now, start));
     setSelText(key);
     setSelPiece(null);
     requestAnimationFrame(() => textInput.current?.select());
@@ -130,21 +131,21 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
   const remove = (key: number) => {
     const i = pieces.findIndex((p) => p.key === key);
     if (!edit || i < 0) return;
-    const left = pieces.filter((p) => p.key !== key);
+    const left = without(pieces, i);
     change({ ...edit, pieces: left, removed: [...(edit.removed ?? []), { piece: pieces[i], at: i }] });
     setSelPiece(null);
     setSelText(null);
-    setTime(startOf(left, Math.min(i, left.length - 1)));
+    setTime(left.length ? startOf(left, Math.min(i, left.length - 1)) : 0);
   };
   const putBack = (key: number) => {
     const entry = edit?.removed?.find((r) => r.piece.key === key);
     if (!edit || !entry) return;
     const at = Math.min(entry.at, pieces.length);
-    const back = [...pieces.slice(0, at), entry.piece, ...pieces.slice(at)];
     const { texts: own = [], ...restored } = entry.piece;
+    const back = withBack(pieces, restored, at);
     const start = startOf(back, at);
     change({
-      ...edit, pieces: back.map((p) => (p === entry.piece ? restored : p)), removed: edit.removed!.filter((r) => r !== entry),
+      ...edit, pieces: back, removed: edit.removed!.filter((r) => r !== entry),
       texts: [...edit.texts, ...own.map((t) => ({ ...t, start, end: start + length(restored) }))],
     });
     setPlaying(false);
@@ -161,26 +162,26 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
   };
 
   // The playing clip leads the clock; a card has no video, so it counts itself.
-  const clock = useRef({ time: now, pieces });
-  clock.current = { time: now, pieces };
+  const clock = useRef({ time: now, parts });
+  clock.current = { time: now, parts };
   useEffect(() => {
     if (!playing) return;
     let last = performance.now();
     let frame = requestAnimationFrame(function step(stamp) {
       const passed = Math.min(0.1, (stamp - last) / 1000);
       last = stamp;
-      const { time: t, pieces: list } = clock.current;
-      const { i, at: into } = locate(list, t);
-      const p = list[i];
-      const start = t - into;
-      const video = videos[i % 2].current;
+      const { time: t, parts: list } = clock.current;
+      const { segment: s, at: into } = locate(list, t);
+      const video = videos[s.i % 2].current;
+      const end = list[list.length - 1].start + list[list.length - 1].length;
       let next = t;
-      if (p.id === null) next = t + passed;
+      // Black has no video to lead, so it counts itself.
+      if (!s.piece) next = t + passed;
       else if (video && video.readyState >= 2 && !video.seeking) {
-        next = video.ended || video.currentTime >= p.to - 0.03 ? start + length(p) + 0.001 : start + Math.max(into, video.currentTime - p.from);
+        next = video.ended || video.currentTime >= s.piece.to - 0.03 ? s.start + s.length + 0.001 : s.start + Math.max(into, video.currentTime - s.piece.from);
       }
-      if (next >= total(list)) {
-        setTime(total(list) - 0.001);
+      if (next >= end) {
+        setTime(end - 0.001);
         setPlaying(false);
         return;
       }
@@ -193,10 +194,9 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
 
   // Keep both players where they should be.
   useEffect(() => {
-    if (!piece) return;
     const video = videos[current % 2].current;
     const other = videos[1 - (current % 2)].current;
-    if (video && piece.id !== null) {
+    if (video && piece) {
       const want = piece.from + at;
       if (Math.abs(video.currentTime - want) > (playing ? 0.3 : 0.02)) video.currentTime = want;
       if (playing && video.paused) video.play().catch(() => {});
@@ -204,16 +204,15 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
     } else video?.pause();
     other?.pause();
     const next = pieces[current + 1];
-    if (other && next && next.id !== null && Math.abs(other.currentTime - next.from) > 0.02) other.currentTime = next.from;
+    if (other && next && Math.abs(other.currentTime - next.from) > 0.02) other.currentTime = next.from;
   });
 
   // The sound follows the clip's volume, and fades with the picture.
   let veil = 0;
-  if (playing && piece) {
-    const into = fadeOf(piece, "fadeIn");
-    const out = fadeOf(piece, "fadeOut");
+  if (playing && edit && segment) {
+    const { into, out } = fadesOf(edit, segment);
     if (at < into) veil = 1 - at / into;
-    if (length(piece) - at < out) veil = 1 - (length(piece) - at) / out;
+    if (segment.length - at < out) veil = 1 - (segment.length - at) / out;
   }
   const level = Math.max(0, Math.min(1, (piece?.volume ?? 1) * (1 - veil)));
   useEffect(() => {
@@ -278,8 +277,8 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
       else if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight") && edit && i >= 0) {
         const to = i + (e.key === "ArrowLeft" ? -1 : 1);
         if (to < 0 || to >= pieces.length) return;
-        change({ ...edit, pieces: moved(pieces, i, to) });
-        setTime(startOf(moved(pieces, i, to), to));
+        change({ ...edit, pieces: reorder(pieces, i, to) });
+        setTime(startOf(reorder(pieces, i, to), to));
       } else return;
       e.preventDefault();
     };
@@ -318,7 +317,6 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
     }
   }
 
-  const hasClip = pieces.some((p) => p.id !== null);
   const saved = (clipOf(selected)?.durationMs ?? 0) / 1000;
 
   return (
@@ -351,15 +349,15 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
             set({ ...edit, name: e.target.value });
           }} />
         <label className="ve-check" title="A short fade at every cut, or none. Drag the dots on a clip to set its own.">
-          <input type="checkbox" checked={pieces.some((p) => p.fadeIn > 0 || p.fadeOut > 0)} disabled={busy || !edit}
-            onChange={(e) => edit && change({ ...edit, pieces: withFades(edit.pieces, e.target.checked) })} />
+          <input type="checkbox" checked={!!edit && (edit.endFade > 0 || pieces.slice(0, -1).some((p) => p.fadeOut > 0) || pieces.some((p) => p.fadeIn > 0))} disabled={busy || !edit}
+            onChange={(e) => edit && change({ ...edit, pieces: withFades(edit.pieces, e.target.checked), endFade: e.target.checked ? edit.endFade : 0 })} />
           Fades
         </label>
         <button onClick={addText} disabled={busy || !pieces.length}>
           Add text
         </button>
         <span className="muted small">{formatDuration(duration * 1000)}</span>
-        <button className="primary" onClick={render} disabled={busy || !hasClip}>
+        <button className="primary" onClick={render} disabled={busy || !pieces.length}>
           Render
         </button>
       </header>
@@ -371,7 +369,7 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
             const clip = clipOf(p);
             return (
               <video key={slot} ref={ref} preload="auto" src={clip && fileUrl(clip.path)} muted={slot !== current % 2}
-                hidden={slot !== current % 2 || piece?.id === null} onLoadedMetadata={() => setLoaded((n) => n + 1)} />
+                hidden={slot !== current % 2 || !piece} onLoadedMetadata={() => setLoaded((n) => n + 1)} />
             );
           })}
           <div className="ve-veil" style={{ opacity: veil }} />
@@ -416,7 +414,7 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
           </>
         ) : (
           <>
-          {selected && selected.id !== null && (
+          {selected && (
             <label className="ve-check" title="How loud this clip is">
               <button className={selected.volume === 0 ? "chip on" : "chip"} aria-pressed={selected.volume === 0} disabled={busy} onClick={() => {
                   remember();
@@ -436,10 +434,8 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
           )}
           <span className="muted small">
             {!selected
-              ? "Drag clips to reorder. Drag their edges to trim. Right-click to remove one."
-              : selected.id === null
-                ? "Card, 1.5s"
-                : `${pieceName(selected, clips)}: ${length(selected).toFixed(1)}s of ${saved.toFixed(1)}s${selected.untrimmed ? ". Not trimmed: its death couldn't be found." : ""}`}
+              ? "Drag a clip to reorder it, or a little sideways for black before it. Drag edges to trim, right-click to remove."
+              : `${pieceName(selected, clips)}: ${length(selected).toFixed(1)}s of ${saved.toFixed(1)}s${selected.untrimmed ? ". Not trimmed: its death couldn't be found." : ""}`}
           </span>
           </>
         )}
