@@ -16,6 +16,8 @@ if ($Queue) {
     New-Item -ItemType Directory -Force $pending | Out-Null
     Copy-Item -LiteralPath $Queue -Destination $pending -Force
 }
+# A build waiting under the mod's id from before 1.0 would put the old mod back.
+Get-ChildItem $pending -Filter 'clipdeck.*.geode' -ErrorAction SilentlyContinue | Remove-Item
 $waiting = @(Get-ChildItem $pending -Filter *.geode -ErrorAction SilentlyContinue)
 if (-not $waiting -or (Get-Process $GameProcess -ErrorAction SilentlyContinue)) {
     if ($Queue) { "Waiting for the game to close." }

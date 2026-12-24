@@ -16,6 +16,7 @@ mod tray;
 use newbest_core::library::Library;
 use newbest_core::old_name;
 use tauri::Manager;
+use tauri_plugin_autostart::ManagerExt;
 
 /// Passed on the command line when Windows starts the app at login.
 const STARTED_AT_LOGIN: &str = "--hidden";
@@ -41,10 +42,17 @@ fn bring_old_library(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::E
     if let Err(problem) = old_name::move_over(&folders) {
         eprintln!("could not bring the library over: {problem}");
         // Starting without it would look like everything was lost.
-        if dev_restart::opened_by_hand(app) {
+        // Not at login, when a game may be on screen.
+        if !std::env::args().any(|arg| arg == STARTED_AT_LOGIN) && dev_restart::opened_by_hand(app) {
             old_name::tell(&format!("New Best could not bring your library over. Nothing was changed.\n\n{problem}"));
         }
         std::process::exit(1);
+    }
+    // A development build must not put itself in the startup list.
+    if !cfg!(debug_assertions) && old_name::take_old_startup_entry() {
+        if let Err(problem) = app.autolaunch().enable() {
+            eprintln!("could not keep New Best starting with Windows: {problem}");
+        }
     }
     Ok(())
 }

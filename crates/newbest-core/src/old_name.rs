@@ -89,10 +89,55 @@ fn move_folders(folders: &Folders) -> Result<bool, String> {
                 std::fs::rename(entry.path(), &target).map_err(|e| said(&entry.path(), e))?;
             }
         }
-        remove_dir(new_data)?;
+        // Whatever is left has a namesake in the copy. It is set aside, not deleted.
+        if std::fs::remove_dir(new_data).is_err() {
+            rename_when_free(new_data, &free_name(new_data, "before-move"))?;
+        }
     }
-    std::fs::rename(&staging, new_data).map_err(|e| said(new_data, e))?;
+    rename_when_free(&staging, new_data)?;
     Ok(true)
+}
+
+/// `<folder>.<ending>`, numbered if that is taken.
+fn free_name(folder: &Path, ending: &str) -> PathBuf {
+    let mut number = 1;
+    loop {
+        let mut name = folder.as_os_str().to_owned();
+        name.push(if number == 1 { format!(".{ending}") } else { format!(".{ending}-{number}") });
+        if !Path::new(&name).exists() {
+            return name.into();
+        }
+        number += 1;
+    }
+}
+
+/// A virus scanner reading the programs just copied can hold a folder for a few seconds.
+fn rename_when_free(from: &Path, to: &Path) -> Result<(), String> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        match std::fs::rename(from, to) {
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied && std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(500));
+            }
+            result => return result.map_err(|e| said(to, e)),
+        }
+    }
+}
+
+/// Removes the old app's "start with Windows" entry. True if there was one, so the caller can
+/// make one for New Best.
+#[cfg(windows)]
+pub fn take_old_startup_entry() -> bool {
+    use windows_sys::Win32::System::Registry::{RegDeleteKeyValueW, HKEY_CURRENT_USER};
+    let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (key, value) = (wide(r"Software\Microsoft\Windows\CurrentVersion\Run"), wide(OLD_NAME));
+    // SAFETY: both strings are terminated and outlive the call.
+    unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), value.as_ptr()) == 0 }
+}
+
+#[cfg(not(windows))]
+pub fn take_old_startup_entry() -> bool {
+    false
 }
 
 /// A plain message box, for a start that can't go on. Only for a start a person asked for.
