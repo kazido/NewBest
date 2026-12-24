@@ -62,6 +62,13 @@ Pusab (Ryoichi Tsunekawa, Flat-it, http://flat-it.com/): freeware.
 
 ==============================================================================
 
+SOUNDS
+
+The level-beaten celebration uses recordings from Soundza's sound effects pack,
+cut and tuned for New Best.
+
+==============================================================================
+
 LIBRARIES BUILT INTO CLIPDECK
 
 @tanstack/react-virtual 3.14.26 — MIT — Tanner Linsley
