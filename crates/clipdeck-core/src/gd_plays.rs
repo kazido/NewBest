@@ -90,7 +90,7 @@ const CAPTURE_WITHIN_MS: i64 = 10 * 60 * 1000;
 /// The clips that show all of a run `p`. One captured from the pause menu
 /// stops short of a run that was played on, so it doesn't stand for it.
 pub(crate) const CLIPS_OF_RUN: &str = "SELECT r.clip_id FROM gd_runs r JOIN clips c ON c.id = r.clip_id
-    WHERE r.play_ms = p.start_ms AND COALESCE(r.end_percent, 100) >= p.end_percent
+    WHERE r.play_ms = p.start_ms AND max(COALESCE(r.end_percent, 100), COALESCE(r.hand_end, 0)) >= p.end_percent
       AND c.status != 'missing' AND c.pending_delete = 0";
 
 struct Row {
@@ -98,6 +98,7 @@ struct Row {
     best_before: i64,
     counts: bool,
     clipped: bool,
+    had_clip: bool,
 }
 
 impl Library {
@@ -148,6 +149,14 @@ impl Library {
                 // clip doesn't exist yet: `set_gd_play` links it.
                 // Not by level: the clip may be filed under another than was played.
                 Ok(Line::Capture(c)) => {
+                    // A captured run had a clip, whether or not it is still there.
+                    // It counted then, so one from a mod too old to say isn't noclip.
+                    linked += tx.execute(
+                        "UPDATE gd_plays SET had_clip = 1, noclip = COALESCE(noclip,
+                            (SELECT max(noclip) FROM gd_runs WHERE play_ms = ?1), 0)
+                         WHERE start_ms = ?1 AND NOT had_clip",
+                        [c.start_ms],
+                    )?;
                     linked += tx.execute(
                         "UPDATE gd_runs SET play_ms = ?1
                          WHERE play_ms IS NULL AND attempt = ?2 AND start_percent = ?3 AND end_percent = ?4
@@ -225,8 +234,6 @@ impl Library {
     }
 }
 
-/// A clip filed under another level (a copy the game names keeps its own)
-/// isn't on this level's page, so its run still shows here.
 /// Keep what the mod says about a level. The number of rows that changed.
 fn note_level(conn: &Connection, a: &AttemptLine) -> Result<usize> {
     let mut stmt = conn.prepare_cached(
@@ -240,11 +247,13 @@ fn note_level(conn: &Connection, a: &AttemptLine) -> Result<usize> {
     Ok(stmt.execute(params![a.level_id, a.level_name, a.creator, a.stars, a.length, a.difficulty])?)
 }
 
+/// A clip filed under another level (a copy the game names keeps its own)
+/// isn't on this level's page, so its run still shows here.
 fn read_rows(conn: &Connection, level_id: i64, source: &Source, rows: &mut Vec<Row>) -> Result<()> {
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT start_percent, end_percent, start_pos, end_ms, best_before,
                 practice = 0 AND noclip IS 0 AND length != {PLATFORMER} AND end_percent > start_percent,
-                EXISTS ({CLIPS_OF_RUN} AND r.level_id = ?3)
+                EXISTS ({CLIPS_OF_RUN} AND r.level_id = ?3), had_clip
          FROM gd_plays p WHERE source_id = ?1 AND (?1 > 0 OR name = ?2)"
     ))?;
     let found = stmt.query_map(params![source.id, source.name, level_id], |r| {
@@ -259,6 +268,7 @@ fn read_rows(conn: &Connection, level_id: i64, source: &Source, rows: &mut Vec<R
             best_before: r.get::<_, Option<i64>>(4)?.unwrap_or(0),
             counts: r.get(5)?,
             clipped: r.get(6)?,
+            had_clip: r.get(7)?,
         })
     })?;
     for row in found {
@@ -278,7 +288,9 @@ fn gather(mut rows: Vec<Row>) -> GdPlays {
         let play = row.play;
         if from_zero(&play) {
             // The game's own best counts runs from before they were recorded.
-            if !row.clipped && play.to > reached.max(row.best_before) {
+            // A run that had a clip keeps the place the clip gave it.
+            let before = if row.had_clip { reached } else { reached.max(row.best_before) };
+            if !row.clipped && play.to > before {
                 new_bests.push(play);
             }
             reached = reached.max(play.to);

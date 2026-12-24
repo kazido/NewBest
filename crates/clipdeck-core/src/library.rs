@@ -1576,12 +1576,6 @@ impl Library {
         Ok(clips)
     }
 
-    /// Forget a clip. The file itself is not touched.
-    pub fn delete(&self, id: i64) -> Result<()> {
-        self.conn().execute("DELETE FROM clips WHERE id = ?1", [id])?;
-        Ok(())
-    }
-
     /// Change a clip's display name. The file on disk is never touched.
     pub fn set_title(&self, id: i64, title: &str) -> Result<()> {
         // Clearing a run's name gives it back the one a capture would give.
@@ -1770,7 +1764,8 @@ impl Library {
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_else(|| info.file_name.clone());
 
-        let id = self.conn().query_row(
+        let conn = self.conn();
+        let id = conn.query_row(
             "INSERT INTO clips (
                 path, file_name, title, size_bytes, file_mtime_ms, created_at_ms,
                 imported_at_ms, duration_ms, width, height, fps_num, fps_den,
@@ -1813,6 +1808,7 @@ impl Library {
             ],
             |row| row.get(0),
         )?;
+        crate::gd_cleanup::link_restored(&conn, id)?;
         Ok(id)
     }
 
@@ -1825,11 +1821,18 @@ impl Library {
         Ok(())
     }
 
+    /// A clip whose file is missing isn't listed, so its run is kept without it.
     pub fn set_status(&self, id: i64, status: ClipStatus) -> Result<()> {
-        self.conn().execute(
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        if status == ClipStatus::Missing {
+            crate::gd_cleanup::keep_run_of(&tx, id)?;
+        }
+        tx.execute(
             "UPDATE clips SET status = ?2 WHERE id = ?1",
             params![id, status.as_str()],
         )?;
+        tx.commit()?;
         Ok(())
     }
 }
