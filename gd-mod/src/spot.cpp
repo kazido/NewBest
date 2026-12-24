@@ -30,11 +30,15 @@ std::vector<matjson::Value> spots() {
 std::optional<matjson::Value> spotFor(GJGameLevel* level) {
     int id = level->m_levelID.value();
     std::string name = level->m_levelName;
+    int original = level->m_originalLevel.value();
     auto info = id > 0 ? savedInfo(id) : matjson::Value(nullptr);
     std::optional<matjson::Value> found;
     int64_t newest = 0;
     for (auto const& spot : spots()) {
-        bool belongs = isLevel(spot, id, name) || (id > 0 && spot["original"].asInt().unwrapOr(0) == id);
+        int from = spot["original"].asInt().unwrapOr(0);
+        bool belongs = isLevel(spot, id, name) || (id > 0 && from == id)
+            // Set in what this is a copy of, or in another copy of it.
+            || (original > 0 && (from == original || spot["id"].asInt().unwrapOr(0) == original));
         if (!belongs && info.contains("copies")) {
             for (auto const& copy : info["copies"]) {
                 belongs = belongs || isLevel(spot, copy["id"].asInt().unwrapOr(0), copy["name"].asString().unwrapOr(""));

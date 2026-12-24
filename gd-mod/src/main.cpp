@@ -442,7 +442,11 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         auto f = m_fields.self();
         if (!f->open) return;
         if (m_startPosObject || m_isTestMode || f->startPercent > 0) writeAttempt("restart", this->getCurrentPercentInt());
-        else f->open = false;
+        else {
+            f->open = false;
+            // Or Capture would take the run before this one for it.
+            g_lastAttempt.reset();
+        }
     }
 
     // The attempt Capture should clip: the one in progress, unless it only just
