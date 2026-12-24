@@ -2457,10 +2457,11 @@ mod gd_tests {
         assert_eq!(tags(win), ["Completion", "Fluke"]);
         library.set_gd_best_before(win, Some(90)).unwrap();
         assert_eq!(tags(win), ["Completion"]);
-        assert!(tags(early).is_empty(), "the furthest fail has no clip");
+        assert_eq!(tags(early), ["Worst fail"], "the game saw further, but no clip did");
         let short = play(4, 15, 0, 60);
         library.set_gd_best_before(short, Some(90)).unwrap();
-        assert!(tags(short).is_empty());
+        assert_eq!(tags(short), ["Worst fail"]);
+        assert!(tags(early).is_empty());
         // Without any clip before it, the game's best is enough for a fluke.
         let only = play(5, 10, 0, 100);
         library.set_gd_best_before(only, Some(40)).unwrap();
@@ -2478,14 +2479,17 @@ mod gd_tests {
         play(6, 20, 0, 100);
         assert!(tags(play(6, 30, 0, 98)).iter().all(|t| t == "Choke"));
         assert_eq!(tags(high), ["Worst fail"]);
-        // A recorded run that went further without a clip leaves none.
+        // Recorded runs that went further without a clip take nothing away.
         let recorded = "INSERT INTO gd_plays (start_ms, end_ms, source_id, length, start_percent, end_percent,
             practice, start_pos, noclip, result) VALUES (?1, ?1, 6, 3, 0, ?2, 0, 0, 0, 'died')";
         library.conn().execute(recorded, params![14 * 86_400_000_i64, 87]).unwrap();
         library.conn().execute(recorded, params![25 * 86_400_000_i64, 99]).unwrap();
         assert_eq!(tags(high), ["Worst fail"]);
         library.conn().execute(recorded, params![15 * 86_400_000_i64, 93]).unwrap();
-        assert!(tags(high).is_empty());
+        assert_eq!(tags(high), ["Worst fail"]);
+        // A clip whose file is gone leaves the tag to the next one.
+        library.conn().execute("UPDATE clips SET status = 'missing' WHERE id = ?1", [high]).unwrap();
+        assert_eq!(tags(again), ["Worst fail"]);
 
         // Tags from before stay hidden, and still keep a clip out of cleanup.
         let before = library.cleanup_remaining().unwrap();

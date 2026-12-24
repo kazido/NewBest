@@ -20,10 +20,10 @@ pub(crate) use dated_sql;
 /// `auto_tags(clip_id, tag)`. A run "from zero" is a normal-mode run from 0%
 /// without noclip; only those are progress on a level.
 ///
-/// The furthest failed run from zero of a level, up to when it was first beaten,
-/// is its 'New best', and its 'Worst fail' once it is beaten. One clip a level,
-/// the first that got there; none when anything known went further without one:
-/// a recorded run, the game's own best, or progress entered by hand.
+/// The clip of a level's furthest failed run from zero, up to when it was first
+/// beaten, is its 'New best', and its 'Worst fail' once it is beaten. One clip a
+/// level, the first that got there. Only runs with a clip compete: a further one
+/// without a clip takes nothing away.
 pub(crate) const VIEWS: &str = concat!(
     "CREATE TEMP VIEW run_facts AS
      SELECT r.clip_id, r.level_id, r.practice, r.start_pos, r.start_percent, g.best_before,
@@ -34,6 +34,7 @@ pub(crate) const VIEWS: &str = concat!(
             r.attempt IS NOT NULL AND NOT r.by_hand AND NOT r.new_best
               AND g.hand_practice IS NULL AS game_says_old,
             c.created_at_ms AS at_ms,
+            c.status = 'missing' AS gone,
             strftime('%Y-%m-%d', c.created_at_ms / 1000, 'unixepoch', 'localtime') AS day
      FROM gd_shown r JOIN clips c ON c.id = r.clip_id JOIN gd_runs g ON g.clip_id = r.clip_id
      WHERE c.pending_delete = 0;
@@ -45,31 +46,28 @@ pub(crate) const VIEWS: &str = concat!(
      WHERE f.from_zero AND f.dated AND f.reached IS NOT NULL AND NOT f.game_says_old
        AND NOT (COALESCE(l.beaten_date, '') != '' AND l.beaten_date < substr(f.day, 1, length(l.beaten_date)));
 
-     -- Every known run from zero of a level: its clips, and the level's own
-     -- recorded runs that no clip shows (see gd_plays.rs; linked copies never
-     -- count from zero).
-     CREATE TEMP VIEW zero_runs AS
-     SELECT clip_id, level_id, reached, best_before, dated, at_ms, day FROM run_facts WHERE from_zero
+     -- When a level was beaten from zero: by a clip, or by a recorded run that
+     -- no clip shows (see gd_plays.rs; linked copies never count from zero).
+     CREATE TEMP VIEW level_wins AS
+     SELECT level_id, dated, at_ms FROM run_facts WHERE from_zero AND reached = 100
      UNION ALL
-     SELECT NULL, l.level_id, p.end_percent, p.best_before, 1, p.end_ms,
-            strftime('%Y-%m-%d', p.end_ms / 1000, 'unixepoch', 'localtime')
+     SELECT l.level_id, 1, p.end_ms
      FROM gd_levels l JOIN gd_plays p
        ON p.source_id = MAX(l.level_id, 0) AND (l.level_id > 0 OR p.name = l.level_name)
-     WHERE p.practice = 0 AND p.start_pos = 0 AND p.start_percent = 0 AND p.noclip IS 0 AND p.length != 5
+     WHERE p.end_percent = 100 AND p.practice = 0 AND p.start_pos = 0 AND p.start_percent = 0 AND p.noclip IS 0 AND p.length != 5
        AND NOT EXISTS (SELECT 1 FROM gd_runs r JOIN clips c ON c.id = r.clip_id
                         WHERE r.play_ms = p.start_ms AND COALESCE(r.end_percent, 100) >= p.end_percent
                           AND c.status != 'missing' AND c.pending_delete = 0)
        AND NOT EXISTS (SELECT 1 FROM gd_aliases a WHERE a.source_id = p.source_id AND (p.source_id > 0 OR a.name = p.name));
 
-     -- The failed ones from before the level was first beaten. A clip of
-     -- unknown date is taken to be from before.
-     CREATE TEMP VIEW failed_runs AS
+     -- Failed runs from zero with a clip, from before the level was first
+     -- beaten. A clip of unknown date is taken to be from before.
+     CREATE TEMP VIEW failed_clips AS
      SELECT f.clip_id, f.level_id, f.reached, f.at_ms
-     FROM zero_runs f JOIN gd_levels l USING (level_id)
-     WHERE f.reached BETWEEN 1 AND 99 AND COALESCE(f.best_before, 0) < 100
+     FROM run_facts f JOIN gd_levels l USING (level_id)
+     WHERE f.from_zero AND NOT f.gone AND f.reached BETWEEN 1 AND 99 AND COALESCE(f.best_before, 0) < 100
        AND NOT (f.dated AND (
-             EXISTS (SELECT 1 FROM zero_runs w WHERE w.level_id = f.level_id AND w.reached = 100
-                       AND w.dated AND w.at_ms < f.at_ms)
+             EXISTS (SELECT 1 FROM level_wins w WHERE w.level_id = f.level_id AND w.dated AND w.at_ms < f.at_ms)
              OR COALESCE(l.own_best = 100 AND date(l.own_ms / 1000, 'unixepoch', 'localtime') < f.day, 0)
              OR COALESCE(l.beaten_date != '' AND l.beaten_date < substr(f.day, 1, length(l.beaten_date)), 0)));
 
@@ -93,18 +91,13 @@ pub(crate) const VIEWS: &str = concat!(
                         AND (date(l.own_ms / 1000, 'unixepoch', 'localtime') < m.day
                              OR l.own_ms IS NULL AND m.best_before IS NULL AND l.own_best < 100), 0)
      UNION ALL
-     -- The furthest failed run: see above.
+     -- The furthest failed run with a clip: see above.
      SELECT m.clip_id,
-            CASE WHEN l.own_best = 100
-                   OR EXISTS (SELECT 1 FROM zero_runs w WHERE w.level_id = m.level_id AND w.reached = 100)
+            CASE WHEN l.own_best = 100 OR EXISTS (SELECT 1 FROM level_wins w WHERE w.level_id = m.level_id)
                  THEN 'Worst fail' ELSE 'New best' END
-     FROM failed_runs m JOIN gd_levels l USING (level_id)
-     WHERE m.clip_id IS NOT NULL
-       AND NOT EXISTS (SELECT 1 FROM failed_runs o WHERE o.level_id = m.level_id
+     FROM failed_clips m JOIN gd_levels l USING (level_id)
+     WHERE NOT EXISTS (SELECT 1 FROM failed_clips o WHERE o.level_id = m.level_id
                          AND (o.reached > m.reached OR o.reached = m.reached AND (o.at_ms, o.clip_id) < (m.at_ms, m.clip_id)))
-       AND NOT EXISTS (SELECT 1 FROM zero_runs o WHERE o.level_id = m.level_id
-                         AND o.best_before BETWEEN m.reached + 1 AND 99)
-       AND NOT COALESCE(l.own_best BETWEEN m.reached + 1 AND 99, 0)
      UNION ALL
      SELECT clip_id, 'Choke' FROM run_facts WHERE from_zero AND reached BETWEEN 90 AND 99
      UNION ALL
