@@ -75,31 +75,38 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 .gd-tool .filter-count { margin: 0; }
 .gd-row {
   position: relative; isolation: isolate; overflow: hidden;
-  display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  display: grid; grid-template-columns: 44px 38px minmax(0, 1fr) auto; align-items: center; gap: 10px;
   padding: 6px 14px; text-align: left; border-color: transparent; background: var(--panel-2);
 }
 .gd-row:hover:not(:disabled) { background: var(--panel-2); border-color: transparent; }
 .gd-row:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: -2px; }
-/* A shot from the level on the left, fading out to the right, with a shade over
-   it so the names stay readable. Dim at rest; hovered it lights up and reaches
-   a little further. Only the picture changes: nothing moves or changes size. */
-@property --spread { syntax: "<percentage>"; inherits: false; initial-value: 30%; }
+/* A shot from the level on the left, under a long shade so the names stay
+   readable. Dim at rest; hovered, the picture lights up and the shade lifts.
+   Only light changes: nothing moves or changes size. */
+@property --lift { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
 .gd-row-picture {
-  position: absolute; z-index: -1; left: 0; top: 0; width: 66%; height: 100%; object-fit: cover; pointer-events: none;
+  position: absolute; z-index: -1; left: 0; top: 0; width: 74%; height: 100%; object-fit: cover; pointer-events: none;
   opacity: 0.7; filter: brightness(0.95);
-  mask-image: linear-gradient(to right, #000 var(--spread), transparent);
-  transition: opacity 0.3s ease, filter 0.3s ease, --spread 0.3s ease;
+  mask-image: linear-gradient(to right, #000 55%, rgb(0 0 0 / 0.75) 70%, rgb(0 0 0 / 0.35) 85%, transparent);
+  transition: opacity 0.12s ease-out, filter 0.12s ease-out;
 }
-.gd-row:is(:hover, :focus-visible) .gd-row-picture { --spread: 55%; opacity: 1; filter: brightness(1.3); }
+.gd-row:is(:hover, :focus-visible) .gd-row-picture { opacity: 1; filter: brightness(1.9); }
 .gd-row:has(.gd-row-picture)::after {
+  --shade: color-mix(in srgb, var(--bg) 60%, #000);
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(to right, rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.5) 16%, rgb(0 0 0 / 0.35) 40%, transparent 62%);
+  background: linear-gradient(to right,
+    color-mix(in srgb, var(--shade) calc(86% - var(--lift)), transparent), color-mix(in srgb, var(--shade) calc(84% - var(--lift)), transparent) 24%,
+    color-mix(in srgb, var(--shade) calc(78% - var(--lift)), transparent) max(36%, 200px), color-mix(in srgb, var(--shade) calc(62% - var(--lift)), transparent) max(46%, 260px),
+    color-mix(in srgb, var(--shade) calc(38% - var(--lift)), transparent) max(56%, 310px), color-mix(in srgb, var(--shade) calc(16% - var(--lift)), transparent) max(66%, 350px),
+    transparent max(76%, 390px));
+  transition: --lift 0.12s ease-out;
 }
-.gd-row:has(.gd-row-picture) .gd-row-sub { color: color-mix(in srgb, var(--text) 82%, transparent); }
-.gd-row-lead, .gd-row-text { text-shadow: 0 1px 2px #000, 0 0 6px rgb(0 0 0 / 0.9); }
-.gd-row-lead { display: flex; align-items: center; overflow: hidden; font-family: var(--font-heading); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.gd-row-lead .gd-face { height: 34px; }
-.gd-row-lead > span { font-size: 10px; line-height: 1.15; text-align: center; white-space: normal; }
+.gd-row:is(:hover, :focus-visible)::after { --lift: 22%; }
+.gd-row:has(.gd-row-picture) :is(.gd-row-sub, .gd-row-tries) { color: color-mix(in srgb, var(--text) 82%, transparent); }
+.gd-row-rank { font-family: var(--font-heading); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gd-row-face { display: flex; justify-content: center; overflow: hidden; }
+.gd-row-face .gd-face { height: 34px; }
+.gd-row-face > span { font-size: 10px; line-height: 1.15; text-align: center; }
 .gd-row-text { display: grid; gap: 1px; min-width: 0; }
 .gd-row-end { display: grid; justify-items: end; width: 100px; }
 .gd-row-name { display: flex; align-items: center; gap: 6px; font-family: var(--font-heading); font-size: 16px; font-weight: 600; white-space: nowrap; }
@@ -109,8 +116,8 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 .gd-row-best.none { color: var(--muted); }
 .gd-row-best.done { color: var(--good); }
 .gd-row.unlinked .gd-row-name { color: var(--muted); }
-:root[data-motion="off"] :is(.gd-row-picture, .gd-group-toggle, .gd-side-name) { transition: none; }
-@media (prefers-reduced-motion: reduce) { .gd-row-picture, .gd-group-toggle, .gd-side-name { transition: none; } }
+:root[data-motion="off"] :is(.gd-row-picture, .gd-group-toggle, .gd-side-name), :root[data-motion="off"] .gd-row::after { transition: none; }
+@media (prefers-reduced-motion: reduce) { .gd-row-picture, .gd-row::after, .gd-group-toggle, .gd-side-name { transition: none; } }
 .gd-row-box { position: relative; display: grid; min-width: 0; }
 /* The options button only shows on the row in hand, over the row just left of its numbers. */
 .gd-row-more { position: absolute; z-index: 1; right: 118px; top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--muted); opacity: 0; }
@@ -118,7 +125,7 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 /* A long name fades out under the options button. */
 .gd-row-box:has(.gd-row-more):hover .gd-row-text, .gd-row-box:has(.gd-row-more:focus-visible) .gd-row-text { mask-image: linear-gradient(to left, transparent 24px, #000 56px); }
 .gd-row-star { flex: none; font-size: 17px; line-height: 1; color: var(--star); }
-.gd-row-tries { font-size: 11px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000, 0 0 6px rgb(0 0 0 / 0.9); }
+.gd-row-tries { font-size: 11px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .gd-row-box.leaving { pointer-events: none; animation: gd-row-leave 0.2s ease-in forwards; }
 @keyframes gd-row-leave { to { opacity: 0; translate: 40px 0; } }
 :root[data-motion="off"] .gd-row-box.leaving { animation: none; }
