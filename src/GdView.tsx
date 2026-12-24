@@ -41,7 +41,7 @@ import { GdOffers } from "./GdOffers";
 import { GdCoverageBar } from "./GdCoverageBar";
 import { GdKit, useGdKit } from "./GdKit";
 import { coveredParts } from "./gdCoverage";
-import { GdDeathMap } from "./GdDeathMap";
+import { GdDeathMap, hasDeaths } from "./GdDeathMap";
 import { isBeaten, TAB_NAMES } from "./gdLevelSort";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { GdTimeline } from "./GdTimeline";
@@ -219,6 +219,9 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   // The History chart starts hidden; it is remembered open like the sections.
   const historyKey = `${page}:history chart`;
   const historyOpen = opened.has(historyKey);
+  // Another page's deaths never show on this one.
+  const levelDeaths = level && deaths?.page === page && hasDeaths(deaths) ? deaths : null;
+  const charts = timeline.length > 1 || levelDeaths !== null;
   const shownIn = (g: RunGroup) => (opened.has(sectionKey(g)) ? g.all : g.best);
   const shownClips = useMemo(() => (front ? [] : groups.flatMap(shownIn).flatMap((i) => i.clip ?? [])), [groups, front, opened]);
   useEffect(() => {
@@ -478,8 +481,8 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               {kit && <GdKit key={level.level.levelId} levelId={level.level.levelId} kit={kit} version={reloads} />}
             </div>
             <div className="gd-level-counts">
-              {(stats.stats || timeline.length > 1) && (
-                <GdAttempts stats={stats.stats} open={timeline.length > 1 ? historyOpen : null} onToggle={() => toggleOpened(historyKey)} />
+              {(stats.stats || charts) && (
+                <GdAttempts stats={stats.stats} open={charts ? historyOpen : null} onToggle={() => toggleOpened(historyKey)} />
               )}
               {level.clips > 0 && <span>{plural(level.clips, "clip")}</span>}
               {level.completions > 0 && <span>{plural(level.completions, "completion")}</span>}
@@ -570,17 +573,22 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           }}
         />
       )}
-      {timeline.length > 1 && (
+      {charts && (
         <div key={`history-${page}`} className={historyOpen ? "gd-history open" : "gd-history"}>
           <div>
-            <GdTimeline
-              steps={timeline}
-              onOpen={(clip) => {
-                // The player's previous/next then walk the timeline.
-                onOrder(timeline.flatMap((s) => s.clip ?? []));
-                onOpenClip(clip);
-              }}
-            />
+            <div className="gd-charts">
+              {timeline.length > 1 && (
+                <GdTimeline
+                  steps={timeline}
+                  onOpen={(clip) => {
+                    // The player's previous/next then walk the timeline.
+                    onOrder(timeline.flatMap((s) => s.clip ?? []));
+                    onOpenClip(clip);
+                  }}
+                />
+              )}
+              {levelDeaths && <GdDeathMap deaths={levelDeaths} />}
+            </div>
           </div>
         </div>
       )}
@@ -634,8 +642,6 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           }}
         />
       )}
-      {/* Keyed to the level: another page's deaths never show on this one. */}
-      {level && deaths?.page === page && <GdDeathMap key={page} deaths={deaths} underBar={parts.length > 0 && !isBeaten(level)} />}
       <SelectionTools
         tools={selectionTools}
         onClipChange={changeClip}

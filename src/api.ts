@@ -342,8 +342,14 @@ export interface GdPlays {
   fails: { percent: number; count: number }[];
 }
 
-/** Deaths from 0 at each percent, 0 to 99. */
+/** Deaths at each percent, 0 to 99: `all` and `week` are runs from 0. */
 export interface GdDeaths {
+  /** Runs from 0 that completed the level, ever and in the last week. */
+  cleared: number;
+  clearedWeek: number;
+  /** Deaths from start positions and copies, at the percent they happened. */
+  other: number[];
+  otherWeek: number[];
   all: number[];
   /** Only the last week's. */
   week: number[];
