@@ -70,8 +70,8 @@ export function GdLevelList({
   // While a win is celebrated, the list shows the tab its level is in, with nothing hiding it.
   const stage = useWinStage();
   const staged = stage && levels.find((l) => l.level.levelId === stage.levelId);
-  // The tab it was in while unbeaten; the same after it has left.
-  const stageTab: LevelTab | null = !staged ? null : staged.workingChosen === false ? "fun" : "working";
+  // Unless told, the tab it was in while unbeaten; the same after it has left.
+  const stageTab: LevelTab | null = !staged ? null : (stage.tab ?? (staged.workingChosen === false ? "fun" : "working"));
   const view = useMemo(
     () => (stageTab ? { ...chosen, search: "", tiers: [], favoritesOnly: false, tab: stageTab } : chosen),
     [chosen, stageTab],
@@ -166,7 +166,10 @@ export function GdLevelList({
         items.push({ label: on ? "Remove from Wishlist" : "Add to Wishlist \u2728", onClick: () => onWish(summary, !on) });
       }
     }
-    if (isBeaten(summary)) items.push({ label: "Replay celebration", onClick: () => replayWin(level.levelId) });
+    if (isBeaten(summary)) {
+      items.push({ label: "Replay celebration", onClick: () => replayWin(level.levelId) });
+      items.push({ label: "Replay rebeat", onClick: () => replayWin(level.levelId, true) });
+    }
     return {
       icons: [{ label: favorite ? "Remove from favorites" : "Favorite", icon: "star", on: favorite, onClick: () => onFavorite(level.levelId, !favorite) }],
       items,

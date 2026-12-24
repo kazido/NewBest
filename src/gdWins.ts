@@ -4,7 +4,8 @@
 import { useSyncExternalStore } from "react";
 import type { GdOverview, GdWin } from "./api";
 
-export type WinStage = { levelId: number };
+/** `tab` is where the list is made to look; unset, the tab the level is leaving. */
+export type WinStage = { levelId: number; tab?: "working" | "beaten" };
 
 /** Levels still shown as they were, with the best they had. */
 type Held = ReadonlyMap<number, number>;
@@ -68,7 +69,7 @@ export const dropFreshWins = (ids: number[]) => saveFresh(freshWins().filter((id
 
 let replay: ((win: GdWin) => void) | null = null;
 export const onReplay = (handler: typeof replay) => void (replay = handler);
-export const replayWin = (levelId: number) => replay?.({ levelId, fromPercent: 0, atMs: 0, again: false });
+export const replayWin = (levelId: number, again = false) => replay?.({ levelId, fromPercent: again ? 100 : 0, atMs: 0, again });
 
 // ----- No input while it plays -----
 
