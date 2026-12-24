@@ -258,6 +258,20 @@ const MIGRATIONS: &[&str] = &[
     DELETE FROM settings WHERE key = 'gd_plays_offset';",
     // 30: what you thought of a level, written after beating it
     "ALTER TABLE gd_levels ADD COLUMN thoughts TEXT NOT NULL DEFAULT '';",
+    // 31: deaths imported from the Death Tracker mod (see gd_tracker.rs), by the
+    // level that was played. A NULL start is a run from 0; NULL times, one the
+    // mod didn't date.
+    "CREATE TABLE gd_tracker_deaths (
+        level_key     TEXT NOT NULL,
+        source_id     INTEGER NOT NULL,
+        name          TEXT NOT NULL COLLATE NOCASE,
+        start_percent INTEGER,
+        end_percent   INTEGER NOT NULL,
+        deaths        INTEGER NOT NULL,
+        from_ms       INTEGER,
+        to_ms         INTEGER
+    );
+    CREATE INDEX gd_tracker_source ON gd_tracker_deaths(source_id, name);",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
