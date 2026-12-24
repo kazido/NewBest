@@ -23,6 +23,7 @@ pub mod gd_import;
 pub mod gd_offers;
 pub mod gd_ingame;
 pub mod gd_launch;
+pub mod gd_name_links;
 pub mod gd_profile;
 pub mod gd_stats;
 pub mod gd_search;

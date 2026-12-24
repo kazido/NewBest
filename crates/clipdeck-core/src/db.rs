@@ -312,7 +312,15 @@ const MIGRATIONS: &[&str] = &[
         clip_id  INTEGER PRIMARY KEY REFERENCES clips(id) ON DELETE CASCADE,
         level_id INTEGER NOT NULL
     );",
-    // 37: a run stays when its clip goes (see gd_cleanup.rs). `had_clip` runs
+    // 37: what linking copies by name has already compared (see
+    // gd_name_links.rs): copies by their key, and levels by ID (`level` 1).
+    "CREATE TABLE gd_name_checks (
+        level INTEGER NOT NULL,
+        id    INTEGER NOT NULL,
+        name  TEXT NOT NULL,
+        PRIMARY KEY (level, id, name)
+    ) WITHOUT ROWID;",
+    // 38: a run stays when its clip goes (see gd_cleanup.rs). `had_clip` runs
     // keep their place in the history, and `gd_gone` remembers a deleted clip's
     // run so that restoring its file links them again. The log is read again
     // from the start to mark the runs that were captured.

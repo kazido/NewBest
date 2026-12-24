@@ -316,6 +316,12 @@ fn levels_with_attempts(played: &str, made: &str) -> Vec<crate::gd_stats::SaveLe
                 attempts: number("k18"),
                 original: number("k42"),
                 deaths: pairs(&text("k134")),
+                length: value(level, "k23").and_then(|v| v.parse().ok()),
+                // A chosen song, else the game's own track (kept apart).
+                song: match number("k45") {
+                    0 => value(level, "k8").and_then(|v| v.parse::<i64>().ok()).map(|track| -1 - track),
+                    custom => Some(custom),
+                },
             };
             (found.id > 0 || !found.name.is_empty()).then_some(found)
         })

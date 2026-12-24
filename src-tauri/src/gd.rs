@@ -192,6 +192,7 @@ const INFO_CHECK: Duration = Duration::from_secs(3);
 /// Keep the file of level info the mod reads up to date, so it has the last
 /// state even while the app is closed.
 fn keep_game_info(app: &AppHandle) {
+    let app = app.clone();
     let library = app.state::<AppState>().library.clone();
     let Some(path) = gd::log_path().map(|p| p.with_file_name(gd_ingame::INFO_FILE)) else { return };
     std::thread::spawn(move || {
@@ -202,7 +203,19 @@ fn keep_game_info(app: &AppHandle) {
             let save = clipdeck_core::gd_import::save_path().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
             match library.change_count() {
                 Ok(changes) if made_from != Some((changes, save)) => {
-                    match library.gd_ingame_info(&crate::commands::library::gd_save_levels()) {
+                    let levels = crate::commands::library::gd_save_levels();
+                    // A copy or level new since last time may now pair up.
+                    match library.link_gd_copies_by_name(&levels) {
+                        Ok(links) if !links.is_empty() => {
+                            for link in &links {
+                                eprintln!("linked by name: {link}");
+                            }
+                            let _ = app.emit("gd-changed", ());
+                        }
+                        Ok(_) => {}
+                        Err(e) => eprintln!("could not link copies by name: {e}"),
+                    }
+                    match library.gd_ingame_info(&levels) {
                         Ok(info) => {
                             let text = info.to_string();
                             if text == written || gd_ingame::write_whole(&path, text.as_bytes()).is_ok() {
