@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { cancelJoin, clipPercent, errorMessage, fileUrl, joinClips, onJoinProgress, revealInFolder, type Clip, type PercentCurve } from "./api";
+import { useMenu } from "./ContextMenu";
 import { formatDuration } from "./format";
 import { useDialog } from "./useDialog";
 import {
@@ -46,6 +47,7 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
   const [done, setDone] = useState<Clip | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const busy = fraction !== null;
+  const showMenu = useMenu();
 
   const strip = useRef<HTMLDivElement>(null);
   const screen = useRef<HTMLDivElement>(null);
@@ -119,6 +121,26 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
     remember();
     setTexts((p) => p.texts.filter((t) => t.key !== text.key));
     setSelText(null);
+  };
+
+  const remove = (key: number) => {
+    const i = pieces.findIndex((p) => p.key === key);
+    if (!edit || i < 0) return;
+    const left = pieces.filter((p) => p.key !== key);
+    change({ ...edit, pieces: left, removed: [...(edit.removed ?? []), { piece: pieces[i], at: i }] });
+    setSelPiece(null);
+    setSelText(null);
+    setTime(startOf(left, Math.min(i, left.length - 1)));
+  };
+  const putBack = (key: number) => {
+    const entry = edit?.removed?.find((r) => r.piece.key === key);
+    if (!edit || !entry) return;
+    const at = Math.min(entry.at, pieces.length);
+    const back = [...pieces.slice(0, at), entry.piece, ...pieces.slice(at)];
+    change({ ...edit, pieces: back, removed: edit.removed!.filter((r) => r !== entry) });
+    setPlaying(false);
+    setSelPiece(key);
+    setTime(startOf(back, at));
   };
 
   const play = (on: boolean) => {
@@ -341,7 +363,10 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
       if (busy || target.tagName === "INPUT" && (target as HTMLInputElement).type !== "checkbox") return;
       const i = pieces.findIndex((p) => p.key === selPiece);
       if (e.ctrlKey && e.key.toLowerCase() === "z") undo();
-      else if (e.key === "Delete") deleteText();
+      else if (e.key === "Delete") {
+        if (text) deleteText();
+        else if (selPiece !== null) remove(selPiece);
+      }
       else if (e.key === " " && !target.closest("button, input")) play(!playing);
       else if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight") && edit && i >= 0) {
         const to = i + (e.key === "ArrowLeft" ? -1 : 1);
@@ -456,7 +481,9 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
             </div>
           ))}
           {!edit && <p className="ve-note" role="status">Reading your runs: {needed.length - reading} of {needed.length}…</p>}
-          {edit && !pieces.length && <p className="ve-note">No runs of this level to build this from.</p>}
+          {edit && !pieces.length && (
+            <p className="ve-note">{edit.removed?.length ? "Every clip is removed." : "No runs of this level to build this from."}</p>
+          )}
         </div>
       </main>
 
@@ -490,13 +517,21 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
         ) : (
           <span className="muted small">
             {!selected
-              ? "Drag clips to reorder. Drag their edges to trim."
+              ? "Drag clips to reorder. Drag their edges to trim. Right-click to remove one."
               : selected.id === null
                 ? "Card, 1.5s"
                 : `${pieceName(selected, clips)}: ${length(selected).toFixed(1)}s of ${saved.toFixed(1)}s${selected.untrimmed ? ". Not trimmed: its death couldn't be found." : ""}`}
           </span>
         )}
         <span className="ve-grow" />
+        {!!edit?.removed?.length && (
+          <button className="chip" disabled={busy} onClick={(e) => showMenu(e, edit.removed!.map(({ piece: p }) => ({
+              label: `${pieceName(p, clips)} · ${length(p).toFixed(1)}s`,
+              onClick: () => putBack(p.key),
+            })))}>
+            Put back ({edit.removed.length})
+          </button>
+        )}
         <button className={fit ? "chip on" : "chip"} aria-pressed={fit} onClick={() => setFit(!fit)}>
           Fit all
         </button>
@@ -517,7 +552,15 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
             const classes = ["ve-clip", box.w < 56 && "narrow", selPiece === p.key && "sel", held && "held", trimming && "trimming", !clip && "card"];
             return (
               <div key={p.key} data-piece={p.key} className={classes.filter(Boolean).join(" ")} style={{ left: box.x, width: box.w }}
-                title={`${pieceName(p, clips)}, ${length(p).toFixed(1)}s`}>
+                title={`${pieceName(p, clips)}, ${length(p).toFixed(1)}s`}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  if (busy) return;
+                  setPlaying(false);
+                  setSelText(null);
+                  setSelPiece(p.key);
+                  showMenu(e, [{ label: "Remove", onClick: () => remove(p.key) }]);
+                }}>
                 {clip?.thumbPath && <img src={fileUrl(clip.thumbPath)} alt="" draggable={false} />}
                 <b>{box.w < 56 ? (clip ? i + 1 : "–") : pieceName(p, clips)}</b>
                 <small>{length(p).toFixed(1)}s</small>

@@ -26,6 +26,8 @@ export interface Edit {
   name: string;
   fades: boolean;
   pieces: Piece[];
+  /** Taken out of the video by hand, with where each was. The saved clips are untouched. */
+  removed?: { piece: Piece; at: number }[];
 }
 
 export const SIZES = { Small: 0.04, Medium: 0.06, Large: 0.1 };
@@ -98,7 +100,9 @@ export function load(key: string, clips: Clip[]): Edit | null {
   try {
     const edit = JSON.parse(localStorage.getItem(key) ?? "null") as Edit | null;
     const fits = (p: Piece) => p.id === null || clips.some((c) => c.id === p.id && p.to <= c.durationMs / 1000 + 0.05);
-    return edit?.pieces.length && edit.pieces.every(fits) ? edit : null;
+    if (!edit) return null;
+    const all = [...edit.pieces, ...(edit.removed ?? []).map((r) => r.piece)];
+    return all.length && all.every(fits) ? edit : null;
   } catch {
     return null;
   }
