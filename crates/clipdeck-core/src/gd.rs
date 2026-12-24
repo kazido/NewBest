@@ -10,6 +10,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::gd_ingame::Kit;
 use crate::library::{GdLevel, GdRun};
 
 /// The game name ClipDeck uses for Geometry Dash clips.
@@ -122,19 +123,76 @@ pub fn status_path() -> Option<PathBuf> {
     log_path().map(|p| p.with_file_name("gd-status.json"))
 }
 
+/// Something for the mod to say or show, once. `id` is when it was made.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Message {
+    pub id: i64,
+    pub text: String,
+}
+
+/// A kit for the game to equip, asked for in the app.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Equip {
+    pub id: i64,
+    pub kit: Kit,
+}
+
+/// What New Best has to tell the mod, sent along with the status.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct GameMessages {
+    /// A clip has been saved.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub saved: Option<Message>,
+    /// The outcome of something asked for from the game.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<Message>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub equip: Option<Equip>,
+    /// A card picture was drawn; `text` names it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<Message>,
+}
+
 /// Write the status the mod's indicator shows. `ready` means OBS's replay
 /// buffer is running. Written again every second: the mod takes a stale file to
 /// mean ClipDeck is closed (or crashed).
-pub fn write_status(path: &std::path::Path, ready: bool, now_ms: i64) -> std::io::Result<()> {
+pub fn write_status(path: &std::path::Path, ready: bool, now_ms: i64, messages: &GameMessages) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    std::fs::write(path, serde_json::json!({ "ready": ready, "at_ms": now_ms }).to_string())
+    let mut status = serde_json::to_value(messages).unwrap_or_default();
+    status["ready"] = ready.into();
+    status["at_ms"] = now_ms.into();
+    std::fs::write(path, status.to_string())
 }
 
-/// A level as the mod writes it on entering.
-#[derive(Deserialize)]
-struct LevelLine {
+/// A card the player asked for from inside the game.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(rename_all(serialize = "camelCase"))]
+pub struct CardRequest {
+    /// "hardest", "demons" or "beaten".
+    pub card: String,
+    /// Put it on the clipboard too, not just draw it.
+    #[serde(default)]
+    pub copy: bool,
+    /// The level a "beaten" card is about, as the game has it.
+    #[serde(default)]
+    pub level_id: i64,
+    #[serde(default)]
+    pub level_name: String,
+    #[serde(default)]
+    pub creator: String,
+    #[serde(default)]
+    pub difficulty: String,
+    #[serde(default)]
+    pub attempts: i64,
+    #[serde(default)]
+    pub played_ms: i64,
+}
+
+/// A level as the mod writes it.
+#[derive(Debug, Deserialize)]
+pub(crate) struct LevelLine {
     level_id: i64,
     #[serde(default)]
     level_name: String,
@@ -174,6 +232,7 @@ enum LogLine {
         level: Option<LevelLine>,
     },
     Capture(Capture),
+    Card(CardRequest),
     LevelEnter(LevelLine),
     LevelExit,
     #[serde(other)]
@@ -190,13 +249,15 @@ pub struct LogTail {
     partial: Vec<u8>,
     /// The level open in the game right now, if any.
     current_level: Option<GdLevel>,
+    /// Cards asked for and not handed out yet.
+    cards: Vec<CardRequest>,
 }
 
 impl LogTail {
     pub fn new(path: PathBuf) -> Self {
         let len = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         let start = len.saturating_sub(STARTUP_READ_BYTES);
-        let mut tail = Self { path, offset: start, partial: Vec::new(), current_level: None };
+        let mut tail = Self { path, offset: start, partial: Vec::new(), current_level: None, cards: Vec::new() };
         let mut lines = tail.read_new_lines();
         if start > 0 && !lines.is_empty() {
             lines.remove(0); // probably cut in the middle
@@ -204,12 +265,18 @@ impl LogTail {
         for line in &lines {
             tail.apply(line); // old captures are dropped
         }
+        tail.cards.clear(); // and old card requests
         tail
     }
 
     /// The level open in the game right now, as far as the log says.
     pub fn current_level(&self) -> Option<&GdLevel> {
         self.current_level.as_ref()
+    }
+
+    /// Cards asked for in the lines `poll` has read.
+    pub fn take_cards(&mut self) -> Vec<CardRequest> {
+        std::mem::take(&mut self.cards)
     }
 
     /// New captures since the last call.
@@ -227,6 +294,10 @@ impl LogTail {
                 None
             }
             LogLine::Capture(capture) => Some(capture),
+            LogLine::Card(card) => {
+                self.cards.push(card);
+                None
+            }
             LogLine::LevelEnter(l) => {
                 self.current_level = Some(l.into());
                 None
@@ -371,7 +442,7 @@ mod tests {
     fn status_is_written_for_the_mod() {
         let dir = std::env::temp_dir().join(format!("clipdeck-gd-status-{}", std::process::id()));
         let path = dir.join("new").join("gd-status.json");
-        write_status(&path, true, 5).unwrap();
+        write_status(&path, true, 5, &GameMessages::default()).unwrap();
         let value: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(value, serde_json::json!({ "ready": true, "at_ms": 5 }));
         let _ = std::fs::remove_dir_all(&dir);

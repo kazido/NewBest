@@ -63,8 +63,9 @@ pub fn run() {
                 scope.allow_directory(dir, true)?;
             }
             // The player's icons, as the mod draws them.
-            if let Some(dir) = clipdeck_core::gd::log_path().and_then(|log| Some(log.parent()?.join(clipdeck_core::gd_profile::ICON_DIR))) {
-                scope.allow_directory(dir, true)?;
+            if let Some(shared) = clipdeck_core::gd::log_path().and_then(|log| Some(log.parent()?.to_path_buf())) {
+                scope.allow_directory(shared.join(clipdeck_core::gd_profile::ICON_DIR), true)?;
+                scope.allow_directory(shared.join(clipdeck_core::gd_ingame::KIT_DIR), true)?;
             }
 
             // Notification sounds live in a folder the user can add .wav files to.
@@ -230,6 +231,10 @@ pub fn run() {
             commands::gd_card::gd_card,
             commands::gd_card::gd_card_save,
             commands::gd_card::gd_card_favorite,
+            commands::gd_game::gd_kit,
+            commands::gd_game::gd_use_current_kit,
+            commands::gd_game::gd_equip_kit,
+            commands::gd_game::gd_card_ready,
             commands::gd_todo::gd_todo_add,
             commands::gd_todo::gd_todo_remove,
             commands::gd_todo::gd_todo_order,

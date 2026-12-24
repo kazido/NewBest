@@ -661,3 +661,33 @@ export interface ObsSetupReport {
 export const readObsSetup = () => invoke<ObsSetup>("read_obs_setup");
 /** Give OBS good settings for clipping. */
 export const applyObsSetup = (replaySeconds: number) => invoke<ObsSetupReport>("apply_obs_setup", { replaySeconds });
+
+/** The icons a level was beaten with. */
+export interface GdKit {
+  /** Pictures of them, made by the game, in its order. */
+  iconPaths: string[];
+  /** Which of them is the profile icon. */
+  main: number;
+}
+export const gdKit = (levelId: number) => invoke<GdKit | null>("gd_kit", { levelId });
+export const gdUseCurrentKit = (levelId: number) => invoke<void>("gd_use_current_kit", { levelId });
+export const gdEquipKit = (levelId: number) => invoke<void>("gd_equip_kit", { levelId });
+
+/** A card asked for from inside the game. */
+export interface CardRequest {
+  card: "hardest" | "demons" | "beaten";
+  /** Put it on the clipboard too, not just draw it. */
+  copy: boolean;
+  levelId: number;
+  levelName: string;
+  creator: string;
+  difficulty: string;
+  attempts: number;
+  playedMs: number;
+}
+export const gdCardReady = (name: string, copy: boolean, png: Uint8Array) => invoke<void>("gd_card_ready", { name, copy, png: Array.from(png) });
+export const onGdCardRequest = (handler: (request: CardRequest) => void): Promise<UnlistenFn> =>
+  listen<CardRequest>("gd-card-request", (e) => handler(e.payload));
+/** Kits or lists were changed from inside the game. */
+export const onGdChanged = (handler: () => void): Promise<UnlistenFn> => listen("gd-changed", () => handler());
+

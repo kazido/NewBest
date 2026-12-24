@@ -17,6 +17,7 @@ set(GEODE_DONT_INSTALL_MODS ON)
 add_library(${PROJECT_NAME} SHARED
     src/main.cpp
     src/player.cpp
+    src/ingame.cpp
     # Add any extra C++ source files here
 )
 

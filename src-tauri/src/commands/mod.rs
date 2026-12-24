@@ -3,6 +3,7 @@
 
 pub mod app;
 pub mod gd_card;
+pub mod gd_game;
 pub mod gd_todo;
 pub mod join;
 pub mod library;

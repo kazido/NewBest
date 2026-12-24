@@ -1,0 +1,91 @@
+//! What the app's screens pass to and from the game: a level's icon kit, and
+//! the cards asked for in game.
+
+use std::path::PathBuf;
+
+use clipdeck_core::gd_ingame::{write_whole, CARD_DIR};
+use clipdeck_core::media::share::copy_file_to_clipboard;
+use serde::Serialize;
+use tauri::State;
+
+use super::{blocking, CommandResult};
+use crate::state::AppState;
+
+/// The folder shared with the mod.
+fn shared_dir() -> Result<PathBuf, String> {
+    clipdeck_core::gd::log_path()
+        .and_then(|log| log.parent().map(PathBuf::from))
+        .ok_or_else(|| "Windows didn't say where the game's files are.".to_string())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KitView {
+    /// Pictures of the kit, in the game's order.
+    icon_paths: Vec<PathBuf>,
+    /// Which of them is the profile icon.
+    main: usize,
+}
+
+/// The icons a level was beaten with, if known.
+#[tauri::command]
+pub async fn gd_kit(state: State<'_, AppState>, level_id: i64) -> CommandResult<Option<KitView>> {
+    let library = state.library.clone();
+    let dir = shared_dir()?;
+    blocking(move || {
+        let Some(kit) = library.gd_kit(level_id)? else { return Ok(None) };
+        let pictures = kit.pictures(&dir);
+        let main = pictures.iter().position(|(kind, _)| *kind == kit.main).unwrap_or(0);
+        let icon_paths: Vec<_> = pictures.into_iter().map(|(_, path)| path).collect();
+        Ok((!icon_paths.is_empty()).then_some(KitView { icon_paths, main }))
+    })
+    .await
+}
+
+/// Give a level the icons equipped in the game now, for one beaten before kits
+/// were saved.
+#[tauri::command]
+pub async fn gd_use_current_kit(state: State<'_, AppState>, level_id: i64) -> CommandResult<()> {
+    let kit = clipdeck_core::gd_profile::current_kit(&shared_dir()?)
+        .ok_or("The game hasn't sent your icons yet. Open Geometry Dash with the new mod first.")?;
+    let library = state.library.clone();
+    let now = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_millis() as i64);
+    blocking(move || library.set_gd_kit(level_id, &kit, now)).await
+}
+
+/// Equip a level's icons in the running game.
+#[tauri::command]
+pub async fn gd_equip_kit(state: State<'_, AppState>, level_id: i64) -> CommandResult<()> {
+    let library = state.library.clone();
+    let kit = blocking(move || library.gd_kit(level_id)).await?.ok_or("No icons are saved for this level.")?;
+    if !clipdeck_core::games::process_running(crate::gd::GAME_EXE) {
+        return Err("Open Geometry Dash first.".into());
+    }
+    crate::gd::equip(kit);
+    Ok(())
+}
+
+/// A card asked for in game has been drawn: keep the picture for the game to
+/// show, and put it on the clipboard if that was asked for too.
+#[tauri::command]
+pub async fn gd_card_ready(name: String, copy: bool, png: Vec<u8>) -> CommandResult<()> {
+    if !["hardest", "demons", "beaten"].contains(&name.as_str()) || !png.starts_with(b"\x89PNG") {
+        return Err("Not a card.".into());
+    }
+    let file = shared_dir()?.join(CARD_DIR).join(format!("{name}.png"));
+    let drawn = name.clone();
+    blocking(move || {
+        write_whole(&file, &png)?;
+        if copy {
+            copy_file_to_clipboard(&file)?;
+        }
+        Ok(())
+    })
+    .await
+    .inspect_err(|_| crate::gd::tell("Couldn't make the card"))?;
+    crate::gd::card_drawn(&drawn);
+    if copy {
+        crate::gd::tell("Card copied. Paste it into Discord");
+    }
+    Ok(())
+}

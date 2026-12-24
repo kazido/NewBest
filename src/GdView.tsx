@@ -11,6 +11,8 @@ import {
   gdSetWorking,
   listClips,
   onLiveEvent,
+  onGdChanged,
+  gdUseCurrentKit,
   type Clip,
   type GdLevel,
   type GdOverview,
@@ -31,6 +33,7 @@ import { GdPlayerBar } from "./GdPlayerBar";
 import { knownLevelColor, prepareLevelColors, useLevelAccent, type Color } from "./gdBannerPick";
 import { GdColumns } from "./GdColumns";
 import { GdCoverageBar } from "./GdCoverageBar";
+import { GdKit } from "./GdKit";
 import { coveredParts } from "./gdCoverage";
 import { isBeaten, TAB_NAMES } from "./gdLevelSort";
 import { Difficulty, type Faces } from "./GdDifficulty";
@@ -133,7 +136,12 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const off = onLiveEvent((e) => {
       if (e.kind === "added") setReloads((n) => n + 1);
     });
-    return () => void off.then((stop) => stop());
+    // So do lists and kits changed from inside the game.
+    const offGame = onGdChanged(() => setReloads((n) => n + 1));
+    return () => {
+      void off.then((stop) => stop());
+      void offGame.then((stop) => stop());
+    };
   }, []);
 
   useEffect(() => {
@@ -405,6 +413,14 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         onChange: async (on) => (on ? changeTodo(gdTodoAdd(level.level)) : unlist(level)),
       });
     if (stats.stats) actions.push({ label: "Attempts and copies…", dot: newCopies, onClick: () => setEntering("attempts") });
+    if (beaten && known)
+      actions.push({
+        label: "Use my current icons here",
+        onClick: () =>
+          void gdUseCurrentKit(level.level.levelId)
+            .then(reload)
+            .catch((e) => notify(errorMessage(e), "bad")),
+      });
     if (known) {
       actions.push({ label: "YouTube link…", onClick: () => setEntering("youtube") });
       actions.push({ label: "Progress…", onClick: () => setEntering("progress") });
@@ -434,6 +450,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               {level.level.levelId < 0 && <GdConfirmLevel level={level.level} faces={faces} onDone={onOpenPage} />}
               <Difficulty name={level.level.difficulty} faces={faces} />
               <BestBar percent={level.bestPercent} />
+              <GdKit key={level.level.levelId} levelId={level.level.levelId} version={reloads} />
             </div>
             <div className="gd-level-counts">
               {(stats.stats || timeline.length > 1) && (

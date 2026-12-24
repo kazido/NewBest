@@ -213,6 +213,13 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE gd_runs ADD COLUMN best_before INTEGER;",
     // 26: levels marked as favorites
     "ALTER TABLE gd_levels ADD COLUMN level_favorite INTEGER NOT NULL DEFAULT 0;",
+    // 27: the icons and colors each level was last beaten with. Not tied to
+    // gd_levels: a level can be beaten before it has a page.
+    "CREATE TABLE gd_kits (
+        level_id INTEGER PRIMARY KEY,
+        kit      TEXT NOT NULL,
+        at_ms    INTEGER NOT NULL
+    );",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

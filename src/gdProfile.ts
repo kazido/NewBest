@@ -30,7 +30,8 @@ export function useGdProfile(): GdProfile | null {
 
 const KEY = "gdPlayerName";
 
-function stored(): string {
+/** The name typed here, for when the game hasn't sent one. */
+export function storedName(): string {
   try {
     return localStorage.getItem(KEY) ?? "";
   } catch {
@@ -39,7 +40,7 @@ function stored(): string {
 }
 
 export function useTypedName() {
-  const [name, setName] = useState(stored);
+  const [name, setName] = useState(storedName);
   const rename = (next: string) => {
     setName(next.trim());
     try {

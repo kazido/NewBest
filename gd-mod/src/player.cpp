@@ -1,5 +1,7 @@
-// The player card: name, equipped icons and hardest demons, saved for ClipDeck
+// The player card: name, equipped icons and hardest demons, saved for New Best
 // on this PC as gd-player.json, with a picture of each icon in gd-player\.
+// Also icon kits: what levels are beaten with (pictures in gd-kits\<look>\),
+// and equipping one again.
 #include "shared.hpp"
 #include <Geode/modify/MenuLayer.hpp>
 #include <chrono>
@@ -18,6 +20,18 @@ struct Icon {
     IconType type;
     int id;
 };
+
+// The equipped icon of each kind, in ICON_KINDS order.
+std::vector<Icon> equippedIcons(GameManager* game) {
+    int const ids[] = {
+        game->m_playerFrame.value(), game->m_playerShip.value(), game->m_playerBall.value(),
+        game->m_playerBird.value(),  game->m_playerDart.value(), game->m_playerRobot.value(),
+        game->m_playerSpider.value(), game->m_playerSwing.value(), game->m_playerJetpack.value(),
+    };
+    std::vector<Icon> icons;
+    for (size_t i = 0; i < std::size(ICON_KINDS); ++i) icons.push_back({ICON_KINDS[i].name, ICON_KINDS[i].type, ids[i]});
+    return icons;
+}
 
 // The look the pictures on disk were drawn from; empty to draw them again.
 std::string g_drawn;
@@ -73,16 +87,8 @@ CCImage* trimmed(CCImage* source) {
 }
 
 // One icon as the game draws it (texture packs included), on a clear background.
-bool drawIcon(Icon const& icon, ccColor3B primary, ccColor3B secondary, std::optional<ccColor3B> glow,
-              std::filesystem::path const& file) {
+bool drawIcon(SimplePlayer* player, std::filesystem::path const& file) {
     constexpr int SIZE = 100;
-    auto player = SimplePlayer::create(1);
-    player->updatePlayerFrame(icon.id, icon.type);
-    // Not setColors, which misses the robot's and spider's parts.
-    player->setColor(primary);
-    player->setSecondColor(secondary);
-    if (glow) player->setGlowOutline(*glow);
-    else player->disableGlowOutline();
     player->setPosition({SIZE / 2.f, SIZE / 2.f});
 
     auto target = CCRenderTexture::create(SIZE, SIZE);
@@ -205,6 +211,93 @@ void replaceFile(std::filesystem::path const& file, std::string const& text) {
 
 } // namespace
 
+matjson::Value currentKit() {
+    auto game = GameManager::get();
+    auto icons = matjson::makeObject({});
+    char const* mainIcon = "cube";
+    int primary = game->m_playerColor.value(), secondary = game->m_playerColor2.value();
+    int glow = game->m_playerGlow ? game->m_playerGlowColor.value() : -1;
+    auto look = fmt::format("{},{},{}", primary, secondary, glow);
+    for (auto const& icon : equippedIcons(game)) {
+        icons[icon.name] = icon.id;
+        look += fmt::format(",{}", icon.id);
+        if (icon.type == game->m_playerIconType) mainIcon = icon.name;
+    }
+    return matjson::makeObject({
+        // Names the folder of its pictures.
+        {"look", fmt::format("{:016x}", std::hash<std::string>{}(look))},
+        {"icons", icons},
+        {"primary", primary},
+        {"secondary", secondary},
+        {"glow", glow < 0 ? matjson::Value(nullptr) : matjson::Value(glow)},
+        {"main", mainIcon},
+    });
+}
+
+static int number(matjson::Value const& value, int otherwise) {
+    return static_cast<int>(value.asInt().unwrapOr(otherwise));
+}
+
+SimplePlayer* kitIcon(matjson::Value const& kit, IconKind const& kind) {
+    auto game = GameManager::get();
+    auto player = SimplePlayer::create(1);
+    player->updatePlayerFrame(number(kit["icons"][kind.name], 1), kind.type);
+    // Not setColors, which misses the robot's and spider's parts.
+    player->setColor(game->colorForIdx(number(kit["primary"], 0)));
+    player->setSecondColor(game->colorForIdx(number(kit["secondary"], 3)));
+    auto glow = number(kit["glow"], -1);
+    if (glow >= 0) player->setGlowOutline(game->colorForIdx(glow));
+    else player->disableGlowOutline();
+    return player;
+}
+
+void saveKitPictures(matjson::Value const& kit) {
+    auto look = kit["look"].asString().unwrapOr("");
+    if (look.empty()) return;
+    auto dir = sharedDir() / "gd-kits" / look;
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    for (auto const& kind : ICON_KINDS) {
+        auto file = dir / fmt::format("{}.png", kind.name);
+        if (!std::filesystem::exists(file, ec)) drawIcon(kitIcon(kit, kind), file);
+    }
+}
+
+int equipKit(matjson::Value const& kit) {
+    auto game = GameManager::get();
+    int locked = 0;
+    auto icon = [&](IconKind const& kind) -> std::optional<int> {
+        auto id = number(kit["icons"][kind.name], 0);
+        if (id <= 0) return std::nullopt;
+        if (game->isIconUnlocked(id, kind.type)) return id;
+        ++locked;
+        return std::nullopt;
+    };
+    // In ICON_KINDS order.
+    void (GameManager::*const set[])(int) = {
+        &GameManager::setPlayerFrame, &GameManager::setPlayerShip, &GameManager::setPlayerBall,
+        &GameManager::setPlayerBird,  &GameManager::setPlayerDart, &GameManager::setPlayerRobot,
+        &GameManager::setPlayerSpider, &GameManager::setPlayerSwing, &GameManager::setPlayerJetpack,
+    };
+    for (size_t i = 0; i < std::size(ICON_KINDS); ++i) {
+        if (auto id = icon(ICON_KINDS[i])) (game->*set[i])(*id);
+    }
+    auto color = [&](char const* key) -> std::optional<int> {
+        auto id = number(kit[key], -1);
+        if (id < 0) return std::nullopt;
+        if (game->isColorUnlocked(id, UnlockType::Col1) || game->isColorUnlocked(id, UnlockType::Col2)) return id;
+        ++locked;
+        return std::nullopt;
+    };
+    if (auto id = color("primary")) game->setPlayerColor(*id);
+    if (auto id = color("secondary")) game->setPlayerColor2(*id);
+    auto glow = color("glow");
+    if (glow) game->setPlayerColor3(*glow);
+    game->setPlayerGlow(number(kit["glow"], -1) >= 0);
+    savePlayerCard();
+    return locked;
+}
+
 void savePlayerCard() {
     auto game = GameManager::get();
     auto primary = game->colorForIdx(game->m_playerColor.value());
@@ -212,17 +305,9 @@ void savePlayerCard() {
     std::optional<ccColor3B> glow;
     if (game->m_playerGlow) glow = game->colorForIdx(game->m_playerGlowColor.value());
 
-    Icon const icons[] = {
-        {"cube", IconType::Cube, game->m_playerFrame.value()},
-        {"ship", IconType::Ship, game->m_playerShip.value()},
-        {"ball", IconType::Ball, game->m_playerBall.value()},
-        {"ufo", IconType::Ufo, game->m_playerBird.value()},
-        {"wave", IconType::Wave, game->m_playerDart.value()},
-        {"robot", IconType::Robot, game->m_playerRobot.value()},
-        {"spider", IconType::Spider, game->m_playerSpider.value()},
-        {"swing", IconType::Swing, game->m_playerSwing.value()},
-        {"jetpack", IconType::Jetpack, game->m_playerJetpack.value()},
-    };
+    auto const icons = equippedIcons(game);
+    auto kit = currentKit();
+    saveKitPictures(kit);
 
     auto dir = sharedDir();
     std::error_code ec;
@@ -237,7 +322,10 @@ void savePlayerCard() {
     char const* mainIcon = "cube";
     for (auto const& icon : icons) {
         auto file = fmt::format("gd-player/{}.png", icon.name);
-        if (draw) allDrawn = drawIcon(icon, primary, secondary, glow, dir / file) && allDrawn;
+        if (draw) {
+            auto const& kind = ICON_KINDS[&icon - icons.data()];
+            allDrawn = drawIcon(kitIcon(kit, kind), dir / file) && allDrawn;
+        }
         pictures[icon.name] = matjson::makeObject({{"id", icon.id}, {"file", file}});
         if (icon.type == game->m_playerIconType) mainIcon = icon.name;
     }
@@ -259,6 +347,7 @@ void savePlayerCard() {
         })},
         {"icons", pictures},
         {"hardest", hardestBeaten()},
+        {"kit", kit},
     });
     replaceFile(dir / "gd-player.json", card.dump(matjson::NO_INDENTATION));
 }

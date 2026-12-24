@@ -1,6 +1,7 @@
 // Draws the two shareable profile cards on a canvas, so what is shown is exactly
 // the picture that gets shared. A stat with no data is left out.
 
+import { formatPlaytime } from "./format";
 import { CLIP_COLORS, glyphs, LETTER, LOGO_WIDTH, PEN, PLAY, WORD_AT } from "./logoShapes";
 import type { CardLevel, GdCard } from "./api";
 
@@ -19,6 +20,20 @@ export interface CardData {
   art: CanvasImageSource | null;
   favoriteArt: CanvasImageSource | null;
   stats: GdCard;
+}
+
+/** What the card for a beaten level shows. */
+export interface BeatenData {
+  /** The player's name; empty if not known. */
+  name: string;
+  levelName: string;
+  creator: string;
+  difficulty: string;
+  attempts: number;
+  playedMs: number;
+  art: CanvasImageSource | null;
+  face: CanvasImageSource | null;
+  icons: CanvasImageSource[];
 }
 
 /** Where on a card the favorite level is, in the picture's own pixels. */
@@ -324,3 +339,40 @@ function drawDemons(ctx: Ctx, data: CardData, inviting: boolean): Spot {
   else if (inviting) invite(ctx, right);
   return favorite || inviting ? right : NOWHERE;
 }
+
+export const BEATEN_CARD = { width: WIDTH, height: HEIGHT };
+
+/** A level just beaten: its picture, and what it took. */
+export function drawBeaten(ctx: Ctx, data: BeatenData) {
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  if (data.art) {
+    cover(ctx, data.art, 260, 0, 940, 520);
+    fade(ctx, [260, 0, 740, 520], [260, 0, 1000, 0], [[0, BG], [0.35, shaded(0.9)], [1, CLEAR]]);
+    fade(ctx, [0, 400, WIDTH, 120], [0, 400, 0, 520], [[0, CLEAR], [1, BG]]);
+  }
+  if (data.name) text(ctx, data.name, 48, 82, 44, { max: 700 });
+  iconRow(ctx, data.icons, 48, data.name ? 128 : 80, 44, 600);
+  text(ctx, "Completed", 50, 262, 28, { color: GREEN });
+  text(ctx, data.levelName, 46, 340, 76, { max: 760 });
+  if (data.creator) text(ctx, `by ${data.creator}`, 50, 386, 28, { color: SOFT, max: 700 });
+
+  panel(ctx, 24, 532, 1152, 119);
+  if (data.difficulty) {
+    fit(ctx, data.face, 88, 591, 74);
+    text(ctx, data.difficulty, data.face ? 136 : 56, 601, 30, { max: 300 });
+  }
+  const totals = [
+    { value: data.attempts > 0 ? number(data.attempts) : null, label: data.attempts === 1 ? "Attempt" : "Attempts" },
+    { value: data.playedMs > 0 ? formatPlaytime(data.playedMs) : null, label: "Time played" },
+  ].filter((t) => t.value);
+  totals.forEach((t, i) => {
+    const x = 488 + i * 220;
+    text(ctx, t.value!, x, 592, 40, { max: 200 });
+    text(ctx, t.label, x, 625, 20, { color: MUTED });
+  });
+  ctx.fillStyle = BORDER;
+  ctx.fillRect(925, 552, 1.5, 79);
+  logo(ctx, (926.5 + 1176) / 2, 591.5, 32);
+}
+

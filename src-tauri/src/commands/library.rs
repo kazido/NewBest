@@ -749,7 +749,7 @@ pub fn get_clip(state: State<'_, AppState>, id: i64) -> CommandResult<Clip> {
 }
 
 /// What GD's save holds, for attempts.
-pub(super) fn gd_save_levels() -> Vec<clipdeck_core::gd_stats::SaveLevel> {
+pub(crate) fn gd_save_levels() -> Vec<clipdeck_core::gd_stats::SaveLevel> {
     use clipdeck_core::gd_import::{save_levels, save_path};
     save_path().map(|p| save_levels(&p)).unwrap_or_default()
 }
@@ -759,9 +759,6 @@ pub(super) fn gd_save_levels() -> Vec<clipdeck_core::gd_stats::SaveLevel> {
 pub async fn gd_level_stats(state: State<'_, AppState>, level_id: i64) -> CommandResult<clipdeck_core::gd_stats::GdLevelStats> {
     let library = state.library.clone();
     blocking(move || {
-        if let Some(log) = clipdeck_core::gd::log_path() {
-            library.read_gd_playtime(&log)?;
-        }
         library.gd_level_stats(level_id, &gd_save_levels())
     })
     .await
@@ -937,9 +934,6 @@ pub async fn gd_set_favorite(state: State<'_, AppState>, level_id: i64, on: bool
 pub async fn gd_attempts(state: State<'_, AppState>) -> CommandResult<HashMap<i64, i64>> {
     let library = state.library.clone();
     blocking(move || {
-        if let Some(log) = clipdeck_core::gd::log_path() {
-            library.read_gd_playtime(&log)?;
-        }
         library.gd_attempts(&gd_save_levels())
     })
     .await

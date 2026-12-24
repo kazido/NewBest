@@ -49,7 +49,8 @@ export function cover<T extends Range>(
 }
 
 /** The covered stretches of a level, one for each run the video would use.
- *  Practice runs are left out, as they are from the video. */
+ *  Practice runs are left out, as they are from the video. The game's popup
+ *  makes the same choice (`bar` in gd_ingame.rs): change both together. */
 export function coveredParts(clips: Clip[]): Part[] {
   const runs = runRanges(clips).filter((r) => !r.clip.run?.practice);
   const furthest = (a: (typeof runs)[number], b: (typeof runs)[number]) => b.to - a.to || b.clip.createdAtMs - a.clip.createdAtMs;

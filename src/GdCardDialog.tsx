@@ -1,31 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { save } from "@tauri-apps/plugin-dialog";
-import { errorMessage, fileUrl, gdCard, gdCardFavorite, gdCardSave, gdOverview, type CardLevel, type GdLevel } from "./api";
-import { CARDS, loadCardFont, type CardData, type Spot } from "./gdCardDraw";
+import { errorMessage, gdCardFavorite, gdCardSave, gdOverview, type GdLevel } from "./api";
+import { loadCardData } from "./gdCardData";
+import { CARDS, type CardData, type Spot } from "./gdCardDraw";
 import type { Faces } from "./GdDifficulty";
-import { levelPicture } from "./gdLevelPictures";
 import { GdLevelSearch } from "./GdLevelSearch";
 import { useGdProfile, useTypedName } from "./gdProfile";
+import { png } from "./gdCardPng";
 import { useNotice } from "./Notice";
 import { useDialog } from "./useDialog";
 import { playUiSound } from "./uiSounds";
 import { storedMotion } from "./useTheme";
-
-/** A picture ready to draw, or null if it can't be had. Fetched rather than put
- *  in an <img>, so the canvas can still be read back. */
-async function bitmap(url: string | null | undefined): Promise<ImageBitmap | null> {
-  if (!url) return null;
-  try {
-    const answer = await fetch(url);
-    return answer.ok ? await createImageBitmap(await answer.blob()) : null;
-  } catch {
-    return null;
-  }
-}
-
-const pictureOf = async (level: CardLevel | null | undefined) =>
-  level ? bitmap((await levelPicture(level.levelId)) ?? (level.cover && fileUrl(level.cover))) : null;
 
 /** The levels ClipDeck knows, for picking a favorite. */
 async function knownLevels(): Promise<GdLevel[]> {
@@ -41,9 +27,6 @@ async function knownLevels(): Promise<GdLevel[]> {
       .map((l) => l.level)
   );
 }
-
-const png = (canvas: HTMLCanvasElement) =>
-  new Promise<Blob>((done, fail) => canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error("Couldn't make the picture."))), "image/png"));
 
 /** The shareable profile cards, one per page, each shared on its own. */
 export function GdCardDialog({ faces, onClose: closed }: { faces: Faces | null; onClose: () => void }) {
@@ -77,30 +60,8 @@ export function GdCardDialog({ faces, onClose: closed }: { faces: Faces | null; 
   useEffect(() => {
     let live = true;
     const read = async () => {
-      const stats = await gdCard();
-      const face = (name: string) => bitmap(faces?.[name] && fileUrl(faces[name]));
-      const [art, favoriteArt, starIcon, moonIcon, tierIcons, ...icons] = await Promise.all([
-        pictureOf(stats.hardest),
-        pictureOf(stats.favorite),
-        face("Big Star"),
-        face("Big Moon"),
-        Promise.all(stats.tiers.map((t) => face(`${t.name} Demon`))),
-        ...(profile?.iconPaths ?? []).map((path) => bitmap(`${fileUrl(path)}?v=${profile?.updatedMs}`)),
-        loadCardFont().then(() => null),
-      ]);
-      if (!live) return;
-      setData({
-        name: profile?.name || typedName,
-        icons: icons.filter((i) => i !== null),
-        tierIcons,
-        stars: profile?.stars ?? null,
-        moons: profile?.moons ?? null,
-        starIcon,
-        moonIcon,
-        art,
-        favoriteArt,
-        stats,
-      });
+      const found = await loadCardData(faces, profile, typedName);
+      if (live) setData(found);
     };
     read().catch((e) => live && notify(errorMessage(e), "bad"));
     return () => {

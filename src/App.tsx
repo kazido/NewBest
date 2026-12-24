@@ -45,12 +45,14 @@ import { premium } from "./premiumThemes";
 import { SettingsView, type SettingsPage } from "./SettingsView";
 import { GD_HOME, HOME, holdTransition, useNavigation, type GdPage, type View } from "./navigation";
 import { GdView } from "./GdView";
+import { useGameCards } from "./useGameCards";
 import { GdImport } from "./GdImport";
 
 /** How often the grid refreshes while a scan is adding clips. */
 const REFRESH_DURING_SCAN_MS = 800;
 
 export default function App() {
+  useGameCards();
   const { place, go, back, reset } = useNavigation();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [tools, setTools] = useState<ToolStatus | null>(null);

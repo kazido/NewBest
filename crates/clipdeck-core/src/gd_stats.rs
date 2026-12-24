@@ -13,6 +13,7 @@ use std::path::Path;
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+use crate::gd_ingame::Kit;
 use crate::library::{level_row, GdLevel, Library};
 use crate::Result;
 
@@ -75,6 +76,31 @@ pub struct GdLevelStats {
     pub suggestions: Vec<GdCopy>,
     /// Every other level with attempts that could be linked by hand.
     pub others: Vec<GdCopy>,
+}
+
+/// A level's totals across its copies.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GdTotal {
+    pub attempts: Option<i64>,
+    pub played_ms: i64,
+}
+
+/// A "beaten" line of the mod's log: the kit a level was just beaten with.
+#[derive(Deserialize)]
+struct BeatenLine {
+    level_id: i64,
+    kit: Kit,
+    at_ms: i64,
+}
+
+/// A "mark" line: a level put on or taken off a list from inside the game.
+#[derive(Deserialize)]
+struct MarkLine {
+    list: String,
+    on: bool,
+    at_ms: i64,
+    #[serde(flatten)]
+    level: crate::gd::LevelLine,
 }
 
 /// A "played" line of the mod's log.
@@ -195,9 +221,11 @@ fn members(
 }
 
 impl Library {
-    /// Take in the playtime the mod has logged since the last time.
-    pub fn read_gd_playtime(&self, log: &Path) -> Result<()> {
-        let Ok(mut file) = std::fs::File::open(log) else { return Ok(()) };
+    /// Take in what the mod has logged since the last time: playtime, the kits
+    /// levels were beaten with, and lists changed in the game. True if a kit
+    /// or a list changed.
+    pub fn read_gd_log(&self, log: &Path) -> Result<bool> {
+        let Ok(mut file) = std::fs::File::open(log) else { return Ok(false) };
         let len = file.metadata().map(|m| m.len()).unwrap_or(0);
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -212,16 +240,40 @@ impl Library {
         }
         let mut bytes = Vec::new();
         if len == offset || file.seek(SeekFrom::Start(offset)).is_err() || file.read_to_end(&mut bytes).is_err() {
-            return Ok(());
+            return Ok(false);
         }
         // An unfinished last line waits for next time.
-        let Some(end) = bytes.iter().rposition(|&b| b == b'\n') else { return Ok(()) };
+        let Some(end) = bytes.iter().rposition(|&b| b == b'\n') else { return Ok(false) };
         let text = String::from_utf8_lossy(&bytes[..=end]).into_owned();
         // Guards against counting a line twice if the log is rewritten.
         let counted_until = number(PLAYED_UNTIL_MS)?;
         let mut until = counted_until;
+        // Applied after the commit: they take the database themselves.
+        let mut beaten = Vec::new();
+        let mut marks = Vec::new();
         {
-            for line in text.lines().filter(|l| l.contains("\"played\"")) {
+            for line in text.lines() {
+                if line.contains("\"type\":\"beaten\"") {
+                    if let Ok(b) = serde_json::from_str::<BeatenLine>(line) {
+                        if b.at_ms > counted_until {
+                            until = until.max(b.at_ms);
+                            beaten.push(b);
+                        }
+                    }
+                    continue;
+                }
+                if line.contains("\"type\":\"mark\"") {
+                    if let Ok(m) = serde_json::from_str::<MarkLine>(line) {
+                        if m.at_ms > counted_until {
+                            until = until.max(m.at_ms);
+                            marks.push(m);
+                        }
+                    }
+                    continue;
+                }
+                if !line.contains("\"played\"") {
+                    continue;
+                }
                 let Ok(p) = serde_json::from_str::<PlayedLine>(line) else { continue };
                 if p.kind != "played" || p.at_ms <= counted_until || p.ms < 0 {
                     continue;
@@ -244,12 +296,36 @@ impl Library {
             )?;
         }
         tx.commit()?;
-        Ok(())
+        drop(conn);
+        let changed = !beaten.is_empty() || !marks.is_empty();
+        for b in beaten {
+            self.set_gd_kit(b.level_id, &b.kit, b.at_ms)?;
+        }
+        for mark in marks {
+            let level = crate::library::GdLevel::from(mark.level);
+            let done = match (mark.list.as_str(), mark.on) {
+                ("wishlist", true) => self.add_gd_todo(&level, &HashSet::new()),
+                ("wishlist", false) => self.remove_gd_todo(level.level_id),
+                ("working", on) => self.mark_gd_working(&level, on),
+                _ => Ok(()),
+            };
+            // One that no longer applies (beaten since) mustn't stop the rest.
+            if let Err(e) = done {
+                eprintln!("could not apply a list change from the game: {e}");
+            }
+        }
+        Ok(changed)
     }
 
     /// Every level's total attempts, counted as on its own page. Levels
     /// with none known are left out.
     pub fn gd_attempts(&self, save: &[SaveLevel]) -> Result<HashMap<i64, i64>> {
+        Ok(self.gd_totals(save)?.into_iter().filter_map(|(id, t)| Some((id, t.attempts?))).collect())
+    }
+
+    /// Every level's attempts and playtime with its copies. Levels with
+    /// neither known are left out.
+    pub fn gd_totals(&self, save: &[SaveLevel]) -> Result<HashMap<i64, GdTotal>> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         let Copies { known, links, by_original } = Copies::load(&tx, save)?;
@@ -272,13 +348,17 @@ impl Library {
                 continue;
             }
             let own = Key::of(id, &name);
-            let counted: i64 = members(id, &own, &links, &by_original, refused.get(&id).unwrap_or(&none))
+            let (mut counted, mut played_ms) = (0, 0);
+            for (copy, _) in members(id, &own, &links, &by_original, refused.get(&id).unwrap_or(&none))
                 .keys()
                 .filter_map(|key| known.get(key))
-                .map(|(copy, _)| copy.attempts)
-                .sum();
-            if counted > 0 || fix != 0 {
-                totals.insert(id, (counted + fix).max(0));
+            {
+                counted += copy.attempts;
+                played_ms += copy.played_ms;
+            }
+            let attempts = (counted > 0 || fix != 0).then(|| (counted + fix).max(0));
+            if attempts.is_some() || played_ms > 0 {
+                totals.insert(id, GdTotal { attempts, played_ms });
             }
         }
         Ok(totals)
@@ -508,14 +588,14 @@ mod tests {
             format!(r#"{{"type":"played","level_id":{id},"level_name":"Frozen Cave Startpos","ms":1000,"attempts":{attempts},"at_ms":{at}}}"#) + "\n"
         };
         std::fs::write(&log, line(1, 10, 130) + &line(2, 12, 7)).unwrap();
-        library.read_gd_playtime(&log).unwrap();
-        library.read_gd_playtime(&log).unwrap();
+        library.read_gd_log(&log).unwrap();
+        library.read_gd_log(&log).unwrap();
         let stats = library.gd_level_stats(10, &save).unwrap();
         assert_eq!((stats.played_ms, stats.attempts), (2000, Some(130 + 7 + 3)));
         // The level list counts each level the same way.
         assert_eq!(library.gd_attempts(&save).unwrap().get(&10), Some(&(130 + 7 + 3)));
         std::fs::write(&log, line(2, 12, 7)).unwrap();
-        library.read_gd_playtime(&log).unwrap();
+        library.read_gd_log(&log).unwrap();
         assert_eq!(library.gd_level_stats(10, &save).unwrap().played_ms, 2000);
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -1,12 +1,16 @@
-// Local test mod for ClipDeck. Not for publishing (Geode does not accept AI-written mods).
+// Local test mod for New Best (ClipDeck). Not for publishing (Geode does not accept AI-written mods).
 // Appends JSON lines to %LOCALAPPDATA%\ClipDeck\gd-attempts.jsonl:
 //   {"type":"attempt", ...}  one per finished attempt
 //   {"type":"capture", ...}  the attempt the player asked to clip (Capture button)
-// Both carry "samples": [[ms since start_ms, percent], ...], how far the attempt
+//   {"type":"beaten", ...}   the icon kit a level was just beaten with
+//   {"type":"mark", ...}     a level put on or off a list from its page
+//   {"type":"card", ...}     a card asked for
+// Attempts and captures carry "samples": [[ms since start_ms, percent], ...], how far the attempt
 // was at each moment, about four a second. A gap over half a second (usually) means
 // the game was paused (lag can do it too). Left empty in platformer levels.
-// Reads gd-status.json from the same folder, which ClipDeck rewrites every
-// second, to show whether a capture would work. player.cpp saves the player card.
+// Reads gd-status.json from the same folder, which New Best rewrites every
+// second: whether a capture would work, and what it has to say. player.cpp
+// saves the player card and icon kits, ingame.cpp is what shows in the game.
 #include "shared.hpp"
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
@@ -19,8 +23,10 @@
 #include <condition_variable>
 #include <mutex>
 #include <fstream>
+#include <map>
 #include <optional>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using namespace geode::prelude;
@@ -32,7 +38,7 @@ constexpr int64_t SHORT_ATTEMPT_MS = 3000;
 constexpr int64_t PLAYED_EVERY_MS = 60000;
 constexpr int64_t MAX_TICK_MS = 1000;
 
-static int64_t nowMs() {
+int64_t nowMs() {
     using namespace std::chrono;
     return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
 }
@@ -88,7 +94,7 @@ static void writeLog(LogQueue* queue) {
     }
 }
 
-static void appendLine(matjson::Value const& line) {
+void appendLine(matjson::Value const& line) {
     // Never freed: the writer is still waiting on it when the game exits.
     static LogQueue* queue = [] {
         auto made = new LogQueue();
@@ -101,6 +107,27 @@ static void appendLine(matjson::Value const& line) {
         queue->waiting += text;
     }
     queue->added.notify_one();
+}
+
+matjson::Value levelLine(char const* type, GJGameLevel* level) {
+    return matjson::makeObject({
+        {"type", type},
+        {"level_id", level->m_levelID.value()},
+        {"level_name", level->m_levelName},
+        {"creator", level->m_creatorName},
+        {"stars", level->m_stars.value()},
+        {"length", level->m_levelLength},
+        {"difficulty", difficultyName(level)},
+    });
+}
+
+std::optional<Beaten> g_beaten;
+
+Session& sessionFor(GJGameLevel* level) {
+    static std::map<std::string, Session> sessions;
+    // Levels made on this PC all have ID 0.
+    auto id = level->m_levelID.value();
+    return sessions[id > 0 ? std::to_string(id) : std::string(level->m_levelName)];
 }
 
 // How often an attempt's progress is noted.
@@ -119,13 +146,48 @@ static matjson::Value sampleJson(Sample sample) {
     return pair;
 }
 
-enum class ClipStatus { Closed, NotRecording, Ready };
-
 // Written by the status thread, read by the game thread.
 static std::atomic<ClipStatus> g_status = ClipStatus::Closed;
+static std::atomic<int64_t> g_cardStamp = 0;
+static std::mutex g_inboxMutex;
+static Inbox g_inbox;
 
-// A status older than this means ClipDeck is closed.
+// A status older than this means New Best is closed.
 constexpr int64_t STATUS_STALE_MS = 4000;
+// What it said longer ago than this is old news when the game starts.
+constexpr int64_t NEWS_STALE_MS = 20000;
+
+ClipStatus clipStatus() {
+    return g_status;
+}
+
+int64_t cardStamp() {
+    return g_cardStamp;
+}
+
+Inbox takeInbox() {
+    std::lock_guard lock(g_inboxMutex);
+    return std::exchange(g_inbox, {});
+}
+
+// Puts what the status says that hasn't been seen yet in the inbox.
+static void readNews(matjson::Value const& status) {
+    static int64_t saved = 0, note = 0, equip = 0;
+    auto fresh = [&](char const* key, int64_t& seen) {
+        if (!status.contains(key)) return false;
+        auto id = status[key]["id"].asInt().unwrapOr(0);
+        if (id <= seen) return false;
+        seen = id;
+        return nowMs() - id < NEWS_STALE_MS;
+    };
+    std::lock_guard lock(g_inboxMutex);
+    for (auto [key, seen] : {std::pair{"saved", &saved}, std::pair{"note", &note}}) {
+        if (!fresh(key, *seen)) continue;
+        if (auto text = status[key]["text"].asString()) g_inbox.messages.push_back(text.unwrap());
+    }
+    if (fresh("equip", equip)) g_inbox.equip = status["equip"]["kit"];
+    if (status.contains("card")) g_cardStamp = status["card"]["id"].asInt().unwrapOr(0);
+}
 
 // Reads the status off the game thread, so a slow disk never costs a frame.
 static void watchStatus() {
@@ -140,6 +202,7 @@ static void watchStatus() {
             auto value = parsed.unwrap();
             seenAt = value["at_ms"].asInt().unwrapOr(0);
             ready = value["ready"].asBool().unwrapOr(false);
+            readNews(value);
         } else if (!in.is_open()) {
             seenAt = 0;
         }
@@ -245,7 +308,10 @@ class $modify(LoggedPlayLayer, PlayLayer) {
     void countPlaytime() {
         auto f = m_fields.self();
         auto now = nowMs();
-        if (f->tickedMs && now - f->tickedMs < MAX_TICK_MS) f->unsentMs += now - f->tickedMs;
+        if (f->tickedMs && now - f->tickedMs < MAX_TICK_MS) {
+            f->unsentMs += now - f->tickedMs;
+            if (m_level) sessionFor(m_level).playedMs += now - f->tickedMs;
+        }
         f->tickedMs = now;
         if (f->unsentMs >= PLAYED_EVERY_MS) this->writePlaytime();
     }
@@ -312,10 +378,45 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         });
     }
 
+    // Whether this attempt can be a best: not practice, noclip or a platformer.
+    bool counts() {
+        auto f = m_fields.self();
+        return m_level && !f->practice && !m_isPracticeMode && !f->noclip && !m_level->isPlatformer();
+    }
+
+    // A completion of the real level, start to end.
+    bool isCompletion() {
+        auto f = m_fields.self();
+        return f->open && m_level && m_level->m_levelID.value() > 0 && !f->practice && !m_isPracticeMode && !f->noclip
+            && m_startPosObject == nullptr && !m_isTestMode && f->startPercent == 0;
+    }
+
+    void noteCompletion() {
+        auto f = m_fields.self();
+        auto kit = currentKit();
+        auto line = levelLine("beaten", m_level);
+        line["kit"] = kit;
+        line["at_ms"] = nowMs();
+        appendLine(line);
+        auto const& session = sessionFor(m_level);
+        auto info = savedInfo(m_level->m_levelID.value());
+        g_beaten = Beaten{
+            m_level->m_levelID.value(),
+            m_level->m_levelName,
+            m_level->m_creatorName,
+            difficultyName(m_level),
+            std::max<int>(m_level->m_attempts.value(), info["attempts"].asInt().unwrapOr(0)),
+            // What New Best has, plus what it hasn't been told yet.
+            std::max<int64_t>(info["played_ms"].asInt().unwrapOr(0) + f->unsentMs, session.playedMs),
+            kit,
+        };
+    }
+
     void writeAttempt(char const* result, int endPercent) {
         auto f = m_fields.self();
         if (!f->open || !m_level) return;
         f->open = false;
+        if (this->counts()) sessionFor(m_level).reached(f->startPercent, endPercent);
         auto line = describe(result, endPercent, nowMs());
         g_lastAttempt = line;
         line["type"] = "attempt";
@@ -336,15 +437,7 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         g_lastAttempt.reset();
         if (!PlayLayer::init(level, dontCreateObjects)) return false;
         // Lets ClipDeck link clips saved with its own hotkey to this level.
-        appendLine(matjson::makeObject({
-            {"type", "level_enter"},
-            {"level_id", m_level->m_levelID.value()},
-            {"level_name", m_level->m_levelName},
-            {"creator", m_level->m_creatorName},
-            {"stars", m_level->m_stars.value()},
-            {"length", m_level->m_levelLength},
-            {"difficulty", difficultyName(m_level)},
-        }));
+        appendLine(levelLine("level_enter", m_level));
         return true;
     }
 
@@ -360,6 +453,8 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         f->noclip = false;
         f->open = true;
         f->samples.clear();
+        if (m_level) sessionFor(m_level).attempts++;
+        g_beaten.reset();
         this->takeSample();
     }
 
@@ -389,6 +484,7 @@ class $modify(LoggedPlayLayer, PlayLayer) {
     }
 
     void levelComplete() {
+        if (this->isCompletion()) this->noteCompletion();
         writeAttempt("completed", 100);
         PlayLayer::levelComplete();
     }

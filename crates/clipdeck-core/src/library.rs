@@ -788,7 +788,7 @@ impl Library {
              FROM gd_levels l
              LEFT JOIN (gd_shown r JOIN clips c ON c.id = r.clip_id AND {live}) ON r.level_id = l.level_id
              GROUP BY l.level_id
-             HAVING COUNT(c.id) > 0 OR l.own_best IS NOT NULL OR todo IS NOT NULL OR l.rating IS NOT NULL OR l.youtube <> ''
+             HAVING COUNT(c.id) > 0 OR l.own_best IS NOT NULL OR todo IS NOT NULL OR l.rating IS NOT NULL OR l.youtube <> '' OR l.working = 1
              ORDER BY COALESCE(MAX(c.created_at_ms), l.own_ms, 0) DESC, l.level_name COLLATE NOCASE",
             aredl_rank_of!("l.level_id")
         ))?;
@@ -835,8 +835,10 @@ impl Library {
         let mut todo: Vec<_> = rows.iter().filter(|(at, l)| at.is_some() && !l.beaten()).collect();
         todo.sort_by_key(|(at, _)| *at);
         let todo = todo.into_iter().map(|(_, l)| l.clone()).collect();
-        // Without a clip or an entry there is no progress to list.
-        let (levels, others) = rows.into_iter().map(|(_, l)| l).partition(|l| l.clips > 0 || l.own_best.is_some());
+        // Without a clip or an entry there is no progress to list, unless it was
+        // marked as in progress.
+        let (levels, others) =
+            rows.into_iter().map(|(_, l)| l).partition(|l| l.clips > 0 || l.own_best.is_some() || l.working_chosen == Some(true));
         let (unlinked, unlinked_cover) = conn.query_row(
             &format!(
                 "SELECT COUNT(*),
@@ -1133,6 +1135,20 @@ impl Library {
     /// going by its runs.
     pub fn set_gd_working(&self, level_id: i64, on: Option<bool>) -> Result<()> {
         self.conn().execute("UPDATE gd_levels SET working = ?2 WHERE level_id = ?1", params![level_id, on])?;
+        Ok(())
+    }
+
+    /// Mark a level as in progress or not from inside the game, adding it to
+    /// the library if it has no page yet.
+    pub fn mark_gd_working(&self, level: &GdLevel, on: bool) -> Result<()> {
+        if level.level_id <= 0 {
+            return Ok(());
+        }
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        upsert_gd_level(&tx, level, 0)?;
+        tx.execute("UPDATE gd_levels SET working = ?2 WHERE level_id = ?1", params![level.level_id, on])?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -1931,6 +1947,7 @@ pub(crate) fn forget_unused_level(conn: &rusqlite::Connection, level_id: i64) ->
     conn.execute(
         "DELETE FROM gd_levels WHERE level_id = ?1 AND last_played_ms = 0
             AND own_best IS NULL AND rating IS NULL AND youtube = '' AND level_favorite = 0
+            AND COALESCE(working, 0) = 0
             AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)
             AND NOT EXISTS (SELECT 1 FROM gd_aliases WHERE target_id = ?1)
             AND NOT EXISTS (SELECT 1 FROM gd_todo WHERE level_id = ?1)",

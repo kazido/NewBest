@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::gd_ingame::{Kit, ICON_TYPES};
 use crate::library::Library;
 
 #[derive(Deserialize)]
@@ -20,6 +21,7 @@ struct File {
     #[serde(default)]
     icons: HashMap<String, Icon>,
     hardest: Option<Hardest>,
+    kit: Option<Kit>,
 }
 
 #[derive(Deserialize)]
@@ -52,11 +54,15 @@ pub struct Profile {
     pub updated_ms: i64,
 }
 
-/// The order the game lists them in.
-const ICON_TYPES: [&str; 9] = ["cube", "ship", "ball", "ufo", "wave", "robot", "spider", "swing", "jetpack"];
-
 /// The folder the icon pictures are in, under the mod's folder.
 pub const ICON_DIR: &str = "gd-player";
+
+/// The icons and colors equipped now; None until a mod that sends them has run.
+pub fn current_kit(dir: &Path) -> Option<Kit> {
+    let text = std::fs::read_to_string(dir.join("gd-player.json")).ok()?;
+    let file: File = serde_json::from_str(&text).ok()?;
+    file.kit.filter(Kit::is_sound)
+}
 
 /// None until the game has written the file, or if it cannot be understood.
 pub fn read(dir: &Path, library: &Library) -> Option<Profile> {

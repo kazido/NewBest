@@ -1,12 +1,15 @@
 //! Geometry Dash captures: the Geode mod writes a "capture" line when the player
 //! presses Capture, we ask OBS to save the replay, and when the new clip arrives
-//! we cut it down to that attempt.
+//! we cut it down to that attempt. This also passes on what the mod and the app
+//! tell each other in game.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use clipdeck_core::gd::{self, Capture, LogTail, PendingSaves};
+use clipdeck_core::gd::{self, Capture, Equip, GameMessages, LogTail, Message, PendingSaves};
+use clipdeck_core::gd_ingame::{self, Kit};
 use clipdeck_core::library::{GdLevel, GdRun};
 use clipdeck_core::live::LiveEvent;
 use tauri::{AppHandle, Emitter, Manager};
@@ -33,6 +36,42 @@ fn now_ms() -> i64 {
 /// How often the mod is told whether a Capture would work.
 const STATUS_EVERY_MS: i64 = 1_000;
 
+/// What the next status tells the mod.
+static MESSAGES: Mutex<GameMessages> = Mutex::new(GameMessages { saved: None, note: None, equip: None, card: None });
+/// A new message goes out at once rather than with the next second's status.
+static SEND_NOW: AtomicBool = AtomicBool::new(false);
+
+fn send(set: impl FnOnce(&mut GameMessages, i64)) {
+    set(&mut MESSAGES.lock().unwrap(), now_ms());
+    SEND_NOW.store(true, Ordering::Relaxed);
+}
+
+fn message(id: i64, text: impl Into<String>) -> Option<Message> {
+    Some(Message { id, text: text.into() })
+}
+
+/// Say something in the game, the next time nothing is being played.
+pub fn tell(text: impl Into<String>) {
+    send(|m, id| m.note = message(id, text));
+}
+
+/// Have the game equip a kit.
+pub fn equip(kit: Kit) {
+    send(|m, id| m.equip = Some(Equip { id, kit }));
+}
+
+/// A card's picture was written, for the game to show.
+pub fn card_drawn(card: &str) {
+    send(|m, id| m.card = message(id, card));
+}
+
+fn tell_saved(text: impl Into<String>) {
+    send(|m, id| m.saved = message(id, text));
+}
+
+/// How often lists and kits changed in the game are picked up.
+const LOG_NEWS_EVERY_MS: i64 = 2_000;
+
 /// Set on exit. Held while writing, so the watch thread can't bring the status
 /// back after it was removed.
 static QUITTING: Mutex<bool> = Mutex::new(false);
@@ -41,26 +80,45 @@ static QUITTING: Mutex<bool> = Mutex::new(false);
 /// status its in-game indicator reads up to date.
 pub fn start(app: &AppHandle) {
     keep_demon_ranks(app);
+    keep_game_info(app);
     let Some(path) = gd::log_path() else { return };
     let app = app.clone();
     std::thread::spawn(move || {
-        let mut tail = LogTail::new(path);
+        let library = app.state::<AppState>().library.clone();
+        let mut tail = LogTail::new(path.clone());
         let status = gd::status_path();
         let mut status_written_ms = 0;
+        let mut news_read_ms = 0;
         loop {
-            if let Some(status) = status.as_deref().filter(|_| now_ms() - status_written_ms >= STATUS_EVERY_MS) {
+            let new_message = SEND_NOW.swap(false, Ordering::Relaxed);
+            if let Some(status) = status.as_deref().filter(|_| new_message || now_ms() - status_written_ms >= STATUS_EVERY_MS) {
                 status_written_ms = now_ms();
                 // A missed write only matters if several in a row fail.
                 let ready = crate::obs::replay_ready(&app);
                 let quitting = QUITTING.lock().unwrap();
                 if !*quitting {
-                    let _ = gd::write_status(status, ready, status_written_ms);
+                    let messages = MESSAGES.lock().unwrap().clone();
+                    let _ = gd::write_status(status, ready, status_written_ms, &messages);
                 }
             }
             let captures = tail.poll();
             *CURRENT_LEVEL.lock().unwrap() = tail.current_level().cloned();
             for capture in captures {
                 request_save(&app, capture);
+            }
+            // Drawn by the app's own window, which has the card's font and art.
+            for card in tail.take_cards() {
+                let _ = app.emit("gd-card-request", card);
+            }
+            if now_ms() - news_read_ms >= LOG_NEWS_EVERY_MS {
+                news_read_ms = now_ms();
+                match library.read_gd_log(&path) {
+                    Ok(true) => {
+                        let _ = app.emit("gd-changed", ());
+                    }
+                    Ok(false) => {}
+                    Err(e) => eprintln!("could not read the game's log: {e}"),
+                }
             }
             std::thread::sleep(Duration::from_millis(250));
         }
@@ -85,6 +143,40 @@ fn keep_demon_ranks(app: &AppHandle) {
             }
         };
         std::thread::sleep(wait);
+    });
+}
+
+/// How often the info the mod shows is checked for being out of date.
+const INFO_CHECK: Duration = Duration::from_secs(3);
+
+/// Keep the file of level info the mod reads up to date, so it has the last
+/// state even while the app is closed.
+fn keep_game_info(app: &AppHandle) {
+    let library = app.state::<AppState>().library.clone();
+    let Some(path) = gd::log_path().map(|p| p.with_file_name(gd_ingame::INFO_FILE)) else { return };
+    std::thread::spawn(move || {
+        // What it was last made from: the library, and the game's save.
+        let mut made_from = None;
+        let mut written = String::new();
+        loop {
+            let save = clipdeck_core::gd_import::save_path().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
+            match library.change_count() {
+                Ok(changes) if made_from != Some((changes, save)) => {
+                    match library.gd_ingame_info(&crate::commands::library::gd_save_levels()) {
+                        Ok(info) => {
+                            let text = info.to_string();
+                            if text == written || gd_ingame::write_whole(&path, text.as_bytes()).is_ok() {
+                                written = text;
+                                made_from = Some((changes, save));
+                            }
+                        }
+                        Err(e) => eprintln!("could not gather the game's level info: {e}"),
+                    }
+                }
+                _ => {}
+            }
+            std::thread::sleep(INFO_CHECK);
+        }
     });
 }
 
@@ -143,6 +235,7 @@ pub fn on_clip_added(app: &AppHandle, id: i64) {
                 }
             }
             toast::show(&app, Kind::Warning, SoundEvent::Stopped, "Couldn't cut the attempt", &e);
+            tell_saved("Clip saved (not cut)");
         }
     });
 }
@@ -188,6 +281,7 @@ fn trim_to_attempt(app: &AppHandle, id: i64, c: &Capture, saved_at_ms: i64) -> R
     }
     // The save already made its sound when OBS reported it.
     toast::show_silent(app, Kind::Good, SoundEvent::Saved, &c.level_name, &run);
+    tell_saved(format!("Clip saved: {run}"));
     if let Ok(Some(clip)) = library.get(new_id) {
         let _ = app.emit("live-event", LiveEvent::Added { id: new_id, path: clip.path, game: clip.game });
     }
@@ -218,6 +312,7 @@ fn link_to_level(app: &AppHandle, id: i64, level: GdLevel) {
         eprintln!("could not link clip {id} to its level: {e}");
         return;
     }
+    tell_saved("Clip saved");
     if clip.game.is_none() {
         let _ = library.set_game(id, Some(GAME_NAME));
     }

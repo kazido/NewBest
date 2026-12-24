@@ -13,9 +13,6 @@ pub async fn gd_card(state: State<'_, AppState>) -> CommandResult<GdCard> {
     let library = state.library.clone();
     blocking(move || {
         use clipdeck_core::gd_import::{beaten_demons, save_path};
-        if let Some(log) = clipdeck_core::gd::log_path() {
-            library.read_gd_playtime(&log)?;
-        }
         let demons = save_path().map(|p| beaten_demons(&p)).unwrap_or_default();
         let hardest = clipdeck_core::gd::log_path()
             .and_then(|log| clipdeck_core::gd_profile::read(log.parent()?, &library))
