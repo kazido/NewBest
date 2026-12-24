@@ -87,7 +87,9 @@
 .gd-win .gd-run-label { font-size: 24px; }
 .gd-win-video { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; aspect-ratio: 16 / 9; font-size: 18px; }
 /* It stays at hand while the clips it opened are scrolled through. */
-.gd-more { position: sticky; top: -16px; z-index: 35; display: block; width: max-content; margin: 0 auto 24px; }
+.gd-more-row { position: sticky; top: -16px; z-index: 35; display: flex; justify-content: center; gap: 10px; width: max-content; margin: 0 auto 24px; }
+.gd-more-row:empty { display: none; }
+.gd-more { color: var(--muted); }
 .gd-rest { animation: gd-hero-in 0.25s ease; }
 :root[data-motion="off"] .gd-rest { animation: none; }
 @media (prefers-reduced-motion: reduce) { .gd-rest, .gd-fav svg { animation: none; } .gd-thoughts-field textarea { transition: none; } }

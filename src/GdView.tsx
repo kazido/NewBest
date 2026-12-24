@@ -51,6 +51,7 @@ import { isBeaten, TAB_NAMES } from "./gdLevelSort";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { GdTimeline } from "./GdTimeline";
 import { groupRuns, OPENED, PROGRESS, progressTimeline, type RunGroup } from "./gdRunGroups";
+import { forgetCleanup, GdCleanup, rememberedCleanup } from "./GdCleanup";
 import { GdLevelList } from "./GdLevelList";
 import { GdLevelMenu } from "./GdLevelMenu";
 import type { MenuItem, MenuSwitch } from "./ContextMenu";
@@ -220,7 +221,6 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const newCopies = !!stats.stats && stats.stats.suggestions.length > 0;
   const onTodo = !!level && !!overview?.todo.some((l) => l.level.levelId === level.level.levelId);
   const parts = useMemo(() => (typeof page === "number" ? coveredParts(clips ?? [], plays?.best) : []), [clips, plays, page]);
-  const groups = useMemo(() => groupRuns(clips ?? [], plays), [clips, plays]);
 
   useLevelAccent(accent && accent.page === page ? accent.color : null);
   const beatenDate = level?.beatenDate ?? null;
@@ -238,6 +238,14 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const charts = timeline.length > 1 || levelDeaths !== null;
   const shownIn = (g: RunGroup) => (opened.has(sectionKey(g)) ? g.all : g.best);
   const beaten = !!level && isBeaten(level);
+  // Once beaten, the runs without a clip are no longer listed.
+  const groups = useMemo(() => groupRuns(clips ?? [], beaten ? null : plays), [clips, plays, beaten]);
+  // Kept while a clip is watched from the cleanup, so it comes back as left.
+  const [cleaning, setCleaning] = useState(() => page !== null && rememberedCleanup() === page);
+  useEffect(() => {
+    if (page === null) forgetCleanup();
+    setCleaning(rememberedCleanup() === page);
+  }, [page]);
   const completion = useMemo(
     () =>
       beaten
@@ -251,8 +259,8 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     () =>
       completion
         ? groups.flatMap((g) => {
-            const all = g.all.filter((i) => i.clip?.id !== completion.id);
-            const best = g.best.filter((i) => i.clip?.id !== completion.id);
+            const all = g.all.filter((c) => c.id !== completion.id);
+            const best = g.best.filter((c) => c.id !== completion.id);
             return all.length ? [{ ...g, all, best: best.length ? best : all.slice(0, 1) }] : [];
           })
         : groups,
@@ -261,7 +269,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const moreKey = `${page}:more clips`;
   const showRest = !headline || opened.has(moreKey);
   const shownClips = useMemo(
-    () => (front ? [] : [...(completion ? [completion] : []), ...(showRest ? listed.flatMap(shownIn).flatMap((i) => i.clip ?? []) : [])]),
+    () => (front ? [] : [...(completion ? [completion] : []), ...(showRest ? listed.flatMap(shownIn) : [])]),
     [listed, completion, showRest, front, opened],
   );
   useEffect(() => {
@@ -699,10 +707,35 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           </button>
         )
       )}
-      {headline && listed.length > 0 && (
-        <button className="gd-more" aria-expanded={showRest} onClick={() => toggleOpened(moreKey)}>
-          {showRest ? "Hide clips" : "More clips"}
-        </button>
+      {level && (
+        <div className="gd-more-row">
+          {headline && listed.length > 0 && (
+            <button className="gd-more" aria-expanded={showRest} onClick={() => toggleOpened(moreKey)}>
+              {showRest ? "Hide clips" : "More clips"}
+            </button>
+          )}
+          {/* A level known by name only reads no recorded runs, so its history would go. */}
+          {beaten && (level.level.levelId > 0 || !!level.level.creator) && showRest && !!clips?.some((c) => !(c.run && isCompletion(c.run))) && (
+            <button className="gd-more" onClick={() => setCleaning(true)}>
+              Clean up…
+            </button>
+          )}
+        </div>
+      )}
+      {level && beaten && cleaning && !!clips && (
+        <GdCleanup
+          key={level.level.levelId}
+          levelId={level.level.levelId}
+          clips={clips}
+          hasVideo={!!level.youtube}
+          onOpen={(clip) => {
+            onOrder(clips);
+            onOpenClip(clip);
+          }}
+          onChange={changeClip}
+          onRemoved={reload}
+          onClose={() => setCleaning(false)}
+        />
       )}
       <div className={headline ? "gd-rest" : undefined}>
       {showRest && listed.map((g) => {
@@ -711,7 +744,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           <GdSection
             key={sectionKey(g)}
             title={g.title}
-            count={g.all.length}
+            count={g.all.length || undefined}
             open={opened.has(sectionKey(g))}
             onToggle={toggles ? () => toggleOpened(sectionKey(g)) : undefined}
             bar={
@@ -730,20 +763,17 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               ) : undefined
             }
           >
-            {shownIn(g).map((item) => {
-              const extra = toggles && !g.best.includes(item);
-              if (!item.clip) return <PlayCard key={`${item.play.atMs}-${item.play.to}`} play={item.play} extra={extra} />;
-              return (
-                <RunCard
-                  key={item.clip.id}
-                  clip={item.clip}
-                  extra={extra}
-                  onOpen={onOpenClip}
-                  onChange={changeClip}
-                  selection={selectionTools.selection}
-                />
-              );
-            })}
+            {shownIn(g).map((clip) => (
+              <RunCard
+                key={clip.id}
+                clip={clip}
+                extra={toggles && !g.best.includes(clip)}
+                onOpen={onOpenClip}
+                onChange={changeClip}
+                selection={selectionTools.selection}
+              />
+            ))}
+            {g.plays.length > 0 && <PlayList plays={g.plays} />}
           </GdSection>
         );
       })}
@@ -770,20 +800,18 @@ async function allGdClips(): Promise<Clip[]> {
   return all.filter((c) => c.run !== null || c.game === "Geometry Dash");
 }
 
-/** A recorded run without a clip: nothing to play, so it looks quieter. */
-function PlayCard({ play, extra }: { play: GdPlay; extra: boolean }) {
-  const label = play.from === 0 && !play.startPos ? `${play.to}%` : `${play.from}-${play.to}%`;
+/** Recorded runs without a clip: nothing to play, so just named. */
+function PlayList({ plays }: { plays: GdPlay[] }) {
   return (
-    <div className="gd-run quiet" data-extra={extra || undefined}>
-      <span className="gd-thumb">
-        <span className="gd-quiet-percent">{label}</span>
-      </span>
-      <span className="gd-run-body">
-        <span className="gd-run-meta">
-          <span className="muted small">No clip {"\u00b7"} {formatDate(play.atMs)}</span>
-        </span>
-      </span>
-    </div>
+    <ul className="gd-plays" aria-label="Runs without a clip">
+      <li className="muted small">No clip</li>
+      {plays.map((play) => (
+        <li key={`${play.atMs}-${play.from}-${play.to}`}>
+          <strong>{play.from === 0 && !play.startPos ? `${play.to}%` : `${play.from}-${play.to}%`}</strong>{" "}
+          <span className="muted">{formatDate(play.atMs)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
