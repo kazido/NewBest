@@ -15,6 +15,8 @@ use crate::toast;
 #[serde(rename_all = "camelCase")]
 pub struct AppPrefs {
     hotkey: String,
+    /// Another program has the hotkey, so pressing it does nothing here.
+    hotkey_taken: bool,
     popups: bool,
     popup_options: PopupOptions,
     /// File names of the sounds that can be chosen.
@@ -48,8 +50,10 @@ pub fn main_window_painted(app: AppHandle) {
 
 #[tauri::command]
 pub fn get_app_prefs(app: AppHandle, state: State<'_, AppState>) -> CommandResult<AppPrefs> {
+    let hotkey = state.library.hotkey().map_err(|e| e.to_string())?;
     Ok(AppPrefs {
-        hotkey: state.library.hotkey().map_err(|e| e.to_string())?,
+        hotkey_taken: crate::hotkey::is_taken(&app, &hotkey),
+        hotkey,
         popups: state.library.popups_enabled().map_err(|e| e.to_string())?,
         popup_options: state.library.popup_options().map_err(|e| e.to_string())?,
         sounds: sounds::list(&state.sounds_dir),

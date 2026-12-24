@@ -695,10 +695,17 @@ function AppPrefsForm() {
       >
         <HotkeyRecorder
           hotkey={prefs.hotkey}
-          onChange={(hotkey) => change(setHotkey(hotkey), { hotkey })}
+          onChange={(hotkey) => change(setHotkey(hotkey), { hotkey, hotkeyTaken: false })}
           onProblem={setProblem}
         />
       </Line>
+      {prefs.hotkeyTaken && (
+        <p className="bad">
+          Another program is using {prettyHotkey(prefs.hotkey)}, so it does nothing here. Close that program and restart New Best, or click the
+          button above and pick other keys.
+          {prefs.hotkey === "Alt+Z" && " NVIDIA's overlay uses Alt+Z unless it is turned off or changed in the NVIDIA app."}
+        </p>
+      )}
 
       <Line label="Show popups" hint="A small note in the top right of the screen when a clip is saved, or recording starts or stops.">
         <Toggle checked={prefs.popups} onChange={(popups) => change(setPopups(popups), { popups })} />

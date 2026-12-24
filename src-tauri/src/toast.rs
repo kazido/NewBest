@@ -93,6 +93,9 @@ pub fn show_always(app: &AppHandle, kind: Kind, sound: SoundEvent, title: &str, 
 }
 
 fn present(app: &AppHandle, kind: Kind, sound: SoundEvent, title: &str, body: &str, audible: bool) {
+    if crate::is_test_copy(app) {
+        return;
+    }
     let state = app.state::<AppState>();
     let options: PopupOptions = state.library.popup_options().unwrap_or_default();
 
