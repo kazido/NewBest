@@ -17,14 +17,14 @@
 		"spot-set": {
 			"type": "keybind",
 			"name": "Save favorite start position",
-			"description": "Hold to save the start position you are on. One per level. In a level with linked copies, the game's own previous and next start position keys switch between the copies' start positions.",
+			"description": "Hold to save the start position you are on, or in practice mode your last checkpoint. One per level. In a level with linked copies, the game's own previous and next start position keys switch between the copies' start positions.",
 			"default": "V",
 			"category": "gameplay"
 		},
 		"spot-load": {
 			"type": "keybind",
 			"name": "Jump to favorite start position",
-			"description": "Restarts from the favorite, and pressed again, goes back to 0 (in a start position copy, to where you jumped from). Practice only: nothing done from a start position counts as progress. Not in platformer levels.",
+			"description": "Restarts from the favorite, and pressed again, goes back to 0 (in a start position copy, to where you jumped from). Practice only: nothing done from a start position counts as progress. Does nothing in practice mode while checkpoints are placed. Not in platformer levels.",
 			"default": "C",
 			"category": "gameplay"
 		}

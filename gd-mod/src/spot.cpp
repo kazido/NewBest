@@ -2,8 +2,8 @@
 //
 // In a level with linked copies, the game's own "previous / next start position"
 // keys go through every copy's start positions. Holding one key marks the one
-// you're on as the favorite, and another jumps to it (after Skate's session
-// marker).
+// you're on as the favorite (in practice mode, your last checkpoint), and another
+// jumps to it (after Skate's session marker).
 //
 // Each is made again in the level being played, which is never changed, and the
 // game treats it like any start position: its test mode, which saves no percent,
@@ -115,13 +115,8 @@ class $modify(SpotPlayLayer, PlayLayer) {
         auto f = m_fields.self();
         if (auto found = f->made.find(data.object); found != f->made.end()) return found->second.data();
         if (data.object.empty()) return nullptr;
-        auto object = static_cast<StartPosObject*>(GameObject::createWithKey(31));
+        auto object = newStartPos({data.x, data.y});
         if (!object) return nullptr;
-        object->firstSetup();
-        object->customSetup();
-        CCPoint at{data.x, data.y};
-        object->setStartPos(at);
-        object->setPosition(at);
         object->loadSettingsFromString(data.object);
         f->made[data.object] = object;
         return object;
@@ -227,7 +222,13 @@ class $modify(SpotPlayLayer, PlayLayer) {
     // Moves to the next (1) or previous (-1) start position, 0 being one of the
     // stops, or straight to 0 (0). False leaves the key to the game.
     bool switchStartPos(int step) {
-        if (!m_fields->linked || !m_level) return false;
+        if (!m_level || m_level->isPlatformer()) return false;
+        // With no linked copies there is only the favorite to offer, and only
+        // where the game's own switcher has nothing.
+        if (!m_fields->linked) {
+            auto own = this->getStartPosObjectsForCurrentMode();
+            if (own && own->count() > 0) return false;
+        }
         auto places = this->offered();
         if (places.empty()) return false;
         if (!this->canRestart()) return true;
@@ -256,6 +257,8 @@ class $modify(SpotPlayLayer, PlayLayer) {
     void loadSpot() {
         auto f = m_fields.self();
         if (!this->canRestart()) return;
+        // Jumping restarts the level, which would clear the checkpoints placed.
+        if (m_isPracticeMode && this->getLastCheckpoint()) return;
         auto favorite = favoriteFor(m_level);
         if (!favorite) return;
         if (this->madeText() && samePlace(m_startPosObject, *favorite)) {
@@ -268,29 +271,43 @@ class $modify(SpotPlayLayer, PlayLayer) {
         this->restartFrom(made);
     }
 
-    // Marks the start position being played from as the favorite. Nothing is
-    // shown while playing: a sound says it worked.
+    // What holding the key would mark: the last checkpoint in practice mode, or
+    // else the start position being played from.
+    std::optional<StartPosData> markable() {
+        if (m_isPracticeMode) {
+            if (auto checkpoint = this->getLastCheckpoint()) {
+                // A platformer has no jumping back.
+                if (m_level->isPlatformer()) return std::nullopt;
+                return startPosAt(checkpoint, this);
+            }
+        }
+        auto startPos = m_startPosObject;
+        if (!startPos) return std::nullopt;
+        auto text = this->madeText();
+        auto at = startPos->getStartPos();
+        return StartPosData{at.x, at.y, text ? *text : std::string(startPos->getSaveString(this))};
+    }
+
+    // Marks the favorite. Nothing is shown while playing: a sound says it worked.
     void saveSpot() {
         if (!m_fields->playing || !m_level) return;
-        auto startPos = m_startPosObject;
-        if (!startPos) {
+        auto marked = this->markable();
+        if (!marked) {
             if (m_isPaused) Notification::create("No start position to save", NotificationIcon::Warning)->show();
             return;
         }
 
         int id = m_level->m_levelID.value();
         std::string name = m_level->m_levelName;
-        auto text = this->madeText();
         auto all = spots();
         std::erase_if(all, [&](matjson::Value const& spot) { return isLevel(spot, id, name); });
-        auto at = startPos->getStartPos();
         all.push_back(matjson::makeObject({
             {"id", id},
             {"name", name},
             {"original", m_level->m_originalLevel.value()},
-            {"x", at.x},
-            {"y", at.y},
-            {"object", text ? *text : std::string(startPos->getSaveString(this))},
+            {"x", marked->x},
+            {"y", marked->y},
+            {"object", marked->object},
             {"at_ms", nowMs()},
         }));
         Mod::get()->setSavedValue("spots", all);
