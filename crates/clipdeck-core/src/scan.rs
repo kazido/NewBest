@@ -56,6 +56,8 @@ pub fn scan(
     if !dir.is_dir() {
         return Err(Error::NotADirectory(dir.to_path_buf()));
     }
+    // No clip changes folders while the folders are being read.
+    let _files = library.hold_files();
 
     let mut files = Vec::new();
     collect_videos(dir, &mut files);
@@ -170,6 +172,7 @@ fn remake_thumbnails(library: &Library, tools: &Tools) -> Result<()> {
 /// Reconnect clips whose files were renamed or moved inside `dir` while ClipDeck
 /// wasn't watching. Indexes nothing new. Returns each one's id and new path.
 pub(crate) fn follow_moves(library: &Library, dir: &Path) -> Result<Vec<(i64, PathBuf)>> {
+    let _files = library.hold_files();
     let mut files = Vec::new();
     collect_videos(dir, &mut files);
     let mut moved = Vec::new();
@@ -293,6 +296,7 @@ pub fn export_trim(
     precise: bool,
     replace: Option<&dyn Fn(&Path) -> Result<()>>,
 ) -> Result<i64> {
+    let _files = library.hold_files();
     let original = library
         .get(id)?
         .ok_or_else(|| crate::Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;

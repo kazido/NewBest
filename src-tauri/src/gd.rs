@@ -267,6 +267,11 @@ fn ask_obs(app: &AppHandle, run: Capture) {
     obs.save_replay();
 }
 
+/// Whether a replay asked for has not arrived yet.
+pub fn is_saving() -> bool {
+    PENDING.lock().unwrap().busy(now_ms())
+}
+
 /// Whether a saved replay is an autoclip's, so it gets no popup.
 pub fn is_autoclip(replay: &Path) -> bool {
     let created = std::fs::metadata(replay).and_then(|m| m.created()).ok();

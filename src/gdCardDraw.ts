@@ -411,10 +411,11 @@ export function drawBeaten(ctx: Ctx, data: BeatenData) {
   ctx.restore();
   const top = left + cap;
   gameText(ctx, data.levelName, left, top, size, { max: 660 });
-  gameText(ctx, "100%", left, top + 122, size, { gold: true });
+  if (data.creator) gameText(ctx, `by ${data.creator}`, left, top + 52, 30, { color: "#a5a5aa", max: 600 });
+  gameText(ctx, "100%", left, top + 146, 88, { gold: true });
   let took = data.attempts > 0 ? `${number(data.attempts)} ${data.attempts === 1 ? "attempt" : "attempts"}` : "";
   if (data.playedMs > 0) took += `${took ? "   " : ""}${formatPlaytime(data.playedMs)}`;
-  if (took) gameText(ctx, took, left, top + 190, 32, { color: "#a5a5aa", max: 600 });
+  if (took) gameText(ctx, took, left, top + 204, 32, { color: "#a5a5aa", max: 600 });
 
   const base = 611;
   let x = left;
@@ -426,10 +427,18 @@ export function drawBeaten(ctx: Ctx, data: BeatenData) {
   }
   iconRow(ctx, data.icons, x, middle, 34, 460, 11);
 
-  // The mark alone, in the far corner.
+  // The mark alone, on a triangle that covers the far corner.
+  const corner = 150;
+  ctx.beginPath();
+  ctx.moveTo(WIDTH, HEIGHT - corner);
+  ctx.lineTo(WIDTH, HEIGHT);
+  ctx.lineTo(WIDTH - corner, HEIGHT);
+  ctx.closePath();
+  ctx.fillStyle = "#19191c";
+  ctx.fill();
   ctx.save();
-  ctx.translate(WIDTH - left - 40, base - 40);
-  ctx.scale(43 / 240, 43 / 240);
+  ctx.translate(WIDTH - 64, HEIGHT - 66);
+  ctx.scale(40 / 240, 40 / 240);
   ctx.fillStyle = OFF_WHITE;
   ctx.fill(new Path2D(MARK_N));
   ctx.fill(new Path2D(MARK_TIP));
