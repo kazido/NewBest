@@ -10,7 +10,9 @@
 //! - the save's count and the runs logged after it was written;
 //! - Death Tracker's history;
 //! - its deaths from before the save could count, the save's count and the runs
-//!   logged after that;
+//!   logged after that. Newer versions of Death Tracker write their whole
+//!   history into the save, so this is only used for a save that is visibly
+//!   short of that history somewhere;
 //! - its deaths from before anything was logged, and the runs logged.
 
 use std::time::SystemTime;
@@ -137,12 +139,22 @@ impl Library {
                 let (at, from_zero, found) = row?;
                 tracked[usize::from(!from_zero)][at] = found;
             }
+            // A save that Death Tracker wrote into holds at least its old deaths
+            // at every percent. It writes one folder's at a time, so a level with
+            // two (a daily) can't be told and is taken to have been.
+            let folders: i64 = conn.query_row(
+                "SELECT COUNT(DISTINCT level_key) FROM gd_tracker_deaths
+                 WHERE source_id = ?1 AND (?1 > 0 OR name = ?2) AND start_percent IS NULL",
+                params![source.id, source.name],
+                |r| r.get(0),
+            )?;
+            let apart = folders == 1 && counted.iter().zip(&tracked[0]).any(|(&count, old)| count < old.before_save);
             for (at, (total, unsaved, recent)) in logged.into_iter().enumerate() {
                 let [old, old_further] = [tracked[0][at], tracked[1][at]];
                 let zero = total
                     .max(counted[at] + unsaved)
                     .max(old.total)
-                    .max(old.before_save + counted[at] + unsaved)
+                    .max(if apart { old.before_save + counted[at] + unsaved } else { 0 })
                     .max(old.before_log + total);
                 let recent = recent.max(old.recent);
                 // A copy's 0 is not the level's, and finishing one is not either.
@@ -201,6 +213,10 @@ mod tests {
         let deaths = library.gd_level_deaths(7, &save, Some(at(after)), at(after)).unwrap();
         assert_eq!((deaths.all[10], deaths.all[20], deaths.cleared), (11, 9, 1));
         assert_eq!((deaths.other[60], deaths.week[10]), (3, 10));
+        // Death Tracker wrote its history into this save: nothing to put in front of it.
+        let synced = [SaveLevel { id: 7, deaths: vec![(10, 12), (20, 9), (100, 1)], ..SaveLevel::default() }];
+        let both = library.gd_level_deaths(7, &synced, Some(at(after)), at(after)).unwrap();
+        assert_eq!((both.all[10], both.all[20], both.cleared), (12, 9, 1));
         library.remove_gd_tracker().unwrap();
         let without = library.gd_level_deaths(7, &save, Some(at(after)), at(after)).unwrap();
         assert_eq!((without.all[10], without.all[20], without.cleared, without.other[60]), (5, 2, 0, 0));

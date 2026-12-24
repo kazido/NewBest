@@ -185,7 +185,8 @@ fn sessions(dir: &Path) -> Vec<Session> {
         .flatten()
         .filter(|f| f.path().extension().is_some_and(|e| e == "dt"))
         .filter_map(|f| {
-            let json = read_json(&f.path())?;
+            // Counts edited by hand hold deaths that are already dated one by one.
+            let json = read_json(&f.path()).filter(|j| j["dataIsOverride"] != true)?;
             let from_s = json["sessionStartDate"].as_i64().filter(|&s| s > 0)?;
             let to_s = json["lastPlayed"].as_i64().unwrap_or(from_s).max(from_s);
             let data = if json["legacyData"].is_null() { &json["data"] } else { &json["legacyData"] };
