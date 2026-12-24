@@ -114,8 +114,8 @@ export function useActivityCard(
           ))}
           {Array.from({ length }, (_, i) => {
             const key = `${month}-${pad(i + 1)}`;
-            const kind = beaten.has(key) ? "beat" : played.has(key) ? "play" : key > dayKey(now) ? "future" : "";
-            const what = kind === "beat" ? ", beat a level" : kind === "play" ? ", played" : "";
+            const kind = beaten.has(key) ? "beaten" : played.has(key) ? "played" : key > dayKey(now) ? "future" : "";
+            const what = kind === "beaten" ? ", beat a level" : kind === "played" ? ", played" : "";
             return (
               <button
                 key={key}

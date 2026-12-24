@@ -27,8 +27,8 @@
 .gd-cards-menu label:hover { background: var(--panel-2); }
 .gd-cards-menu input { appearance: none; flex: none; position: relative; width: 30px; height: 18px; margin: 0; padding: 0; border: 0; border-radius: 9px; background: var(--border); cursor: pointer; transition: background-color 0.18s; }
 .gd-cards-menu input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--text); transition: left 0.18s; }
-.gd-cards-menu input:checked { background: var(--keep); }
-.gd-cards-menu input:checked::after { left: 15px; background: var(--on-keep); }
+.gd-cards-menu input:checked { background: #2c9d62; }
+.gd-cards-menu input:checked::after { left: 15px; background: #fff; }
 
 /* A card's place: closes up when the card is switched off. */
 .gd-slot { display: grid; align-self: start; min-width: 0; grid-template-rows: 1fr; transition: grid-template-rows 0.28s, opacity 0.28s, visibility 0s; animation: gd-hero-in 0.2s ease; }
@@ -86,8 +86,8 @@
 .gd-days button { display: grid; place-items: center; min-width: 0; padding: 0; font-size: 11px; font-weight: 500; color: var(--muted); background: var(--panel-2); border: 0; border-radius: var(--radius); }
 .gd-days button:disabled { opacity: 0.55; cursor: default; }
 .gd-days button.future:disabled { opacity: 0.28; }
-.gd-days button.play, .gd-days button.play:hover:not(:disabled) { background: var(--keep); color: var(--on-keep); }
-.gd-days button.beat, .gd-days button.beat:hover:not(:disabled) { background: var(--media-gold); color: #231800; }
+.gd-days button.played, .gd-days button.played:hover:not(:disabled) { background: #2c9d62; color: #fff; }
+.gd-days button.beaten, .gd-days button.beaten:hover:not(:disabled) { background: var(--media-gold); color: #231800; }
 .gd-days button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--text); }
 .gd-day { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.26s; }
 .gd-day.open { grid-template-rows: 1fr; }
@@ -112,7 +112,7 @@
 .gd-steps .line { fill: none; stroke: #5db2ff; stroke-width: 2; stroke-linejoin: round; }
 .gd-steps .area { fill: #5db2ff; opacity: 0.14; }
 .gd-steps circle { fill: var(--text); }
-.gd-climb.mini { display: grid; grid-template-columns: minmax(0, 1fr) 92px 78px; gap: 10px; align-items: center; margin-top: 8px; padding-top: 8px; border-top-color: var(--border); border-radius: 0; }
+.gd-climb.mini { display: grid; grid-template-columns: minmax(0, 1fr) 64px 78px; gap: 10px; align-items: center; margin-top: 8px; padding-top: 8px; border-top-color: var(--border); border-radius: 0; }
 .gd-climb.mini:hover:not(:disabled) { border-top-color: var(--border); }
 .gd-climb.mini .gd-steps { margin: 0; }
 
@@ -142,7 +142,7 @@
 .gd-resume { position: absolute; inset: 0; width: 100%; padding: 0; color: #fff; background: #15151c; border: 0; border-radius: 0; text-align: left; animation: gd-card-in 0.28s ease-out; }
 .gd-resume:hover:not(:disabled) { background: #15151c; }
 .gd-resume img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.gd-resume::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgb(0 0 0 / 0.92) 8%, rgb(0 0 0 / 0.5) 48%, rgb(0 0 0 / 0.45)); }
+.gd-resume::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgb(0 0 0 / 0.92) 8%, rgb(0 0 0 / 0.45) 45%, rgb(0 0 0 / 0.3) 68%, rgb(0 0 0 / 0.85)); }
 .gd-resume-text { position: absolute; z-index: 1; left: 14px; right: 14px; bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
 .gd-resume .gd-side-name { font-family: var(--font-heading); font-size: 20px; font-weight: 650; }
 .gd-resume-percent { flex: none; font-family: Pusab, var(--font-heading); font-size: 28px; line-height: 1; }

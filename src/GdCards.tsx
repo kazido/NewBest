@@ -131,14 +131,18 @@ export function bestsCard(levels: GdLevelSummary[], rises: GdRise[], onOpen: (le
           <Steps values={first.rises.map((r) => r.percent)} width={310} height={84} area />
           <span className="gd-climb-dates muted small">
             {/* The game's own earlier best has no date. */}
-            <span>{shortDate(first.rises.find((r) => r.dated)!.atMs)}</span>
+            {/* One date when the climb was all on one day. */}
+            <span>
+              {shortDate(first.rises.find((r) => r.dated)!.atMs) !== shortDate(first.rises[first.rises.length - 1].atMs) &&
+                shortDate(first.rises.find((r) => r.dated)!.atMs)}
+            </span>
             <span>{shortDate(first.rises[first.rises.length - 1].atMs)}</span>
           </span>
         </button>
         {rest.map((c) => (
           <button key={c.level.levelId} className="gd-climb mini" onClick={() => onOpen(c.level.levelId)}>
             <span className="gd-side-name">{c.level.name}</span>
-            <Steps values={c.rises.map((r) => r.percent)} width={92} height={28} />
+            <Steps values={c.rises.map((r) => r.percent)} width={64} height={28} />
             {jump(c)}
           </button>
         ))}
