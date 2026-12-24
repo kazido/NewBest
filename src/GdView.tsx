@@ -37,6 +37,7 @@ import { GdBeatenDate } from "./GdDate";
 import { GdPlayerBar } from "./GdPlayerBar";
 import { knownLevelColor, prepareLevelColors, useLevelAccent, type Color } from "./gdBannerPick";
 import { GdColumns } from "./GdColumns";
+import { GdOffers } from "./GdOffers";
 import { GdCoverageBar } from "./GdCoverageBar";
 import { GdKit, useGdKit } from "./GdKit";
 import { coveredParts } from "./gdCoverage";
@@ -315,6 +316,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         <div className={banner ? "gd-home-body gd-bar-over" : "gd-bar-box"}>
           <GdPlayerBar levels={overview.levels} others={overview.others} faces={faces} onOpen={onOpenPage} />
         </div>
+        {!challenges && <GdOffers version={reloads} faces={faces} onAdded={reload} />}
         {empty ? (
           <div className="gd-empty muted">
             <button onClick={() => setEntering("add")}>Add level</button>

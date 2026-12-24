@@ -780,7 +780,7 @@ impl Library {
                              CASE WHEN r.result = 'completed' THEN 100 ELSE r.end_percent END END), -1), COALESCE(l.own_best, -1)), -1),
                     COALESCE(SUM(r.result = 'completed' AND r.practice = 0 AND r.start_pos = 0 AND r.noclip = 0
                                  AND COALESCE(r.start_percent, 0) = 0), 0),
-                    COALESCE(MAX(c.created_at_ms), l.own_ms, 0),
+                    COALESCE(MAX(c.created_at_ms), l.own_ms, NULLIF(l.last_played_ms, 0), 0),
                     (SELECT c2.thumb_path FROM gd_runs r2 JOIN clips c2 ON c2.id = r2.clip_id
                       WHERE r2.level_id = l.level_id AND c2.status != 'missing' AND c2.pending_delete = 0
                       ORDER BY c2.created_at_ms DESC LIMIT 1),
@@ -794,12 +794,13 @@ impl Library {
                     COALESCE(MAX(CASE WHEN {dated} THEN c.created_at_ms END), l.own_ms),
                     l.rating, l.youtube,
                     (SELECT MIN(position) FROM gd_todo t WHERE t.level_id = l.level_id) AS todo,
-                    l.level_favorite
+                    l.level_favorite,
+                    EXISTS(SELECT 1 FROM gd_seen s WHERE s.level_id = l.level_id AND s.answer = 1) AS added
              FROM gd_levels l
              LEFT JOIN (gd_shown r JOIN clips c ON c.id = r.clip_id AND {live}) ON r.level_id = l.level_id
              GROUP BY l.level_id
-             HAVING COUNT(c.id) > 0 OR l.own_best IS NOT NULL OR todo IS NOT NULL OR l.rating IS NOT NULL OR l.youtube <> '' OR l.working = 1
-             ORDER BY COALESCE(MAX(c.created_at_ms), l.own_ms, 0) DESC, l.level_name COLLATE NOCASE",
+             HAVING COUNT(c.id) > 0 OR l.own_best IS NOT NULL OR todo IS NOT NULL OR l.rating IS NOT NULL OR l.youtube <> '' OR l.working = 1 OR added
+             ORDER BY COALESCE(MAX(c.created_at_ms), l.own_ms, NULLIF(l.last_played_ms, 0), 0) DESC, l.level_name COLLATE NOCASE",
             aredl_rank_of!("l.level_id")
         ))?;
         let mut rows = stmt
@@ -839,11 +840,11 @@ impl Library {
                     youtube: row.get(21)?,
                     favorite: row.get(23)?,
                 };
-                Ok((todo, summary))
+                Ok((todo, row.get::<_, bool>(24)?, summary))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         // A run from 0 counts for the level whether or not it was clipped.
-        for (_, summary) in &mut rows {
+        for (_, _, summary) in &mut rows {
             let level = &summary.level;
             let key = match level.level_id {
                 id if id > 0 => (id, String::new()),
@@ -857,13 +858,16 @@ impl Library {
                 summary.beaten_date = crate::gd_plays::local_day(&conn, ms)?;
             }
         }
-        let mut todo: Vec<_> = rows.iter().filter(|(at, l)| at.is_some() && !l.beaten()).collect();
-        todo.sort_by_key(|(at, _)| *at);
-        let todo = todo.into_iter().map(|(_, l)| l.clone()).collect();
+        let mut todo: Vec<_> = rows.iter().filter(|(at, _, l)| at.is_some() && !l.beaten()).collect();
+        todo.sort_by_key(|(at, ..)| *at);
+        let todo = todo.into_iter().map(|(.., l)| l.clone()).collect();
         // Without a clip or an entry there is no progress to list, unless it was
-        // marked as in progress.
-        let (levels, others) =
-            rows.into_iter().map(|(_, l)| l).partition(|l| l.clips > 0 || l.own_best.is_some() || l.working_chosen == Some(true));
+        // marked as in progress or added when offered.
+        let (levels, others): (Vec<_>, Vec<_>) = rows
+            .into_iter()
+            .map(|(_, added, l)| (added, l))
+            .partition(|(added, l)| *added || l.clips > 0 || l.own_best.is_some() || l.working_chosen == Some(true));
+        let (levels, others) = (levels.into_iter().map(|(_, l)| l).collect(), others.into_iter().map(|(_, l)| l).collect());
         let (unlinked, unlinked_cover) = conn.query_row(
             &format!(
                 "SELECT COUNT(*),
@@ -2136,7 +2140,7 @@ pub(crate) fn upsert_gd_level(tx: &rusqlite::Transaction, l: &GdLevel, played_ms
 
 /// A level played with the mod takes over the clips linked to its name only.
 /// Never done for the importer, where several levels can share a name.
-fn absorb_name_only(tx: &rusqlite::Transaction, l: &GdLevel) -> Result<()> {
+pub(crate) fn absorb_name_only(tx: &rusqlite::Transaction, l: &GdLevel) -> Result<()> {
     if l.level_id <= 0 {
         return Ok(());
     }
