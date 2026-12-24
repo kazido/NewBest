@@ -267,7 +267,7 @@ export function VideoTimeline({ edit, clips, time, playing, locked, fit, selPiec
                   e.preventDefault();
                   if (locked) return;
                   onPick(p.key, null);
-                  showMenu(e, [{ label: "Remove", onClick: () => onRemove(p.key) }]);
+                  showMenu(e, [{ label: "Remove", icon: "trash", onClick: () => onRemove(p.key) }]);
                 }}>
                 {clip?.thumbPath && <img src={fileUrl(clip.thumbPath)} alt="" draggable={false} />}
                 <b>{box.w < 56 ? i + 1 : pieceName(p, clips)}</b>
