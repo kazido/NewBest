@@ -436,6 +436,15 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         appendLine(line);
     }
 
+    // Ends the attempt for a jump to or from the practice spot. A run from 0 is
+    // dropped rather than logged: it didn't die, so it is no death and no new best.
+    void leave() {
+        auto f = m_fields.self();
+        if (!f->open) return;
+        if (m_startPosObject || m_isTestMode || f->startPercent > 0) writeAttempt("restart", this->getCurrentPercentInt());
+        else f->open = false;
+    }
+
     // The attempt Capture should clip: the one in progress, unless it only just
     // started when the pause menu opened, then the one before it.
     std::optional<matjson::Value> attemptToCapture() {
@@ -511,6 +520,10 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         PlayLayer::onQuit();
     }
 };
+
+void leaveAttempt() {
+    if (auto play = PlayLayer::get()) static_cast<LoggedPlayLayer*>(play)->leave();
+}
 
 static void sendCapture() {
     auto status = g_status.load();

@@ -42,6 +42,9 @@ matjson::Value levelLine(char const* type, GJGameLevel* level);
 // Adds a line to the log New Best reads, without waiting for the disk.
 void appendLine(matjson::Value const& line);
 
+// Ends the attempt in progress, before the practice spot restarts the level.
+void leaveAttempt();
+
 enum class ClipStatus { Closed, NotRecording, Ready };
 ClipStatus clipStatus();
 

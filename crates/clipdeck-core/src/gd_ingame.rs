@@ -114,6 +114,16 @@ struct LevelInfo {
     working: bool,
     wishlist: bool,
     kit: Option<Kit>,
+    /// The levels counted as copies of this one, so the mod's practice spot set
+    /// in a copy works in the level.
+    copies: Vec<CopyInfo>,
+}
+
+/// A copy as the game knows it: by ID, or by name for one made on this PC.
+#[derive(Debug, Serialize)]
+struct CopyInfo {
+    id: i64,
+    name: String,
 }
 
 impl Library {
@@ -183,6 +193,12 @@ impl Library {
         }
         for (id, kit) in kits {
             levels.entry(id).or_default().kit = Some(kit);
+        }
+        for (id, sources) in self.gd_sources(&ids, save)? {
+            if let Some(info) = levels.get_mut(&id) {
+                info.copies =
+                    sources.into_iter().filter(|s| s.copy).map(|s| CopyInfo { id: s.id, name: s.name }).collect();
+            }
         }
         Ok(serde_json::json!({ "version": 1, "levels": levels }))
     }
@@ -291,6 +307,12 @@ mod tests {
         assert_eq!(info["levels"]["5"]["kit"]["look"], "ab");
         assert_eq!(info["levels"]["6"]["wishlist"], true);
         assert_eq!(info["levels"]["7"]["working"], true);
+        // A linked copy is named, for the practice spot.
+        let level = library.gd_overview().unwrap().levels.into_iter().find(|l| l.level.level_id == 7).unwrap().level;
+        let copy = crate::gd_stats::GdCopy { name: "SP Seven".into(), ..Default::default() };
+        library.set_gd_copy(7, &copy, true).unwrap();
+        let info = library.gd_ingame_info(&[]).unwrap();
+        assert_eq!(info["levels"][level.level_id.to_string()]["copies"], serde_json::json!([{ "id": 0, "name": "sp seven" }]));
         // In progress with no clip yet still has its page listed.
         library.forget_unrated_leftovers().unwrap();
         assert!(library.gd_overview().unwrap().levels.iter().any(|l| l.level.level_id == 7));
