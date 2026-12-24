@@ -27,7 +27,13 @@ pub async fn clip_percent(app: AppHandle, state: State<'_, AppState>, id: i64) -
 
 /// Join clips into one new clip, sending "join-progress" (0 to 1) on the way.
 #[tauri::command]
-pub async fn join_clips(app: AppHandle, state: State<'_, AppState>, items: Vec<Item>, name: String) -> CommandResult<Clip> {
+pub async fn join_clips(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    items: Vec<Item>,
+    name: String,
+    level_id: Option<i64>,
+) -> CommandResult<Clip> {
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
     let library = state.library.clone();
     let cancel = Arc::new(AtomicBool::new(false));
@@ -42,7 +48,7 @@ pub async fn join_clips(app: AppHandle, state: State<'_, AppState>, items: Vec<I
         let progress = |fraction: f64| {
             let _ = app.emit("join-progress", fraction);
         };
-        let id = clipdeck_core::join_runs::join_runs(&library, &tools, &items, &name, &cancel, &progress)?;
+        let id = clipdeck_core::join_runs::join_runs(&library, &tools, &items, &name, &cancel, &progress, level_id)?;
         library.get(id)?.ok_or_else(|| Error::Join("The new clip could not be read back.".into()))
     })
     .await;

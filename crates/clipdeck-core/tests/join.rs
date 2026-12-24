@@ -134,7 +134,7 @@ fn the_new_clip_is_no_run_and_failures_leave_nothing() {
     let before = std::fs::read(&a).unwrap();
     let run = |ids: &[i64], stop: bool| {
         let items: Vec<Item> = ids.iter().map(|&id| Item::Whole { id }).collect();
-        clipdeck_core::join_runs::join_runs(&library, &tools, &items, "My: runs?", &AtomicBool::new(stop), &|_| {})
+        clipdeck_core::join_runs::join_runs(&library, &tools, &items, "My: runs?", &AtomicBool::new(stop), &|_| {}, None)
     };
 
     assert!(matches!(run(&ids[..1], false), Err(Error::Join(_))));

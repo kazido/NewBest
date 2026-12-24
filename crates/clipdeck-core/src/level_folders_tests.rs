@@ -203,6 +203,39 @@ fn a_folder_sorted_by_hand_can_be_left_alone() {
 }
 
 #[test]
+fn level_videos_live_with_their_level() {
+    use crate::join_runs::{join_runs, Item};
+    let Some(f) = Fixture::new("video") else { return };
+    set_on(&f.library, true).unwrap();
+    f.library.set_source_dir(&f.clips).unwrap();
+    let one = level(5, "Flat Major", "ann");
+    let a = f.clip("a.mp4", Some(&one));
+    let b = f.clip("b.mp4", Some(&one));
+    let old = f.clip("Geometry Dash/done.mp4", None);
+    assert!(f.library.set_level_video(old, 5).unwrap());
+    assert_eq!(f.file(), 3);
+    assert_eq!(f.at(old), "Geometry Dash/Flat Major/done.mp4");
+
+    // A new one is saved straight into the level's folder.
+    let items = [Item::Whole { id: a }, Item::Whole { id: b }];
+    let never = std::sync::atomic::AtomicBool::new(false);
+    let made = join_runs(&f.library, &f.tools, &items, "Flat Major video", &never, &|_| {}, Some(5)).unwrap();
+    assert_eq!(f.at(made), "Geometry Dash/Flat Major/Flat Major video.mp4");
+    assert_eq!(f.library.gd_level_videos(5).unwrap().len(), 2);
+    assert_eq!(f.library.gd_level_clips(Some(5)).unwrap().len(), 2);
+    assert_eq!(f.file(), 0);
+
+    // Renamed by hand and by a level rename, it stays attached.
+    let held = f.library.get(made).unwrap().unwrap().path;
+    std::fs::rename(&held, held.replace("Flat Major video", "upload")).unwrap();
+    f.scan();
+    f.library.conn().execute("UPDATE gd_levels SET level_name = 'Sharp Minor' WHERE level_id = 5", []).unwrap();
+    assert_eq!(f.file(), 4);
+    assert_eq!(f.at(made), "Geometry Dash/Sharp Minor/upload.mp4");
+    assert_eq!(f.library.gd_level_videos(5).unwrap().len(), 2);
+}
+
+#[test]
 fn busy_files_wait() {
     let Some(f) = Fixture::new("busy") else { return };
     let one = level(5, "Flat Major", "ann");

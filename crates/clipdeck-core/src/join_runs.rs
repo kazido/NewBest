@@ -10,6 +10,7 @@ use std::sync::atomic::AtomicBool;
 
 use serde::Deserialize;
 
+use crate::level_folders;
 use crate::library::Library;
 use crate::media::join::{Part, Text};
 use crate::media::Tools;
@@ -79,6 +80,7 @@ pub fn join_runs(
     name: &str,
     cancel: &AtomicBool,
     progress: &dyn Fn(f64),
+    level: Option<i64>,
 ) -> Result<i64> {
     if items.iter().filter(|i| !matches!(i, Item::Gap { .. })).count() == 0
         || matches!(items, [Item::Whole { .. }])
@@ -124,7 +126,12 @@ pub fn join_runs(
     let root = library.source_dir()?.ok_or_else(|| Error::Join("Choose a clips folder in Settings first.".into()))?;
     let staging = root.join(FOLDER);
     let work = staging.join(WORK);
-    let folder = most_common(&homes).unwrap_or(&staging).to_path_buf();
+    // A level's video is saved straight into the level's folder.
+    let filed = match level {
+        Some(level) => level_folders::folder_for(library, &root, level)?,
+        None => None,
+    };
+    let folder = filed.unwrap_or_else(|| most_common(&homes).unwrap_or(&staging).to_path_buf());
     clean_up(library)?;
     std::fs::create_dir_all(&work)?;
 
@@ -134,6 +141,7 @@ pub fn join_runs(
     let joined = crate::media::join::join(tools, &parts, &work, &partial, cancel, progress)
         .and_then(|()| {
             let short: String = title.chars().take(MAX_NAME).collect();
+            std::fs::create_dir_all(&folder)?;
             let output = unused_path(library, &folder, &games::safe_file_name(&short))?;
             std::fs::rename(&partial, &output)?;
             Ok(output)
@@ -151,6 +159,9 @@ pub fn join_runs(
     // Indexed at once, so the folder watcher does not announce it as a new save.
     let id = index_one(library, tools, &output, &FileStamp::of(&std::fs::metadata(&output)?))?;
     library.set_title(id, title)?;
+    if let Some(level) = level {
+        library.set_level_video(id, level)?;
+    }
     Ok(id)
 }
 

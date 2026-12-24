@@ -284,6 +284,7 @@ pub fn run() {
             commands::library::gd_faces,
             commands::library::gd_outlines,
             commands::library::gd_level_clips,
+            commands::library::gd_level_videos,
             commands::library::gd_profile,
             commands::library::gd_bar_art,
             commands::library::gd_import,
