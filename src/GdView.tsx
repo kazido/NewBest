@@ -551,16 +551,16 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           </h1>
           {best !== null && (
             <span className="gd-title-percent">
-              <span aria-hidden="true">{"\u2013"}</span>
+              <span className="gd-title-rule" aria-hidden="true" />
               {beaten ? <GdGoldPercent /> : `${best}%`}
             </span>
-          )}
-          {level?.level.aredlRank != null && (
-            <span className="gd-title-rank" title="Extreme demon list rank">#{level.level.aredlRank}</span>
           )}
         </div>
         {level && (
           <>
+            {level.level.aredlRank != null && (
+              <div className="gd-aredl" title="Its place on the All Rated Extreme Demons List">AREDL #{level.level.aredlRank}</div>
+            )}
             <div className="gd-level-counts">
               {level.level.creator && <span>by {level.level.creator}</span>}
               {level.level.levelId < 0 && <GdConfirmLevel level={level.level} faces={faces} onDone={onOpenPage} />}

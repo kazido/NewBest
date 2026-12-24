@@ -225,14 +225,14 @@ export function GdLevelList({
         <div key={level.levelId} data-level={level.levelId} className={["gd-row-box", leaving === level.levelId && "leaving", glow.includes(level.levelId) && "fresh"].filter(Boolean).join(" ")} onContextMenu={(e) => showMenu(e, menuFor(summary))} onPointerEnter={() => playUiSound("hover")}>
         <button className="gd-row" onClick={() => onOpenPage(level.levelId)}>
           <GdRowPicture levelId={level.levelId} clips={byLevel.get(level.levelId) ?? NO_CLIPS} />
-          <span className="gd-row-star">{favorite && <span role="img" aria-label="Favorite">{"\u2605"}</span>}</span>
           <span className="gd-row-rank">{level.aredlRank != null && `#${level.aredlRank}`}</span>
           <span className="gd-row-face">
             <Difficulty name={level.difficulty} faces={faces} />
           </span>
           <span className="gd-row-text">
             <span className="gd-row-name">
-              {level.name}
+              <span>{level.name}</span>
+              {favorite && <span className="gd-row-star" role="img" aria-label="Favorite">{"\u2605"}</span>}
             </span>
             <span className="gd-row-sub">
               {[level.levelId < 0 ? "Not confirmed" : level.creator && `by ${level.creator}`, view.recent && recentLabel(summary)]
@@ -277,7 +277,6 @@ export function GdLevelList({
 
       {unlinked > 0 && !narrowed && (
         <button className="gd-row unlinked" onClick={() => onOpenPage("none")}>
-          <span className="gd-row-star" />
           <span className="gd-row-rank" />
           <span className="gd-row-face" />
           <span className="gd-row-text">

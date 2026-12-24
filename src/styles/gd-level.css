@@ -6,7 +6,8 @@
 .gd-corner { position: sticky; top: -16px; z-index: 40; display: flex; justify-content: flex-end; gap: 8px; height: 0; margin: -16px calc(16px - var(--gd-gutter)) 16px 0; }
 .gd-corner > button { width: 38px; height: 36px; flex: none; }
 .gd-title-percent { display: flex; align-items: center; gap: 14px; font-family: var(--font-heading); font-size: 28px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.gd-gold { width: 104px; height: 40px; overflow: visible; font-family: Pusab, var(--font-heading); font-size: 34px; }
+.gd-title-rule { width: 1px; height: 26px; background: var(--border); }
+.gd-gold { width: 84px; height: 40px; overflow: visible; font-family: var(--font-heading); font-size: 32px; font-weight: 800; }
 .gd-gold text { stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; }
 
 .gd-details { display: flex; flex-direction: column; gap: 14px; margin-bottom: 24px; }
@@ -30,6 +31,12 @@
 .gd-fold[aria-expanded="false"] svg { rotate: -90deg; }
 .gd-date-corner { position: absolute; top: 24px; right: 0; display: grid; justify-items: end; }
 .gd-date-corner .gd-detail-name { margin-bottom: 2px; font-size: 12px; }
+/* The date reads as text; pointing at it underlines it. */
+.gd-date-corner .gd-beaten, .gd-date-corner .gd-beaten:hover:not(:disabled) { height: auto; min-height: 0; padding: 0; border: 0; background: none; color: var(--text); }
+.gd-date-corner .gd-beaten:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
+/* As wide as the completion video under them. */
+.gd-page.level:not(.narrow) .gd-details { max-width: 720px; }
+.gd-aredl { margin-top: 6px; color: var(--muted); font-size: 12px; }
 /* The title keeps clear of the date. */
 .gd-page.level .gd-head:has(~ .gd-details .gd-date-corner) .gd-title { padding-right: 150px; flex-wrap: wrap; }
 .gd-thoughts-field { position: relative; }
@@ -66,21 +73,16 @@
 
 /* The icons a level was beaten with: the cube, the rest sliding out from behind
    it one after another. */
-.gd-kit { display: flex; align-items: center; gap: 12px; height: 40px; margin-top: 12px; }
-.gd-kit-icons { display: flex; flex: none; align-items: center; }
-.gd-kit-icons > * { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; }
+.gd-kit { display: flex; align-items: center; gap: 12px; width: max-content; max-width: 100%; height: 40px; margin-top: 12px; }
+.gd-kit-icons { display: flex; flex: none; align-items: center; gap: 6px; }
+.gd-kit-icons > span { display: grid; place-items: center; width: 40px; height: 40px; }
 .gd-kit-icons img { max-width: 34px; max-height: 34px; }
-.gd-kit-cube, .gd-kit-cube:hover:not(:disabled) { position: relative; z-index: 12; background: var(--bg); border-color: transparent; transition: scale 0.12s; }
-.gd-kit-cube:hover:not(:disabled) { scale: 1.1; }
-.gd-kit-icons > span { position: relative; margin-left: -40px; opacity: 0; pointer-events: none; transform: rotate(-200deg) scale(0.5); transition: margin-left 0.18s cubic-bezier(0.3, 1.3, 0.5, 1), transform 0.24s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.1s; transition-delay: calc(var(--back) * 15ms); }
-.gd-kit.open .gd-kit-icons > span { margin-left: 6px; opacity: 1; transform: none; transition-delay: calc(var(--n) * 40ms); }
-.gd-kit-buttons { display: flex; flex: none; gap: 8px; white-space: nowrap; visibility: hidden; opacity: 0; translate: -8px 0; }
+/* Faded out, not hidden, so the keyboard still reaches them. */
+.gd-kit-buttons { display: flex; flex: none; gap: 8px; white-space: nowrap; opacity: 0; transition: opacity 0.15s; }
 .gd-kit-buttons > button { height: 32px; }
-.gd-kit.ready .gd-kit-buttons { visibility: visible; opacity: 1; translate: none; transition: opacity 0.2s, translate 0.2s; }
-:root[data-motion="off"] .gd-burst { display: none; }
-@media (prefers-reduced-motion: reduce) { .gd-burst { display: none; } }
-:root[data-motion="off"] :is(.gd-star > :is(img, svg), .gd-kit-icons > span, .gd-kit-buttons) { animation: none; transition: none; }
-@media (prefers-reduced-motion: reduce) { .gd-star > :is(img, svg), .gd-kit-icons > span, .gd-kit-buttons { animation: none; transition: none; } }
+.gd-kit:is(:hover, :focus-within) .gd-kit-buttons { opacity: 1; }
+:root[data-motion="off"] :is(.gd-star > :is(img, svg), .gd-kit-buttons) { animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce) { .gd-star > :is(img, svg), .gd-kit-buttons { animation: none; transition: none; } }
 
 /* A beaten level's completion, or your video of it, then the rest on request. */
 .gd-win { width: 100%; max-width: 720px; margin: 0 0 24px; }
