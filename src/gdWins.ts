@@ -68,7 +68,7 @@ export const dropFreshWins = (ids: number[]) => saveFresh(freshWins().filter((id
 
 let replay: ((win: GdWin) => void) | null = null;
 export const onReplay = (handler: typeof replay) => void (replay = handler);
-export const replayWin = (levelId: number) => replay?.({ levelId, fromPercent: 0, atMs: 0 });
+export const replayWin = (levelId: number) => replay?.({ levelId, fromPercent: 0, atMs: 0, again: false });
 
 // ----- No input while it plays -----
 
