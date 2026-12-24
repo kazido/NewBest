@@ -256,6 +256,8 @@ const MIGRATIONS: &[&str] = &[
         answer       INTEGER
     );
     DELETE FROM settings WHERE key = 'gd_plays_offset';",
+    // 30: what you thought of a level, written after beating it
+    "ALTER TABLE gd_levels ADD COLUMN thoughts TEXT NOT NULL DEFAULT '';",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

@@ -53,6 +53,12 @@ pub async fn gd_set_rating(state: State<'_, AppState>, level_id: i64, rating: Op
 }
 
 #[tauri::command]
+pub async fn gd_set_thoughts(state: State<'_, AppState>, level_id: i64, text: String) -> CommandResult<()> {
+    let library = state.library.clone();
+    blocking(move || library.set_gd_thoughts(level_id, &text)).await
+}
+
+#[tauri::command]
 pub async fn gd_set_youtube(state: State<'_, AppState>, level_id: i64, url: String) -> CommandResult<()> {
     let library = state.library.clone();
     blocking(move || library.set_gd_youtube(level_id, &url)).await

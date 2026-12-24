@@ -51,7 +51,7 @@ import { GdLevelMenu } from "./GdLevelMenu";
 import type { MenuItem, MenuSwitch } from "./ContextMenu";
 import { JoinRunsDialog } from "./JoinRuns";
 import { GdSection } from "./GdSection";
-import { GdEnjoyment, GdYoutubeButton, GdYoutubeDialog } from "./GdLevelExtras";
+import { GdEnjoyment, GdThoughts, GdYoutubeButton, GdYoutubeDialog } from "./GdLevelExtras";
 import { GdLevelSearch } from "./GdLevelSearch";
 import { GdTodoList } from "./GdTodoList";
 import { useNotice } from "./Notice";
@@ -491,6 +491,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
                   {level.beatenDate ? `Completed ${formatRoughDate(level.beatenDate)}` : "Add completion date"}
                 </button>
                 {known && <GdEnjoyment key={page} summary={level} onChange={reload} />}
+                {known && <GdThoughts key={`thoughts-${page}`} summary={level} onChange={reload} />}
               </div>
             )}
           </>
