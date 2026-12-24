@@ -104,6 +104,14 @@ pub struct ImportRow {
     pub from_session: bool,
 }
 
+/// Whether RobTop made the level. The game gives its own levels fixed numbers:
+/// 1-22 for the main ones, and the thousands for The Tower, The Challenge and the
+/// spin-off games. Very old online levels share the thousands, but name a creator.
+pub fn is_robtop_level(level_id: i64, creator: &str) -> bool {
+    (1..=22).contains(&level_id)
+        || (1000..6000).contains(&level_id) && (creator.is_empty() || creator.eq_ignore_ascii_case("RobTop"))
+}
+
 /// The levels that come with the game (IDs 1-22). The level servers don't list them.
 pub fn official_levels() -> Vec<GdLevel> {
     const LEVELS: [(&str, &str); 22] = [
