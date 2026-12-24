@@ -29,7 +29,7 @@ const WORK: &str = ".joining";
 pub enum Item {
     /// A whole clip.
     Whole { id: i64 },
-    /// Some seconds of a clip, maybe with a label, maybe fading through black.
+    /// Some seconds of a clip, maybe with a label, maybe fading from or to black.
     Stretch {
         id: i64,
         from: f64,
@@ -39,7 +39,7 @@ pub enum Item {
         #[serde(default, rename = "fadeIn")]
         fade_in: bool,
         #[serde(default, rename = "fadeOut")]
-        fade_out: bool,
+        fade_out: f64,
     },
     /// A card saying what is missing.
     Gap { text: String },
@@ -89,7 +89,7 @@ pub fn join_runs(
         .map(|item| {
             Ok(match item {
                 Item::Whole { id } => {
-                    Part::Clip { path: path_of(*id)?, range: None, label: None, fade_in: false, fade_out: false }
+                    Part::Clip { path: path_of(*id)?, range: None, label: None, fade_in: false, fade_out: 0.0 }
                 }
                 Item::Stretch { id, from, to, label, fade_in, fade_out } => Part::Clip {
                     path: path_of(*id)?,

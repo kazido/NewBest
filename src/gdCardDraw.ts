@@ -1,7 +1,6 @@
 // Draws the two shareable profile cards on a canvas, so what is shown is exactly
 // the picture that gets shared. A stat with no data is left out.
 
-import { formatPlaytime } from "./format";
 import { ACCENT, glyphs, LETTER, LOGO_WIDTH, MARK_N, MARK_SCALE, MARK_TIP, PEN, WORD_AT } from "./logoShapes";
 import type { CardLevel, GdCard } from "./api";
 
@@ -30,7 +29,6 @@ export interface BeatenData {
   creator: string;
   difficulty: string;
   attempts: number;
-  playedMs: number;
   art: CanvasImageSource | null;
   face: CanvasImageSource | null;
   icons: CanvasImageSource[];
@@ -161,11 +159,12 @@ const CLEAR = "rgba(14,15,19,0)";
 const shaded = (alpha: number) => `rgba(14,15,19,${alpha})`;
 
 /** The game cuts each icon to what is drawn, so they share the cube's scale. */
-function iconRow(ctx: Ctx, icons: CanvasImageSource[], x: number, cy: number, cube: number, max: number) {
+function iconRow(ctx: Ctx, icons: CanvasImageSource[], x: number, cy: number, cube: number, max: number, gap = 12) {
   if (icons.length === 0) return;
   const unit = cube / Math.max(sizeOf(icons[0]).width, 1);
   const sizes = icons.map((image) => ({ image, w: sizeOf(image).width * unit, h: sizeOf(image).height * unit }));
-  const gap = 12;
+  // The pictures are far bigger than drawn here.
+  ctx.imageSmoothingQuality = "high";
   const scale = Math.min(1, max / sizes.reduce((sum, i) => sum + i.w + gap, -gap));
   let at = x;
   for (const { image, w, h } of sizes) {
@@ -343,26 +342,23 @@ export function drawBeaten(ctx: Ctx, data: BeatenData) {
     fade(ctx, [260, 0, 740, 520], [260, 0, 1000, 0], [[0, BG], [0.35, shaded(0.9)], [1, CLEAR]]);
     fade(ctx, [0, 400, WIDTH, 120], [0, 400, 0, 520], [[0, CLEAR], [1, BG]]);
   }
-  if (data.name) text(ctx, data.name, 48, 82, 44, { max: 700 });
-  iconRow(ctx, data.icons, 48, data.name ? 128 : 80, 44, 600);
-  text(ctx, "Completed", 50, 262, 28, { color: GREEN });
-  text(ctx, data.levelName, 46, 340, 76, { max: 760 });
-  if (data.creator) text(ctx, `by ${data.creator}`, 50, 386, 28, { color: SOFT, max: 700 });
+  if (data.name) text(ctx, data.name, 50, 70, 32, { max: 600 });
+  iconRow(ctx, data.icons, 50, data.name ? 107 : 62, 30, 440, 9);
+  text(ctx, data.levelName, 46, 278, 76, { max: 760 });
+  if (data.creator) text(ctx, `by ${data.creator}`, 50, 324, 28, { color: SOFT, max: 700 });
+  // What says it was beaten, to anyone the card is sent to.
+  text(ctx, "100%", 46, 468, 128, { color: GREEN });
 
   panel(ctx, 24, 532, 1152, 119);
   if (data.difficulty) {
     fit(ctx, data.face, 88, 591, 74);
     text(ctx, data.difficulty, data.face ? 136 : 56, 601, 30, { max: 300 });
   }
-  const totals = [
-    { value: data.attempts > 0 ? number(data.attempts) : null, label: data.attempts === 1 ? "Attempt" : "Attempts" },
-    { value: data.playedMs > 0 ? formatPlaytime(data.playedMs) : null, label: "Time played" },
-  ].filter((t) => t.value);
-  totals.forEach((t, i) => {
-    const x = 488 + i * 220;
-    text(ctx, t.value!, x, 592, 40, { max: 200 });
-    text(ctx, t.label, x, 625, 20, { color: MUTED });
-  });
+  // No time played: it only counts from when the mod was installed.
+  if (data.attempts > 0) {
+    text(ctx, number(data.attempts), 488, 592, 40, { max: 200 });
+    text(ctx, data.attempts === 1 ? "Attempt" : "Attempts", 488, 625, 20, { color: MUTED });
+  }
   ctx.fillStyle = BORDER;
   ctx.fillRect(925, 552, 1.5, 79);
   logo(ctx, (926.5 + 1176) / 2, 591.5, 32);
