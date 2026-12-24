@@ -300,11 +300,30 @@ pub async fn delete_clips(
     .await
 }
 
-#[derive(serde::Serialize)]
+#[derive(Default, serde::Serialize)]
 pub struct CleanedUp {
     removed: usize,
     /// Why each clip left where it was could not be moved.
     failed: Vec<String>,
+}
+
+/// One clip of a cleanup. False if it was gone from the library already.
+fn clean_up(library: &clipdeck_core::library::Library, id: i64) -> clipdeck_core::Result<bool> {
+    let Some(clip) = library.get(id)? else { return Ok(false) };
+    let path = Path::new(&clip.path);
+    let kept = |why: String| clipdeck_core::Error::Io(std::io::Error::other(format!("{}: {why}.", clip.file_name)));
+    // Its drive may only be unplugged, so it is not forgotten.
+    if !path.exists() {
+        return Err(kept("its file can't be found, so it was left in the library".into()));
+    }
+    #[cfg(windows)]
+    clipdeck_core::recycle::check_room(path).map_err(kept)?;
+    move_to_bin(path)?;
+    library.forget_cleaned_clip(id)?;
+    if let Some(thumb) = &clip.thumb_path {
+        let _ = std::fs::remove_file(thumb);
+    }
+    Ok(true)
 }
 
 /// A level's cleanup: move clips to the Recycle Bin, never deleting for good,
@@ -313,21 +332,14 @@ pub struct CleanedUp {
 pub async fn clean_up_clips(state: State<'_, AppState>, ids: Vec<i64>) -> CommandResult<CleanedUp> {
     let library = state.library.clone();
     blocking(move || {
-        let mut done = CleanedUp { removed: 0, failed: Vec::new() };
+        let mut done = CleanedUp::default();
+        // One that fails never hides what happened to the others.
         for id in ids {
-            let Some(clip) = library.get(id)? else { continue };
-            let path = Path::new(&clip.path);
-            if path.exists() {
-                if let Err(e) = move_to_bin(path) {
-                    done.failed.push(e.to_string());
-                    continue;
-                }
+            match clean_up(&library, id) {
+                Ok(true) => done.removed += 1,
+                Ok(false) => {}
+                Err(e) => done.failed.push(e.to_string()),
             }
-            if let Some(thumb) = &clip.thumb_path {
-                let _ = std::fs::remove_file(thumb);
-            }
-            library.forget_cleaned_clip(id)?;
-            done.removed += 1;
         }
         Ok(done)
     })

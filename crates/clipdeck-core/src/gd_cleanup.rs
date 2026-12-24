@@ -20,6 +20,8 @@ struct Shown {
     play_ms: Option<i64>,
     start: Option<i64>,
     end: Option<i64>,
+    /// How far the clip itself was captured, before any correction.
+    clip_end: Option<i64>,
     start_pos: bool,
     practice: bool,
     noclip: bool,
@@ -41,7 +43,7 @@ impl Library {
             .query_row(
                 "SELECT r.level_id, max(s.level_id, 0), s.level_name, s.creator, s.level_length, g.play_ms,
                         r.start_percent, r.end_percent, r.start_pos, r.practice, r.noclip, r.result, r.by_hand,
-                        g.best_before, c.created_at_ms, c.duration_ms
+                        g.best_before, c.created_at_ms, c.duration_ms, g.end_percent
                  FROM gd_shown r JOIN gd_runs g USING (clip_id) JOIN clips c ON c.id = r.clip_id
                  LEFT JOIN gd_moved m ON m.clip_id = r.clip_id
                  JOIN gd_levels s ON s.level_id = COALESCE((SELECT level_id FROM gd_levels WHERE level_id = m.source_id), r.level_id)
@@ -65,6 +67,7 @@ impl Library {
                         best_before: r.get(13)?,
                         at_ms: r.get(14)?,
                         duration_ms: r.get(15)?,
+                        clip_end: r.get(16)?,
                     })
                 },
             )
@@ -98,10 +101,12 @@ fn keep_run(tx: &Transaction, run: &Shown) -> Result<()> {
     if let Some(row) = logged {
         // What was corrected on the clip goes on the run, which now tells it.
         tx.execute("UPDATE gd_plays SET noclip = COALESCE(noclip, ?2) WHERE rowid = ?1", params![row, run.noclip])?;
+        // Not where the run went on after the clip was saved: it keeps its own.
         if run.by_hand {
             tx.execute(
-                "UPDATE gd_plays SET start_percent = ?2, end_percent = ?3, start_pos = ?4, result = ?5 WHERE rowid = ?1",
-                params![row, start, end, run.start_pos, result],
+                "UPDATE gd_plays SET start_percent = ?2, end_percent = ?3, start_pos = ?4, result = ?5
+                 WHERE rowid = ?1 AND end_percent <= ?6",
+                params![row, start, end, run.start_pos, result, run.clip_end.unwrap_or(100)],
             )?;
         }
         return Ok(());
@@ -190,6 +195,26 @@ mod tests {
         let count = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
         assert_eq!(count("SELECT count(*) FROM gd_plays"), 2);
         assert_eq!(count("SELECT count(*) FROM gd_plays WHERE kept = 1"), 1);
+    }
+
+    #[test]
+    fn a_correction_never_shortens_a_run_that_went_on() {
+        let (library, dir) = library("went-on");
+        let log = dir.join("log.jsonl");
+        std::fs::write(
+            &log,
+            concat!(
+                r#"{"type":"attempt","level_id":7,"level_name":"L","start_ms":1000,"end_ms":2000,"start_percent":0,"end_percent":98,"result":"died","noclip":false}"#,
+                "\n"
+            ),
+        )
+        .unwrap();
+        library.read_gd_plays(&log).unwrap();
+        let early = clip(&library, 1, 40);
+        library.set_gd_play(early, 1000).unwrap();
+        library.set_gd_percent(early, Some((0, 42))).unwrap();
+        library.forget_cleaned_clip(early).unwrap();
+        assert_eq!(library.gd_level_plays(7, &[]).unwrap().best[0].to, 98);
     }
 
     #[test]

@@ -734,7 +734,8 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               {showRest ? "Fewer clips" : "More clips"}
             </button>
           )}
-          {beaten && showRest && !!clips?.some((c) => !(c.run && isCompletion(c.run))) && (
+          {/* A level known by name only reads no recorded runs, so its history would go. */}
+          {beaten && (level.level.levelId > 0 || !!level.level.creator) && showRest && !!clips?.some((c) => !(c.run && isCompletion(c.run))) && (
             <button className="gd-more" onClick={() => setCleaning(true)}>
               Clean up…
             </button>

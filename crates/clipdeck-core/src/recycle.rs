@@ -11,11 +11,23 @@ use windows_sys::Win32::Storage::FileSystem::{
     GetDiskFreeSpaceExW, GetDriveTypeW, GetVolumeNameForVolumeMountPointW, GetVolumePathNameW,
 };
 use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+use windows_sys::Win32::UI::Shell::{SHQueryRecycleBinW, SHQUERYRBINFO};
 
 const FIXED_DRIVE: u32 = 3;
 
 /// An error says why the bin would not keep `path`.
 pub fn check(path: &Path) -> Result<(), String> {
+    fits(path, false)
+}
+
+/// The same, and also refused if it would not fit beside what is in the bin
+/// already: a full bin drops its oldest files for good, which for many clips
+/// moved at once can be the first of them.
+pub fn check_room(path: &Path) -> Result<(), String> {
+    fits(path, true)
+}
+
+fn fits(path: &Path, beside_the_rest: bool) -> Result<(), String> {
     let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
     let path = std::path::absolute(path).map_err(|e| e.to_string())?;
     let no_bin = || "its drive has no Recycle Bin, so it was not deleted".to_string();
@@ -48,6 +60,14 @@ pub fn check(path: &Path) -> Result<(), String> {
     };
     if size >= room {
         return Err("it is too big for the Recycle Bin, so it was not deleted".into());
+    }
+    if beside_the_rest {
+        let mut bin = SHQUERYRBINFO { cbSize: std::mem::size_of::<SHQUERYRBINFO>() as u32, i64Size: 0, i64NumItems: 0 };
+        // SAFETY: the structure says its own size.
+        let asked = unsafe { SHQueryRecycleBinW(mount.as_ptr(), &mut bin) };
+        if asked != 0 || size.saturating_add(bin.i64Size.max(0) as u64) >= room {
+            return Err("the Recycle Bin is too full to keep it, so it was not moved. Empty the bin and try again".into());
+        }
     }
     Ok(())
 }

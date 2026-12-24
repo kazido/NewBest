@@ -39,7 +39,8 @@ export function GdCleanup({
   onClose: () => void;
 }) {
   const [ticks, setTicks] = useState(() => (remembered?.levelId === levelId ? remembered.ticks : new Map<number, boolean>()));
-  const [confirming, setConfirming] = useState(false);
+  // What was ticked when the move was asked for: nothing joins it after.
+  const [confirming, setConfirming] = useState<Clip[] | null>(null);
   const [busy, setBusy] = useState(false);
   const notify = useNotice();
   remembered = { levelId, ticks };
@@ -55,11 +56,11 @@ export function GdCleanup({
   const chosen = clips.filter(ticked);
   const size = formatBytes(chosen.reduce((sum, c) => sum + c.sizeBytes, 0));
   const tick = (id: number, on: boolean) => {
-    setConfirming(false);
+    setConfirming(null);
     setTicks((old) => new Map(old).set(id, on));
   };
   const star = (c: Clip) => {
-    setConfirming(false);
+    setConfirming(null);
     // The star decides the tick again.
     setTicks((old) => {
       const next = new Map(old);
@@ -76,11 +77,11 @@ export function GdCleanup({
       ? null
       : "No finished level video is linked yet, and one would use these clips.";
 
-  async function cleanUp() {
+  async function cleanUp(moving: Clip[]) {
     setBusy(true);
     try {
       // The player may still have a file open, which would block the move.
-      const { removed, failed } = await mpv.whileReleased(chosen.map((c) => c.path), () => cleanUpClips(chosen.map((c) => c.id)));
+      const { removed, failed } = await mpv.whileReleased(moving.map((c) => c.path), () => cleanUpClips(moving.map((c) => c.id)));
       if (removed) notify(`${plural(removed, "clip")} moved to the Recycle Bin.`);
       if (failed.length) notify(`${plural(failed.length, "clip")} not moved, so still here. ${failed[0]}`, "bad");
     } catch (e) {
@@ -125,17 +126,17 @@ export function GdCleanup({
         </ul>
         <div className="modal-actions">
           <span className="muted small">
-            {confirming ? `Move ${plural(chosen.length, "clip")} to the Recycle Bin?` : `${plural(chosen.length, "clip")}, frees ${size} once the bin is emptied`}
+            {confirming ? `Move ${plural(confirming.length, "clip")} to the Recycle Bin?` : `${plural(chosen.length, "clip")}, frees ${size} once the bin is emptied`}
           </span>
-          <button onClick={confirming ? () => setConfirming(false) : close} disabled={busy}>
+          <button onClick={confirming ? () => setConfirming(null) : close} disabled={busy}>
             {confirming ? "Back" : "Cancel"}
           </button>
           {confirming ? (
-            <button className="primary" onClick={cleanUp} disabled={busy}>
+            <button className="primary" onClick={() => cleanUp(confirming)} disabled={busy}>
               {busy ? "Moving…" : "Yes, move them"}
             </button>
           ) : (
-            <button className="primary" onClick={() => setConfirming(true)} disabled={!chosen.length}>
+            <button className="primary" onClick={() => setConfirming(chosen)} disabled={!chosen.length}>
               Move to Recycle Bin
             </button>
           )}
