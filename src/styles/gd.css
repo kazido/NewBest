@@ -42,8 +42,8 @@ button.gd-hero-name { position: absolute; top: 10px; right: 14px; max-width: 60%
 @media (prefers-reduced-motion: reduce) { .gd-hero-img, .gd-group-toggle svg { animation: none; transition: none; } }
 .gd-head { position: relative; margin: 0 0 24px; }
 .gd-head h1 { font-size: 28px; line-height: 1.2; font-weight: 600; margin: 0; }
-/* Room on the right for the buttons. */
-.gd-title { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; padding-right: 160px; }
+.gd-title { display: flex; align-items: center; gap: 14px; margin-bottom: 2px; }
+.gd-title .gd-face { height: 56px; flex: none; }
 .gd-head p { margin: 0; }
 .gd-empty { max-width: 520px; line-height: 1.6; }
 .gd-level-facts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; }
@@ -126,13 +126,9 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 .gd-list-none { margin: 12px 8px; }
 
 /* Best % bar */
-.gd-best { display: flex; align-items: center; gap: 10px; min-width: 160px; }
 .gd-best-track { flex: 1; height: 6px; border-radius: var(--radius); background: var(--panel-2); overflow: hidden; }
 .gd-best-fill { display: block; height: 100%; background: var(--page-accent); }
 .gd-best-label { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; }
-.gd-complete { gap: 6px; color: var(--good); font-size: 13px; font-weight: 600; }
-.gd-complete .gd-best-label { margin-left: auto; }
-.gd-level-facts .gd-complete { min-width: 0; }
 
 /* A level's runs */
 .gd-group { margin: 0 0 28px; }
@@ -148,20 +144,17 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 .gd-group-toggle[aria-expanded="true"] svg { rotate: 90deg; }
 
 /* A level page's buttons, top right */
-.gd-actions { position: absolute; top: 0; right: 0; display: flex; gap: 9px; }
-.gd-actions > button { height: 36px; }
 
 /* The level page's progress bar (GdCoverageBar.tsx), after the game's: a white
    rim between black edges. It stays in view while the clips scroll. */
-.gd:has(> .gd-cover) { display: flex; flex-direction: column; }
-.gd:has(> .gd-cover.bottom) { padding-bottom: 14px; scroll-padding-bottom: 80px; }
-.gd:has(> .gd-cover.top) { scroll-padding-top: 96px; }
-.gd:has(> .gd-cover) > * { flex-shrink: 0; }
-.gd-cover { position: sticky; z-index: 30; pointer-events: none; display: flex; justify-content: center; }
-.gd-cover-bar { position: relative; display: grid; gap: 2px; width: min(560px, 100%); }
-.gd-cover-bar h2 { margin: 0; font-size: 15px; font-weight: 600; }
-.gd-cover-line { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.gd-cover-line > .gd-cover-groove { flex: 1; min-width: 0; }
+/* The bars beside a section's heading. */
+.gd-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-bottom: 12px; }
+.gd-group-head h2 { margin: 0; }
+.gd-cover { position: relative; display: flex; flex: 1; align-items: center; gap: 8px; min-width: 240px; max-width: 420px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.gd-cover > .gd-cover-groove { flex: 1; min-width: 0; }
+.gd-cover-percent { min-width: 34px; }
+.gd-cover-track .gd-cover-fill { background: var(--page-accent); }
+.gd-cover-groove { flex: 1; min-width: 0; }
 .gd-cover.bottom { bottom: 0; margin-top: auto; padding-top: 20px; }
 /* Stuck at the very top, past the page's own padding, over a fade that keeps
    what scrolls under it out of the way. */
@@ -182,15 +175,13 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 .gd-cover-groove.art { position: relative; height: 32px; box-sizing: border-box; padding: 11px 6px; border: none; border-radius: 0; background: none; box-shadow: none; }
 .gd-cover-groove.art .gd-cover-track { height: 10px; border: none; }
 .gd-cover-groove.art::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-style: solid; border-width: 0 16px; border-image: var(--groove) 0 32 fill stretch; }
-.gd-cover-tip { position: absolute; bottom: calc(100% - 14px); left: clamp(96px, var(--at), 100% - 96px); translate: -50% 8px; display: grid; justify-items: center; gap: 4px; opacity: 0; transition: opacity 0.15s, translate 0.15s; }
+.gd-cover-tip { position: absolute; z-index: 5; pointer-events: none; top: 100%; left: clamp(96px, var(--at), 100% - 96px); translate: -50% -8px; display: grid; justify-items: center; gap: 4px; opacity: 0; transition: opacity 0.15s, translate 0.15s; }
 .gd-cover-tip.shown { opacity: 1; translate: -50% 0; }
-.gd-cover.top .gd-cover-tip { bottom: auto; top: 100%; }
 .gd-cover-tip img { width: 192px; aspect-ratio: 16 / 9; object-fit: cover; border: 2px solid #fff; border-radius: var(--radius); box-shadow: 0 6px 20px rgb(0 0 0 / 0.7); }
 .gd-cover-tip span { padding: 2px 10px; border-radius: 999px; background: #000; color: #fff; font-weight: 600; white-space: nowrap; }
 :root[data-motion="off"] .gd-cover-tip { transition: none; }
 @media (prefers-reduced-motion: reduce) { .gd-cover-tip { transition: none; } }
 /* The bulk actions take this place while clips are picked. */
-.gd:has(.sel-bar) > .gd-cover.bottom { visibility: hidden; }
 
 /* New bests over time (GdTimeline.tsx) */
 /* Closed until the attempts are clicked. */
@@ -253,8 +244,6 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 .gd-run.quiet { cursor: default; }
 .gd-run.quiet .gd-thumb, .gd-run.quiet:hover .gd-thumb { display: grid; place-items: center; background: transparent; border: 1px dashed var(--border); }
 .gd-quiet-percent { font-size: 22px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
-.gd-fails { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.gd-fails li { padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .gd-duration { position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; font-size: 12px; border-radius: var(--radius); background: rgb(0 0 0 / 0.7); color: #fff; font-variant-numeric: tabular-nums; }
 .gd-run-body { display: grid; gap: 3px; padding: 8px 2px 0; min-width: 0; }
 .gd-run-label { font-family: var(--font-heading); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -380,14 +369,6 @@ button.gd-play:hover:not(:disabled) { filter: brightness(1.08); }
 .gd-maybe { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--page-accent); vertical-align: 1px; }
 .gd-settings { position: relative; }
 .gd-settings .gd-maybe { position: absolute; top: 5px; right: 5px; margin: 0; }
-.gd-youtube { display: grid; place-items: center; flex: none; padding: 3px; color: var(--muted); background: transparent; border-color: transparent; }
-.gd-youtube:hover:not(:disabled) { color: var(--text); background: var(--panel-2); border-color: transparent; }
-/* The icons a level was beaten with: one, opening into the row. */
-.gd-kit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.gd-kit-icons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 40px; padding: 2px 8px; }
-.gd-kit-icons, .gd-kit-icons:hover:not(:disabled) { background: transparent; border-color: transparent; }
-.gd-kit-icons img { height: 34px; width: auto; }
-.gd-level-beaten { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 10px; }
 .gd-copies { max-width: 520px; max-height: 80vh; overflow-y: auto; }
 .gd-copies form { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .gd-copies h3 { margin: 4px 0 0; font-size: 14px; }
@@ -403,13 +384,7 @@ button.gd-play:hover:not(:disabled) { filter: brightness(1.08); }
 .gd-percent-row label { flex: 1; min-width: 0; display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
 .gd-percent-row input { width: 100%; }
 .gd-percent-auto { margin-left: auto; }
-/* The beaten date on a level page, and adding a video to it. */
-.gd-beaten { font-size: 13px; padding: 2px 10px; }
-/* One line on the page, however much is written. */
-.gd-thoughts { display: flex; gap: 8px; min-width: 0; max-width: min(360px, 100%); font-size: 13px; padding: 2px 10px; }
-.gd-thoughts-preview { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.gd-thoughts-box h2 { margin: 0 0 12px; }
-.gd-thoughts-box textarea { width: 100%; height: min(320px, 50vh); resize: none; user-select: text; }
+/* The beaten date's dialog, and adding a video. */
 .gd-date { display: flex; flex-direction: column; gap: 10px; }
 .gd-add-video { width: min(440px, 90vw); }
 .gd-video-list { display: flex; flex-direction: column; max-height: min(320px, 40vh); overflow-y: auto; }

@@ -32,7 +32,7 @@ import {
 import { GdAddLevel, GdProgress } from "./GdAddLevel";
 import { GdAttempts, GdStatsDialog, useLevelStats } from "./GdStats";
 import { GdConfirmLevel } from "./GdConfirmLevel";
-import { formatDate, formatDuration, formatRoughDate, clipNameInLevel, formatRun, isCompletion, plural } from "./format";
+import { formatDate, formatDuration, clipNameInLevel, formatRun, isCompletion, plural } from "./format";
 import { GdAddVideo } from "./GdAddVideo";
 import { GdBanner } from "./GdBanner";
 import { GdBeatenDate } from "./GdDate";
@@ -41,21 +41,21 @@ import { knownLevelColor, prepareLevelColors, useLevelAccent, type Color } from 
 import { GdColumns } from "./GdColumns";
 import { GdOffers } from "./GdOffers";
 import { GdRecap } from "./GdRecap";
-import { GdCoverageBar } from "./GdCoverageBar";
+import { GdCoverageBar, GdProgressBar } from "./GdCoverageBar";
 import { GdKit, useGdKit } from "./GdKit";
 import { coveredParts } from "./gdCoverage";
 import { GdDeathMap, hasDeaths } from "./GdDeathMap";
 import { isBeaten, TAB_NAMES } from "./gdLevelSort";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { GdTimeline } from "./GdTimeline";
-import { groupRuns, progressTimeline, type RunGroup } from "./gdRunGroups";
+import { groupRuns, OPENED, PROGRESS, progressTimeline, type RunGroup } from "./gdRunGroups";
 import { GdLevelList } from "./GdLevelList";
 import { GdLevelMenu } from "./GdLevelMenu";
 import type { MenuItem, MenuSwitch } from "./ContextMenu";
 import { VideoEditor } from "./VideoEditor";
 import { ThumbnailDialog } from "./ThumbnailDialog";
 import { GdSection } from "./GdSection";
-import { GdEnjoyment, GdThoughts, GdYoutubeButton, GdYoutubeDialog } from "./GdLevelExtras";
+import { GdLevelSide } from "./GdLevelSide";
 import { GdLevelSearch } from "./GdLevelSearch";
 import { GdTodoList } from "./GdTodoList";
 import { useNotice } from "./Notice";
@@ -71,6 +71,9 @@ import { holdWins, useHeldWins, useWinStage } from "./gdWins";
 let rememberedOpen: ReadonlySet<string> = new Set();
 // Whether the front page lists challenges, so coming back shows the same list.
 let rememberedChallenges = false;
+
+/** The level pages' narrow view, chosen in their settings. */
+const NARROW = "gd-page-narrow";
 
 interface Props {
   /** The level page open, or null for the section's front page. */
@@ -110,12 +113,13 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const kit = useGdKit(typeof page === "number" ? page : undefined, reloads);
   const [opened, setOpened] = useState(rememberedOpen);
   const [challenges, setChallenges] = useState(rememberedChallenges);
+  const [narrow, setNarrow] = useState(() => localStorage.getItem(NARROW) === "on");
   // Fades the new list in, but only after the switch itself.
   const [switched, setSwitched] = useState(false);
   const [accent, setAccent] = useState<{ page: number; color: Color | null } | null>(null);
   // The dialog open: adding a level (listed, or to the wishlist), or one about the level
   // on the page.
-  const [entering, setEntering] = useState<"add" | "progress" | "todo" | "date" | "video" | "join" | "youtube" | "attempts" | "thumbnail" | null>(null);
+  const [entering, setEntering] = useState<"add" | "progress" | "todo" | "date" | "video" | "join" | "attempts" | "thumbnail" | null>(null);
 
   // The known levels offered when adding one to the wishlist.
   const [choices, setChoices] = useState<GdLevel[]>([]);
@@ -464,6 +468,15 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         on: onTodo,
         onChange: async (on) => (on ? changeTodo(gdTodoAdd(level.level)) : unlist(level)),
       });
+    switches.push({
+      label: "Narrow view",
+      hint: "Level pages in one column, with the sidebar under the title",
+      on: narrow,
+      onChange: async (on) => {
+        localStorage.setItem(NARROW, on ? "on" : "off");
+        setNarrow(on);
+      },
+    });
     if (stats.stats) actions.push({ label: "Attempts and copies…", dot: newCopies, onClick: () => setEntering("attempts") });
     if (beaten && known && kit === null)
       actions.push({
@@ -474,7 +487,6 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             .catch((e) => notify(errorMessage(e), "bad")),
       });
     if (known) {
-      actions.push({ label: "YouTube link…", onClick: () => setEntering("youtube") });
       actions.push({ label: "Progress…", onClick: () => setEntering("progress") });
     }
     if (clips && clips.length > 0) {
@@ -484,28 +496,28 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     }
   }
 
+  const best = level?.bestPercent ?? null;
   return (
     <div className="gd">
+      <div className={narrow ? "gd-page narrow" : "gd-page"}>
+      {best !== null && <div className="gd-top">{beaten ? "Complete" : `${best}%`}</div>}
+      <div className={level ? "gd-cols" : undefined}>
+      <div className="gd-main">
       <header className="gd-head">
         <div className="gd-title">
+          {level && <Difficulty name={level.level.difficulty} faces={faces} />}
           <h1>
             {page === "none" ? "No level" : (level?.level.name ?? fromGame?.name ?? clips?.[0]?.run?.level.name ?? "Level")}
             {level?.level.aredlRank != null && (
               <span className="gd-title-rank" title="Extreme demon list rank">#{level.level.aredlRank}</span>
             )}
           </h1>
-          {level?.youtube && <GdYoutubeButton summary={level} />}
         </div>
         {level && (
           <>
-            <div className="gd-level-facts">
-              {level.level.creator && <span className="muted">by {level.level.creator}</span>}
-              {level.level.levelId < 0 && <GdConfirmLevel level={level.level} faces={faces} onDone={onOpenPage} />}
-              <Difficulty name={level.level.difficulty} faces={faces} />
-              <BestBar percent={level.bestPercent} />
-              {kit && <GdKit key={level.level.levelId} levelId={level.level.levelId} kit={kit} version={reloads} onChange={reload} />}
-            </div>
             <div className="gd-level-counts">
+              {level.level.creator && <span>by {level.level.creator}</span>}
+              {level.level.levelId < 0 && <GdConfirmLevel level={level.level} faces={faces} onDone={onOpenPage} />}
               {(stats.stats || charts) && (
                 <GdAttempts stats={stats.stats} open={charts ? historyOpen : null} onToggle={() => toggleOpened(historyKey)} />
               )}
@@ -513,23 +525,9 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               {level.completions > 0 && <span>{plural(level.completions, "completion")}</span>}
               {level.ownMs != null && level.ownBest !== 100 && <span>{`${level.ownBest}% ${formatDate(level.ownMs)}`}</span>}
             </div>
-            {(beaten || known) && (
-              <div className="gd-level-beaten">
-                {beaten && (
-                  <button className="gd-beaten" onClick={() => setEntering("date")} title="Change the date">
-                    {level.beatenDate ? `Completed ${formatRoughDate(level.beatenDate)}` : "Add completion date"}
-                  </button>
-                )}
-                {beaten && known && <GdEnjoyment key={page} summary={level} onChange={reload} />}
-                {known && <GdThoughts key={`thoughts-${page}`} summary={level} onChange={reload} />}
-              </div>
-            )}
+            {kit && <GdKit key={level.level.levelId} levelId={level.level.levelId} kit={kit} version={reloads} onChange={reload} />}
           </>
         )}
-        <div className="gd-actions">
-          {level && <button className="gd-tool" onClick={() => setEntering("video")}>Add video</button>}
-          {level && <GdLevelMenu switches={switches} items={actions} dot={newCopies} />}
-        </div>
         {fromGame && overview && !(level && isBeaten(level)) && (
           <div className="gd-level-facts">
             {!level && (
@@ -598,16 +596,6 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
       {level && entering === "thumbnail" && !!clips?.length && (
         <ThumbnailDialog key={`thumbnail-${page}`} clips={clips} levelName={level.level.name} onClose={() => setEntering(null)} />
       )}
-      {level && entering === "youtube" && (
-        <GdYoutubeDialog
-          summary={level}
-          onClose={() => setEntering(null)}
-          onDone={() => {
-            setEntering(null);
-            reload();
-          }}
-        />
-      )}
       {level && entering === "date" && (
         <GdBeatenDate
           level={level}
@@ -656,6 +644,21 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             count={g.all.length}
             open={opened.has(sectionKey(g))}
             onToggle={toggles ? () => toggleOpened(sectionKey(g)) : undefined}
+            bar={
+              g.title === PROGRESS && best !== null ? (
+                // Unbeaten, the number is already at the top of the page.
+                <GdProgressBar percent={best} labelled={beaten} />
+              ) : g.title === OPENED && parts.length > 0 ? (
+                <GdCoverageBar
+                  parts={parts}
+                  onOpen={(clip) => {
+                    // The player's previous/next then walk the bar.
+                    onOrder([...new Set(parts.map((p) => p.clips[0]))]);
+                    onOpenClip(clip);
+                  }}
+                />
+              ) : undefined
+            }
           >
             {shownIn(g).map((item) => {
               const extra = toggles && !g.best.includes(item);
@@ -674,29 +677,21 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           </GdSection>
         );
       })}
-      {!!plays?.fails.length && (
-        <section className="gd-group">
-          <h2>Worst fails</h2>
-          <ul className="gd-fails">
-            {plays.fails.map((f) => (
-              <li key={f.percent}>
-                {f.percent}%{f.count > 1 && <span className="muted"> {"\u00d7"}{f.count}</span>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {/* A beaten level is covered from end to end already. */}
-      {parts.length > 0 && !(level && isBeaten(level)) && (
-        <GdCoverageBar
-          parts={parts}
-          onOpen={(clip) => {
-            // The player's previous/next then walk the bar.
-            onOrder([...new Set(parts.map((p) => p.clips[0]))]);
-            onOpenClip(clip);
-          }}
+      </div>
+      {level && (
+        <GdLevelSide
+          key={level.level.levelId}
+          summary={level}
+          known={known}
+          beaten={beaten}
+          onChange={reload}
+          onAddVideo={() => setEntering("video")}
+          onDate={() => setEntering("date")}
+          menu={<GdLevelMenu switches={switches} items={actions} dot={newCopies} />}
         />
       )}
+      </div>
+      </div>
       <SelectionTools
         tools={selectionTools}
         onClipChange={changeClip}
@@ -716,27 +711,6 @@ const LATEST_COMPLETIONS = 3;
 async function allGdClips(): Promise<Clip[]> {
   const all = await listClips({ sort: "date", ascending: false, search: "" }, null, true);
   return all.filter((c) => c.run !== null || c.game === "Geometry Dash");
-}
-
-function BestBar({ percent }: { percent: number | null }) {
-  if (percent === null) return null;
-  if (percent === 100) {
-    return (
-      <span className="gd-best gd-complete">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-        Complete
-        <span className="gd-best-label">100%</span>
-      </span>
-    );
-  }
-  return (
-    <span className="gd-best" title={`Best: ${percent}%`}>
-      <span className="gd-best-track">
-        <span className="gd-best-fill" style={{ width: `${percent}%` }} />
-      </span>
-      <span className="gd-best-label">{percent}%</span>
-    </span>
-  );
 }
 
 /** A recorded run without a clip: nothing to play, so it looks quieter. */
