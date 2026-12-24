@@ -9,6 +9,7 @@ use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
+use crate::gd_plays::GdPlay;
 use crate::gd_stats::SaveLevel;
 use crate::library::{Clip, Library};
 
@@ -65,27 +66,30 @@ impl Kit {
 struct Stretch {
     from: i64,
     to: i64,
+    clipped: bool,
     at_ms: i64,
 }
 
 /// The covered stretches of a level, as `[from, to]`, and the run chosen for
 /// each, as "33-97%". The same choice as the app's progress bar (`cover` in
 /// src/gdCoverage.ts): as few runs as possible, the one that gets furthest
-/// each time, the newest of equals. Change both together.
-pub fn bar(clips: &[Clip]) -> (Vec<[i64; 2]>, Vec<String>) {
-    let runs: Vec<Stretch> = clips
+/// each time, of equals one with a clip and then the newest. `plays` are the
+/// recorded runs without a clip. Change both together.
+pub fn bar(clips: &[Clip], plays: &[GdPlay]) -> (Vec<[i64; 2]>, Vec<String>) {
+    let mut runs: Vec<Stretch> = clips
         .iter()
         .filter_map(|clip| {
             let run = clip.run.as_ref()?;
             let to = if run.result.as_deref() == Some("completed") { 100 } else { run.end_percent? };
             let from = run.start_percent.or(if run.start_pos { None } else { Some(0) })?;
-            (!run.noclip && !run.practice && to > from).then_some(Stretch { from, to, at_ms: clip.created_at_ms })
+            (!run.noclip && !run.practice && to > from).then_some(Stretch { from, to, clipped: true, at_ms: clip.created_at_ms })
         })
         .collect();
+    runs.extend(plays.iter().map(|p| Stretch { from: p.from, to: p.to, clipped: false, at_ms: p.at_ms }));
     let (mut parts, mut names) = (Vec::new(), Vec::new());
     let mut at = 0;
     while at < 100 {
-        let best = runs.iter().filter(|r| r.from <= at && r.to > at).max_by_key(|r| (r.to, r.at_ms));
+        let best = runs.iter().filter(|r| r.from <= at && r.to > at).max_by_key(|r| (r.to, r.clipped, r.at_ms));
         at = match best {
             Some(run) => {
                 parts.push([at, run.to.min(100)]);
@@ -152,6 +156,9 @@ impl Library {
             let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
             rows.filter_map(|row| row.ok().and_then(|(id, j)| Some((id, serde_json::from_str(&j).ok()?)))).collect()
         };
+        let ids: Vec<i64> =
+            overview.levels.iter().chain(&overview.others).chain(&overview.todo).map(|l| l.level.level_id).collect();
+        let plays = self.gd_plays_of(&ids, save)?;
         let mut levels: BTreeMap<i64, LevelInfo> = BTreeMap::new();
         for summary in overview.levels.iter().chain(&overview.others).chain(&overview.todo) {
             let id = summary.level.level_id;
@@ -159,7 +166,8 @@ impl Library {
             if id <= 0 || levels.contains_key(&id) {
                 continue;
             }
-            let (parts, runs) = if summary.clips > 0 { bar(&self.gd_level_clips(Some(id))?) } else { Default::default() };
+            let clips = if summary.clips > 0 { self.gd_level_clips(Some(id))? } else { Vec::new() };
+            let (parts, runs) = bar(&clips, plays.get(&id).map_or(&[][..], |p| &p.best));
             let beaten = summary.beaten();
             levels.insert(
                 id,
@@ -244,12 +252,20 @@ mod tests {
             clip(3, Some(80), 100, "completed"),
             clip(4, Some(10), 30, "died"),
         ];
-        let (parts, runs) = bar(&clips);
+        let (parts, runs) = bar(&clips, &[]);
         assert_eq!(parts, [[0, 86], [86, 100]]);
         assert_eq!(runs, ["0-86%", "80-100%"]);
         // A gap is left where nothing shows the level.
-        let (parts, _) = bar(&[clip(1, None, 20, "died"), clip(2, Some(50), 60, "died")]);
+        let (parts, _) = bar(&[clip(1, None, 20, "died"), clip(2, Some(50), 60, "died")], &[]);
         assert_eq!(parts, [[0, 20], [50, 60]]);
+    }
+
+    #[test]
+    fn the_bar_takes_runs_without_a_clip_but_prefers_a_clip_of_equal_reach() {
+        let play = |from, to| GdPlay { from, to, start_pos: from > 0, at_ms: 99 };
+        let (parts, runs) = bar(&[clip(1, None, 40, "died")], &[play(0, 40), play(30, 70)]);
+        assert_eq!(parts, [[0, 40], [40, 70]]);
+        assert_eq!(runs, ["0-40%", "30-70%"]);
     }
 
     #[test]

@@ -64,7 +64,8 @@ impl Library {
         if level.level_id <= 0 || win.best_before >= 100 {
             return Ok(());
         }
-        let overview = self.gd_overview()?;
+        // Not counting recorded runs: this very completion may already be one.
+        let overview = self.gd_overview_clips()?;
         let known = overview.levels.iter().chain(&overview.others).find(|l| l.level.level_id == level.level_id);
         let earlier: bool = self.conn().query_row(
             "SELECT EXISTS(SELECT 1 FROM gd_runs r JOIN clips c ON c.id = r.clip_id

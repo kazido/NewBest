@@ -865,6 +865,13 @@ pub async fn gd_level_clips(state: State<'_, AppState>, level_id: Option<i64>) -
     blocking(move || library.gd_level_clips(level_id)).await
 }
 
+/// What a level's recorded runs add to its clips.
+#[tauri::command]
+pub async fn gd_level_plays(state: State<'_, AppState>, level_id: i64) -> CommandResult<clipdeck_core::gd_plays::GdPlays> {
+    let library = state.library.clone();
+    blocking(move || library.gd_level_plays(level_id, &gd_save_levels())).await
+}
+
 /// The player card's details from the game, once the mod has written them.
 #[tauri::command]
 pub async fn gd_profile(state: State<'_, AppState>) -> CommandResult<Option<Profile>> {

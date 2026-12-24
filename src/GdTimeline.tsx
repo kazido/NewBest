@@ -75,7 +75,7 @@ export function GdTimeline({ steps, onOpen }: { steps: ProgressStep[]; onOpen: (
               return (
                 <button
                   key={i}
-                  className={percent === 100 ? "gd-dot done" : "gd-dot"}
+                  className={["gd-dot", percent === 100 && "done", !clip && "quiet"].filter(Boolean).join(" ")}
                   style={{ left: xs[i], top: y(percent) }}
                   onClick={() => clip && onOpen(clip)}
                   title={`${percent}% · ${when}`}

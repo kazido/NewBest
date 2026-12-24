@@ -4,6 +4,7 @@ import {
   fileUrl,
   gdFaces,
   gdLevelClips,
+  gdLevelPlays,
   gdOverview,
   gdSetChallenge,
   gdSetFavorite,
@@ -16,6 +17,8 @@ import {
   type Clip,
   type GdLevel,
   type GdOverview,
+  type GdPlay,
+  type GdPlays,
   type GdLevelSummary,
   gdTodoAdd,
   gdTodoChoices,
@@ -81,6 +84,8 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const stage = useWinStage();
   const overview = useMemo(() => loaded && holdWins(loaded, held), [loaded, held]);
   const [clips, setClips] = useState<Clip[] | null>(null);
+  // The level page's recorded runs without a clip.
+  const [plays, setPlays] = useState<GdPlays | null>(null);
   // The clips the front page's banner picks from, newest first. Kept while a
   // level page is open, so the banner is already there on the way back.
   const [newest, setNewest] = useState<Clip[] | null>(null);
@@ -157,14 +162,19 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const levelId = front ? undefined : page === "none" ? null : page;
     const load = async () => {
       const o = await gdOverview();
-      if (levelId !== undefined) return { o, c: await gdLevelClips(levelId), all: null };
-      return { o, c: null, all: await allGdClips() };
+      if (typeof levelId === "number") {
+        const [c, p] = await Promise.all([gdLevelClips(levelId), gdLevelPlays(levelId)]);
+        return { o, c, p, all: null };
+      }
+      if (levelId !== undefined) return { o, c: await gdLevelClips(levelId), p: null, all: null };
+      return { o, c: null, p: null, all: await allGdClips() };
     };
     load()
-      .then(({ o, c, all }) => {
+      .then(({ o, c, p, all }) => {
         if (!current) return;
         setOverview(o);
         setClips(c);
+        setPlays(p);
         if (typeof levelId === "number") {
           // Only what is ready now: the colour never changes on an open page.
           const color = knownLevelColor(levelId);
@@ -189,14 +199,14 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   // A copy to check is pointed out on the settings, where copies are linked.
   const newCopies = !!stats.stats && stats.stats.suggestions.length > 0;
   const onTodo = !!level && !!overview?.todo.some((l) => l.level.levelId === level.level.levelId);
-  const parts = useMemo(() => (typeof page === "number" ? coveredParts(clips ?? []) : []), [clips, page]);
-  const groups = useMemo(() => groupRuns(clips ?? []), [clips]);
+  const parts = useMemo(() => (typeof page === "number" ? coveredParts(clips ?? [], plays?.best) : []), [clips, plays, page]);
+  const groups = useMemo(() => groupRuns(clips ?? [], plays), [clips, plays]);
 
   useLevelAccent(accent && accent.page === page ? accent.color : null);
   const beatenDate = level?.beatenDate ?? null;
   const timeline = useMemo(
-    () => (typeof page === "number" ? progressTimeline(clips ?? [], beatenDate) : []),
-    [clips, page, beatenDate],
+    () => (typeof page === "number" ? progressTimeline(clips ?? [], beatenDate, plays?.newBests) : []),
+    [clips, plays, page, beatenDate],
   );
 
   const sectionKey = (g: RunGroup) => `${page}:${g.title}`;
@@ -204,7 +214,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const historyKey = `${page}:history chart`;
   const historyOpen = opened.has(historyKey);
   const shownIn = (g: RunGroup) => (opened.has(sectionKey(g)) ? g.all : g.best);
-  const shownClips = useMemo(() => (front ? [] : groups.flatMap(shownIn)), [groups, front, opened]);
+  const shownClips = useMemo(() => (front ? [] : groups.flatMap(shownIn).flatMap((i) => i.clip ?? [])), [groups, front, opened]);
   useEffect(() => {
     onOrder(shownClips);
   }, [shownClips, onOrder]);
@@ -576,19 +586,35 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             open={opened.has(sectionKey(g))}
             onToggle={toggles ? () => toggleOpened(sectionKey(g)) : undefined}
           >
-            {shownIn(g).map((c) => (
-              <RunCard
-                key={c.id}
-                clip={c}
-                extra={toggles && !g.best.includes(c)}
-                onOpen={onOpenClip}
-                onChange={changeClip}
-                selection={selectionTools.selection}
-              />
-            ))}
+            {shownIn(g).map((item) => {
+              const extra = toggles && !g.best.includes(item);
+              if (!item.clip) return <PlayCard key={`${item.play.atMs}-${item.play.to}`} play={item.play} extra={extra} />;
+              return (
+                <RunCard
+                  key={item.clip.id}
+                  clip={item.clip}
+                  extra={extra}
+                  onOpen={onOpenClip}
+                  onChange={changeClip}
+                  selection={selectionTools.selection}
+                />
+              );
+            })}
           </GdSection>
         );
       })}
+      {!!plays?.fails.length && (
+        <section className="gd-group">
+          <h2>Worst fails</h2>
+          <ul className="gd-fails">
+            {plays.fails.map((f) => (
+              <li key={f.percent}>
+                {f.percent}%{f.count > 1 && <span className="muted"> {"\u00d7"}{f.count}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {/* A beaten level is covered from end to end already. */}
       {parts.length > 0 && !(level && isBeaten(level)) && (
         <GdCoverageBar
@@ -639,6 +665,23 @@ function BestBar({ percent }: { percent: number | null }) {
       </span>
       <span className="gd-best-label">{percent}%</span>
     </span>
+  );
+}
+
+/** A recorded run without a clip: nothing to play, so it looks quieter. */
+function PlayCard({ play, extra }: { play: GdPlay; extra: boolean }) {
+  const label = play.from === 0 && !play.startPos ? `${play.to}%` : `${play.from}-${play.to}%`;
+  return (
+    <div className="gd-run quiet" data-extra={extra || undefined}>
+      <span className="gd-thumb">
+        <span className="gd-quiet-percent">{label}</span>
+      </span>
+      <span className="gd-run-body">
+        <span className="gd-run-meta">
+          <span className="muted small">No clip {"\u00b7"} {formatDate(play.atMs)}</span>
+        </span>
+      </span>
+    </div>
   );
 }
 

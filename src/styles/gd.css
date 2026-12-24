@@ -171,6 +171,8 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 .gd-cover-track button, .gd-cover-track button:hover:not(:disabled) { background: var(--page-accent); }
 .gd-cover-track button[data-alt] { background: color-mix(in srgb, var(--page-accent), #000 28%); }
 .gd-cover-track button:hover:not(:disabled) { background: color-mix(in srgb, var(--page-accent), #fff 45%); }
+/* Reached only by runs without a clip. */
+.gd-cover-track [data-unclipped] { background: color-mix(in srgb, var(--page-accent) 45%, #262626); }
 .gd-cover-track > :focus-visible { outline: 3px solid var(--accent-bright); outline-offset: -3px; }
 /* With the game installed, its own groove is laid over the fill. The picture is
    drawn at half size: the pill is 21px of its 32, the opening 10px. */
@@ -208,6 +210,8 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 .gd-dot:hover::before, .gd-dot:focus-visible::before { scale: 1.5; }
 .gd-dot span { position: absolute; left: 50%; bottom: 100%; translate: -50% 4px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; }
 .gd-dot.done span { color: var(--good); }
+.gd-dot.quiet { cursor: default; }
+.gd-dot.quiet::before, .gd-dot.quiet:hover::before { background: var(--bg); border: 2px solid var(--page-accent); scale: 1; }
 
 .gd-clips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 14px; }
 .gd-run { display: flex; flex-direction: column; cursor: pointer; border-radius: var(--radius-lg); }
@@ -224,6 +228,12 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 .gd-player-run { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .gd-player-run .gd-challenge { margin-left: auto; }
 .gd-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* A recorded run without a clip: there, but quieter, and nothing to press. */
+.gd-run.quiet { cursor: default; }
+.gd-run.quiet .gd-thumb, .gd-run.quiet:hover .gd-thumb { display: grid; place-items: center; background: transparent; border: 1px dashed var(--border); }
+.gd-quiet-percent { font-size: 22px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.gd-fails { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.gd-fails li { padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .gd-duration { position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; font-size: 12px; border-radius: var(--radius); background: rgb(0 0 0 / 0.7); color: #fff; font-variant-numeric: tabular-nums; }
 .gd-run-body { display: grid; gap: 3px; padding: 8px 2px 0; min-width: 0; }
 .gd-run-label { font-family: var(--font-heading); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
