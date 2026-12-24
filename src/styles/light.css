@@ -1,0 +1,33 @@
+/* Pale themes (Mint and Rose): what themes.css can't say with its colors alone. */
+:root:is([data-theme="mint"], [data-theme="rose"]) {
+  --tip: var(--pop); --ink: 0 0 0;
+}
+
+/* What sits on a picture or on video stays dark, with light text. */
+:root:is([data-theme="mint"], [data-theme="rose"]) :is(.gd-row-box, .gd-side section.gd-card-box.resume, .win, .star, .select-box, .gd-percent, .gd-duration, .mock-video, .ve-clip, .gd-hero-name) {
+  color-scheme: dark;
+  --bg: #16191f; --panel: #20242c; --border: #454c5a; --text: #fff; --muted: #d5d9e2;
+  --accent: #fff; --accent-rgb: 255 255 255; --accent-bright: #fff; --accent-text: #fff; --on-accent: #111;
+  --good: #4fd18b; --bad: #ff8a80; --warning: #e0b341; --star: #ffc857; --media-gold: #ffc857; --practice: #00e5ff;
+  --page-accent: var(--level-accent, #4fd18b);
+}
+/* The level rows keep a shade of their theme. */
+:root[data-theme="mint"] :is(.gd-row-box, .win) { --panel-2: #24443a; --bg: #172b25; --panel: #1e3830; }
+:root[data-theme="rose"] :is(.gd-row-box, .win) { --panel-2: #4d2735; --bg: #321a24; --panel: #40212e; }
+:root:is([data-theme="mint"], [data-theme="rose"]) :is(.gd-row-box, .gd-side section.gd-card-box.resume, .win, .ve-clip, .gd-hero-name) { color: var(--text); }
+
+/* A level's color is picked to glow on dark, so it is deepened for text and lines. */
+:root:is([data-theme="mint"], [data-theme="rose"])[data-level-accent] .gd {
+  --page-accent: oklch(from var(--level-accent) min(l, 0.45) c h);
+  --on-accent: #fff;
+}
+/* The progress bar's track is dark, as in the game. */
+:root:is([data-theme="mint"], [data-theme="rose"]) .gd-cover { --page-accent: var(--level-accent, #4fd18b); }
+
+/* Clip tags' colors are light too. */
+:root:is([data-theme="mint"], [data-theme="rose"]) [style*="--tag:"] { --tag-shown: color-mix(in oklab, var(--tag) 40%, var(--text)); }
+/* Theme names in their own colors are too light to read here. */
+:root:is([data-theme="mint"], [data-theme="rose"]) :is(.select-list button, .select-label) { --tint-shown: color-mix(in oklab, var(--tint) 30%, var(--text)); }
+:root:is([data-theme="mint"], [data-theme="rose"]) .gd-days button.beaten { color: #fff; }
+:root:is([data-theme="mint"], [data-theme="rose"]) .gd-steps .line { stroke: #14589a; }
+:root:is([data-theme="mint"], [data-theme="rose"]) .gd-steps .area { fill: #14589a; }

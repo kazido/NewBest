@@ -13,5 +13,6 @@ export const tagColor = (name: string): string | undefined => COLORS[name];
 /** CSS for a tag label in its color. */
 export function tagStyle(name: string): React.CSSProperties | undefined {
   const color = tagColor(name);
-  return color ? { borderColor: color, background: `${color}26`, color } : undefined;
+  // --tag lets a pale theme deepen the text (light.css).
+  return color ? ({ "--tag": color, borderColor: color, background: `${color}26`, color: "var(--tag-shown, var(--tag))" } as React.CSSProperties) : undefined;
 }

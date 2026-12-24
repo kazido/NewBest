@@ -34,7 +34,7 @@ h2[data-hint] { display: inline-flex; align-items: center; gap: 8px; }
   content: attr(data-hint);
   position: absolute; left: 0; top: calc(100% + 6px); z-index: 20;
   width: max-content; max-width: 340px; padding: 8px 10px;
-  background: #0a0b0e; color: var(--text); border: 1px solid var(--pop-border); border-radius: var(--radius);
+  background: var(--tip, #0a0b0e); color: var(--text); border: 1px solid var(--pop-border); border-radius: var(--radius);
   font-size: 12px; font-weight: 400; line-height: 1.45; white-space: normal; text-align: left;
   pointer-events: none; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
   animation: hint-in 0.12s ease-out 0.35s both;

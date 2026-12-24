@@ -4,28 +4,28 @@
   --practice: #00e5ff;
   --danger-text: #ff8a80;
   --media-gold: #ffc857;
-  --bg: #080d20;
-  --panel: #0e1530;
-  --panel-2: #1a2347;
-  --border: #2a3663;
-  --text: #f1f4ff;
-  --muted: #97a3cc;
-  --accent: #dbe3ff;
+  --bg: #101319;
+  --panel: #171b23;
+  --panel-2: #21262f;
+  --border: #2e3440;
+  --text: #e9ebf0;
+  --muted: #9ba3b2;
+  --accent: #d6dbe6;
   --good: #4fd18b;
   --bad: #ff6b6b;
-  --accent-rgb: 219 227 255;
+  --accent-rgb: 214 219 230;
   --accent-bright: #ffffff;
-  --accent-text: #dbe3ff;
-  --on-accent: #0b1330;
-  --keep: #2c9d62; --keep-hover: #36b574; --on-keep: #fff;
+  --accent-text: #d6dbe6;
+  --on-accent: #12161d;
+  --keep: #23804d; --keep-hover: #2a9159; --on-keep: #fff;
   --danger: #c42b1c; --danger-hover: #d6402f; --on-danger: #fff;
-  --pop: #0b1129;
-  --pop-border: #3a487c;
-  --folder-a: #22305f;
-  --folder-b: #0e1530;
-  --folder-border: rgb(219 227 255 / 0.3);
-  --scroll: #2a3663;
-  --scroll-hover: #4c5c97;
+  --pop: #141820;
+  --pop-border: #3b4250;
+  --folder-a: #2a303c;
+  --folder-b: #101319;
+  --folder-border: rgb(214 219 230 / 0.3);
+  --scroll: #333a47;
+  --scroll-hover: #4f586a;
   --radius: 6px;
   --radius-lg: 8px;
   color-scheme: dark;
@@ -35,7 +35,7 @@
   font-size: 14px;
 }
 
-/* ===== Themes. Midnight is the default and lives in :root above. ===== */
+/* ===== Themes. Slate is the default and lives in :root above. ===== */
 
 /* Black: sharp corners and bright borders. */
 :root[data-theme="black"] {
@@ -74,9 +74,37 @@
 /* ===== More dark themes ===== */
 :root[data-theme="nord"] {
   --bg: #2b303b; --panel: #353b49; --panel-2: #3e4556; --border: #4a5266;
-  --text: #eceff4; --muted: #9aa5b8; --good: #a3be8c; --bad: #bf616a;
+  --text: #eceff4; --muted: #b4bdcd; --good: #a3be8c; --bad: #ffb0b4; --danger-text: #ffaca4;
   --accent: #88c0d0; --accent-rgb: 136 192 208; --accent-bright: #88c0d0; --accent-text: #a5d3e0; --on-accent: #1f2530;
   --pop: #2a2f3a; --pop-border: #4a5266;
   --folder-a: #434c5e; --folder-b: #2b303b; --folder-border: rgb(136 192 208 / 0.4);
   --scroll: #465068; --scroll-hover: #5f6c88;
+  --radius: 10px; --radius-lg: 12px;
+}
+
+/* ===== Pale themes. light.css keeps what sits on pictures and video dark. ===== */
+:root:is([data-theme="mint"], [data-theme="rose"]) {
+  color-scheme: light;
+  --radius: 14px; --radius-lg: 18px;
+  --accent-bright: #000; --on-accent: #fff;
+  --good: #0f6236; --bad: #98201a; --danger-text: #98201a; --warning: #6d4a00;
+  --star: #7a5300; --media-gold: #7a5300; --practice: #00606e;
+}
+:root[data-theme="mint"] {
+  --bg: #d5e8df; --panel: #e6f2ed; --panel-2: #c6ded3; --border: #a3c4b6;
+  --text: #132b24; --muted: #3f5a52;
+  --accent: #17604a; --accent-rgb: 23 96 74; --accent-text: #17604a;
+  --pop: #eef7f3; --pop-border: #8fb5a5;
+  --folder-a: #bcd8cc; --folder-b: #d5e8df; --folder-border: rgb(23 96 74 / 0.3);
+  --scroll: #a3c4b6; --scroll-hover: #7fa596;
+  --logo: #0f7a50;
+}
+:root[data-theme="rose"] {
+  --bg: #f0dbe1; --panel: #f8eaee; --panel-2: #e8ccd5; --border: #d3a9b7;
+  --text: #331620; --muted: #6b434f;
+  --accent: #96284f; --accent-rgb: 150 40 79; --accent-text: #96284f;
+  --pop: #fbf0f3; --pop-border: #c493a4;
+  --folder-a: #e2c0cb; --folder-b: #f0dbe1; --folder-border: rgb(150 40 79 / 0.3);
+  --scroll: #d3a9b7; --scroll-hover: #b8899a;
+  --logo: #0f7a50;
 }

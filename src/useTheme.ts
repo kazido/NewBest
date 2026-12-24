@@ -7,7 +7,7 @@ export type ThemeName = string;
 
 /** Themes that were taken out, and the closest one that stayed. */
 const REPLACED: Record<string, ThemeName> = {
-  dash: "midnight", dracula: "midnight", storm: "black", ...premium?.replaced,
+  midnight: "slate", dash: "slate", dracula: "slate", storm: "black", ...premium?.replaced,
 };
 
 export const THEME_GROUPS = ["Basic", "Premium"] as const;
@@ -16,14 +16,16 @@ export interface ThemeEntry {
   key: ThemeName;
   label: string;
   group: (typeof THEME_GROUPS)[number];
-  /** Colors the theme's name in the lists. It is shown on every theme's menu, so keep it light. */
+  /** Colors the theme's name in the lists. Keep it light; pale themes darken it. */
   tint: string;
 }
 
 export const THEMES: ThemeEntry[] = [
-  { key: "midnight", label: "Midnight", group: "Basic", tint: "#dbe3ff" },
+  { key: "slate", label: "Slate", group: "Basic", tint: "#d6dbe6" },
   { key: "black", label: "Black", group: "Basic", tint: "#ffffff" },
   { key: "nord", label: "Nord", group: "Basic", tint: "#a5d3e0" },
+  { key: "mint", label: "Mint", group: "Basic", tint: "#a8ecd0" },
+  { key: "rose", label: "Rose", group: "Basic", tint: "#ffbfd2" },
   ...(premium?.themes ?? []),
 ];
 
@@ -36,9 +38,9 @@ export function storedTheme(): ThemeName {
   try {
     const saved = localStorage.getItem("theme") ?? "";
     const v = REPLACED[saved] ?? saved;
-    return THEMES.some((t) => t.key === v) ? (v as ThemeName) : "midnight";
+    return THEMES.some((t) => t.key === v) ? (v as ThemeName) : "slate";
   } catch {
-    return "midnight";
+    return "slate";
   }
 }
 
