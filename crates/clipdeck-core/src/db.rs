@@ -306,6 +306,14 @@ const MIGRATIONS: &[&str] = &[
     // mod never logged are `kept`, and a cleaned level stays listed.
     "ALTER TABLE gd_plays ADD COLUMN kept INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE gd_levels ADD COLUMN cleaned INTEGER NOT NULL DEFAULT 0;",
+    // 36: what linking copies by name has already compared (see
+    // gd_name_links.rs): copies by their key, and levels by ID (`level` 1).
+    "CREATE TABLE gd_name_checks (
+        level INTEGER NOT NULL,
+        id    INTEGER NOT NULL,
+        name  TEXT NOT NULL,
+        PRIMARY KEY (level, id, name)
+    ) WITHOUT ROWID;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

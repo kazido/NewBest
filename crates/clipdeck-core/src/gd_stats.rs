@@ -32,17 +32,20 @@ pub struct SaveLevel {
     /// The game's own count of deaths from 0, as (percent, deaths). It has
     /// no dates, and starts where the game began keeping it.
     pub deaths: Vec<(i64, i64)>,
+    /// The game's length class and song, where the save has them.
+    pub length: Option<i64>,
+    pub song: Option<i64>,
 }
 
 /// What a copy is told apart by: its ID, or its name for a local one.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-enum Key {
+pub(crate) enum Key {
     Online(i64),
     Local(String),
 }
 
 impl Key {
-    fn of(id: i64, name: &str) -> Key {
+    pub(crate) fn of(id: i64, name: &str) -> Key {
         if id > 0 {
             Key::Online(id)
         } else {
@@ -134,17 +137,17 @@ struct PlayedLine {
 }
 
 /// Everything known about levels and which count as copies of which.
-struct Copies {
+pub(crate) struct Copies {
     /// Each level with the one the game says it copies (0 for none).
-    known: BTreeMap<Key, (GdCopy, i64)>,
+    pub(crate) known: BTreeMap<Key, (GdCopy, i64)>,
     /// Copies linked, or unlinked, by hand.
-    links: HashMap<Key, i64>,
+    pub(crate) links: HashMap<Key, i64>,
     /// The levels the game names as copies of each online level.
     by_original: HashMap<i64, Vec<Key>>,
 }
 
 impl Copies {
-    fn load(tx: &rusqlite::Transaction, save: &[SaveLevel]) -> Result<Copies> {
+    pub(crate) fn load(tx: &rusqlite::Transaction, save: &[SaveLevel]) -> Result<Copies> {
         // Everything known about each level, from the save and the mod together.
         let mut known: BTreeMap<Key, (GdCopy, i64)> = BTreeMap::new();
         // The same online level can be in several of the save's lists, which
