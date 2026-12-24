@@ -1,106 +1,87 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { GdLevelSummary } from "./api";
-import { Difficulty, type Faces } from "./GdDifficulty";
-
-/** Pointer travel before a press on a row becomes a drag. */
-const SLOP = 5;
+import { glide, sortDrag } from "./gdCardDrag";
+import { Grip } from "./GdSidePanels";
 
 /** The wishlist: levels you hope to beat. Drag a row (or Alt and the arrow keys) to reorder. */
 export function GdTodoList({
   levels,
-  faces,
   onOpen,
   onAdd,
   onRemove,
   onOrder,
 }: {
   levels: GdLevelSummary[];
-  faces: Faces | null;
   onOpen: (levelId: number) => void;
   onAdd: () => void;
   onRemove: (levelId: number) => void;
   onOrder: (levelIds: number[]) => void;
 }) {
-  const [drag, setDrag] = useState<{ id: number; from: number; by: number } | null>(null);
   // Letting go of a dragged row must not also open it.
   const dragged = useRef(false);
+  const box = useRef<HTMLDivElement>(null);
   const ids = levels.map((l) => l.level.levelId);
+  // The order under the pointer while a ticket is dragged; saved once, on drop.
+  const [held, setHeld] = useState<number[] | null>(null);
+  const holding = useRef<number[] | null>(null);
+  const shown = held ? held.flatMap((id) => levels.find((l) => l.level.levelId === id) ?? []) : levels;
 
-  const move = (id: number, to: number) => {
-    const next = ids.filter((other) => other !== id);
+  const moved = (from: number[], id: number, to: number) => {
+    const next = from.filter((other) => other !== id);
     next.splice(Math.max(0, Math.min(to, next.length)), 0, id);
+    return next;
+  };
+  const save = (next: number[]) => {
     if (next.some((other, i) => other !== ids[i])) onOrder(next);
   };
-
-  const drop = (e: PointerEvent<HTMLElement>) => {
-    const mine = e.currentTarget.parentElement;
-    if (drag && dragged.current && mine?.parentElement) {
-      // It goes after every other row whose middle it has passed.
-      const middle = (el: Element) => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2;
-      const rows = [...mine.parentElement.querySelectorAll(":scope > .gd-todo-row")].filter((row) => row !== mine);
-      move(drag.id, rows.filter((row) => middle(row) < middle(mine)).length);
-    }
-    setDrag(null);
+  const hold = (id: number, to: number) => setHeld((holding.current = moved(holding.current ?? ids, id, to)));
+  const drop = () => {
+    // Saved first: the list takes the new order before the held one is let go.
+    if (holding.current) save(holding.current);
+    holding.current = null;
+    setHeld(null);
   };
 
   return (
     <>
-      {levels.map(({ level, bestPercent }, index) => (
-        <div
-          key={level.levelId}
-          className={drag?.id === level.levelId && dragged.current ? "gd-todo-row dragging" : "gd-todo-row"}
-          style={drag?.id === level.levelId ? { translate: `0 ${drag.by}px` } : undefined}
-        >
-          <button
-            className="gd-side-row"
-            onPointerDown={(e) => {
-              if (e.button !== 0) return;
-              dragged.current = false;
-              e.currentTarget.setPointerCapture(e.pointerId);
-              setDrag({ id: level.levelId, from: e.clientY, by: 0 });
-            }}
-            onPointerMove={(e) => {
-              if (!drag) return;
-              const by = e.clientY - drag.from;
-              if (Math.abs(by) > SLOP) dragged.current = true;
-              if (dragged.current) setDrag({ ...drag, by });
-            }}
-            onPointerUp={drop}
-            onPointerCancel={() => setDrag(null)}
-            onLostPointerCapture={() => setDrag(null)}
-            onClick={(e) => {
-              // A key press (detail 0) always opens.
-              if (e.detail === 0 || !dragged.current) onOpen(level.levelId);
-            }}
-            onKeyDown={(e) => {
-              const step = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
-              if (!e.altKey || !step) return;
-              e.preventDefault();
-              // Moving the row takes focus off it, so it is put back.
-              const row = e.currentTarget;
-              flushSync(() => move(level.levelId, index + step));
-              row.focus();
-            }}
-          >
-            <Difficulty name={level.difficulty} faces={faces} />
-            <span className="gd-side-text">
+      <div ref={box}>
+        {shown.map(({ level, bestPercent }, index) => (
+          <div key={level.levelId} className="gd-ticket" data-sort data-tilt>
+            <button
+              className="gd-ticket-open"
+              onPointerDown={(e) => {
+                dragged.current = false;
+                const row = e.currentTarget.parentElement!;
+                sortDrag(e, row, (to) => hold(level.levelId, to), () => (dragged.current = true), drop);
+              }}
+              onClick={(e) => {
+                // A key press (detail 0) always opens.
+                if (e.detail === 0 || !dragged.current) onOpen(level.levelId);
+              }}
+              onKeyDown={(e) => {
+                const step = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+                if (!e.altKey || !step) return;
+                e.preventDefault();
+                // Moving the row takes focus off it, so it is put back.
+                const row = e.currentTarget;
+                glide(box.current, () => flushSync(() => save(moved(ids, level.levelId, index + step))));
+                row.focus();
+              }}
+            >
+              <b>{index + 1}</b>
               <span className="gd-side-name">{level.name}</span>
-              {bestPercent !== null && (
-                <span className="gd-best-track">
-                  <span className="gd-best-fill" style={{ width: `${bestPercent}%` }} />
-                </span>
-              )}
-            </span>
-            {bestPercent !== null && <span className="gd-best-label">{bestPercent}%</span>}
-          </button>
-          <button className="gd-todo-remove" title="Remove" aria-label={`Remove ${level.name}`} onClick={() => onRemove(level.levelId)}>
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
-        </div>
-      ))}
+              {bestPercent !== null && <span className="gd-ticket-best">{bestPercent}%</span>}
+              <Grip />
+            </button>
+            <button className="gd-todo-remove" title="Remove" aria-label={`Remove ${level.name}`} onClick={() => onRemove(level.levelId)}>
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </div>
+        ))}
+      </div>
       <button className="gd-todo-add" onClick={onAdd}>
         + Add level
       </button>

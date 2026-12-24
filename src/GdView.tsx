@@ -402,13 +402,16 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         ) : (
           <GdColumns
             key={challenges ? "challenges" : "levels"}
+            version={reloads}
+            challenges={challenges}
+            allLevels={overview.levels}
+            attempts={attempts}
             className={[banner && "gd-home-body", switched && "gd-switched"].filter(Boolean).join(" ")}
             levels={levels}
             completions={completions}
             todo={
                 <GdTodoList
                   levels={todo}
-                  faces={faces}
                   onOpen={onOpenPage}
                   onAdd={() => setEntering("todo")}
                   onRemove={(id) => void changeTodo(gdTodoRemove(id))}

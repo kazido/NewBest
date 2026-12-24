@@ -1,19 +1,25 @@
-import type { ReactNode } from "react";
-import { fileUrl, type Clip, type GdLevelSummary } from "./api";
-import { formatRoughDate } from "./format";
-import { Difficulty, type Faces } from "./GdDifficulty";
+import { useEffect, useState, type ReactNode } from "react";
+import { errorMessage, gdHistory, type Clip, type GdLevelSummary, type GdMark, type GdRise } from "./api";
+import { useActivityCard } from "./GdActivity";
+import { bestsCard, closestCard, completionsCard, useResumeCard, type Completion } from "./GdCards";
+import type { Faces } from "./GdDifficulty";
+import { GdRoulette, roulettePools } from "./GdRoulette";
 import { GdSidePanels, type SidePanel } from "./GdSidePanels";
-
-const SHOWN = 3;
-
-const unbeaten = (l: GdLevelSummary) => l.working && l.completions === 0 && l.bestPercent !== null && l.bestPercent < 100;
-
+import { useNotice } from "./Notice";
 
 interface Props {
   className?: string;
+  /** Changes when the game has told something new. */
+  version: number;
+  /** Showing the challenges rather than the levels. */
+  challenges: boolean;
   levels: GdLevelSummary[];
+  /** Levels and challenges alike, for the calendar. */
+  allLevels: GdLevelSummary[];
+  /** Attempts by level ID. */
+  attempts: Record<number, number>;
   /** The levels beaten last, newest first, each with its completion video if any. */
-  completions: { summary: GdLevelSummary; clip?: Clip }[];
+  completions: Completion[];
   /** The wishlist, on the pages that have one. */
   todo?: ReactNode;
   faces: Faces | null;
@@ -24,62 +30,44 @@ interface Props {
   children: ReactNode;
 }
 
-/** The front page's two columns: the levels, and beside them what was beaten
- *  last and what is closest. Narrow windows put the second one underneath. */
-export function GdColumns({ className, levels, completions, todo, faces, onOpenLevel, onOpenClip, children }: Props) {
-  const closest = levels
-    .filter(unbeaten)
-    .sort((a, b) => (b.bestPercent ?? 0) - (a.bestPercent ?? 0))
-    .slice(0, SHOWN);
-  const panels: SidePanel[] = [];
-  if (closest.length > 0) {
-    panels.push({
-      id: "closest",
-      title: "Closest to beating 🏁",
-      rows: closest.map(({ level, bestPercent }) => (
-        <button key={level.levelId} className="gd-side-row" onClick={() => onOpenLevel(level.levelId)}>
-          <Difficulty name={level.difficulty} faces={faces} />
-          <span className="gd-side-text">
-            <span className="gd-side-name">{level.name}</span>
-            <span className="gd-best-track">
-              <span className="gd-best-fill" style={{ width: `${bestPercent}%` }} />
-            </span>
-          </span>
-          <span className="gd-best-label">{bestPercent}%</span>
-        </button>
-      )),
-    });
-  }
-  if (completions.length > 0) {
-    panels.push({
-      id: "completions",
-      title: "Latest completions 💯",
-      rows: completions.map(({ summary: { level, cover, beatenDate }, clip }) => {
-        const thumb = clip?.thumbPath ?? cover;
-        return (
-          <button
-            key={level.levelId}
-            className="gd-side-row"
-            onClick={() => (clip ? onOpenClip(clip, completions.flatMap((c) => c.clip ?? [])) : onOpenLevel(level.levelId))}
-          >
-            <span className="gd-side-thumb">{thumb && <img src={fileUrl(thumb)} alt="" loading="lazy" />}</span>
-            <span className="gd-side-text">
-              <span className="gd-side-name">{level.name}</span>
-              <span className="muted small">{formatRoughDate(beatenDate!)}</span>
-            </span>
-          </button>
-        );
-      }),
-    });
-  }
-  if (todo) panels.push({ id: "todo", title: "Wishlist ✨", rows: todo });
-  const side = panels.length > 0;
+type History = { marks: GdMark[]; rises: GdRise[] };
+
+// Kept so the cards are there at once on coming back.
+let remembered: History | null = null;
+
+/** The front page's two columns: the levels, and beside them the cards. Narrow
+ *  windows put the cards underneath. */
+export function GdColumns({ className, version, challenges, levels, allLevels, attempts, completions, todo, faces, onOpenLevel, onOpenClip, children }: Props) {
+  const [history, setHistory] = useState(remembered);
+  const notify = useNotice();
+  useEffect(() => {
+    let current = true;
+    gdHistory()
+      .then((found) => current && setHistory((remembered = found)))
+      .catch((e) => notify(errorMessage(e), "bad"));
+    return () => {
+      current = false;
+    };
+  }, [version, notify]);
+
+  const activity = useActivityCard(version, history?.marks, allLevels, onOpenLevel);
+  const resume = useResumeCard(levels, history?.marks, onOpenLevel);
+  const pools = challenges ? null : roulettePools(levels);
+  const panels = [
+    closestCard(levels, faces, onOpenLevel),
+    completionsCard(completions, attempts, onOpenLevel, onOpenClip),
+    todo ? { id: "todo" as const, body: todo } : null,
+    activity,
+    history && bestsCard(levels, history.rises, onOpenLevel),
+    pools && { id: "roulette" as const, body: <GdRoulette pools={pools} onOpen={onOpenLevel} /> },
+    resume,
+  ].filter((p): p is SidePanel => !!p);
 
   return (
     <div className={["gd-columns-box", className].filter(Boolean).join(" ")}>
-      <div className={side ? "gd-columns with-side" : "gd-columns"}>
+      <div className="gd-columns">
         {children}
-        {side && <GdSidePanels panels={panels} />}
+        <GdSidePanels panels={panels} />
       </div>
     </div>
   );

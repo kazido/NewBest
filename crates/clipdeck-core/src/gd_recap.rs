@@ -90,6 +90,9 @@ struct Run {
     clip_id: Option<i64>,
 }
 
+/// A played level (ID, and name where the ID is 0) to the listed level it counts for.
+pub(crate) type Owners = HashMap<(i64, String), (i64, bool)>;
+
 #[derive(Default)]
 struct Level {
     out: Option<GdRecapLevel>,
@@ -102,25 +105,7 @@ struct Level {
 impl Library {
     /// The sessions worth showing, the latest first. `save` is what GD's save holds.
     pub fn gd_sessions(&self, save: &[SaveLevel]) -> Result<Vec<GdSession>> {
-        let listed: Vec<(i64, String)> = {
-            let conn = self.conn();
-            let mut stmt = conn.prepare("SELECT level_id, level_name FROM gd_levels")?;
-            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
-            rows.collect::<rusqlite::Result<_>>()?
-        };
-        let ids: Vec<i64> = listed.iter().map(|l| l.0).collect();
-        // Each played level or copy, and the listed level it counts for. Its own
-        // page wins over one it is a copy for.
-        let mut owners: HashMap<(i64, String), (i64, bool)> = HashMap::new();
-        for (level_id, sources) in self.gd_sources(&ids, save)? {
-            for source in sources {
-                let owner = owners.entry((source.id, source.name)).or_insert((level_id, source.copy));
-                if owner.1 && !source.copy {
-                    *owner = (level_id, false);
-                }
-            }
-        }
-        let names: HashMap<i64, String> = listed.into_iter().collect();
+        let (owners, names) = self.gd_owners(save)?;
         let events = self.recap_events()?;
 
         let mut reached: HashMap<(i64, String), i64> = HashMap::new();
@@ -231,6 +216,29 @@ impl Library {
         }
         sessions.reverse();
         Ok(sessions)
+    }
+
+    /// Each played level or copy with the listed level it counts for (and whether
+    /// it is a copy there), and the listed levels' names.
+    pub(crate) fn gd_owners(&self, save: &[SaveLevel]) -> Result<(Owners, HashMap<i64, String>)> {
+        let listed: Vec<(i64, String)> = {
+            let conn = self.conn();
+            let mut stmt = conn.prepare("SELECT level_id, level_name FROM gd_levels")?;
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        let ids: Vec<i64> = listed.iter().map(|l| l.0).collect();
+        // Its own page wins over one it is a copy for.
+        let mut owners = Owners::new();
+        for (level_id, sources) in self.gd_sources(&ids, save)? {
+            for source in sources {
+                let owner = owners.entry((source.id, source.name)).or_insert((level_id, source.copy));
+                if owner.1 && !source.copy {
+                    *owner = (level_id, false);
+                }
+            }
+        }
+        Ok((owners, listed.into_iter().collect()))
     }
 
     /// The logged runs and playtime, oldest first.

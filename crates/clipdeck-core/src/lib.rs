@@ -14,6 +14,7 @@ pub mod gd_card;
 pub mod gd_cleanup;
 pub mod gd_curve;
 pub mod gd_deaths;
+pub mod gd_history;
 pub mod gd_faces;
 pub mod gd_outlines;
 pub mod gd_plays;

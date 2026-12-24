@@ -978,6 +978,13 @@ pub async fn gd_sessions(state: State<'_, AppState>) -> CommandResult<Vec<clipde
     blocking(move || library.gd_sessions(&gd_save_levels())).await
 }
 
+/// When each level was played and when its best rose, for the front page's cards.
+#[tauri::command]
+pub async fn gd_history(state: State<'_, AppState>) -> CommandResult<clipdeck_core::gd_history::GdHistory> {
+    let library = state.library.clone();
+    blocking(move || library.gd_history(&gd_save_levels())).await
+}
+
 /// The Death Tracker history on this PC, and what of it has been imported.
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]

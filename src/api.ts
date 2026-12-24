@@ -398,6 +398,24 @@ export interface GdSession {
 
 export const gdSessions = () => invoke<GdSession[]>("gd_sessions");
 
+/** A level played within one hour; `attempts` is 0 where only a clip or an imported record says so. */
+export interface GdMark {
+  atMs: number;
+  levelId: number | null;
+  /** Empty when only the playtime is known. */
+  name: string;
+  attempts: number;
+}
+/** A best from 0 that beat the one before it. */
+export interface GdRise {
+  levelId: number;
+  atMs: number;
+  percent: number;
+  /** False for the game's own best from before the runs were recorded. */
+  dated: boolean;
+}
+export const gdHistory = () => invoke<{ marks: GdMark[]; rises: GdRise[] }>("gd_history");
+
 /** Death Tracker history: how much is on this PC and how much was imported. */
 export interface GdTrackerCount {
   levels: number;

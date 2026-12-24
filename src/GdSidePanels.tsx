@@ -1,105 +1,187 @@
-import { useState, type PointerEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
+import { glide, moveIn, sortDrag } from "./gdCardDrag";
+import { useEscapeCloses } from "./useEscapeCloses";
+
+export const CARD_IDS = ["closest", "completions", "todo", "activity", "bests", "roulette", "resume"] as const;
+export type CardId = (typeof CARD_IDS)[number];
+
+export const CARD_TITLES: Record<CardId, string> = {
+  closest: "Closest to beating 🏁",
+  completions: "Latest completions 💯",
+  todo: "Wishlist ✨",
+  activity: "Activity 🟩",
+  bests: "Recent bests 📈",
+  roulette: "Roulette 🎲",
+  resume: "Pick back up 💤",
+};
 
 export interface SidePanel {
-  id: "closest" | "completions" | "todo";
-  title: string;
-  rows: ReactNode;
+  id: CardId;
+  /** Buttons beside the title. */
+  tools?: ReactNode;
+  body: ReactNode;
 }
 
-const KEY = "gdSideOrder";
-const IDS: SidePanel["id"][] = ["closest", "completions", "todo"];
+const ORDER = "gdSideOrder";
+const HIDDEN = "gdSideHidden";
+/** Between cards, as between the columns. */
+const GAP = 14;
 
-function storedOrder(): SidePanel["id"][] {
-  let saved: string[] = [];
+function stored(key: string): string {
   try {
-    // "gdSideFirst" is from when there were only two boxes.
-    saved = (localStorage.getItem(KEY) ?? localStorage.getItem("gdSideFirst") ?? "").split(",");
+    return localStorage.getItem(key) ?? "";
   } catch {
-    // The usual order.
+    return "";
   }
-  const known = saved.filter((id): id is SidePanel["id"] => (IDS as string[]).includes(id));
-  return [...known, ...IDS.filter((id) => !known.includes(id))];
 }
 
-/** The boxes beside the level list. Drag one by its title (or press the arrow
- *  keys on it) to choose their order, which is remembered. */
+function keep(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Not saved: the usual choice next time.
+  }
+}
+
+const known = (list: string) => list.split(",").filter((id): id is CardId => (CARD_IDS as readonly string[]).includes(id));
+
+function storedOrder(): CardId[] {
+  // "gdSideFirst" is from when there were only two cards.
+  const saved = known(stored(ORDER) || stored("gdSideFirst"));
+  const all = [...saved, ...CARD_IDS.filter((id) => !saved.includes(id))];
+  // The calendar starts across the top until it is moved.
+  return saved.includes("activity") ? all : ["activity", ...all.filter((id) => id !== "activity")];
+}
+
+/** The cards beside the level list. Drag one by its heading (or press the arrow
+ *  keys on its handle) to choose their order, and pick which are shown under
+ *  "Cards"; both are remembered. */
 export function GdSidePanels({ panels }: { panels: SidePanel[] }) {
   const [order, setOrder] = useState(storedOrder);
-  const [drag, setDrag] = useState<{ id: SidePanel["id"]; from: number; by: number } | null>(null);
+  const [hidden, setHidden] = useState(() => known(stored(HIDDEN)));
+  const [menu, setMenu] = useState(false);
+  const stack = useRef<HTMLDivElement>(null);
   const ordered = [...panels].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-  const movable = panels.length > 1;
+  const shown = ordered.filter((p) => !hidden.includes(p.id)).map((p) => p.id);
 
-  /** Move a box to a place among those shown; hidden ones keep their places. */
-  const move = (id: SidePanel["id"], to: number) => {
-    const shown: SidePanel["id"][] = ordered.map((p) => p.id).filter((other) => other !== id);
-    shown.splice(Math.max(0, Math.min(to, shown.length)), 0, id);
-    let i = 0;
-    const next = order.map((other) => (shown.includes(other) ? shown[i++] : other));
-    setOrder(next);
-    try {
-      localStorage.setItem(KEY, next.join(","));
-    } catch {
-      // Not saved: the usual order next time.
-    }
+  // Each card spans as many one-pixel rows as it is tall, plus the gap.
+  const present = panels.map((p) => p.id).join();
+  useLayoutEffect(() => {
+    const slots = [...(stack.current?.children ?? [])] as HTMLElement[];
+    const fit = (el: HTMLElement) => (el.style.gridRowEnd = `span ${el.offsetHeight ? el.offsetHeight + GAP : 1}`);
+    slots.forEach(fit);
+    const watch = new ResizeObserver((entries) => entries.forEach((e) => fit(e.target as HTMLElement)));
+    slots.forEach((el) => watch.observe(el));
+    return () => watch.disconnect();
+  }, [present]);
+
+  /** Move a card to a place among those shown; the others keep their places. */
+  const move = (id: CardId, to: number) => {
+    setOrder((current) => {
+      const next = moveIn(current, shown, id, to);
+      keep(ORDER, next.join(","));
+      return next;
+    });
   };
 
-  const drop = (e: PointerEvent<HTMLElement>) => {
-    const mine = e.currentTarget.closest("section");
-    if (drag && mine?.parentElement) {
-      // It goes after every other box whose middle its own has passed.
-      const middle = (el: Element) => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2;
-      const others = [...mine.parentElement.querySelectorAll(":scope > section")].filter((el) => el !== mine);
-      move(drag.id, others.filter((el) => middle(el) < middle(mine)).length);
-    }
-    setDrag(null);
+  const toggle = (id: CardId) => {
+    const next = hidden.includes(id) ? hidden.filter((other) => other !== id) : [...hidden, id];
+    setHidden(next);
+    keep(HIDDEN, next.join(","));
+  };
+
+  const press = (e: ReactPointerEvent<HTMLElement>, id: CardId) => {
+    // The heading's own buttons are not handles; the dotted one is.
+    if ((e.target as Element).closest("button:not(.gd-card-grip)")) return;
+    const slot = e.currentTarget.closest<HTMLElement>("[data-panel]");
+    if (slot) sortDrag(e, slot, (to) => move(id, to));
   };
 
   return (
     <aside className="gd-side">
-      {ordered.map((p, i) => (
-        <section
-          key={p.id}
-          data-panel={p.id}
-          className={drag?.id === p.id ? "dragging" : undefined}
-          style={drag?.id === p.id ? { translate: `0 ${drag.by}px` } : undefined}
-        >
-          <h2>
-            {movable ? (
-              <button
-                className="gd-side-handle"
-                title="Drag to reorder"
-                onPointerDown={(e) => {
-                  if (e.button !== 0) return;
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  setDrag({ id: p.id, from: e.clientY, by: 0 });
-                }}
-                onPointerMove={(e) => drag && setDrag({ ...drag, by: e.clientY - drag.from })}
-                onPointerUp={drop}
-                onPointerCancel={() => setDrag(null)}
-                onLostPointerCapture={() => setDrag(null)}
-                onKeyDown={(e) => {
-                  const step = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
-                  if (!step) return;
-                  e.preventDefault();
-                  // Moving the box takes focus off its title, so it is put back.
-                  const handle = e.currentTarget;
-                  flushSync(() => move(p.id, i + step));
-                  handle.focus();
-                }}
-              >
-                {p.title}
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
-                  <circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" />
-                </svg>
-              </button>
-            ) : (
-              p.title
-            )}
-          </h2>
-          {p.rows}
-        </section>
-      ))}
+      <CardsMenu open={menu} setOpen={setMenu} choices={ordered.map((p) => p.id)} hidden={hidden} onToggle={toggle} />
+      <div className="gd-stack" ref={stack}>
+        {ordered.map((p) => {
+          const off = hidden.includes(p.id);
+          return (
+            <div key={p.id} data-sort data-panel={p.id} className={off ? "gd-slot off" : "gd-slot"} inert={off}>
+              <div>
+                <section className={`gd-card-box ${p.id}`} data-tilt>
+                  <header onPointerDown={(e) => press(e, p.id)}>
+                    <h2>{CARD_TITLES[p.id]}</h2>
+                    {p.tools}
+                    <button
+                      className="gd-card-grip"
+                      title="Drag to reorder"
+                      aria-label={`Move ${CARD_TITLES[p.id]}`}
+                      onKeyDown={(e) => {
+                        const step = e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : 0;
+                        if (!step) return;
+                        e.preventDefault();
+                        // Moving the card takes focus off its handle, so it is put back.
+                        const handle = e.currentTarget;
+                        glide(stack.current, () => flushSync(() => move(p.id, shown.indexOf(p.id) + step)));
+                        handle.focus();
+                      }}
+                    >
+                      <Grip />
+                    </button>
+                  </header>
+                  {p.body}
+                </section>
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </aside>
+  );
+}
+
+export function Grip() {
+  return (
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+      <circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" />
+    </svg>
+  );
+}
+
+/** Which cards are shown. A card with nothing to show can't be ticked into view. */
+function CardsMenu({
+  open,
+  setOpen,
+  choices,
+  hidden,
+  onToggle,
+}: {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  choices: readonly CardId[];
+  hidden: CardId[];
+  onToggle: (id: CardId) => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useEscapeCloses(open, () => setOpen(false));
+  useLayoutEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    window.addEventListener("pointerdown", away);
+    return () => window.removeEventListener("pointerdown", away);
+  }, [open, setOpen]);
+  return (
+    <div className="gd-cards-tools" ref={box}>
+      <button className="gd-cards-button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        Cards
+      </button>
+      <div className={open ? "gd-cards-menu open" : "gd-cards-menu"}>
+        {choices.map((id) => (
+          <label key={id}>
+            {CARD_TITLES[id]}
+            <input type="checkbox" role="switch" checked={!hidden.includes(id)} onChange={() => onToggle(id)} />
+          </label>
+        ))}
+      </div>
+    </div>
   );
 }

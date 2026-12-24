@@ -2,37 +2,191 @@
 .gd-columns-box { container-type: inline-size; }
 .gd-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
 @container (min-width: 960px) {
-  .gd-columns.with-side { grid-template-columns: minmax(0, 1fr) clamp(270px, 28cqw, 340px); }
+  .gd-columns { grid-template-columns: minmax(0, 1fr) clamp(270px, 28cqw, 340px); }
 }
-.gd-side { display: grid; gap: 16px; }
-.gd-side section { display: grid; gap: 2px; padding: 14px 8px 8px; border: 1px solid var(--border); border-radius: var(--radius-lg); }
-.gd-side h2 { font-size: 15px; font-weight: 600; margin: 0 6px 8px; }
-/* A box's title doubles as its drag handle. */
-.gd-side-handle { display: flex; align-items: center; justify-content: space-between; width: 100%; margin: -4px 0; padding: 4px 0; font: inherit; cursor: grab; touch-action: none; }
-.gd-side-handle, .gd-side-handle:hover:not(:disabled) { background: transparent; border-color: transparent; }
-.gd-side-handle svg { color: var(--muted); opacity: 0.5; }
-.gd-side-handle:hover svg { opacity: 1; }
-.gd-side section.dragging { position: relative; z-index: 2; box-shadow: 0 10px 30px rgb(0 0 0 / 0.5); }
-.gd-side section.dragging .gd-side-handle { cursor: grabbing; }
+/* Room for two columns of cards: the list gives up about a third of its width.
+   Remove this block to go back to one column beside the list. */
+@container (min-width: 1100px) {
+  .gd-columns { grid-template-columns: minmax(0, 1fr) clamp(554px, 47cqw, 752px); }
+}
+.gd-side { display: grid; align-content: start; gap: 14px; min-width: 0; container-type: inline-size; }
+/* Rows of one pixel, each card spanning its own height (GdSidePanels measures
+   it), so cards of any height pack with no holes and keep their order. */
+.gd-stack { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1px; column-gap: 14px; }
+@container (min-width: 540px) {
+  .gd-stack { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.gd-slot[data-panel="activity"] { grid-column: 1 / -1; }
+
+/* The "Cards" button and its list of switches. */
+.gd-cards-tools { position: relative; display: flex; justify-content: flex-end; }
+.gd-cards-button { color: var(--muted); }
+.gd-cards-menu { position: absolute; z-index: 15; right: 0; top: calc(100% + 6px); width: 240px; padding: 6px; background: var(--pop); border: 1px solid var(--pop-border); border-radius: var(--radius-lg); box-shadow: 0 14px 34px rgb(0 0 0 / 0.6); opacity: 0; visibility: hidden; translate: 0 -6px; transition: opacity 0.18s, translate 0.18s, visibility 0s 0.18s; }
+.gd-cards-menu.open { opacity: 1; visibility: visible; translate: 0 0; transition: opacity 0.18s, translate 0.18s; }
+.gd-cards-menu label { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px; border-radius: var(--radius); cursor: pointer; }
+.gd-cards-menu label:hover { background: var(--panel-2); }
+.gd-cards-menu input { appearance: none; flex: none; position: relative; width: 30px; height: 18px; margin: 0; padding: 0; border: 0; border-radius: 9px; background: var(--border); cursor: pointer; transition: background-color 0.18s; }
+.gd-cards-menu input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--text); transition: left 0.18s; }
+.gd-cards-menu input:checked { background: var(--keep); }
+.gd-cards-menu input:checked::after { left: 15px; background: var(--on-keep); }
+
+/* A card's place: closes up when the card is switched off. */
+.gd-slot { display: grid; align-self: start; min-width: 0; grid-template-rows: 1fr; transition: grid-template-rows 0.28s, opacity 0.28s, visibility 0s; animation: gd-hero-in 0.2s ease; }
+.gd-slot > div { min-height: 0; min-width: 0; }
+.gd-slot.off { grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows 0.28s, opacity 0.28s, visibility 0s 0.28s; }
+.gd-slot.off > div { overflow: hidden; }
+.gd-slot.lifted { position: relative; z-index: 10; }
+
+.gd-side section.gd-card-box { position: relative; display: block; overflow: hidden; padding: 0 14px 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); transition: box-shadow 0.2s, scale 0.2s, rotate 0.2s; }
+.gd-card-box { background: var(--panel); }
+.gd-side .lifted > div > section.gd-card-box { box-shadow: 0 22px 44px rgb(0 0 0 / 0.65); scale: 1.03; }
+.gd-card-box > * { position: relative; }
+/* Each card's own ground: a trace of pattern on the theme's panel. */
+.gd-card-box::before { content: ""; position: absolute; inset: 0; pointer-events: none; }
+.gd-card-box.activity::before { background: linear-gradient(rgb(255 255 255 / 0.03) 1px, transparent 1px) 0 0 / 100% 18px; }
+.gd-card-box.bests::before { background: linear-gradient(rgb(255 255 255 / 0.027) 1px, transparent 1px) 0 0 / 22px 22px, linear-gradient(90deg, rgb(255 255 255 / 0.027) 1px, transparent 1px) 0 0 / 22px 22px; }
+.gd-card-box.roulette::before { bottom: auto; height: 48px; background: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.03) 0 14px, transparent 14px 28px); }
+.gd-card-box.closest::before { top: auto; height: 14px; background: repeating-conic-gradient(rgb(255 255 255 / 0.07) 0 25%, transparent 0 50%) 0 0 / 14px 14px; }
+.gd-card-box.completions::before { top: 48px; background: repeating-linear-gradient(transparent 0 57px, rgb(255 255 255 / 0.04) 57px 58px); }
+.gd-card-box.todo::before { background: radial-gradient(rgb(255 255 255 / 0.13) 1px, transparent 1.6px) 0 0 / 27px 31px, radial-gradient(rgb(255 255 255 / 0.08) 1px, transparent 1.6px) 11px 17px / 41px 37px; }
+
+.gd-card-box header { display: flex; align-items: center; gap: 4px; height: 48px; cursor: grab; touch-action: none; user-select: none; }
+.lifted .gd-card-box header { cursor: grabbing; }
+.gd-side .gd-card-box h2 { flex: 1; min-width: 0; margin: 0; font-size: 16px; font-weight: 650; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gd-card-grip, .gd-card-step { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; color: var(--muted); background: transparent; border-color: transparent; }
+.gd-card-grip { cursor: inherit; margin-right: -6px; }
+.gd-card-grip:hover:not(:disabled), .gd-card-step:hover:not(:disabled) { background: transparent; border-color: transparent; color: var(--text); }
+.gd-card-step:disabled { opacity: 0.25; }
+
+/* Rows inside a card are plain: the name leans in when pointed at. */
+:is(.gd-lane, .gd-entry, .gd-climb, .gd-ticket-open) { background: transparent; border-color: transparent; padding: 0; text-align: left; }
+:is(.gd-lane, .gd-entry, .gd-climb):hover:not(:disabled) { background: transparent; border-color: transparent; }
+.gd-side-name { justify-self: start; min-width: 0; max-width: 100%; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transform-origin: left center; transition: transform 0.18s ease; }
+:is(.gd-lane, .gd-entry, .gd-climb, .gd-ticket-open):is(:hover, :focus-visible) .gd-side-name { transform: translateX(3px); }
+.gd-side-text { display: grid; flex: 1; gap: 2px; min-width: 0; }
+
+/* Picking a clip to add as a video (GdAddVideo.tsx). */
 .gd-side-row { display: flex; align-items: center; gap: 12px; padding: 6px; text-align: left; background: transparent; border-color: transparent; }
 .gd-side-row:hover:not(:disabled) { background: transparent; border-color: transparent; }
-.gd-side-name { justify-self: start; max-width: 90%; transform-origin: left center; transition: transform 0.18s ease; }
-.gd-side-row:is(:hover, :focus-visible) .gd-side-name { transform: translateX(4px) scale(1.1); }
+.gd-side-row:is(:hover, :focus-visible) .gd-side-name { transform: translateX(4px); }
 .gd-side-thumb { flex: none; width: 88px; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--radius); background: var(--panel-2); }
 .gd-side-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.gd-side-text { display: grid; flex: 1; gap: 4px; min-width: 0; }
-.gd-side-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gd-side-row .gd-best-track { display: block; }
 
-/* To beat: rows to drag into order, each with a remove button on hover. */
-.gd-todo-row { position: relative; display: grid; }
-.gd-todo-row .gd-side-row { padding-right: 32px; touch-action: none; }
-.gd-todo-row.dragging { z-index: 2; }
-.gd-todo-row.dragging .gd-side-row { cursor: grabbing; }
-.gd-todo-remove { position: absolute; top: 50%; right: 4px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; translate: 0 -50%; opacity: 0; color: var(--muted); background: transparent; border-color: transparent; }
-.gd-todo-row:is(:hover, :focus-within) .gd-todo-remove { opacity: 1; }
+/* Activity */
+.gd-month { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gd-week, .gd-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.gd-week { margin-bottom: 4px; color: var(--muted); font-size: 11px; text-align: center; }
+.gd-days { animation: gd-card-in 0.22s ease-out; }
+.gd-days > * { aspect-ratio: 5 / 4; }
+.gd-card-box.activity { container-type: inline-size; }
+/* Across both columns the days are wide, not tall. */
+@container (min-width: 500px) {
+  .gd-days > * { aspect-ratio: auto; height: 30px; }
+}
+.gd-days button { display: grid; place-items: center; min-width: 0; padding: 0; font-size: 11px; font-weight: 500; color: var(--muted); background: var(--panel-2); border: 0; border-radius: var(--radius); }
+.gd-days button:disabled { opacity: 0.55; cursor: default; }
+.gd-days button.future:disabled { opacity: 0.28; }
+.gd-days button.play, .gd-days button.play:hover:not(:disabled) { background: var(--keep); color: var(--on-keep); }
+.gd-days button.beat, .gd-days button.beat:hover:not(:disabled) { background: var(--media-gold); color: #231800; }
+.gd-days button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--text); }
+.gd-day { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.26s; }
+.gd-day.open { grid-template-rows: 1fr; }
+.gd-day > div { min-height: 0; overflow: hidden; }
+.gd-day-head { display: flex; justify-content: space-between; align-items: center; padding-top: 10px; }
+.gd-day ul { display: grid; gap: 2px; margin: 4px 0 0; padding: 0; list-style: none; }
+.gd-day li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.gd-day li > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gd-day li button { padding: 0; background: transparent; border: 0; }
+.gd-day li button:hover:not(:disabled) { text-decoration: underline; }
+.gd-day li > span:last-child { flex: none; }
+.gd-day-beaten li > span:last-child { color: var(--media-gold); }
+.gd-day-session { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.gd-day-session > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+
+/* Recent bests */
+.gd-climb { display: block; width: 100%; }
+.gd-climb-top, .gd-climb-dates { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.gd-jump { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.gd-jump b { color: var(--text); font-weight: 650; }
+.gd-steps { display: block; margin: 8px 0 6px; overflow: visible; animation: gd-card-wipe 0.9s ease-out; }
+.gd-steps .line { fill: none; stroke: #5db2ff; stroke-width: 2; stroke-linejoin: round; }
+.gd-steps .area { fill: #5db2ff; opacity: 0.14; }
+.gd-steps circle { fill: var(--text); }
+.gd-climb.mini { display: grid; grid-template-columns: minmax(0, 1fr) 92px 78px; gap: 10px; align-items: center; margin-top: 8px; padding-top: 8px; border-top-color: var(--border); border-radius: 0; }
+.gd-climb.mini:hover:not(:disabled) { border-top-color: var(--border); }
+.gd-climb.mini .gd-steps { margin: 0; }
+
+/* Roulette */
+.gd-pools { display: flex; gap: 4px; margin-bottom: 10px; }
+.gd-pools button { flex: 1; color: var(--muted); background: transparent; }
+.gd-pools button[aria-pressed="true"] { color: var(--text); background: var(--panel-2); }
+.gd-reel { position: relative; display: block; width: 100%; height: 120px; padding: 0; overflow: hidden; background: var(--panel-2); border: 0; }
+.gd-reel:disabled { opacity: 1; cursor: default; }
+.gd-reel:hover:not(:disabled) { background: var(--panel-2); }
+.gd-reel > span { display: block; }
+.gd-reel > span > span { display: block; height: 40px; padding: 0 22px; font-family: var(--font-heading); font-size: 17px; font-weight: 650; line-height: 40px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gd-reel > span > span:not(:nth-child(2)) { opacity: 0.55; }
+.gd-reel:disabled > span > span { opacity: 0.85; }
+/* The pointers at the middle row. */
+.gd-reel::before, .gd-reel::after { content: ""; position: absolute; top: 52px; border: 8px solid transparent; }
+.gd-reel::before { left: 0; border-left-color: var(--text); }
+.gd-reel::after { right: 0; border-right-color: var(--text); }
+.gd-spin, .gd-spin:hover:not(:disabled) { width: 100%; margin-top: 12px; padding: 10px; font-family: var(--font-heading); font-size: 17px; font-weight: 700; color: var(--bg); background: var(--text); border-color: transparent; box-shadow: 0 4px 0 rgb(0 0 0 / 0.45); translate: 0 -2px; }
+.gd-spin:active:not(:disabled) { translate: 0 1px; box-shadow: 0 1px 0 rgb(0 0 0 / 0.45); }
+.gd-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Pick back up: the picture fills the card, under its heading. */
+.gd-side section.gd-card-box.resume { height: 216px; padding: 0; color: #fff; }
+.gd-card-box.resume header { position: absolute; z-index: 2; top: 0; left: 14px; right: 14px; }
+.gd-card-box.resume header button { color: #e8e8ee; }
+.gd-resume { position: absolute; inset: 0; width: 100%; padding: 0; color: #fff; background: #15151c; border: 0; border-radius: 0; text-align: left; animation: gd-card-in 0.28s ease-out; }
+.gd-resume:hover:not(:disabled) { background: #15151c; }
+.gd-resume img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.gd-resume::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgb(0 0 0 / 0.92) 8%, rgb(0 0 0 / 0.5) 48%, rgb(0 0 0 / 0.45)); }
+.gd-resume-text { position: absolute; z-index: 1; left: 14px; right: 14px; bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.gd-resume .gd-side-name { font-family: var(--font-heading); font-size: 20px; font-weight: 650; }
+.gd-resume-percent { flex: none; font-family: Pusab, var(--font-heading); font-size: 28px; line-height: 1; }
+
+/* Closest to beating: lanes to a finish line. */
+.gd-lane { display: block; width: 100%; padding-bottom: 8px; }
+.gd-lane-top, .gd-lane-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gd-lane-top { justify-content: space-between; margin-bottom: 6px; }
+.gd-lane-name img, .gd-lane-name svg { flex: none; width: 20px; height: 20px; }
+.gd-lane-track { position: relative; display: block; height: 12px; margin-right: 14px; background: var(--panel-2); border-radius: var(--radius); }
+.gd-lane-track i { display: block; height: 100%; border-radius: var(--radius); animation: gd-card-grow 0.9s cubic-bezier(.2,.8,.2,1); }
+.gd-lane-track::after { content: ""; position: absolute; top: -4px; right: -14px; width: 10px; height: 20px; background: repeating-conic-gradient(#fff 0 25%, #111 0 50%) 0 0 / 10px 10px; }
+
+/* Latest completions: a ledger of dates. */
+.gd-entry { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; height: 58px; }
+.gd-date-block { display: grid; justify-items: center; padding-right: 8px; line-height: 1.15; border-right: 2px solid var(--media-gold); }
+.gd-date-block b { font-family: Pusab, var(--font-heading); font-size: 19px; font-weight: 400; }
+.gd-date-block small { color: var(--muted); font-size: 11px; white-space: nowrap; }
+
+/* Wishlist: tickets to drag into order, each with a remove button on hover. */
+.gd-ticket { position: relative; display: flex; align-items: center; margin-bottom: 6px; border: 1px dashed var(--border); border-radius: var(--radius); background: var(--panel); }
+.gd-ticket.lifted { z-index: 3; border-style: solid; box-shadow: 0 12px 24px rgb(0 0 0 / 0.65); }
+.gd-ticket-open { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; height: 40px; padding: 0 10px; cursor: grab; touch-action: none; }
+.gd-ticket-open:hover:not(:disabled) { background: transparent; border-color: transparent; }
+.gd-ticket.lifted .gd-ticket-open { cursor: grabbing; }
+.gd-ticket-open b { flex: none; width: 16px; font-family: Pusab, var(--font-heading); font-weight: 400; color: var(--muted); text-align: center; }
+.gd-ticket-open .gd-side-name { margin-right: auto; }
+.gd-ticket-open svg { flex: none; color: var(--muted); }
+.gd-ticket-best { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.gd-todo-remove { display: grid; place-items: center; flex: none; width: 24px; height: 24px; margin-right: 4px; padding: 0; opacity: 0; color: var(--muted); background: transparent; border-color: transparent; }
+.gd-ticket:is(:hover, :focus-within) .gd-todo-remove { opacity: 1; }
 .gd-todo-remove:hover:not(:disabled) { color: var(--text); }
-.gd-todo-add { justify-self: start; margin: 4px 6px 2px; color: var(--muted); }
+.gd-todo-add { justify-self: start; color: var(--muted); background: transparent; border-color: transparent; padding: 4px 0; }
+
+@keyframes gd-card-in { from { opacity: 0; translate: var(--from, 0) 0; } }
+@keyframes gd-card-wipe { from { clip-path: inset(-8px 100% -8px -8px); } to { clip-path: inset(-8px -8px -8px -8px); } }
+@keyframes gd-card-grow { from { width: 0; } }
+:root[data-motion="off"] .gd-side * { animation: none; transition: none; }
+:root[data-motion="off"] .gd-side .lifted > div > section { scale: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .gd-side * { animation: none !important; transition: none !important; }
+  .gd-side .lifted > div > section.gd-card-box { scale: 1; }
+}
+
 /* Switching between levels and challenges. */
 .gd-switched :is(.gd-row-box, .gd-row.unlinked, .gd-list-none, .gd-side) { animation: gd-hero-in 0.2s ease; }
 :root[data-motion="off"] .gd-switched * { animation: none; }
