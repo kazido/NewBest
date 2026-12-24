@@ -11,7 +11,7 @@ use std::sync::atomic::AtomicBool;
 use serde::Deserialize;
 
 use crate::library::Library;
-use crate::media::join::Part;
+use crate::media::join::{Part, Text};
 use crate::media::Tools;
 use crate::scan::{index_one, FileStamp};
 use crate::{games, Error, Result};
@@ -29,20 +29,20 @@ const WORK: &str = ".joining";
 pub enum Item {
     /// A whole clip.
     Whole { id: i64 },
-    /// Some seconds of a clip, maybe with a label, maybe fading from or to black.
+    /// Some seconds of a clip, maybe with text, maybe fading from or to black.
     Stretch {
         id: i64,
         from: f64,
         to: f64,
         #[serde(default)]
-        label: Option<String>,
+        texts: Vec<Text>,
         #[serde(default, rename = "fadeIn")]
         fade_in: bool,
         #[serde(default, rename = "fadeOut")]
         fade_out: f64,
     },
-    /// A card saying what is missing.
-    Gap { text: String },
+    /// A black card with text, such as what is missing.
+    Gap { texts: Vec<Text> },
 }
 
 /// Remove what a join that was cut off (a crash, a power cut) left behind.
@@ -89,16 +89,16 @@ pub fn join_runs(
         .map(|item| {
             Ok(match item {
                 Item::Whole { id } => {
-                    Part::Clip { path: path_of(*id)?, range: None, label: None, fade_in: false, fade_out: 0.0 }
+                    Part::Clip { path: path_of(*id)?, range: None, texts: Vec::new(), fade_in: false, fade_out: 0.0 }
                 }
-                Item::Stretch { id, from, to, label, fade_in, fade_out } => Part::Clip {
+                Item::Stretch { id, from, to, texts, fade_in, fade_out } => Part::Clip {
                     path: path_of(*id)?,
                     range: Some((*from, *to)),
-                    label: label.clone(),
+                    texts: texts.clone(),
                     fade_in: *fade_in,
                     fade_out: *fade_out,
                 },
-                Item::Gap { text } => Part::Card(text.clone()),
+                Item::Gap { texts } => Part::Card(texts.clone()),
             })
         })
         .collect::<Result<Vec<_>>>()?;

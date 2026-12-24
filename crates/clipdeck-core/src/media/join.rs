@@ -33,15 +33,43 @@ pub enum Part {
         /// Only these seconds of the clip, or all of it. Cut this way, the
         /// video is re-encoded, so the cut lands exactly.
         range: Option<(f64, f64)>,
-        /// Shown in the bottom left corner the whole time.
-        label: Option<String>,
+        /// Text on the picture the whole time.
+        texts: Vec<Text>,
         /// Comes out of black, picture and sound.
         fade_in: bool,
         /// Seconds at the end over which picture and sound fade out; 0 for none.
         fade_out: f64,
     },
-    /// A short title card with this text and no sound.
-    Card(String),
+    /// A short black card with this text and no sound.
+    Card(Vec<Text>),
+}
+
+/// A line of text on the picture. `x` and `y` are where its middle goes, as
+/// fractions of the picture, and `size` its height as a fraction of the picture's.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Text {
+    pub value: String,
+    pub x: f64,
+    pub y: f64,
+    pub size: f64,
+}
+
+/// The filters that draw `texts`. Each goes through a file next to the pieces,
+/// so it never needs escaping.
+fn drawn(texts: &[Text], piece: usize, height: u32, work: &Path) -> Result<String> {
+    let mut chain = String::new();
+    for (n, text) in texts.iter().enumerate() {
+        let file = format!("{piece}-{n}.txt");
+        std::fs::write(work.join(&file), &text.value)?;
+        let size = (f64::from(height) * text.size.clamp(0.01, 0.3)).round().max(8.0);
+        let (x, y) = (text.x.clamp(0.0, 1.0), text.y.clamp(0.0, 1.0));
+        chain.push_str(&format!(
+            ",drawtext=fontfile='{FONT}':textfile={file}:expansion=none:fontsize={size}:fontcolor=white:\
+             box=1:boxcolor=black@0.55:boxborderw={}:x=w*{x:.4}-tw/2:y=h*{y:.4}-th/2",
+            (size * 0.3).round()
+        ));
+    }
+    Ok(chain)
 }
 
 const CARD_SECONDS: f64 = 1.5;
@@ -205,7 +233,7 @@ fn piece_command(
     target: Option<&Target>,
     tracks: usize,
     seconds: f64,
-    label: Option<&str>,
+    drawn: &str,
     fades: (bool, f64),
 ) -> Command {
     // `fade` is "fade" for the picture and "afade" for sound.
@@ -225,11 +253,7 @@ fn piece_command(
         let (w, h, rate) = (t.width, t.height, &t.rate);
         filters.push(format!(
             "[0:v:0]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,\
-             setsar=1,fps={rate},setpts=PTS-STARTPTS,format=yuv420p{}{}[v]",
-            label.map_or(String::new(), |file| format!(
-                ",drawtext=fontfile='{FONT}':textfile={file}:expansion=none:fontsize=h/28:fontcolor=white:\
-                 box=1:boxcolor=black@0.55:boxborderw=12:x=h/30:y=h-th-h/30"
-            )),
+             setsar=1,fps={rate},setpts=PTS-STARTPTS,format=yuv420p{drawn}{}[v]",
             faded("fade")
         ));
     }
@@ -261,10 +285,9 @@ fn piece_command(
 }
 
 /// A title card shaped like the other pieces.
-fn card_command(tools: &Tools, t: &Target, tracks: usize, text_file: &str) -> Command {
+fn card_command(tools: &Tools, t: &Target, tracks: usize, drawn: &str) -> Command {
     let mut filters = vec![format!(
-        "color=c=black:s={}x{}:r={}:d={CARD_SECONDS},drawtext=fontfile='{FONT}':textfile={text_file}:\
-         expansion=none:fontsize=h/14:fontcolor=white:x=(w-tw)/2:y=(h-th)/2,setsar=1,format=yuv420p[v]",
+        "color=c=black:s={}x{}:r={}:d={CARD_SECONDS}{drawn},setsar=1,format=yuv420p[v]",
         t.width, t.height, t.rate
     )];
     filters.extend((0..tracks).map(|track| format!("anullsrc=r=48000:cl=stereo,atrim=0:{CARD_SECONDS},aformat={SOUND}[a{track}]")));
@@ -346,7 +369,7 @@ pub fn join(
     // Copying needs every piece to be a whole clip of one shape.
     let plain = parts
         .iter()
-        .all(|p| matches!(p, Part::Clip { range: None, label: None, fade_in: false, fade_out, .. } if *fade_out == 0.0));
+        .all(|p| matches!(p, Part::Clip { range: None, texts, fade_in: false, fade_out, .. } if texts.is_empty() && *fade_out == 0.0));
     let same_video = plain && clips.iter().all(|i| i.shape == clips[0].shape);
     let target = (!same_video).then(|| target(&clips));
     // The clip with the most tracks names them.
@@ -367,24 +390,20 @@ pub fn join(
     let mut done = 0.0;
     for (n, ((part, input), &seconds)) in parts.iter().zip(&inputs).zip(&lengths).enumerate() {
         let piece = work.join(format!("{n}.piece"));
-        // Text goes through a file next to the pieces, so it never needs escaping.
-        let text_file = format!("{n}.txt");
-        let text = match part {
-            Part::Clip { label, .. } => label.as_deref(),
-            Part::Card(text) => Some(text.as_str()),
+        let texts = match part {
+            Part::Clip { texts, .. } => texts,
+            Part::Card(texts) => texts,
         };
-        if let Some(text) = text {
-            std::fs::write(work.join(&text_file), text)?;
-        }
+        let drawn = drawn(texts, n, target.as_ref().map_or(0, |t| t.height), work)?;
         let mut cmd = match (input, target.as_ref()) {
             (Some(input), target) => {
                 let fades = match part {
                     Part::Clip { fade_in, fade_out, .. } => (*fade_in, *fade_out),
                     Part::Card(_) => (false, 0.0),
                 };
-                piece_command(tools, input, target, names.len(), seconds, text.map(|_| text_file.as_str()), fades)
+                piece_command(tools, input, target, names.len(), seconds, &drawn, fades)
             }
-            (None, Some(target)) => card_command(tools, target, names.len(), &text_file),
+            (None, Some(target)) => card_command(tools, target, names.len(), &drawn),
             (None, None) => unreachable!("a card always means re-encoding"),
         };
         cmd.current_dir(work);

@@ -1,0 +1,44 @@
+/* The level video editor: a full page under the title bar. */
+.vedit { position: fixed; inset: 34px 0 0; z-index: 80; display: flex; flex-direction: column; background: var(--bg); user-select: none; }
+.vedit header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; }
+.vedit .ve-name { width: 0; flex: 1; min-width: 140px; }
+.ve-check { display: flex; align-items: center; gap: 6px; }
+.vedit main { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 14px; container-type: size; }
+.ve-screen { position: relative; width: min(100cqw, 177.78cqh); aspect-ratio: 16 / 9; overflow: hidden; background: #000; border: 1px solid var(--border); border-radius: var(--radius-lg); container-type: size; touch-action: none; }
+.ve-screen video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.ve-veil { position: absolute; inset: 0; background: #000; pointer-events: none; }
+/* Sized and padded as the rendered video draws it (media/join.rs). */
+.ve-text { position: absolute; transform: translate(-50%, -50%); white-space: pre; font-family: "Segoe UI", system-ui, sans-serif; font-weight: 700; line-height: 1; padding: 0.3em; color: #fff; background: rgb(0 0 0 / 0.55); cursor: move; outline: 1px dashed transparent; }
+.ve-text:hover { outline-color: #fff8; }
+.ve-text.sel { outline: 1px solid #fff; }
+.ve-note { position: absolute; inset: 0; display: grid; place-items: center; color: #fffc; margin: 0; }
+.ve-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 14px; min-height: 50px; }
+.ve-play { width: 74px; }
+.ve-time { min-width: 90px; font-variant-numeric: tabular-nums; }
+.ve-grow { flex: 1; }
+.ve-strip { flex: none; margin: 0 14px 12px; overflow-x: auto; overflow-y: hidden; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); touch-action: none; }
+.ve-track { position: relative; height: 104px; }
+.ve-ruler { position: relative; height: 24px; border-bottom: 1px solid var(--border); cursor: ew-resize; }
+.ve-ruler span { position: absolute; top: 4px; padding-left: 4px; border-left: 1px solid var(--border); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.ve-clip { position: absolute; top: 32px; height: 64px; box-sizing: border-box; overflow: hidden; background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); cursor: grab; text-shadow: 0 1px 3px #000; }
+.ve-clip img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.35; pointer-events: none; }
+.ve-clip b, .ve-clip small { position: relative; display: block; padding: 2px 12px; white-space: nowrap; overflow: hidden; }
+.ve-clip b { padding-top: 12px; font-size: 12px; }
+.ve-clip small { font-size: 11px; }
+.ve-clip.narrow b { padding: 12px 2px 0; text-align: center; }
+.ve-clip.narrow small { display: none; }
+.ve-clip.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.ve-clip.card { background: repeating-linear-gradient(45deg, var(--panel-2) 0 6px, var(--panel) 6px 12px); }
+.ve-track.moving .ve-clip { transition: left 0.14s ease; }
+.ve-track.moving .ve-clip.held { transition: none; z-index: 5; cursor: grabbing; border-color: var(--accent); box-shadow: 0 8px 18px #000a; }
+.ve-h { position: absolute; top: 0; bottom: 0; width: 9px; cursor: ew-resize; background: rgb(var(--accent-rgb) / 0.18); }
+.ve-h::after { content: ""; position: absolute; left: 3px; top: 22px; bottom: 14px; width: 2px; background: var(--accent); }
+.ve-h.l { left: 0; }
+.ve-h.r { right: 0; }
+/* The end of the saved clip, shown while that edge is held. */
+.trimming .ve-h.end { background: #e0b34177; }
+.narrow .ve-h { width: 5px; }
+.narrow .ve-h::after { left: 1px; }
+.ve-head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); z-index: 6; pointer-events: none; }
+.ve-progress { height: 6px; margin-top: 12px; background: var(--panel-2); border-radius: var(--radius); overflow: hidden; }
+.ve-progress span { display: block; height: 100%; background: var(--accent); transform-origin: left; transition: transform 0.3s linear; }
