@@ -495,10 +495,17 @@ export interface PercentCurve {
 }
 export const clipPercent = (id: number) => invoke<PercentCurve>("clip_percent", { id });
 /** One stretch of a new video. */
+/** Text on the picture: where its middle goes and how tall it is, as fractions of the picture. */
+export interface JoinText {
+  value: string;
+  x: number;
+  y: number;
+  size: number;
+}
 export type JoinItem =
   | { kind: "whole"; id: number }
-  | { kind: "stretch"; id: number; from: number; to: number; label?: string; fadeIn?: boolean; fadeOut?: number }
-  | { kind: "gap"; text: string };
+  | { kind: "stretch"; id: number; from: number; to: number; texts?: JoinText[]; fadeIn?: boolean; fadeOut?: number }
+  | { kind: "gap"; texts: JoinText[] };
 /** Make one new video out of these, in order. */
 export const joinClips = (items: JoinItem[], name: string) => invoke<Clip>("join_clips", { items, name });
 export const cancelJoin = () => invoke<void>("cancel_join");

@@ -51,7 +51,7 @@ import { groupRuns, progressTimeline, type RunGroup } from "./gdRunGroups";
 import { GdLevelList } from "./GdLevelList";
 import { GdLevelMenu } from "./GdLevelMenu";
 import type { MenuItem, MenuSwitch } from "./ContextMenu";
-import { JoinRunsDialog } from "./JoinRuns";
+import { VideoEditor } from "./VideoEditor";
 import { GdSection } from "./GdSection";
 import { GdEnjoyment, GdThoughts, GdYoutubeButton, GdYoutubeDialog } from "./GdLevelExtras";
 import { GdLevelSearch } from "./GdLevelSearch";
@@ -584,7 +584,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         />
       )}
       {level && entering === "join" && (
-        <JoinRunsDialog key={`join-${page}`} clips={clips ?? []} levelName={level.level.name} onClose={() => setEntering(null)} />
+        <VideoEditor key={`join-${page}`} levelId={Number(page)} clips={clips ?? []} levelName={level.level.name} onClose={() => setEntering(null)} />
       )}
       {level && entering === "youtube" && (
         <GdYoutubeDialog

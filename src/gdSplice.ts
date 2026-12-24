@@ -141,18 +141,6 @@ function defaultCut(before: SpliceRun, after: SpliceRun, start: number): number 
 const SHORTEST_PERCENT = 1;
 const SHORTEST_SECONDS = 0.5;
 
-/** The percentages the switch after `pieces[i]` can be moved between: where
- *  both runs show the level, leaving something of each piece. Null when the two
- *  don't overlap. */
-export function cutRange(pieces: Piece[], i: number): [number, number] | null {
-  const before = pieces[i];
-  const after = pieces[i + 1];
-  if (before?.kind !== "run" || after?.kind !== "run" || before.to !== after.from) return null;
-  const [low, high] = overlap(before.run, after.run);
-  const from = Math.max(low, before.from + SHORTEST_PERCENT);
-  const to = Math.min(high, after.to - SHORTEST_PERCENT);
-  return to > from ? [from, to] : null;
-}
 
 /** Seconds added to a run's two ends by hand. */
 export interface Nudge {
@@ -179,10 +167,10 @@ export const gapText = (from: number, to: number) => `${whole(from)} to ${whole(
 export function spliceItems(pieces: Piece[], nudges: ReadonlyMap<number, Nudge>): JoinItem[] {
   const runs = pieces.filter((p) => p.kind === "run");
   return pieces.map((piece) => {
-    if (piece.kind === "gap") return { kind: "gap", text: gapText(piece.from, piece.to) };
+    if (piece.kind === "gap") return { kind: "gap", texts: [{ value: gapText(piece.from, piece.to), x: 0.5, y: 0.5, size: 0.07 }] };
     const n = runs.indexOf(piece);
     const nudge = nudges.get(piece.run.clip.id) ?? NO_NUDGE;
     const { from, to } = seconds(piece, n === 0, n === runs.length - 1, nudge);
-    return { kind: "stretch", id: piece.run.clip.id, from, to, label: `Run ${n + 1}: ${whole(piece.from)}-${whole(piece.to)}%` };
+    return { kind: "stretch", id: piece.run.clip.id, from, to, texts: [{ value: `Run ${n + 1}: ${whole(piece.from)}-${whole(piece.to)}%`, x: 0.14, y: 0.92, size: 0.04 }] };
   });
 }
