@@ -242,7 +242,7 @@ impl Library {
                     practice = 0 AND noclip IS 0 AND length != {PLATFORMER} AND end_percent > start_percent,
                     best_before,
                     ({CLIPS_OF_RUN} LIMIT 1)
-             FROM gd_plays p"
+             FROM gd_plays p WHERE NOT kept"
         ))?;
         let runs = stmt.query_map([], |r| {
             Ok(Event {

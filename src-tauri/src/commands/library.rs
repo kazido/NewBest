@@ -245,6 +245,12 @@ fn when_free(path: &Path, attempt: impl Fn() -> Result<(), String>) -> clipdeck_
 
 /// Move a file to the Recycle Bin.
 pub fn move_to_bin(path: &Path) -> clipdeck_core::Result<()> {
+    // Asked first: Windows would delete for good what its bin can't keep.
+    #[cfg(windows)]
+    if path.exists() {
+        clipdeck_core::recycle::check(path)
+            .map_err(|why| clipdeck_core::Error::Io(std::io::Error::other(format!("{}: {why}.", path.display()))))?;
+    }
     when_free(path, || trash::delete(path).map_err(|e| e.to_string()))
 }
 
@@ -290,6 +296,40 @@ pub async fn delete_clips(
                 Err(clipdeck_core::Error::Io(std::io::Error::other(format!("{n} clips could not be deleted. First problem: {first}"))))
             }
         }
+    })
+    .await
+}
+
+#[derive(serde::Serialize)]
+pub struct CleanedUp {
+    removed: usize,
+    /// Why each clip left where it was could not be moved.
+    failed: Vec<String>,
+}
+
+/// A level's cleanup: move clips to the Recycle Bin, never deleting for good,
+/// and forget them while keeping their runs in the level's history.
+#[tauri::command]
+pub async fn clean_up_clips(state: State<'_, AppState>, ids: Vec<i64>) -> CommandResult<CleanedUp> {
+    let library = state.library.clone();
+    blocking(move || {
+        let mut done = CleanedUp { removed: 0, failed: Vec::new() };
+        for id in ids {
+            let Some(clip) = library.get(id)? else { continue };
+            let path = Path::new(&clip.path);
+            if path.exists() {
+                if let Err(e) = move_to_bin(path) {
+                    done.failed.push(e.to_string());
+                    continue;
+                }
+            }
+            if let Some(thumb) = &clip.thumb_path {
+                let _ = std::fs::remove_file(thumb);
+            }
+            library.forget_cleaned_clip(id)?;
+            done.removed += 1;
+        }
+        Ok(done)
     })
     .await
 }

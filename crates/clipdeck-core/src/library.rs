@@ -799,11 +799,12 @@ impl Library {
                     l.level_favorite,
                     EXISTS(SELECT 1 FROM gd_seen s WHERE s.level_id = l.level_id AND s.answer = 1) AS added,
                     l.thoughts,
-                    l.removed
+                    l.removed,
+                    l.cleaned
              FROM gd_levels l
              LEFT JOIN (gd_shown r JOIN clips c ON c.id = r.clip_id AND {live}) ON r.level_id = l.level_id
              GROUP BY l.level_id
-             HAVING COUNT(c.id) > 0 OR l.own_best IS NOT NULL OR todo IS NOT NULL OR l.rating IS NOT NULL OR l.youtube <> '' OR l.thoughts <> '' OR l.working = 1 OR added
+             HAVING COUNT(c.id) > 0 OR l.own_best IS NOT NULL OR todo IS NOT NULL OR l.rating IS NOT NULL OR l.youtube <> '' OR l.thoughts <> '' OR l.working = 1 OR added OR l.cleaned = 1
              ORDER BY COALESCE(MAX(c.created_at_ms), l.own_ms, NULLIF(l.last_played_ms, 0), 0) DESC, l.level_name COLLATE NOCASE",
             aredl_rank_of!("l.level_id")
         ))?;
@@ -846,7 +847,9 @@ impl Library {
                     favorite: row.get(23)?,
                 };
                 // Taken off the list: not listed, whatever else is kept of it.
-                Ok((todo, row.get::<_, bool>(24)?, row.get::<_, bool>(26)?, summary))
+                // A level whose clips were cleaned up stays listed.
+                let added = row.get::<_, bool>(24)? || row.get::<_, bool>(27)?;
+                Ok((todo, added, row.get::<_, bool>(26)?, summary))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         // A run from 0 counts for the level whether or not it was clipped.
@@ -2021,7 +2024,7 @@ pub(crate) fn alias_of(tx: &rusqlite::Transaction, level: &GdLevel) -> Result<Op
 pub(crate) fn forget_unused_level(conn: &rusqlite::Connection, level_id: i64) -> Result<()> {
     conn.execute(
         "DELETE FROM gd_levels WHERE level_id = ?1 AND last_played_ms = 0
-            AND own_best IS NULL AND rating IS NULL AND youtube = '' AND thoughts = '' AND level_favorite = 0
+            AND own_best IS NULL AND rating IS NULL AND youtube = '' AND thoughts = '' AND level_favorite = 0 AND cleaned = 0
             AND COALESCE(working, 0) = 0 AND removed = 0
             AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)
             AND NOT EXISTS (SELECT 1 FROM gd_aliases WHERE target_id = ?1)

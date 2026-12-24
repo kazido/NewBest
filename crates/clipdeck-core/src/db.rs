@@ -282,6 +282,10 @@ const MIGRATIONS: &[&str] = &[
     // 33: a level taken off the list by hand. Nothing kept about it is touched;
     // it stays off until the player adds it again.
     "ALTER TABLE gd_levels ADD COLUMN removed INTEGER NOT NULL DEFAULT 0;",
+    // 34: a level's cleanup (see gd_cleanup.rs). Runs it added for clips the
+    // mod never logged are `kept`, and a cleaned level stays listed.
+    "ALTER TABLE gd_plays ADD COLUMN kept INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE gd_levels ADD COLUMN cleaned INTEGER NOT NULL DEFAULT 0;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

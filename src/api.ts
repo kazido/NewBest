@@ -463,6 +463,8 @@ export interface AudioLevels {
 export const clipAudioLevels = (id: number) => invoke<AudioLevels>("clip_audio_levels", { id });
 export const deleteClips = (ids: number[], permanent = false) =>
   invoke<number[]>("delete_clips", { ids, permanent });
+/** A level's cleanup: to the Recycle Bin only, with the runs kept in its history. */
+export const cleanUpClips = (ids: number[]) => invoke<{ removed: number; failed: string[] }>("clean_up_clips", { ids });
 export interface Filmstrip {
   /** One picture per page, each holding `framesPerPage` tiny frames. */
   pagePaths: string[];
