@@ -2,7 +2,7 @@
  * nothing to license (the celebration's are recordings). They go through Web Audio, not the popup player, so they
  * never cut off a popup sound. */
 
-export type UiSound = "share" | "favorite" | "hover" | "win";
+export type UiSound = "share" | "favorite" | "rating" | "hover" | "win";
 export type UiSoundChoice = { on: boolean; volume: number; version: number };
 
 type Note = {
@@ -37,6 +37,13 @@ export const UI_SOUNDS: Record<UiSound, { label: string; hint: string; loudest: 
       { name: "Pop", notes: [{ length: 0.09, pitch: 520, to: 1400 }, { at: 0.07, length: 0.16, pitch: 2349, level: 0.5 }, { at: 0.12, length: 0.2, pitch: 3136, level: 0.35 }] },
     ],
   },
+  rating: {
+    label: "Level rated",
+    hint: "Played when you give a level enjoyment stars.",
+    loudest: 0.3,
+    // A recording too: see WIN_FILES.
+    versions: [{ name: "Recorded", notes: [] }],
+  },
   win: {
     label: "Level beaten",
     hint: "Played with the celebration after you beat a level.",
@@ -59,6 +66,7 @@ export const UI_SOUNDS: Record<UiSound, { label: string; hint: string; loudest: 
 const DEFAULTS: Record<UiSound, UiSoundChoice> = {
   share: { on: true, volume: 60, version: 0 },
   favorite: { on: true, volume: 60, version: 0 },
+  rating: { on: true, volume: 60, version: 0 },
   hover: { on: false, volume: 50, version: 0 },
   win: { on: true, volume: 60, version: 0 },
 };
@@ -136,7 +144,7 @@ function play(notes: Note[], loudest: number, volume: number) {
 
 /** Play one version at a volume (0-100), whether or not the sound is switched on. */
 export function previewUiSound(sound: UiSound, { volume, version }: UiSoundChoice) {
-  if (sound === "win") return playFile("win", volume);
+  if (sound === "win" || sound === "rating") return playFile(sound === "win" ? "win" : "rate", volume);
   const { loudest, versions } = UI_SOUNDS[sound];
   play((versions[version] ?? versions[0]).notes, loudest, volume);
 }
@@ -152,7 +160,13 @@ const WIN_FILES = import.meta.glob<string>("./assets/sounds/win/*.wav", { eager:
 
 export type WinPart = "rise" | "tick" | "win" | "fall" | "sparkle" | "confused";
 
-function playFile(part: WinPart, volume: number, rate = 1) {
+/** A pop as a level is rated, a little higher the more stars it gets. */
+export function playRatingSound(stars: number) {
+  const { on, volume } = uiSoundChoice("rating");
+  if (on) playFile("rate", volume, 0.85 + stars * 0.04);
+}
+
+function playFile(part: WinPart | "rate", volume: number, rate = 1) {
   const url = WIN_FILES[`./assets/sounds/win/${part}.wav`];
   if (!url || !document.hasFocus() || volume <= 0) return;
   const audio = new Audio(url);

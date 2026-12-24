@@ -11,6 +11,8 @@ export interface MenuItem {
   hint?: string;
   /** A small dot after the label: something there wants a look. */
   dot?: boolean;
+  /** There, but not yet or not now. */
+  disabled?: boolean;
 }
 
 /** A button in the row of icons along the top. */
@@ -191,6 +193,7 @@ export function MenuProvider({ children }: { children: React.ReactNode }) {
                 <button
                   role="menuitem"
                   className={item.danger ? "danger-item" : undefined}
+                  disabled={item.disabled}
                   onClick={() => {
                     close();
                     item.onClick();

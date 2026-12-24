@@ -1,52 +1,68 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { errorMessage, gdOpenYoutube, gdSetRating, gdSetThoughts, gdSetYoutube, type GdLevelSummary } from "./api";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { errorMessage, gdOpenYoutube, fileUrl, gdSetRating, gdSetThoughts, gdSetYoutube, type GdLevelSummary } from "./api";
+import type { Faces } from "./GdDifficulty";
 import { formatRoughDate } from "./format";
 import { useNotice } from "./Notice";
+import { playRatingSound } from "./uiSounds";
 
-/** A level page's sidebar: its buttons, your video, rating, thoughts and the
- *  day you beat it. */
-export function GdLevelSide({
+/** Under a level page's header: favorite, your video, the day you beat it,
+ *  then your rating and thoughts. */
+export function GdLevelDetails({
   summary,
+  faces,
   known,
   beaten,
-  menu,
   onChange,
-  onAddVideo,
   onDate,
+  onFavorite,
 }: {
   summary: GdLevelSummary;
+  faces: Faces | null;
   /** A level known only by name takes no video, rating or thoughts. */
   known: boolean;
   beaten: boolean;
-  menu: ReactNode;
   onChange: () => void;
-  onAddVideo: () => void;
   onDate: () => void;
+  /** Missing while there is nothing to mark it by. */
+  onFavorite?: (on: boolean) => void;
 }) {
   return (
-    <aside className="gd-aside">
-      <div className="gd-aside-tools">
-        <button className="gd-tool" onClick={onAddVideo}>Add video</button>
-        {menu}
+    <div className="gd-details">
+      <div className="gd-details-row">
+        {onFavorite && (
+          <button
+            className={summary.favorite ? "gd-fav on" : "gd-fav"}
+            aria-pressed={summary.favorite}
+            aria-label="Favorite"
+            title={summary.favorite ? "Remove from favorites" : "Favorite"}
+            onClick={() => onFavorite(!summary.favorite)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d={STAR} />
+            </svg>
+          </button>
+        )}
+        {known && <Youtube summary={summary} onChange={onChange} />}
       </div>
-      {known && <Youtube summary={summary} onChange={onChange} />}
       {known && (
-        <div className="gd-aside-notes">
-          {beaten && <Stars summary={summary} onChange={onChange} />}
+        <div className="gd-notes">
+          {beaten && <Stars summary={summary} faces={faces} onChange={onChange} />}
           <Thoughts summary={summary} onChange={onChange} />
         </div>
       )}
       {beaten && (
-        <div className="gd-aside-date">
-          <span className="gd-aside-name">Completed</span>
+        <div className="gd-date-corner">
+          <span className="gd-detail-name">Completed</span>
           <button className="gd-beaten" onClick={onDate} title="Change the date">
             {summary.beatenDate ? formatRoughDate(summary.beatenDate) : "Add completion date"}
           </button>
         </div>
       )}
-    </aside>
+    </div>
   );
 }
+
+const STAR = "M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2l-6.1 3.4 1.4-6.8L2.2 9.1l6.9-.8z";
 
 // One save at a time, so an older text never lands after a newer one.
 let saving: Promise<unknown> = Promise.resolve();
@@ -76,9 +92,9 @@ function Youtube({ summary, onChange }: { summary: GdLevelSummary; onChange: () 
   };
   useEffect(() => save, []);
   return (
-    <div className="gd-aside-youtube">
-      <label className="gd-aside-name" htmlFor="gd-youtube">YouTube link</label>
-      <div className="gd-aside-link">
+    <div className="gd-youtube-field">
+      <label className="gd-hidden" htmlFor="gd-youtube">YouTube link</label>
+      <div className="gd-youtube-line">
         <input
           id="gd-youtube"
           value={text}
@@ -99,7 +115,20 @@ function Youtube({ summary, onChange }: { summary: GdLevelSummary; onChange: () 
 }
 
 /** How much you enjoyed it, 1 to 10. The same star again takes it off. */
-function Stars({ summary, onChange }: { summary: GdLevelSummary; onChange: () => void }) {
+/** A bevelled star for a computer without the game's pictures. */
+function ShadedStar() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d={STAR} fill="#ff9f00" stroke="#000" strokeWidth="2" strokeLinejoin="round" paintOrder="stroke" />
+      <path d="M12 2l2.9 6.3 6.9.7H2.200l6.9-.7z" fill="#fff34a" />
+      <path d="M12 5.2l1.9 4.6 4.8.4-3.6 3.2 1.1 4.8-4.2-2.5-4.2 2.5 1.1-4.8-3.6-3.2 4.8-.4z" fill="#ffd21f" />
+    </svg>
+  );
+}
+
+function Stars({ summary, faces, onChange }: { summary: GdLevelSummary; faces: Faces | null; onChange: () => void }) {
+  // The game's own embossed star, from the installed copy; ours without it.
+  const art = faces?.["Big Star"];
   const notify = useNotice();
   const [rating, setRating] = useState(summary.rating);
   // Counts the clicks, so each one plays the animation anew.
@@ -110,6 +139,7 @@ function Stars({ summary, onChange }: { summary: GdLevelSummary; onChange: () =>
     const next = rating === n ? null : n;
     setRating(next);
     setBurst(burst + 1);
+    if (next !== null) playRatingSound(next);
     saving = saving
       .then(() => gdSetRating(summary.level.levelId, next))
       .then(onChange)
@@ -121,7 +151,7 @@ function Stars({ summary, onChange }: { summary: GdLevelSummary; onChange: () =>
 
   return (
     <div>
-      <span className="gd-aside-name">
+      <span className="gd-detail-name">
         Enjoyment
         {rating !== null && <b>{rating}/10</b>}
       </span>
@@ -140,9 +170,14 @@ function Stars({ summary, onChange }: { summary: GdLevelSummary; onChange: () =>
               ref={(el) => void (pop && i + 1 === rating && el?.focus({ preventScroll: true }))}
               onClick={() => rate(i + 1)}
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2l-6.1 3.4 1.4-6.8L2.2 9.1l6.9-.8z" />
-              </svg>
+              {art ? <img src={fileUrl(art)} alt="" draggable={false} /> : <ShadedStar />}
+              {pop && i + 1 === rating && (
+                <span className="gd-burst" aria-hidden="true">
+                  {Array.from({ length: 8 }, (_, k) => (
+                    <i key={k} style={{ "--a": `${k * 45 + 22}deg` } as CSSProperties} />
+                  ))}
+                </span>
+              )}
             </button>
           );
         })}
@@ -165,6 +200,15 @@ function Thoughts({ summary, onChange }: { summary: GdLevelSummary; onChange: ()
     edited.current = false;
     void saving.then(() => reload.current());
   };
+  // Remembered for each level.
+  const foldKey = `gd-thoughts-folded:${summary.level.levelId}`;
+  const [folded, setFolded] = useState(() => localStorage.getItem(foldKey) === "on");
+  function fold() {
+    if (folded) localStorage.removeItem(foldKey);
+    else localStorage.setItem(foldKey, "on");
+    setFolded(!folded);
+  }
+
   // The icon turns into a tick for a moment.
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -189,16 +233,27 @@ function Thoughts({ summary, onChange }: { summary: GdLevelSummary; onChange: ()
 
   return (
     <div>
-      <label className="gd-aside-name" htmlFor="gd-thoughts">Thoughts</label>
-      <div className="gd-thoughts-field">
+      <span className="gd-detail-name">
+        <label htmlFor="gd-thoughts">Thoughts</label>
+        <button className="gd-fold" aria-expanded={!folded} aria-label={folded ? "Show all of it" : "Fold"} title={folded ? "Show all of it" : "Fold"} onClick={fold}>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+      </span>
+      <div className={folded ? "gd-thoughts-field folded" : "gd-thoughts-field"}>
       <textarea
         id="gd-thoughts"
         value={text}
         maxLength={5000}
         placeholder="What did you think of it?"
         data-busy={typing || undefined}
-        onFocus={() => setTyping(true)}
-        onBlur={() => {
+        onFocus={() => {
+          setTyping(true);
+          if (folded) fold();
+        }}
+        onBlur={(e) => {
+          e.target.scrollTop = 0;
           setTyping(false);
           refresh();
         }}

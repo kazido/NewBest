@@ -67,17 +67,23 @@ export function GdKit({ levelId, kit, version, onChange }: { levelId: number; ki
       <div className="gd-kit-buttons">
         <button
           className="gd-tool"
+          aria-label="Use this kit"
+          title="Use this kit"
           onClick={() =>
             gdEquipKit(levelId)
               .then(() => notify("Sent to Geometry Dash."))
               .catch((e) => notify(errorMessage(e), "bad"))
           }
         >
-          Use this kit
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M8 3L3 6l2 5 2-1v11h10V10l2 1 2-5-5-3a4 4 0 0 1-8 0z" />
+          </svg>
         </button>
         <button
           className="gd-tool"
           aria-haspopup="menu"
+          aria-label="Change these icons"
+          title="Change these icons"
           onClick={(e) => {
             // Under the button, also when it was pressed with the keyboard.
             const at = e.currentTarget.getBoundingClientRect();
@@ -92,7 +98,9 @@ export function GdKit({ levelId, kit, version, onChange }: { levelId: number; ki
             );
           }}
         >
-          Change
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" />
+          </svg>
         </button>
       </div>
     </div>
