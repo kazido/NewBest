@@ -12,9 +12,9 @@ use crate::Result;
 const SAMPLE_RATE: u32 = 44_100;
 
 /// The sound used until the user picks another.
-pub const DEFAULT_SOUND: &str = "Bright Chirp.wav";
+pub const DEFAULT_SOUND: &str = "Chime.wav";
 /// The sound for "ready to clip" until the user picks another.
-pub const DEFAULT_READY_SOUND: &str = "Ascend.wav";
+pub const DEFAULT_READY_SOUND: &str = "Rise.wav";
 /// The sound for "not recording" until the user picks another.
 pub const DEFAULT_STOPPED_SOUND: &str = "Pop.wav";
 
@@ -30,16 +30,13 @@ pub fn shipped_names() -> Vec<&'static str> {
 /// deleted or renamed is never put back.
 const INSTALLED_MARKER: &str = ".installed";
 
-/// The sound played when New Best opens.
-const STARTUP_WAV: &[u8] = include_bytes!("../assets/startup.wav");
-
 /// Where the startup sound is kept on disk (it is not one of the choosable sounds).
 pub fn startup_sound_path(cache: &Path) -> Option<PathBuf> {
     std::fs::create_dir_all(cache).ok()?;
     let path = cache.join("startup.wav");
-    let current = std::fs::metadata(&path).is_ok_and(|m| m.len() == STARTUP_WAV.len() as u64);
-    if !current {
-        std::fs::write(&path, STARTUP_WAV).ok()?;
+    let wav = wav_bytes(&startup());
+    if std::fs::read(&path).ok().as_deref() != Some(&wav) {
+        std::fs::write(&path, wav).ok()?;
     }
     Some(path)
 }
@@ -72,9 +69,10 @@ pub fn ensure_builtin(folder: &Path) -> Result<()> {
     }
 
     // (name, generator, size in bytes of the first version of this sound)
-    let builtin: [(&str, fn() -> Vec<f32>, u64); 2] = [
+    let builtin: [(&str, fn() -> Vec<f32>, u64); 3] = [
         ("Chime.wav", chime, 53_846),
         ("Pop.wav", pop, 9_746),
+        ("Rise.wav", rise, u64::MAX),
     ];
     for (name, make, first_version_size) in builtin {
         let path = folder.join(name);
@@ -206,8 +204,7 @@ pub fn play_when_free(path: &Path) {
 
 /// How long the startup sound lasts.
 pub fn startup_sound_length() -> std::time::Duration {
-    // 44.1 kHz, stereo, 16-bit: 176,400 bytes a second
-    std::time::Duration::from_secs_f64((STARTUP_WAV.len().saturating_sub(44)) as f64 / 176_400.0)
+    std::time::Duration::from_secs_f32(startup().len() as f32 / SAMPLE_RATE as f32)
 }
 
 // --- Built-in sounds, made from sine waves ------------------------------------
@@ -266,6 +263,24 @@ fn pop() -> Vec<f32> {
             phase.sin() * (-22.0 * t).exp() * edges(t, seconds) * 0.55
         })
         .collect()
+}
+
+/// Three soft rising notes.
+fn rise() -> Vec<f32> {
+    let mut out = Vec::new();
+    mix(&mut out, &tone(523.3, 0.35, 9.0, 0.28), 0.0);
+    mix(&mut out, &tone(659.3, 0.4, 8.0, 0.28), 0.09);
+    mix(&mut out, &tone(784.0, 0.7, 6.0, 0.28), 0.18);
+    out
+}
+
+/// The sound as New Best opens: a low chord that fills in note by note.
+fn startup() -> Vec<f32> {
+    let mut out = Vec::new();
+    for (i, frequency) in [261.6, 392.0, 523.3, 659.3].into_iter().enumerate() {
+        mix(&mut out, &tone(frequency, 1.8, 2.6, 0.16), 0.14 * i as f32);
+    }
+    out
 }
 
 // --- Volume --------------------------------------------------------------------
@@ -395,7 +410,7 @@ mod tests {
 
     #[test]
     fn built_in_sounds_are_clean() {
-        for (name, make) in [("chime", chime as fn() -> Vec<f32>), ("pop", pop)] {
+        for (name, make) in [("chime", chime as fn() -> Vec<f32>), ("pop", pop), ("rise", rise), ("startup", startup)] {
             let sound = make();
             let peak = sound.iter().fold(0.0f32, |m, s| m.max(s.abs()));
             assert!(peak <= 0.9, "{name} would clip: peak {peak}");
@@ -483,13 +498,12 @@ mod shipped_tests {
         let dir = std::env::temp_dir().join(format!("newbest-shipped-{}", std::process::id()));
         ensure_builtin(&dir).unwrap();
         let names = list(&dir);
-        assert!(!SHIPPED.is_empty());
         for (name, _) in SHIPPED {
             assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
         }
         assert!(names.iter().any(|n| n == "Chime.wav"));
         // A sound the user replaced is left alone
-        let first = SHIPPED[0].0;
+        let first = "Pop.wav";
         std::fs::write(dir.join(first), b"mine").unwrap();
         ensure_builtin(&dir).unwrap();
         assert_eq!(std::fs::read(dir.join(first)).unwrap(), b"mine");

@@ -12,6 +12,20 @@
 // second: whether a capture would work, and what it has to say. player.cpp
 // saves the player card and icon kits, ingame.cpp is what shows in the game.
 #include "shared.hpp"
+
+std::filesystem::path sharedDir() {
+    static auto const dir = [] {
+        wchar_t* value = nullptr;
+        size_t len = 0;
+        _wdupenv_s(&value, &len, L"LOCALAPPDATA");
+        auto base = std::filesystem::path(value ? value : L".");
+        free(value);
+        std::error_code ec;
+        std::filesystem::create_directories(base / "NewBest", ec);
+        return base / "NewBest";
+    }();
+    return dir;
+}
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>

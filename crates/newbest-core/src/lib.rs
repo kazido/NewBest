@@ -24,6 +24,7 @@ pub mod gd_import;
 pub mod gd_offers;
 pub mod gd_ingame;
 pub mod gd_launch;
+pub mod gd_mod;
 pub mod gd_name_links;
 pub mod gd_profile;
 pub mod gd_stats;
@@ -44,7 +45,6 @@ pub mod recording;
 #[cfg(windows)]
 pub mod recycle;
 pub mod obs_setup;
-pub mod old_name;
 pub mod organize;
 pub mod scan;
 pub mod sounds;

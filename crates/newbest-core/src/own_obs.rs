@@ -511,7 +511,7 @@ mod tests {
         println!("{hw:?}");
         let (width, height, encoder) = (hw.width, hw.height, hw.encoder);
         let setup = Setup {
-            clips_folder: "C:\\Users\\Bryson\\Videos".into(),
+            clips_folder: "C:\\Users\\Player\\Videos".into(),
             width,
             height,
             fps: 60,

@@ -16,6 +16,9 @@ import {
   type ObsSetupReport,
   type ObsStatus,
   type StreamingInfo,
+  gdInstallMod,
+  gdModState,
+  type GdModState,
 } from "./api";
 import { APP_NAME } from "./appName";
 import type { Faces } from "./GdDifficulty";
@@ -109,8 +112,9 @@ function Setup({ obsStatus, folderChosen, onClips, onSettings, onNext }: Props &
 
       <Check done={mod} title="Connect Geometry Dash">
         <p>
-          {APP_NAME}'s Geode mod adds the <strong>Capture</strong> button to the pause menu and tells the app about your runs. It isn't in Geode's mod list yet. Once it is installed, open the game once.
+          {APP_NAME}'s mod adds the <strong>Capture</strong> button to the pause menu and tells the app about your runs.
         </p>
+        <ModInstall seen={mod} />
         <p className="muted small">Without it you can still add levels by hand and save clips with your save key.</p>
       </Check>
 
@@ -143,6 +147,50 @@ function Setup({ obsStatus, folderChosen, onClips, onSettings, onNext }: Props &
         Next: how it works
       </button>
     </div>
+  );
+}
+
+/** Puts the mod in the game, or says what is in the way. `seen` is whether it has been heard from. */
+function ModInstall({ seen }: { seen: boolean | null }) {
+  const [state, setState] = useState<GdModState | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    const look = () => void gdModState().then(setState).catch(() => setState(null));
+    look();
+    const timer = setInterval(look, 3000);
+    return () => clearInterval(timer);
+  }, []);
+
+  function install() {
+    setProblem(null);
+    gdInstallMod()
+      .then(setState)
+      .catch((e) => setProblem(errorMessage(e)));
+  }
+
+  if (state === null || state === "notBundled") return null;
+  return (
+    <>
+      {state === "noGame" && <p>Geometry Dash wasn't found. Install it through Steam, or open it once while {APP_NAME} is running.</p>}
+      {state === "noGeode" && (
+        <p>
+          First install <strong>Geode</strong> from <strong>geode-sdk.org</strong>. It is what loads mods into Geometry Dash.
+        </p>
+      )}
+      {state === "missing" && (
+        <div className="guide-row">
+          <button onClick={install}>Install the mod</button>
+        </div>
+      )}
+      {state === "installed" && !seen && <p className="good small">Installed. Open Geometry Dash once.</p>}
+      {state === "different" && (
+        <button className="link" onClick={install} title="Replaces the mod in the game with the one that came with this version">
+          Update the mod
+        </button>
+      )}
+      {problem && <p className="bad">{problem}</p>}
+    </>
   );
 }
 

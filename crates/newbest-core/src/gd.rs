@@ -126,10 +126,12 @@ impl Capture {
 }
 
 pub const LOG_FILE: &str = "gd-attempts.jsonl";
+/// The folder in %LOCALAPPDATA% that the mod and the app share.
+pub const SHARED_FOLDER: &str = "NewBest";
 
-/// Where the mod writes its log. Ask again each time: updating the mod moves the folder.
+/// Where the mod writes its log.
 pub fn log_path() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|d| crate::old_name::shared_dir(d.as_ref()).join(LOG_FILE))
+    std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join(SHARED_FOLDER).join(LOG_FILE))
 }
 
 /// Where New Best tells the mod whether a Capture would work.

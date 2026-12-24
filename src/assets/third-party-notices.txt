@@ -63,13 +63,6 @@ Pusab (Ryoichi Tsunekawa, Flat-it, http://flat-it.com/): freeware.
 
 ==============================================================================
 
-SOUNDS
-
-The level-beaten celebration and the rating stars use recordings from Soundza's sound effects pack,
-cut and tuned for New Best.
-
-==============================================================================
-
 LIBRARIES BUILT INTO NEW BEST
 
 @tanstack/react-virtual 3.14.26 — MIT — Tanner Linsley

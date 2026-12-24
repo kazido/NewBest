@@ -830,6 +830,11 @@ export const gdGameState = () => invoke<GdGameState>("gd_game_state");
 /** Starts the game through Steam, or brings it to the front if it is open. */
 export const gdPlay = () => invoke<GdGameState>("gd_play");
 
+/** Whether New Best's mod is in the game. */
+export type GdModState = "notBundled" | "noGame" | "noGeode" | "missing" | "different" | "installed";
+export const gdModState = () => invoke<GdModState>("gd_mod_state");
+export const gdInstallMod = () => invoke<GdModState>("gd_install_mod");
+
 /** A card asked for from inside the game. */
 export interface CardRequest {
   card: "hardest" | "demons" | "beaten";

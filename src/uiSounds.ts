@@ -160,6 +160,9 @@ const WIN_FILES = import.meta.glob<string>("./assets/sounds/win/*.wav", { eager:
 
 export type WinPart = "rise" | "tick" | "win" | "fall" | "sparkle" | "confused";
 
+/** The sounds a build without the recordings has nothing to play for. */
+export const hasSound = (sound: UiSound) => (sound === "win" || sound === "rating" ? Object.keys(WIN_FILES).length > 0 : true);
+
 /** A pop as a level is rated, a little higher the more stars it gets. */
 export function playRatingSound(stars: number) {
   const { on, volume } = uiSoundChoice("rating");

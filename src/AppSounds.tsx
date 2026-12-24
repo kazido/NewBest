@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { Select } from "./Select";
 import { IconButton, Line, Toggle, VolumeSlider } from "./SettingsParts";
-import { previewUiSound, saveUiSoundChoice, UI_SOUNDS, uiSoundChoice, type UiSound, type UiSoundChoice } from "./uiSounds";
+import { hasSound, previewUiSound, saveUiSoundChoice, UI_SOUNDS, uiSoundChoice, type UiSound, type UiSoundChoice } from "./uiSounds";
 
 /** Switch, version and volume for each of New Best's own sounds. */
 export function AppSounds() {
   return (
     <>
-      {(Object.keys(UI_SOUNDS) as UiSound[]).map((sound) => (
+      {(Object.keys(UI_SOUNDS) as UiSound[]).filter(hasSound).map((sound) => (
         <SoundLine key={sound} sound={sound} />
       ))}
     </>

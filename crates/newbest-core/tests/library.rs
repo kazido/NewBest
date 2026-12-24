@@ -75,7 +75,7 @@ fn scan_and_query() {
     // Sounds: built-ins are written once, custom files are listed, odd names are refused.
     let sound_dir = root.join("sounds");
     sounds::ensure_builtin(&sound_dir).unwrap();
-    let mut expected: Vec<String> = ["Chime.wav", "Pop.wav"].iter().map(|s| s.to_string()).collect();
+    let mut expected: Vec<String> = ["Chime.wav", "Pop.wav", "Rise.wav"].iter().map(|s| s.to_string()).collect();
     expected.extend(sounds::shipped_names().iter().map(|s| s.to_string()));
     expected.sort_by_key(|n| n.to_lowercase());
     assert_eq!(sounds::list(&sound_dir), expected);

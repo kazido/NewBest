@@ -6,9 +6,10 @@ use std::path::PathBuf;
 use newbest_core::gd_autoclip::Autoclip;
 use newbest_core::gd_ingame::{write_whole, CARD_DIR};
 use newbest_core::gd_launch::{self, GameState};
+use newbest_core::gd_mod::{self, ModState};
 use newbest_core::media::share::copy_file_to_clipboard;
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 use super::{blocking, CommandResult};
 use crate::state::AppState;
@@ -87,6 +88,32 @@ pub async fn gd_play() -> Result<GameState, String> {
     tauri::async_runtime::spawn_blocking(|| gd_launch::play(crate::gd::GAME_EXE))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// The mod this build carries, and the game it goes into.
+fn mod_and_game(app: &AppHandle, state: &AppState) -> Result<(PathBuf, Option<PathBuf>), String> {
+    let bundled = app.path().resource_dir().map_err(|e| e.to_string())?.join("mod").join(gd_mod::MOD_FILE);
+    let seen = super::library::gd_exe(&state.library).map_err(|e| e.to_string())?;
+    let game = gd_mod::find_game(seen.as_deref().map(std::path::Path::new), gd_mod::steam_folder().as_deref());
+    Ok((bundled, game))
+}
+
+#[tauri::command]
+pub async fn gd_mod_state(app: AppHandle, state: State<'_, AppState>) -> CommandResult<ModState> {
+    let (bundled, game) = mod_and_game(&app, &state)?;
+    blocking(move || Ok(gd_mod::state(game.as_deref(), &bundled))).await
+}
+
+/// Copy New Best's mod into the game's Geode mods folder.
+#[tauri::command]
+pub async fn gd_install_mod(app: AppHandle, state: State<'_, AppState>) -> Result<ModState, String> {
+    let (bundled, game) = mod_and_game(&app, &state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let open = newbest_core::games::process_running(crate::gd::GAME_EXE);
+        gd_mod::install(game.as_deref(), &bundled, open)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// The autoclip choices; None without the mod, which is what reports runs.

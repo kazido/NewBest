@@ -1,4 +1,4 @@
-// Draws a level's YouTube thumbnail, after Bryson's own Flat Major file: a real
+// Draws a level's YouTube thumbnail, after a Photoshop design called Flat Major: a real
 // frame pinched toward the middle, darkened, lens flares and two soft glows, and
 // the level's name in bevelled, glowing letters with glints and gold dust.
 // Drawn here, so the previews and the saved picture are the same thing.

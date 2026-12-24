@@ -14,9 +14,7 @@ mod toast;
 mod tray;
 
 use newbest_core::library::Library;
-use newbest_core::old_name;
 use tauri::Manager;
-use tauri_plugin_autostart::ManagerExt;
 
 /// Passed on the command line when Windows starts the app at login.
 const STARTED_AT_LOGIN: &str = "--hidden";
@@ -25,37 +23,6 @@ const STARTED_AT_LOGIN: &str = "--hidden";
 const CLOSE_OWN_OBS: &str = "--close-own-obs";
 
 const IDENTIFIER: &str = "com.bry400.newbest";
-
-/// The library from before the app was renamed comes over on the first start. Test copies never
-/// touch the real one.
-fn bring_old_library(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
-    if is_test_copy(app) {
-        return Ok(());
-    }
-    let (data, web) = (app.path().app_data_dir()?, app.path().app_local_data_dir()?);
-    let folders = old_name::Folders {
-        old_data: data.with_file_name(old_name::OLD_IDENTIFIER),
-        old_web: web.with_file_name(old_name::OLD_IDENTIFIER),
-        new_data: data,
-        new_web: web,
-    };
-    if let Err(problem) = old_name::move_over(&folders) {
-        eprintln!("could not bring the library over: {problem}");
-        // Starting without it would look like everything was lost.
-        // Not at login, when a game may be on screen.
-        if !std::env::args().any(|arg| arg == STARTED_AT_LOGIN) && dev_restart::opened_by_hand(app) {
-            old_name::tell(&format!("New Best could not bring your library over. Nothing was changed.\n\n{problem}"));
-        }
-        std::process::exit(1);
-    }
-    // A development build must not put itself in the startup list.
-    if !cfg!(debug_assertions) && old_name::take_old_startup_entry() {
-        if let Err(problem) = app.autolaunch().enable() {
-            eprintln!("could not keep New Best starting with Windows: {problem}");
-        }
-    }
-    Ok(())
-}
 
 /// A build under any other identifier is a copy made for testing, running beside the real app. It
 /// must not take the hotkey or put popups and sounds over whatever is on screen.
@@ -86,7 +53,6 @@ pub fn run() {
         ))
         .setup(|app| {
             // Before anything reads or writes the app's folders, or opens a web view.
-            bring_old_library(app.handle())?;
             startup_log::start(app.handle());
             let data_dir = app.path().app_data_dir()?;
             let library = Library::open(&data_dir.join(newbest_core::db::FILE), &data_dir.join("thumbs"))?;
@@ -108,10 +74,9 @@ pub fn run() {
             }
             // The player's icons, as the mod draws them.
             if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-                for shared in old_name::shared_dirs(local.as_ref()) {
-                    scope.allow_directory(shared.join(newbest_core::gd_profile::ICON_DIR), true)?;
-                    scope.allow_directory(shared.join(newbest_core::gd_ingame::KIT_DIR), true)?;
-                }
+                let shared = std::path::PathBuf::from(local).join(newbest_core::gd::SHARED_FOLDER);
+                scope.allow_directory(shared.join(newbest_core::gd_profile::ICON_DIR), true)?;
+                scope.allow_directory(shared.join(newbest_core::gd_ingame::KIT_DIR), true)?;
             }
 
             // Notification sounds live in a folder the user can add .wav files to.
@@ -311,6 +276,8 @@ pub fn run() {
             commands::gd_game::gd_card_ready,
             commands::gd_game::gd_card_failed,
             commands::gd_game::gd_autoclip,
+            commands::gd_game::gd_mod_state,
+            commands::gd_game::gd_install_mod,
             commands::gd_game::set_gd_autoclip,
             commands::gd_game::gd_autoclip_note,
             commands::gd_todo::gd_todo_add,

@@ -8,7 +8,7 @@ else()
 endif()
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 
-project(NewBestAttemptTest VERSION 0.1.0)
+project(NewBest VERSION 0.1.0)
 
 # Building never touches the game: scripts\gd-mod-install.ps1 installs a build once GD is closed.
 set(GEODE_DONT_INSTALL_MODS ON)
@@ -21,7 +21,6 @@ add_library(${PROJECT_NAME} SHARED
     src/spot.cpp
     src/copies.cpp
     src/checkpoint.cpp
-    src/old_name.cpp
     # Add any extra C++ source files here
 )
 

@@ -10,7 +10,7 @@
 #include <system_error>
 #include <vector>
 
-// The folder shared with New Best (old_name.cpp).
+// The folder shared with New Best.
 std::filesystem::path sharedDir();
 
 // Nine of them, named as New Best knows them.

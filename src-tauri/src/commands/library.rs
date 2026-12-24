@@ -739,7 +739,7 @@ pub struct ProgramInfo {
 
 /// Where icons taken from games are kept.
 /// Where Geometry Dash is, if New Best has seen it.
-fn gd_exe(library: &newbest_core::library::Library) -> newbest_core::Result<Option<String>> {
+pub(super) fn gd_exe(library: &newbest_core::library::Library) -> newbest_core::Result<Option<String>> {
     let game = library.game_programs()?.into_iter().find(|p| p.exe.eq_ignore_ascii_case(crate::gd::GAME_EXE));
     Ok(game.and_then(|g| g.path))
 }

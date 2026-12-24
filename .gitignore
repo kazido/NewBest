@@ -34,6 +34,9 @@ src-tauri/lib
 gd-mod/pending
 gd-mod/backups
 
+# The mod the installer carries
+src-tauri/mod/*.geode
+
 # FFmpeg for the installer (downloaded by setup-ffmpeg)
 src-tauri/bin/*.exe
 src-tauri/bin/*.dll
