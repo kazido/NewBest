@@ -61,4 +61,16 @@ const scale = (0.68 * 1024) / 240;
 const middle = (WIDTH / 2 + 100) / 2;
 writeFileSync("brand/icon.svg", svg("0 0 1024 1024", `<rect width="1024" height="1024" rx="224" fill="${GROUND}"/>`
   + `<g transform="translate(${(512 - middle * scale).toFixed(1)} ${(512 - 120 * scale).toFixed(1)}) scale(${scale.toFixed(4)})">${paths(marks.split)}</g>`));
+// The Geometry Dash mod's button: the logo on the app icon's ground, in a round button made
+// like the game's own (white rim, black ring, drop shadow; 184x190 at the game's best quality).
+// Render: `npx tauri icon brand/mod-button.svg --png 760 -o <dir>`, shrink that to 190x190 and
+// keep the middle 184 across as gd-mod/resources/newbest.png.
+const ring = (r, fill) => `<circle cx="95" cy="94" r="${r}" fill="${fill}"/>`;
+const small = 88 / 240;
+writeFileSync("brand/mod-button.svg", svg("0 0 190 190",
+  `<defs><linearGradient id="face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b5470"/><stop offset="1" stop-color="#11212e"/></linearGradient></defs>`
+  + `<circle cx="97" cy="99" r="86" fill="#000" opacity=".4"/>${ring(86, "#fff")}${ring(79, "#000")}${ring(71.5, "url(#face)")}`
+  + `<g transform="translate(${(95 - middle * small).toFixed(2)} ${94 - 120 * small}) scale(${small.toFixed(5)})">`
+  + marks.split.map((d) => `<path d="${d}" fill="none" stroke="#000" stroke-width="28" stroke-linejoin="round"/>`).join("")
+  + `${paths(marks.split)}</g>`));
 console.log(marks.split.join("\n"));

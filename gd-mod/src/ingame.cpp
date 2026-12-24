@@ -271,8 +271,8 @@ class $modify(NewBestLevelPage, LevelInfoLayer) {
         if (!LevelInfoLayer::init(level, challenge)) return false;
         auto menu = this->getChildByID("left-side-menu");
         if (!menu) return true;
-        auto top = CCSprite::create("newbest.png"_spr);
-        auto sprite = CircleButtonSprite::create(top, CircleBaseColor::Green, CircleBaseSize::Medium);
+        // The whole button, baked from the logo (scripts/logo.mjs) to the size of the game's own.
+        auto sprite = CCSprite::create("newbest.png"_spr);
         auto made = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(NewBestLevelPage::onNewBest));
         made->setID("newbest-button"_spr);
         menu->addChild(made);
