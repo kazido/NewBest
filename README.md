@@ -1,78 +1,118 @@
 # New Best
 
-A Geometry Dash progress tracker for Windows, with your OBS replay clips behind it. It keeps your levels,
-your runs and the videos of them in one place, and it also files the clips from your other games.
-Everything is stored on your PC: no account, no cloud, no telemetry.
+A Geometry Dash progress tracker and OBS clip manager for Windows. It keeps your levels, your runs and
+the videos of them in one place, and files the clips from your other games too. Everything stays on your
+PC: no account, no cloud, no tracking.
 
 ![The Geometry Dash tracker](docs/screenshots/tracker.png)
 
-![A level's page, with its runs](docs/screenshots/level.png)
-
-## Geometry Dash
-
-- **Your levels** sorted into In progress, Other and Completed, with your best %, attempts and difficulty.
-  Add any level by searching for it.
-- **Level pages** show your runs from 0, start position and practice runs, and a history chart.
-- **Automatic clip tags:** Completion, New best, Fluke, Choke and Start position, worked out from each run.
-- **Wishlist and favorites**, your own enjoyment rating for beaten levels, and a link to your YouTube upload.
-- **Level videos:** join your runs into one video, or bring in old recordings.
-- **Player cards:** copy or save a picture of your hardest level or your demons.
-- **Extreme demon ranks** from the [All Rated Extreme Demons List](https://aredl.net).
-
-### The in-game mod (experimental)
-
-Automatic run tracking and the **Capture** button in the pause menu come from a [Geode](https://geode-sdk.org)
-mod in [`gd-mod/`](gd-mod). It is a local test, it is not in Geode's mod list, and there is no ready-made
-download. Without it you can still add levels by hand and save clips with your save key.
-
-## Clips
-
-- **Library:** thumbnails, search, filters, sorting, folders, favorites and notes.
-- **Sorted by game:** new clips are filed into a folder for the game you were playing.
-- **Player:** switch between audio tracks, step frame by frame and scrub quickly.
-- **Trim and share:** lossless or precise trimming, and a Discord-sized copy placed on your clipboard.
-- **Cleanup and Storage:** go through old clips one at a time, and see what takes up space.
-- **Popups and sounds** when a clip is saved.
+![A level's page](docs/screenshots/level.png)
 
 ![The clip library](docs/screenshots/clips.png)
 
-OBS does the recording. New Best talks to it on your own computer, and its **Guide** sets OBS up for
-clipping, including how to stream at the same time.
+## What it does
 
-## Download
+- **Levels:** In progress, Other and Completed, with best %, attempts and difficulty.
+- **Runs:** every attempt, a history chart and a death map, and a recap of each session.
+- **Clips:** automatic tags (Completion, New best, Fluke, Choke and more), autoclip when you beat a level,
+  trimming, a Discord-sized copy on your clipboard, and level videos made from your runs.
+- **Library:** clips sorted into folders by game, search and filters, cleanup and storage pages.
 
-**There is no New Best installer yet.** The one on the [Releases page](../../releases) is version 1.0.0 under
-an older name. It is a clip manager only, without the Geometry Dash tracker. To use New Best, build
-it from source.
+## Install
 
-## Building from source
+You need Windows 10 or 11.
 
-You need Windows 10 or 11, [OBS Studio](https://obsproject.com), Rust, Node.js, FFmpeg and the Visual Studio
-C++ build tools.
+1. Download **NewBest-1.0.0-setup.exe** from the [latest release](../../releases/latest) and run it.
+2. The installer isn't signed, so Windows may say "Windows protected your PC". Click **More info**, then
+   **Run anyway**.
 
-```powershell
-npm install
-npx tauri-plugin-libmpv-api setup-lib   # downloads the mpv player libraries
-npm run tauri dev                       # run the app
-npm run setup-ffmpeg                    # before building an installer: bundles FFmpeg
-npm run tauri build                     # creates the installer
-```
+There are no automatic updates. To update, run the newer installer over the old one.
 
-Tests for the core logic: `cd crates/newbest-core && cargo test` (needs FFmpeg on your PATH).
+## Setup
+
+Open New Best and follow **Guide > Get set up**. It shows what is done and what is left.
+
+1. **Choose where clips go.**
+2. **Recording.** New Best records through [OBS Studio](https://obsproject.com), which is free. It can set up
+   its own copy (Settings > Recording), or set up the OBS you already have.
+3. **Geometry Dash (optional).** Install [Geode](https://geode-sdk.org), then press **Install the mod** on the
+   same page with the game closed. The mod isn't in Geode's mod list. It adds a **Capture** button to the
+   pause menu and tells New Best about your runs. Without it you can still add levels and clips by hand.
+
+## Clipping
+
+- **Alt+S** saves the last stretch of play (in your own OBS, set this key under Hotkeys > Save Replay).
+- **Capture** in the pause menu keeps the attempt you just played (needs the mod).
+- With the mod, beating a level from 0 saves a clip on its own. Long runs and new bests can too (Settings > Games).
+- **Alt+Z** shows or hides New Best.
+
+## Start position keys
+
+These need the mod and don't work in platformer levels. Change them in the mod's Geode
+settings.
+
+| Key | What it does |
+| --- | --- |
+| **V** (hold half a second) | Saves your favorite start position, or in practice mode your last checkpoint |
+| **C** | Jumps to the favorite; press again to go back |
+| The game's previous / next start position keys | Switch between the start positions of your linked copies |
+
+The game gives the last pair no keys to begin with: set them in Geometry Dash's own key settings. Nothing
+you do from a start position counts as progress.
+
+## Common problems
+
+- **"Not recording", or no clip is saved:** OBS has to be running with its replay buffer on. Open the Guide
+  to see which part is missing.
+- **The clip is black:** use a Game Capture or Display Capture source in OBS, then restart the game.
+- **No popup over the game:** popups can't draw over exclusive fullscreen. You still hear the sound, or use
+  borderless fullscreen.
+- **The mod button says Geometry Dash wasn't found:** open the game once while New Best is running.
+- **Runs don't show up:** check that the mod is enabled in Geode, and restart the game after installing it.
+
+## Uninstall
+
+Windows Settings > Apps > New Best > Uninstall. Your library is kept unless you tick the box to delete the
+app's data. Remove the mod from Geometry Dash on Geode's mods page. Your clips are never deleted.
+
+## Where your data is
+
+| What | Where |
+| --- | --- |
+| Clips | The folder you chose |
+| Library, thumbnails, sounds, New Best's own OBS | `%APPDATA%\com.bry400.newbest` |
+| Files shared with the Geometry Dash mod | `%LOCALAPPDATA%\NewBest` |
 
 ## Privacy
 
-Your clips are never uploaded. A trim replaces the clip only when you ask for it, and the original goes to
-the Recycle Bin. New Best goes online only for Geometry Dash:
+Your clips are never uploaded, and there is no telemetry. New Best goes online only for these:
 
-- **Level search**, when you use it: the Geometry Dash servers, with [GDHistory](https://history.geometrydash.eu)
-  as a backup. It sends your search text, or level IDs when it looks up names.
-- **Extreme demon ranks:** downloads the public list from api.aredl.net.
-- **Level pictures:** asks [Level Thumbnails](https://levelthumbs.prevter.me) for a level's picture by its ID.
+- **Setting up its own OBS**, when you ask: downloads OBS from the OBS Project on GitHub.
+- **Level search**, when you use it: the Geometry Dash servers, with
+  [GDHistory](https://history.geometrydash.eu) as a backup. It sends your search text, or level IDs when it
+  looks up names.
+- **Extreme demon ranks:** downloads the public [AREDL](https://aredl.net) list once a day, if you have
+  Geometry Dash levels.
+- **Level pictures:** asks [Level Thumbnails](https://levelthumbs.prevter.me) for a picture by level ID.
+
+## Building from source
+
+Needs Rust, Node.js, FFmpeg and the Visual Studio C++ build tools.
+
+```powershell
+npm install
+npx tauri-plugin-libmpv-api setup-lib   # the mpv player libraries
+npm run tauri dev                       # run the app
+npm run setup-ffmpeg                    # before building an installer
+npm run tauri build                     # the installer
+```
+
+The mod in [`gd-mod/`](gd-mod) builds with the Geode SDK. Put the `.geode` file in `src-tauri/mod/` to
+include it in the installer. Core tests: `cd crates/newbest-core; cargo test`.
 
 ## Credits
 
-The installer includes [FFmpeg](https://ffmpeg.org) and [mpv](https://mpv.io) (libmpv), separate projects with
-their own licenses. OBS Studio is not included. New Best is not affiliated with RobTop Games.
+The installer includes [FFmpeg](https://ffmpeg.org) and [mpv](https://mpv.io), which have their own licenses
+(Settings > Licenses). OBS Studio is not included. New Best is not affiliated with RobTop Games.
 
-Bug reports and ideas are welcome: open an [issue](../../issues).
+Bugs and ideas: [open an issue](../../issues).
