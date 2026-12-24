@@ -336,7 +336,11 @@ button.gd-match { padding: 0; background: transparent; border: none; text-align:
 .gd-bar-over, .gd-bar-box { container-type: inline-size; margin-bottom: 20px; }
 .player-bar { display: flex; align-items: center; min-height: 88px; padding: 0 20px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); white-space: nowrap; }
 .player-bar .profile { min-width: 0; }
-.player-bar-card { margin-left: auto; flex: none; }
+.player-bar-actions { display: flex; align-items: center; gap: 12px; margin-left: auto; padding-left: 16px; flex: none; }
+/* The bar's main action. One size whatever it says, so nothing moves. */
+button.gd-play { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 200px; height: 52px; padding: 0; font-size: 19px; font-weight: 700; font-style: italic; }
+button.gd-play svg { width: 16px; height: 16px; fill: currentColor; }
+button.gd-play:hover:not(:disabled) { filter: brightness(1.08); }
 .gd-share { width: min(860px, 92vw); display: grid; gap: 12px; }
 .gd-share-pages { display: flex; justify-content: center; gap: 6px; }
 .gd-share-view { display: flex; align-items: center; gap: 8px; }
@@ -354,7 +358,8 @@ button.gd-match { padding: 0; background: transparent; border: none; text-align:
 .gd-share-spot:hover, .gd-share-spot:focus-visible { background: rgba(255, 211, 77, 0.12); border-color: #ffd34d; }
 /* A narrow window draws the icons smaller, so they and the totals all fit; at a
    large UI scale the totals move under them. */
-@container (max-width: 900px) {
+@container (max-width: 1150px) {
+  button.gd-play { width: 150px; height: 44px; font-size: 16px; }
   .player-bar .profile { flex-wrap: wrap; gap: 6px 14px; padding: 6px 0; }
   .player-bar .profile-icons { --cube: min(36px, 4.4cqi); gap: 6px; }
 }

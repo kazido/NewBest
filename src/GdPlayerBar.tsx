@@ -2,6 +2,7 @@ import { useState } from "react";
 import { fileUrl, type GdLevelSummary } from "./api";
 import { useGameIcons } from "./GameIcons";
 import { GdCardDialog } from "./GdCardDialog";
+import { GdPlayButton } from "./GdPlayButton";
 import type { Faces } from "./GdDifficulty";
 import { hardestBeaten, isBeaten } from "./gdLevelSort";
 import { sameName } from "./gdLevelMatch";
@@ -78,9 +79,12 @@ export function GdPlayerBar({ levels, others, faces, onOpen }: {
           </span>
         )}
       </div>
-      <button className="player-bar-card" title="Player card to share" onClick={() => setSharing(true)}>
-        Card
-      </button>
+      <div className="player-bar-actions">
+        <GdPlayButton />
+        <button title="Player card to share" onClick={() => setSharing(true)}>
+          Card
+        </button>
+      </div>
       {sharing && <GdCardDialog faces={faces} onClose={() => setSharing(false)} />}
     </header>
   );

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use clipdeck_core::gd_autoclip::Autoclip;
 use clipdeck_core::gd_ingame::{write_whole, CARD_DIR};
+use clipdeck_core::gd_launch::{self, GameState};
 use clipdeck_core::media::share::copy_file_to_clipboard;
 use serde::Serialize;
 use tauri::State;
@@ -64,6 +65,19 @@ pub async fn gd_equip_kit(state: State<'_, AppState>, level_id: i64) -> CommandR
     }
     crate::gd::equip(kit);
     Ok(())
+}
+
+#[tauri::command]
+pub async fn gd_game_state() -> CommandResult<GameState> {
+    blocking(|| Ok(gd_launch::state(crate::gd::GAME_EXE))).await
+}
+
+/// Start the game through Steam, or bring it to the front if it is open.
+#[tauri::command]
+pub async fn gd_play() -> Result<GameState, String> {
+    tauri::async_runtime::spawn_blocking(|| gd_launch::play(crate::gd::GAME_EXE))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// The autoclip choices; None without the mod, which is what reports runs.

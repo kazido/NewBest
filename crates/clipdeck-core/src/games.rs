@@ -230,6 +230,83 @@ pub fn foreground_app() -> Option<ForegroundApp> {
     }
 }
 
+/// The main window of a running `exe`. Its console, if a mod opened one, is not
+/// it.
+#[cfg(windows)]
+pub fn window_of(exe: &str) -> Option<isize> {
+    use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM};
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetClassNameW, GetWindow, GetWindowThreadProcessId, IsWindowVisible, GW_OWNER,
+    };
+
+    struct Search<'a> {
+        exe: &'a str,
+        found: Option<isize>,
+    }
+
+    unsafe extern "system" fn check(window: HWND, search: LPARAM) -> windows_sys::core::BOOL {
+        // SAFETY: `search` is the Search that outlives EnumWindows; every buffer
+        // is ours, given with its true length, and the handle is closed.
+        unsafe {
+            let search = &mut *(search as *mut Search);
+            if IsWindowVisible(window) == 0 || !GetWindow(window, GW_OWNER).is_null() {
+                return 1;
+            }
+            let mut process_id = 0u32;
+            GetWindowThreadProcessId(window, &mut process_id);
+            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process_id);
+            if process.is_null() {
+                return 1;
+            }
+            let mut path = [0u16; 1024];
+            let mut len = path.len() as u32;
+            let ok = QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut len);
+            CloseHandle(process);
+            let path = String::from_utf16_lossy(&path[..len as usize]);
+            let named = Path::new(&path).file_name().is_some_and(|n| n.eq_ignore_ascii_case(search.exe));
+            let mut class = [0u16; 64];
+            let len = GetClassNameW(window, class.as_mut_ptr(), class.len() as i32);
+            let console = String::from_utf16_lossy(&class[..len.max(0) as usize]) == "ConsoleWindowClass";
+            if ok != 0 && named && !console {
+                search.found = Some(window as isize);
+                return 0;
+            }
+            1
+        }
+    }
+
+    let mut search = Search { exe, found: None };
+    // SAFETY: the callback only uses the pointer during this call.
+    unsafe { EnumWindows(Some(check), &mut search as *mut Search as LPARAM) };
+    search.found
+}
+
+#[cfg(not(windows))]
+pub fn window_of(_exe: &str) -> Option<isize> {
+    None
+}
+
+/// Show a window from `window_of` and give it focus. Windows allows this only
+/// while the asking app has focus itself, as it does after a click.
+#[cfg(windows)]
+pub fn bring_to_front(window: isize) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE};
+    let window = window as windows_sys::Win32::Foundation::HWND;
+    // SAFETY: a window that has since closed is simply refused.
+    unsafe {
+        if IsIconic(window) != 0 {
+            ShowWindow(window, SW_RESTORE);
+        }
+        SetForegroundWindow(window);
+    }
+}
+
+#[cfg(not(windows))]
+pub fn bring_to_front(_window: isize) {}
+
 /// Running programs with this file name: process ID and full path (lowercase).
 pub fn processes(exe: &str) -> Vec<(u32, PathBuf)> {
     if !cfg!(windows) {

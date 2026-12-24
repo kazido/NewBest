@@ -786,6 +786,11 @@ export const gdKit = (levelId: number) => invoke<GdKit | null>("gd_kit", { level
 export const gdUseCurrentKit = (levelId: number) => invoke<void>("gd_use_current_kit", { levelId });
 export const gdEquipKit = (levelId: number) => invoke<void>("gd_equip_kit", { levelId });
 
+export type GdGameState = "closed" | "starting" | "running";
+export const gdGameState = () => invoke<GdGameState>("gd_game_state");
+/** Starts the game through Steam, or brings it to the front if it is open. */
+export const gdPlay = () => invoke<GdGameState>("gd_play");
+
 /** A card asked for from inside the game. */
 export interface CardRequest {
   card: "hardest" | "demons" | "beaten";
