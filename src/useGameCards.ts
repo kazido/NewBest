@@ -18,7 +18,7 @@ async function draw(request: CardRequest) {
   };
   if (request.card === "beaten") {
     size(BEATEN_CARD);
-    drawBeaten(context(), await loadBeatenData(request, faces, profile, storedName()));
+    drawBeaten(context(), await loadBeatenData(request, profile, storedName()));
   } else {
     const card = CARDS.find((c) => c.id === request.card);
     if (!card) return;

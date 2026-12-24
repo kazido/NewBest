@@ -52,3 +52,13 @@ pub async fn gd_card_save(path: PathBuf, png: Vec<u8>) -> CommandResult<()> {
     }
     blocking(move || Ok(std::fs::write(path, png)?)).await
 }
+
+/// Write a level's thumbnail where the player chose to save it.
+#[tauri::command]
+pub async fn gd_thumb_save(path: PathBuf, jpg: Vec<u8>) -> CommandResult<()> {
+    let is_jpg = jpg.starts_with(&[0xFF, 0xD8, 0xFF]) && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"));
+    if !is_jpg {
+        return Err("Only .jpg pictures can be saved.".into());
+    }
+    blocking(move || Ok(std::fs::write(path, jpg)?)).await
+}

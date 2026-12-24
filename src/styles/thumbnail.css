@@ -1,0 +1,24 @@
+/* "Make thumbnail". The fonts are only for the pictures it draws (SIL Open Font License). */
+@font-face { font-family: "Thumb Birthstone"; src: url("../assets/fonts/thumbs/birthstone.ttf") format("truetype"); }
+@font-face { font-family: "Thumb Allura"; src: url("../assets/fonts/thumbs/allura.ttf") format("truetype"); }
+@font-face { font-family: "Thumb Cormorant"; src: url("../assets/fonts/thumbs/cormorant.ttf") format("truetype"); font-weight: 300 700; }
+@font-face { font-family: "Thumb Cinzel"; src: url("../assets/fonts/thumbs/cinzel.ttf") format("truetype"); font-weight: 400 900; }
+
+.modal.thumb { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; width: min(1160px, 94vw); max-height: 92vh; overflow-y: auto; }
+.thumb-main { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.thumb-view { aspect-ratio: 16 / 9; display: grid; place-items: center; overflow: hidden; border-radius: var(--radius); background: var(--bg); }
+.thumb-view canvas { display: block; width: 100%; height: 100%; }
+/* Only read from, never looked at. */
+.thumb-video { position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.thumb-frame { display: flex; align-items: center; gap: 8px; }
+.thumb-frame input[type="range"] { flex: 1; min-width: 0; }
+.thumb-time { font-variant-numeric: tabular-nums; }
+.thumb-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; min-width: 0; }
+.thumb-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.thumb-choices.colors { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.thumb-choice { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 3px; min-width: 0; border-width: 2px; font-size: 11px; }
+.thumb-choice.on { border-color: var(--accent); }
+.thumb-choice canvas, .thumb-blank { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 4px; }
+.thumb-row { display: flex; align-items: center; gap: 6px; }
+.thumb-row input[type="range"] { flex: 1; min-width: 0; }
+.thumb-side .modal-actions { margin-top: 0; justify-content: flex-end; }
