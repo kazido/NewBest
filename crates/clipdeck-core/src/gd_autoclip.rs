@@ -17,9 +17,19 @@ const KEY: &str = "gd_autoclip";
 const TAIL_MS: i64 = 3_000;
 /// The same for a completion, which has its animation and end screen.
 const COMPLETION_TAIL_MS: i64 = 5_000;
-/// A run that ended longer ago than this may have left the replay buffer, or
-/// be from a log read again.
-const LATE_MS: i64 = 30_000;
+/// A line this old when read is not a run just played.
+const OLD_LINE_MS: i64 = 30_000;
+/// Play this long ago may have left the replay buffer (three minutes unless
+/// changed).
+const BUFFER_MS: i64 = 150_000;
+/// How long a due save waits for OBS, which may still be connecting after a
+/// restart.
+const WAIT_FOR_OBS_MS: i64 = 15_000;
+
+/// Whether a run's line was written just now, so is worth looking at.
+pub fn is_recent(run: &Capture, now_ms: i64) -> bool {
+    now_ms - run.end_ms <= OLD_LINE_MS
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -60,8 +70,10 @@ impl Autoclip {
             return false;
         }
         let long = self.long_on && reached(run) - run.start_percent >= self.long_percent;
-        // `new_best` is the game's own: never practice or a start position.
-        let best = self.best_on && !copy && run.new_best && reached(run) >= self.best_percent;
+        // `new_best` is never practice or a start position. A run left from the
+        // pause menu gets no new best from the game.
+        let ended = run.result == "died" || run.result == "completed";
+        let best = self.best_on && !copy && ended && run.new_best && reached(run) >= self.best_percent;
         long || best
     }
 }
@@ -98,10 +110,10 @@ impl Queue {
     }
 
     pub fn push(&mut self, mut run: Capture, now_ms: i64) {
-        let end = played_end_ms(&run);
-        if now_ms - run.end_ms > LATE_MS {
-            return; // an old line, not a run just played
+        if !is_recent(&run, now_ms) {
+            return;
         }
+        let end = played_end_ms(&run);
         let tail = if run.result == "completed" { COMPLETION_TAIL_MS } else { TAIL_MS };
         run.end_ms = end;
         run.captured_ms = end + tail;
@@ -112,15 +124,16 @@ impl Queue {
 
     /// Whether a run waiting here shows all of this one.
     pub fn covers(&self, run: &Capture) -> bool {
-        self.0.iter().any(|(waiting, _)| waiting.start_ms == run.start_ms && reached(waiting) >= reached(run))
+        self.0.iter().any(|(waiting, _)| waiting.shows_all_of(run))
     }
 
     /// The next run whose time has come. One at a time, and none while `busy`:
     /// two saves asked of OBS close together can come out as one file.
-    pub fn next(&mut self, now_ms: i64, busy: bool) -> Option<Due> {
+    pub fn next(&mut self, now_ms: i64, busy: bool, ready: bool) -> Option<Due> {
         let &(ref run, due) = self.0.front()?;
-        let late = now_ms - run.end_ms > LATE_MS;
-        if now_ms < due || (busy && !late) {
+        let late = now_ms - run.end_ms > BUFFER_MS;
+        let hold = busy || (!ready && now_ms - due < WAIT_FOR_OBS_MS);
+        if now_ms < due || (hold && !late) {
             return None;
         }
         let (run, _) = self.0.pop_front()?;
@@ -220,6 +233,7 @@ mod tests {
     #[test]
     fn new_bests_need_the_lowest_percent_and_the_real_level() {
         let best = |end| Capture { new_best: true, ..run(0, end) };
+        assert!(!BOTH.wants(&Capture { result: "restart".into(), ..best(45) }, false), "no best was saved");
         assert!(BOTH.wants(&best(30), false));
         assert!(!BOTH.wants(&best(29), false));
         assert!(!BOTH.wants(&best(45), true), "a copy's best is not the level's");
@@ -231,30 +245,41 @@ mod tests {
         let mut queue = Queue::new();
         queue.push(run(0, 70), 1_060_200);
         queue.push(Capture { start_ms: 1_060_500, end_ms: 1_061_000, ..run(0, 80) }, 1_061_100);
-        assert!(queue.next(1_062_000, false).is_none(), "the tail isn't recorded yet");
-        assert!(matches!(queue.next(1_063_000, false), Some(Due::Save(r)) if r.auto && r.captured_ms == 1_063_000));
-        assert!(queue.next(1_065_000, true).is_none(), "the first save isn't in yet");
-        assert!(matches!(queue.next(1_066_000, false), Some(Due::Save(r)) if r.end_percent == 80));
-        assert!(queue.next(1_070_000, false).is_none());
+        assert!(queue.next(1_062_000, false, true).is_none(), "the tail isn't recorded yet");
+        assert!(matches!(queue.next(1_063_000, false, true), Some(Due::Save(r)) if r.auto && r.captured_ms == 1_063_000));
+        assert!(queue.next(1_065_000, true, true).is_none(), "the first save isn't in yet");
+        assert!(matches!(queue.next(1_066_000, false, true), Some(Due::Save(r)) if r.end_percent == 80));
+        assert!(queue.next(1_070_000, false, true).is_none());
     }
 
     #[test]
     fn a_long_pause_before_quitting_is_not_part_of_the_run() {
         let mut queue = Queue::new();
-        let quit = Capture {
+        let quit = |paused_at| Capture {
             result: "quit".into(),
-            samples: vec![(0, 0.0), (20_000, 70.0), (60_000, 70.0)],
+            samples: vec![(0, 0.0), (paused_at, 70.0), (200_000, 70.0)],
+            end_ms: 1_200_000,
             ..run(0, 70)
         };
-        queue.push(quit.clone(), 1_060_100);
-        // Played until 40 s before it was quit: already too long ago.
-        assert!(matches!(queue.next(1_060_100, false), Some(Due::Missed(_))));
+        // Played until 40 s before it was quit: the replay still holds it.
+        queue.push(quit(160_000), 1_200_100);
+        assert!(matches!(queue.next(1_200_100, false, true), Some(Due::Save(r)) if r.end_ms == 1_160_000));
+        queue.push(quit(20_000), 1_200_100);
+        assert!(matches!(queue.next(1_200_100, false, true), Some(Due::Missed(_))));
+    }
+
+    #[test]
+    fn a_due_save_waits_a_while_for_obs() {
+        let mut queue = Queue::new();
+        queue.push(run(0, 70), 1_060_100);
+        assert!(queue.next(1_070_000, false, false).is_none());
+        assert!(matches!(queue.next(1_079_000, false, false), Some(Due::Save(_))));
     }
 
     #[test]
     fn old_lines_are_not_runs_just_played() {
         let mut queue = Queue::new();
         queue.push(run(0, 70), 1_200_000);
-        assert!(queue.next(1_300_000, false).is_none());
+        assert!(queue.next(1_300_000, false, true).is_none());
     }
 }

@@ -9,7 +9,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use clipdeck_core::gd::{self, Capture, Equip, GameMessages, LogTail, Message, PendingSaves};
-use clipdeck_core::gd_autoclip::{Due, Queue};
+use clipdeck_core::gd_autoclip::{self, Due, Queue};
 use clipdeck_core::gd_ingame::{self, Kit};
 use clipdeck_core::library::{GdLevel, GdRun};
 use clipdeck_core::live::LiveEvent;
@@ -23,10 +23,8 @@ static PENDING: Mutex<PendingSaves> = Mutex::new(PendingSaves::new());
 
 /// Runs to be clipped by themselves, once their endings are recorded.
 static AUTOCLIPS: Mutex<Queue> = Mutex::new(Queue::new());
-/// When OBS was last asked for a save nobody pressed anything for.
-static QUIET_SAVE: Mutex<Option<i64>> = Mutex::new(None);
-/// What went wrong with an autoclip, until the app has shown it.
-static MISSED: Mutex<Option<String>> = Mutex::new(None);
+/// What went wrong with autoclips, until the app has shown it.
+static MISSED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// The level open in the game, as the mod's log last said.
 static CURRENT_LEVEL: Mutex<Option<GdLevel>> = Mutex::new(None);
@@ -116,6 +114,9 @@ pub fn start(app: &AppHandle) {
             let captures = tail.poll();
             *CURRENT_LEVEL.lock().unwrap() = tail.current_level().cloned();
             for run in tail.take_attempts() {
+                if !gd_autoclip::is_recent(&run, now_ms()) {
+                    continue;
+                }
                 match library.gd_wants_autoclip(&run) {
                     Ok(true) => AUTOCLIPS.lock().unwrap().push(run, now_ms()),
                     Ok(false) => {}
@@ -225,12 +226,19 @@ pub fn clear_status() {
 /// wrong is told in the app.
 fn autoclip_next(app: &AppHandle) {
     let now = now_ms();
-    let busy = PENDING.lock().unwrap().busy(now);
-    let Some(due) = AUTOCLIPS.lock().unwrap().next(now, busy) else { return };
+    let (busy, lost) = {
+        let mut pending = PENDING.lock().unwrap();
+        (pending.busy(now), pending.take_lost(now))
+    };
+    for run in lost {
+        missed(app, &run, "OBS never saved it");
+    }
+    let ready = crate::obs::replay_ready(app);
+    let Some(due) = AUTOCLIPS.lock().unwrap().next(now, busy, ready) else { return };
     match due {
         Due::Missed(run) => missed(app, &run, "it was over too long ago"),
         Due::Save(run) if has_clip(app, &run) => {}
-        Due::Save(run) if !crate::obs::replay_ready(app) => {
+        Due::Save(run) if !ready => {
             let why = if crate::obs::is_connected(app) { "the replay buffer is off" } else { "OBS isn't connected" };
             missed(app, &run, why);
         }
@@ -248,17 +256,15 @@ fn ask_obs(app: &AppHandle, run: Capture) {
     let state = app.state::<AppState>();
     let obs = state.obs.lock().unwrap();
     let Some(obs) = obs.as_ref() else { return };
-    let now = now_ms();
-    if run.auto {
-        *QUIET_SAVE.lock().unwrap() = Some(now);
-    }
-    PENDING.lock().unwrap().push(run, now);
+    PENDING.lock().unwrap().push(run, now_ms());
     obs.save_replay();
 }
 
-/// Whether the replay OBS just saved is an autoclip's, so it gets no popup.
-pub fn take_quiet_save() -> bool {
-    QUIET_SAVE.lock().unwrap().take().is_some_and(|asked| now_ms() - asked < 30_000)
+/// Whether a saved replay is an autoclip's, so it gets no popup.
+pub fn is_autoclip(replay: &Path) -> bool {
+    let created = std::fs::metadata(replay).and_then(|m| m.created()).ok();
+    let created_ms = created.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64);
+    created_ms.is_some_and(|ms| PENDING.lock().unwrap().is_autoclip(ms))
 }
 
 fn missed(app: &AppHandle, run: &Capture, why: &str) {
@@ -267,13 +273,15 @@ fn missed(app: &AppHandle, run: &Capture, why: &str) {
 
 fn note(app: &AppHandle, text: String) {
     eprintln!("autoclip: {text}");
-    *MISSED.lock().unwrap() = Some(text);
+    MISSED.lock().unwrap().push(text);
     let _ = app.emit("gd-autoclip-note", ());
 }
 
-/// The last thing to tell about autoclips, once.
+/// What is left to tell about autoclips, once: the latest, and how many more.
 pub fn take_autoclip_note() -> Option<String> {
-    MISSED.lock().unwrap().take()
+    let mut notes = std::mem::take(&mut *MISSED.lock().unwrap());
+    let latest = notes.pop()?;
+    Some(if notes.is_empty() { latest } else { format!("{latest} (and {} more)", notes.len()) })
 }
 
 fn request_save(app: &AppHandle, capture: Capture) {
