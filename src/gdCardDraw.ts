@@ -28,12 +28,10 @@ export interface BeatenData {
   name: string;
   levelName: string;
   creator: string;
-  difficulty: string;
   attempts: number;
   /** 0 unless it covers all the attempts. */
   playedMs: number;
   art: CanvasImageSource | null;
-  face: CanvasImageSource | null;
   icons: CanvasImageSource[];
 }
 
@@ -58,7 +56,7 @@ const font = (size: number) => `italic 700 ${size}px ${FAMILY}, Arial, sans-seri
 
 /** Waits for the card's font, which a canvas will not load by itself. */
 export async function loadCardFont() {
-  await document.fonts.load(font(40));
+  await Promise.all([document.fonts.load(font(40)), document.fonts.load("400 40px Pusab")]);
 }
 
 const BG = "#0e0f13";
@@ -336,42 +334,104 @@ function drawDemons(ctx: Ctx, data: CardData, inviting: boolean): Spot {
 
 export const BEATEN_CARD = { width: WIDTH, height: HEIGHT };
 
-/** A level just beaten. The level's picture is the whole card, its name and
- *  "100%" stand on a full progress bar, and what it took is under that. */
-export function drawBeaten(ctx: Ctx, data: BeatenData) {
-  const left = 56;
-  const right = WIDTH - left;
-  const line = (value: string, x: number, y: number, size: number, style: TextStyle = {}) =>
-    text(ctx, value, x, y, size, { flat: true, ...style });
+/** The beaten card's lettering: the game's title font. */
+const gameFont = (size: number) => `400 ${size}px Pusab, ${FAMILY}, Arial, sans-serif`;
+const OFF_WHITE = "#f4f2ef";
+const BLACK = (alpha: number) => `rgba(10,10,11,${alpha})`;
 
-  ctx.fillStyle = BG;
+/** One line in the game's font, shrunk to `max`, its ink starting exactly at x.
+ *  `gold` shades it like the game's golden lettering. */
+function gameText(ctx: Ctx, value: string, x: number, y: number, size: number, { color = OFF_WHITE, max = Infinity, gold = false } = {}) {
+  ctx.save();
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  let at = size;
+  const measure = () => {
+    ctx.font = gameFont(at);
+    // The font's own space is very wide.
+    ctx.wordSpacing = `${-0.2 * at}px`;
+    return ctx.measureText(value);
+  };
+  let m = measure();
+  while (at > 20 && m.actualBoundingBoxLeft + m.actualBoundingBoxRight > max) {
+    at--;
+    m = measure();
+  }
+  const left = x + m.actualBoundingBoxLeft;
+  if (gold) {
+    ctx.lineJoin = "round";
+    ctx.lineWidth = at * 0.11;
+    ctx.strokeStyle = "#000";
+    ctx.fillStyle = "rgba(0,0,0,0.6)";
+    const drop = at * 0.055;
+    ctx.strokeText(value, left + drop, y + drop);
+    ctx.fillText(value, left + drop, y + drop);
+    ctx.strokeText(value, left, y);
+    const shade = ctx.createLinearGradient(0, y - m.actualBoundingBoxAscent, 0, y);
+    shade.addColorStop(0, "#fff789");
+    shade.addColorStop(0.45, "#ffd52e");
+    shade.addColorStop(1, "#ff8c00");
+    ctx.fillStyle = shade;
+  } else ctx.fillStyle = color;
+  ctx.fillText(value, left, y);
+  ctx.restore();
+  return { width: m.actualBoundingBoxLeft + m.actualBoundingBoxRight, size: at, ascent: m.actualBoundingBoxAscent };
+}
+
+/** A level just beaten: black on the left fading into its picture, its name and
+ *  a golden "100%", and who did it. */
+export function drawBeaten(ctx: Ctx, data: BeatenData) {
+  const left = 64;
+  ctx.fillStyle = BLACK(1);
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   if (data.art) {
-    // A little larger than the card: many pictures have black edges.
-    const bleed = 0.08;
-    cover(ctx, data.art, -WIDTH * bleed, -HEIGHT * bleed, WIDTH * (1 + 2 * bleed), HEIGHT * (1 + 2 * bleed));
-    const dark = (alpha: number) => `rgba(8,9,12,${alpha})`;
-    fade(ctx, [0, 0, WIDTH, HEIGHT], [0, 0, 0, HEIGHT], [[0, dark(0.55)], [0.2, dark(0.12)], [0.38, dark(0.3)], [0.7, dark(0.8)], [1, dark(0.96)]]);
+    const from = 440;
+    const w = WIDTH - from;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(from, 0, w, HEIGHT);
+    ctx.clip();
+    ctx.filter = "brightness(1.3)";
+    // A little larger than its place: many pictures have black edges.
+    cover(ctx, data.art, from - w * 0.08, -HEIGHT * 0.08, w * 1.16, HEIGHT * 1.16);
+    ctx.restore();
+    // Eased, so no edge shows where the fade starts or ends.
+    const stops = Array.from({ length: 17 }, (_, i): [number, string] => {
+      const t = i / 16;
+      return [t, BLACK(1 - t * t * (3 - 2 * t))];
+    });
+    fade(ctx, [from, 0, w, HEIGHT], [from, 0, 1000, 0], stops);
   }
 
-  const name = data.name ? line(data.name, left, 77, 34, { max: 480 }) + 26 : 0;
-  iconRow(ctx, data.icons, left + name, 65, 36, 520, 11);
+  // Both lines start under the same top margin, however long the name is.
+  const size = 104;
+  ctx.save();
+  ctx.font = gameFont(size);
+  const cap = ctx.measureText("H").actualBoundingBoxAscent;
+  ctx.restore();
+  const top = left + cap;
+  gameText(ctx, data.levelName, left, top, size, { max: 660 });
+  gameText(ctx, "100%", left, top + 122, size, { gold: true });
+  let took = data.attempts > 0 ? `${number(data.attempts)} ${data.attempts === 1 ? "attempt" : "attempts"}` : "";
+  if (data.playedMs > 0) took += `${took ? "   " : ""}${formatPlaytime(data.playedMs)}`;
+  if (took) gameText(ctx, took, left, top + 190, 32, { color: "#a5a5aa", max: 600 });
 
-  // Large italics lean in from the margin: these start a little before it.
-  line(data.levelName, left - 6, 398, 168, { max: right - left });
-  const done = line("100%", left - 4, 548, 168, { color: ACCENT });
-  if (data.creator) line(`by ${data.creator}`, right, 548, 30, { color: SOFT, align: "right", max: right - left - done - 40 });
-  rounded(ctx, left, 576, right - left, 8, 4);
-  ctx.fillStyle = ACCENT;
-  ctx.fill();
-
+  const base = 611;
   let x = left;
-  if (data.difficulty) {
-    fit(ctx, data.face, left + 22, 621, 48);
-    if (data.face) x += 58;
-    x += line(data.difficulty, x, 631, 28) + 44;
+  let middle = base - 12;
+  if (data.name) {
+    const who = gameText(ctx, data.name, left, base, 34, { max: 400 });
+    x += who.width + 24;
+    middle = base - who.ascent / 2;
   }
-  if (data.attempts > 0) x += line(`${number(data.attempts)} ${data.attempts === 1 ? "attempt" : "attempts"}`, x, 631, 28) + 44;
-  if (data.playedMs > 0) line(formatPlaytime(data.playedMs), x, 631, 28);
-  logo(ctx, right - (LOGO_WIDTH * 0.85) / 2, 621, 34);
+  iconRow(ctx, data.icons, x, middle, 34, 460, 11);
+
+  // The mark alone, in the far corner.
+  ctx.save();
+  ctx.translate(WIDTH - left - 40, base - 40);
+  ctx.scale(43 / 240, 43 / 240);
+  ctx.fillStyle = OFF_WHITE;
+  ctx.fill(new Path2D(MARK_N));
+  ctx.fill(new Path2D(MARK_TIP));
+  ctx.restore();
 }
