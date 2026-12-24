@@ -56,6 +56,11 @@ std::vector<std::string> copyData(matjson::Value const& copies);
 // Every start position in them. Slow for a big level; safe on any thread.
 std::vector<StartPosData> startPositionsIn(std::vector<std::string> const& levels);
 
+// A start position at a place, belonging to no level. On the game thread.
+StartPosObject* newStartPos(cocos2d::CCPoint at);
+// One that starts the way a practice checkpoint of this level was.
+std::optional<StartPosData> startPosAt(CheckpointObject* checkpoint, PlayLayer* level);
+
 enum class ClipStatus { Closed, NotRecording, Ready };
 ClipStatus clipStatus();
 
