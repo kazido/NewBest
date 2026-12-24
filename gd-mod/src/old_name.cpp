@@ -40,12 +40,14 @@ std::filesystem::path sharedDir() {
 $on_mod(Loaded) {
     auto mod = Mod::get();
     if (mod->getSavedValue<bool>("carried-over")) return;
-    auto before = dirs::getModsSaveDir() / "clipdeck.attempt_log_test";
+    // Geode's own path type, as the standard library's.
+    auto before = std::filesystem::path(dirs::getModsSaveDir().native()) / "clipdeck.attempt_log_test";
+    auto mine = std::filesystem::path(mod->getSaveDir().native());
     std::error_code ec;
     for (auto file : {"saved.json", "settings.json"}) {
         if (std::filesystem::exists(before / file, ec)) {
-            std::filesystem::create_directories(mod->getSaveDir(), ec);
-            std::filesystem::copy_file(before / file, mod->getSaveDir() / file, std::filesystem::copy_options::overwrite_existing, ec);
+            std::filesystem::create_directories(mine, ec);
+            std::filesystem::copy_file(before / file, mine / file, std::filesystem::copy_options::overwrite_existing, ec);
         }
         if (ec) return;
     }
