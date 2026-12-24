@@ -1,7 +1,9 @@
+import { Icon, type IconName } from "./Icon";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export interface MenuItem {
   label: string;
+  icon?: IconName;
   onClick: () => void;
   /** Draw a thin line above this item. */
   divider?: boolean;
@@ -15,14 +17,14 @@ export interface MenuItem {
   disabled?: boolean;
 }
 
-/** A button in the row of icons along the top. */
+/** A button in a row of icons along the top. Its label is its tooltip and accessible name. */
 export interface MenuIcon {
   label: string;
-  icon: keyof typeof ICONS;
+  icon?: IconName;
+  /** A dot of this colour in place of an icon. */
+  swatch?: string;
   onClick: () => void;
   on?: boolean;
-  /** Red, and set apart from the others. */
-  danger?: boolean;
 }
 
 /** A small switch. Flipping it leaves the menu open. */
@@ -35,16 +37,11 @@ export interface MenuSwitch {
 
 export interface MenuSpec {
   icons?: MenuIcon[];
+  /** Further rows of icons, each a choice of one. */
+  choices?: MenuIcon[][];
   switches?: MenuSwitch[];
   items: MenuItem[];
 }
-
-const ICONS = {
-  star: <path d="m12 3 2.7 5.8 6.3.7-4.7 4.3 1.3 6.2-5.6-3.2L6.4 20l1.3-6.2L3 9.5l6.3-.7z" />,
-  copy: <path d="M9 9h11v11H9zM5 15H4V4h11v1" />,
-  image: <path d="M3 5h18v14H3zM3 17l5-5 4 4 3-3 6 5M15.5 9.5h.01" />,
-  trash: <path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13" />,
-};
 
 function Switch({ item }: { item: MenuSwitch }) {
   const [on, setOn] = useState(item.on);
@@ -75,7 +72,7 @@ function Switch({ item }: { item: MenuSwitch }) {
 function menuKeys(e: React.KeyboardEvent<HTMLDivElement>) {
   if (e.key === "Escape") return;
   e.stopPropagation();
-  const buttons = [...e.currentTarget.querySelectorAll("button")];
+  const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
   const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
   const step =
     e.key === "ArrowDown" || e.key === "ArrowRight" || (e.key === "Tab" && !e.shiftKey)
@@ -159,26 +156,27 @@ export function MenuProvider({ children }: { children: React.ReactNode }) {
           <div className="menu-back" onMouseDown={close} onContextMenu={(e) => e.preventDefault()} />
           {/* Keyed so opening another menu starts its switches afresh. */}
           <div className="menu" role="menu" tabIndex={-1} key={menu.id} ref={ref} style={{ left: menu.x, top: menu.y }} onKeyDown={menuKeys}>
-            {menu.icons && (
-              <div className="menu-icons">
-                {menu.icons.map((item) => (
-                  <button
-                    key={item.icon}
-                    className={item.danger ? "danger-item" : undefined}
-                    title={item.label}
-                    aria-label={item.label}
-                    aria-pressed={item.on}
-                    onClick={() => {
-                      close();
-                      item.onClick();
-                    }}
-                  >
-                    <svg width="17" height="17" viewBox="0 0 24 24" fill={item.on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                      {ICONS[item.icon]}
-                    </svg>
-                  </button>
-                ))}
-              </div>
+            {[menu.icons, ...(menu.choices ?? [])].map(
+              (row, at) =>
+                row && (
+                  <div className="menu-icons" key={at}>
+                    {row.map((item) => (
+                      <button
+                        key={item.label}
+                        className={item.icon === "star" ? "star-item" : undefined}
+                        title={item.label}
+                        aria-label={item.label}
+                        aria-pressed={item.on}
+                        onClick={() => {
+                          close();
+                          item.onClick();
+                        }}
+                      >
+                        {item.icon ? <Icon name={item.icon} filled={item.on && item.icon === "star"} /> : <i className="menu-swatch" style={{ background: item.swatch }} />}
+                      </button>
+                    ))}
+                  </div>
+                ),
             )}
             {!!menu.switches?.length && (
               <div className="menu-switches">
@@ -189,7 +187,7 @@ export function MenuProvider({ children }: { children: React.ReactNode }) {
             )}
             {menu.items.map((item, i) => (
               <div key={item.label} className="menu-item">
-                {(item.divider || (i === 0 && (menu.icons || menu.switches?.length))) && <hr />}
+                {(item.divider || (i === 0 && (menu.icons || menu.choices || menu.switches?.length))) && <hr />}
                 <button
                   role="menuitem"
                   className={item.danger ? "danger-item" : undefined}
@@ -199,6 +197,7 @@ export function MenuProvider({ children }: { children: React.ReactNode }) {
                     item.onClick();
                   }}
                 >
+                  {item.icon && <Icon name={item.icon} />}
                   {item.label}
                   {item.dot && <span className="menu-dot" />}
                   {item.hint && <kbd className="menu-hint">{item.hint}</kbd>}

@@ -52,32 +52,22 @@ export function useClipActions(
       icons: [
         { label: clip.favorite ? "Remove favorite" : "Favorite", icon: "star", on: clip.favorite, onClick: toggleFavorite },
         { label: "Copy clip", icon: "copy", onClick: () => copyClips([clip.id]) },
-        // The frame is picked on the video, so this opens the clip.
-        {
-          label: "Change thumbnail",
-          icon: "image",
-          onClick: () => {
-            onOpen(clip);
-            notify("Pause on the frame you want, then right-click the video.");
-          },
-        },
-        { label: many ? `Delete ${selection.ids.size} selected (Del)` : "Delete (Del)", icon: "trash", danger: true, onClick: () => selection.askDelete(clip) },
+        { label: "Rename (F2)", icon: "pencil", onClick: startRename },
+        { label: "Show in folder", icon: "folder", onClick: () => revealInFolder(clip.path).catch((err) => notify(errorMessage(err), "bad")) },
       ],
       switches: clip.run
         ? [runSwitch("No clip", "Made with noclip, so it never counts", "noclip"), runSwitch("Practice", "Made in practice mode, so it never counts", "practice")]
         : [],
       items: [
-        { label: "Open", onClick: () => onOpen(clip), hint: "Enter" },
-        { label: "Rename", onClick: startRename, hint: "F2" },
-        { label: isSelected ? "Deselect" : "Select", onClick: () => selection.toggle(clip) },
-        ...(isGdClip(clip) ? [{ label: clip.run ? "Change level…" : "Set level…", onClick: () => selection.askLevel(clip), divider: true }] : []),
+        { label: isSelected ? "Deselect" : "Select", icon: "select", onClick: () => selection.toggle(clip) },
+        ...(isGdClip(clip) ? [{ label: clip.run ? "Change level…" : "Set level…", icon: "flag" as const, onClick: () => selection.askLevel(clip), divider: true }] : []),
         // A percentage is of a level, so that comes first.
-        ...(clip.run ? [{ label: "Set percent…", onClick: () => selection.askPercent(clip) }] : []),
-        { label: "Move to…", onClick: () => selection.askMove(clip), divider: true },
-        { label: "Show in folder", onClick: () => revealInFolder(clip.path).catch((err) => notify(errorMessage(err), "bad")) },
+        ...(clip.run ? [{ label: "Set percent…", icon: "percent" as const, onClick: () => selection.askPercent(clip) }] : []),
+        { label: "Move to…", icon: "move", onClick: () => selection.askMove(clip), divider: !isGdClip(clip) },
         ...(hasPickedThumbnail(clip)
-          ? [{ label: "Reset thumbnail", onClick: () => setClipThumbnail(clip.id, null).then(onChange).catch((err) => notify(errorMessage(err), "bad")) }]
+          ? [{ label: "Reset thumbnail", icon: "undo" as const, onClick: () => setClipThumbnail(clip.id, null).then(onChange).catch((err) => notify(errorMessage(err), "bad")) }]
           : []),
+        { label: many ? `Delete ${selection.ids.size} selected` : "Delete", icon: "trash", danger: true, divider: true, hint: "Del", onClick: () => selection.askDelete(clip) },
       ],
     });
   };

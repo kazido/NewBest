@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react";
+import { Icon, type IconName } from "./Icon";
 
 /** One setting: its name on the left (hover it for help), its controls on the right. */
 export function Line({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
@@ -13,6 +14,15 @@ export function Line({ label, hint, children }: { label: string; hint?: string; 
         {children}
       </div>
     </div>
+  );
+}
+
+/** A button that is only an icon. The hint is its tooltip, the label its name. */
+export function IconButton({ icon, label, hint, ...rest }: { icon: IconName; label: string; hint?: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button type="button" className="frame-btn" aria-label={label} data-hint={hint ?? label} {...rest}>
+      <Icon name={icon} />
+    </button>
   );
 }
 

@@ -4,7 +4,7 @@ import { plural } from "./format";
 import { Heading, Line } from "./SettingsParts";
 
 const amount = (c: GdTrackerCount) =>
-  `${c.fromZero.toLocaleString()} deaths from 0 and ${c.other.toLocaleString()} from further in, on ${plural(c.levels, "level")}`;
+  `${c.fromZero.toLocaleString()} deaths from 0 · ${c.other.toLocaleString()} further in · ${plural(c.levels, "level")}`;
 
 /** Importing the history of the Death Tracker mod. Shows nothing without it. */
 export function GdTrackerSettings() {
