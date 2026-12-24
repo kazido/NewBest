@@ -1,4 +1,8 @@
+import type { CSSProperties } from "react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+
+/** A choice's own color, as --tint so a theme can adjust it (light.css). */
+const tinted = (tint?: string) => (tint ? ({ "--tint": tint, color: "var(--tint-shown, var(--tint))" } as CSSProperties) : undefined);
 
 export interface SelectOption<T extends string> {
   value: T;
@@ -126,7 +130,7 @@ export function Select<T extends string>({ value, options, onChange, disabled, t
       >
         {icon ?? (
           <>
-            <span className="select-label" style={{ color: current?.tint }}>{current?.label ?? ""}</span>
+            <span className="select-label" style={tinted(current?.tint)}>{current?.label ?? ""}</span>
             <svg className="select-chevron" viewBox="0 0 10 6" aria-hidden="true">
               <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
             </svg>
@@ -147,7 +151,7 @@ export function Select<T extends string>({ value, options, onChange, disabled, t
                   aria-selected={option.value === value}
                   disabled={option.disabled}
                   className={i === active ? "active" : undefined}
-                  style={{ color: option.tint }}
+                  style={tinted(option.tint)}
                   onMouseEnter={() => setActive(i)}
                   onClick={() => pick(option)}
                 >
