@@ -1,5 +1,5 @@
 // Draws a level's YouTube thumbnail, after Bryson's own Flat Major file: a real
-// frame with a slight lens bulge, darkened, lens flares and two soft glows, and
+// frame pinched toward the middle, darkened, lens flares and two soft glows, and
 // the level's name in bevelled, glowing letters with glints and gold dust.
 // Drawn here, so the previews and the saved picture are the same thing.
 
@@ -8,12 +8,20 @@ export const HEIGHT = 1080;
 
 /** The frame is zoomed this much, all of the extra cut off the top with the game's progress bar. */
 const ZOOM = 1.2;
+/** How strong the pinch is. */
+const PINCH = 0.32;
 
 export const FONTS = [
   { id: "birthstone", name: "Flowing", family: "Thumb Birthstone", weight: 400, tracking: 0, upper: false, tilt: 5 },
-  { id: "allura", name: "Signature", family: "Thumb Allura", weight: 400, tracking: 0, upper: false, tilt: 5 },
+  { id: "kaushan", name: "Brush", family: "Thumb Kaushan", weight: 400, tracking: 0, upper: false, tilt: 5 },
+  { id: "playfair", name: "Italic", family: "Thumb Playfair", weight: 800, tracking: 0, upper: false, tilt: 3 },
   { id: "cormorant", name: "Serif", family: "Thumb Cormorant", weight: 700, tracking: 0.05, upper: true, tilt: 0 },
   { id: "cinzel", name: "Roman", family: "Thumb Cinzel", weight: 700, tracking: 0.03, upper: true, tilt: 0 },
+  { id: "pirata", name: "Gothic", family: "Thumb Pirata", weight: 400, tracking: 0.01, upper: false, tilt: 0 },
+  { id: "bebas", name: "Tall", family: "Thumb Bebas", weight: 400, tracking: 0.03, upper: true, tilt: 0 },
+  { id: "montserrat", name: "Heavy", family: "Thumb Montserrat", weight: 900, tracking: 0, upper: true, tilt: 0 },
+  { id: "jost", name: "Thin", family: "Thumb Jost", weight: 300, tracking: 0.16, upper: true, tilt: 0 },
+  { id: "orbitron", name: "Tech", family: "Thumb Orbitron", weight: 800, tracking: 0.04, upper: true, tilt: 0 },
 ] as const;
 
 export const COLORS = [
@@ -75,21 +83,23 @@ function sample(source: CanvasImageSource) {
   return ctx.getImageData(0, 0, GRID_W, GRID_H).data;
 }
 
-/** Bulges the picture a little, like a wide lens. */
-function bulge(source: HTMLCanvasElement) {
+/** Pinches the picture toward its middle, leaving the corners where they are. */
+function pinch(source: HTMLCanvasElement) {
   const from = context(source).getImageData(0, 0, WIDTH, HEIGHT).data;
   const out = canvas(WIDTH, HEIGHT);
   const ctx = context(out);
   const to = ctx.createImageData(WIDTH, HEIGHT);
-  const half = WIDTH / 2;
+  const cx = WIDTH / 2;
+  const cy = HEIGHT / 2;
+  const corner = Math.hypot(cx, cy);
+  /** Past the edge, the picture folds back. */
+  const fold = (v: number, size: number) => Math.abs(v < size - 1.001 ? v : 2 * (size - 1.001) - v);
   for (let y = 0, i = 0; y < HEIGHT; y++) {
-    const ny = (y - HEIGHT / 2) / half;
-    const wave = 1 + 0.02 * Math.sin(ny * 5 + 1);
     for (let x = 0; x < WIDTH; x++, i += 4) {
-      const nx = (x - half) / half;
-      const f = (0.955 + 0.07 * (nx * nx + ny * ny)) * wave;
-      const sx = Math.min(WIDTH - 1.001, Math.max(0, nx * f * half + half));
-      const sy = Math.min(HEIGHT - 1.001, Math.max(0, ny * f * half + HEIGHT / 2));
+      const r = Math.max(1, Math.hypot(x - cx, y - cy)) / corner;
+      const f = Math.sin((Math.PI / 2) * Math.min(1, r)) ** -PINCH;
+      const sx = fold(cx + (x - cx) * f, WIDTH);
+      const sy = fold(cy + (y - cy) * f, HEIGHT);
       const x0 = sx | 0;
       const y0 = sy | 0;
       const ax = sx - x0;
@@ -114,7 +124,7 @@ export function readFrame(source: CanvasImageSource, width: number, height: numb
   const w = width * cover;
   const h = height * cover;
   context(cut).drawImage(source, (WIDTH - w) / 2, HEIGHT - h, w, h);
-  const picture = bulge(cut);
+  const picture = pinch(cut);
 
   // Softer toward the edges, as through a lens. The middle stays sharp.
   const soft = canvas(WIDTH, HEIGHT);
@@ -203,7 +213,7 @@ function fit(name: string, font: Font, scale: number): Title {
     const top = -lines[0].up;
     const bottom = (lines.length - 1) * step + lines[lines.length - 1].down;
     const height = bottom - top;
-    const size = Math.min(1500 / width, (lines.length > 1 ? 600 : 430) / height);
+    const size = Math.min(1500 / width, (lines.length > 1 ? 560 : 430) / height);
     // Each line centred, the block centred on 0,0.
     return { size, width, height, lines: lines.map((l, i) => ({ text: l.text, x: -(l.left + l.right) / 2, y: i * step - (top + bottom) / 2 })) };
   };
@@ -458,7 +468,7 @@ export function drawThumbnail(target: HTMLCanvasElement, frame: Frame, look: Loo
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   };
-  for (let n = 0, tries = 0; n < 90 && tries < 2000; tries++) {
+  for (let n = 0, tries = 0; n < 150 && tries < 3000; tries++) {
     const [px, py] = points[Math.floor(rand() * points.length)];
     const x = Math.round(px + (rand() - 0.35) * 130);
     const y = Math.round(py + (rand() - 0.2) * 130);
@@ -466,6 +476,16 @@ export function drawThumbnail(target: HTMLCanvasElement, frame: Frame, look: Loo
     mote(x, y, 0.8 + rand() ** 2 * 2.4, 0.4 + rand() * 0.6);
     n++;
   }
+  // A few large, soft specks in front of everything.
+  for (let n = 0; n < 14; n++) {
+    const [px, py] = points[Math.floor(rand() * points.length)];
+    const x = px + (rand() - 0.5) * 520;
+    const y = py + (rand() - 0.4) * 380;
+    if (solid(Math.round(x), Math.round(y))) continue;
+    soften(ctx, 1.5 + rand() * 3);
+    mote(x, y, 3 + rand() * 6, 0.35 + rand() * 0.45);
+  }
+  soften(ctx, 0);
   for (const [x, y, count] of [[0, 0, 30], [WIDTH, 0, 10], [0, HEIGHT, 20], [WIDTH, HEIGHT, 35]]) {
     for (let n = 0; n < count; n++) {
       const spread = () => Math.abs(rand() + rand() - 1) * 240;

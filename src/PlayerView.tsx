@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMenu } from "./ContextMenu";
+import { ThumbnailDialog } from "./ThumbnailDialog";
 import { deleteClips, errorMessage, revealInFolder, setClipNotes, gdSetNoclip, getClip, hasPickedThumbnail, setClipThumbnail, type Clip } from "./api";
 import { GdSetLevelDialog } from "./GdSetLevelDialog";
 import { GdSetPercentDialog } from "./GdSetPercentDialog";
@@ -47,10 +48,13 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   const [showDetails, setShowDetails] = useState(false);
   const [changingLevel, setChangingLevel] = useState(false);
   const [settingPercent, setSettingPercent] = useState(false);
+  /** The moment a YouTube thumbnail is being made from. */
+  const [thumbnailAt, setThumbnailAt] = useState<number | null>(null);
   // Ctrl+arrows work under a dialog; it must not carry over to the next clip.
   useEffect(() => {
     setChangingLevel(false);
     setSettingPercent(false);
+    setThumbnailAt(null);
   }, [clip.id]);
   const [shareOpen, setShareOpen] = useState(false);
   // The clip a delete confirmation is about, fixed when it opens.
@@ -94,7 +98,12 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
       })
       .catch((e) => notify(errorMessage(e), "bad"));
   const useFrame = () => changeThumbnail(time);
+  const makeThumbnail = () => {
+    setThumbnailAt(time);
+    run(mpv.setPaused(true));
+  };
   const thumbnailItems = [
+    ...(clip.run ? [{ label: "Make thumbnail from this frame…", onClick: makeThumbnail }] : []),
     { label: "Use this frame as thumbnail", onClick: useFrame },
     ...(hasPickedThumbnail(clip) ? [{ label: "Reset thumbnail", onClick: () => changeThumbnail(null) }] : []),
   ];
@@ -227,6 +236,10 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
               getClip(clip.id).then(onChange).catch((e) => notify(errorMessage(e), "bad"));
             }}
           />
+        )}
+
+        {thumbnailAt !== null && clip.run && (
+          <ThumbnailDialog clips={[clip]} levelName={clip.run.level.name} startAt={thumbnailAt} onClose={() => setThumbnailAt(null)} />
         )}
 
         {settingPercent && (

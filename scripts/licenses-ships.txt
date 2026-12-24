@@ -57,6 +57,6 @@ Microsoft Edge WebView2, by Microsoft
 FONTS
 
 Bricolage Grotesque (Mathieu Triay) and Geist (Vercel): SIL Open Font License 1.1.
-Birthstone, Allura, Cormorant and Cinzel (thumbnails): SIL Open Font License 1.1.
+Birthstone, Kaushan Script, Playfair Display, Cormorant, Cinzel, Pirata One, Bebas Neue, Montserrat, Jost and Orbitron (thumbnails): SIL Open Font License 1.1.
 TeX Gyre Heros (GUST e-foundry): GUST Font License.
 Pusab (Ryoichi Tsunekawa, Flat-it, http://flat-it.com/): freeware.

@@ -62,7 +62,15 @@ async function playedPart(clip: Clip, duration: number): Promise<[number, number
   return [duration * 0.15, duration * 0.8];
 }
 
-export function ThumbnailDialog({ clips, levelName, onClose }: { clips: Clip[]; levelName: string; onClose: () => void }) {
+interface Props {
+  clips: Clip[];
+  levelName: string;
+  /** A moment picked in the player, shown instead of looking for one. */
+  startAt?: number;
+  onClose: () => void;
+}
+
+export function ThumbnailDialog({ clips, levelName, startAt, onClose }: Props) {
   useDialog(onClose);
   const notify = useNotice();
   const [clip, setClip] = useState(() => bestClip(clips));
@@ -116,10 +124,16 @@ export function ThumbnailDialog({ clips, levelName, onClose }: { clips: Clip[]; 
   useEffect(() => () => void loaded.current++, []);
   /** Try moments across the played part and show the best. */
   const loaded = useRef(0);
+  const held = useRef(startAt);
   async function choose() {
     const v = video.current!;
     const mine = ++loaded.current;
     setDuration(v.duration);
+    if (held.current != null) {
+      await show(held.current);
+      setLooking(false);
+      return;
+    }
     const [from, to] = await playedPart(clip, v.duration);
     const scored: [number, number][] = [];
     // Seeking is slow in some clips, so show the best so far as they are tried.
@@ -149,7 +163,12 @@ export function ThumbnailDialog({ clips, levelName, onClose }: { clips: Clip[]; 
   };
 
   const another = () => {
-    if (!picks.current.length) return;
+    held.current = undefined;
+    if (!picks.current.length) {
+      setLooking(true);
+      void choose();
+      return;
+    }
     pick.current = (pick.current + 1) % picks.current.length;
     scrub(picks.current[pick.current]);
   };
@@ -158,6 +177,7 @@ export function ThumbnailDialog({ clips, levelName, onClose }: { clips: Clip[]; 
     const next = clips.find((c) => String(c.id) === id)!;
     if (next === clip) return;
     loaded.current++;
+    held.current = undefined;
     picks.current = [];
     setProblem(null);
     setLooking(true);
@@ -248,7 +268,7 @@ export function ThumbnailDialog({ clips, levelName, onClose }: { clips: Clip[]; 
         </div>
         <div className="thumb-side">
           <input type="text" aria-label="Name" value={look.name} maxLength={60} onChange={(e) => change({ name: e.target.value })} />
-          <div className="thumb-choices">
+          <div className="thumb-choices fonts">
             {FONTS.map((f) => (
               <Choice key={f.id} name={f.name} on={look.font === f.id} frame={smallFrame} look={{ ...smallLook, font: f.id }} onPick={() => change({ font: f.id })} />
             ))}
@@ -294,7 +314,7 @@ function Picture({ frame, look, width }: { frame: Frame; look: Look; width: numb
 function Choice({ name, on, frame, look, onPick }: { name: string; on: boolean; frame: Frame | null; look: Look; onPick: () => void }) {
   return (
     <button className={on ? "thumb-choice on" : "thumb-choice"} aria-pressed={on} onClick={onPick}>
-      {frame ? <Picture frame={frame} look={look} width={320} /> : <span className="thumb-blank" />}
+      {frame ? <Picture frame={frame} look={look} width={240} /> : <span className="thumb-blank" />}
       <span>{name}</span>
     </button>
   );
