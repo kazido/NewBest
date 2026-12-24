@@ -679,7 +679,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
       )}
       {level && (
         <GdLevelDetails
-          key={level.level.levelId}
+          key={`details-${level.level.levelId}`}
           summary={level}
           faces={faces}
           known={known}
@@ -724,7 +724,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
       )}
       {level && beaten && cleaning && !!clips && (
         <GdCleanup
-          key={level.level.levelId}
+          key={`cleanup-${level.level.levelId}`}
           levelId={level.level.levelId}
           clips={clips}
           hasVideo={!!level.youtube}
