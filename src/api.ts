@@ -391,6 +391,23 @@ export interface GdSession {
 
 export const gdSessions = () => invoke<GdSession[]>("gd_sessions");
 
+/** Death Tracker history: how much is on this PC and how much was imported. */
+export interface GdTrackerCount {
+  levels: number;
+  /** Deaths on runs from 0. */
+  fromZero: number;
+  /** Deaths on runs that began further in. */
+  other: number;
+}
+export interface GdTracker {
+  /** Null when Death Tracker has never saved anything here. */
+  found: (GdTrackerCount & { unreadable: number; oldFormat: number }) | null;
+  imported: GdTrackerCount;
+}
+export const gdTrackerStatus = () => invoke<GdTracker>("gd_tracker_status");
+export const gdImportTracker = () => invoke<void>("gd_import_tracker");
+export const gdRemoveTracker = () => invoke<void>("gd_remove_tracker");
+
 /** A level played enough to ask about adding it to the list. */
 export interface GdOffer {
   level: GdLevel;
