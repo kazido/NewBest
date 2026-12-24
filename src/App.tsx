@@ -46,6 +46,7 @@ import { SettingsView, type SettingsPage } from "./SettingsView";
 import { GD_HOME, HOME, holdTransition, useNavigation, type GdPage, type View } from "./navigation";
 import { GdView } from "./GdView";
 import { useGameCards } from "./useGameCards";
+import { GdCelebration } from "./GdCelebration";
 import { GdImport } from "./GdImport";
 
 /** How often the grid refreshes while a scan is adding clips. */
@@ -387,6 +388,7 @@ export default function App() {
     <GameIconProvider>
     <>
     <NoticeProvider>
+    <GdCelebration onShowList={() => openGdPage(null)} />
     {premium && <premium.Background theme={theme} motion={motion} paused={inPlayer || cleanupPlaying} quality={fxQuality} onSlow={setFxQuality} />}
     <MenuProvider>
     <div className="shell">

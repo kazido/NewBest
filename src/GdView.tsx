@@ -53,6 +53,7 @@ import { useClipActions } from "./useClipActions";
 import { useClipSelection, type Selection } from "./useClipSelection";
 import { holdTransition, type GdPage } from "./navigation";
 import { playUiSound } from "./uiSounds";
+import { holdWins, useHeldWins, useWinStage } from "./gdWins";
 
 // The level page sections that are open. Kept while the app runs, so watching a
 // clip and coming back does not close them.
@@ -74,7 +75,11 @@ interface Props {
 
 /** The Geometry Dash section: a list of levels or of challenges, and a page per level with its runs. */
 export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipChange }: Props) {
-  const [overview, setOverview] = useState<GdOverview | null>(null);
+  const [loaded, setOverview] = useState<GdOverview | null>(null);
+  // A level about to be celebrated shows as it was until its row moves.
+  const held = useHeldWins();
+  const stage = useWinStage();
+  const overview = useMemo(() => loaded && holdWins(loaded, held), [loaded, held]);
   const [clips, setClips] = useState<Clip[] | null>(null);
   // The clips the front page's banner picks from, newest first. Kept while a
   // level page is open, so the banner is already there on the way back.
@@ -250,6 +255,8 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   if (page === null) {
     // The list and the side boxes show either the levels or the challenges. The
     // banner and the player bar stay the same for both.
+    const staged = stage && overview.levels.find((l) => l.level.levelId === stage.levelId);
+    if (staged && !!staged.level.challenge !== challenges) setChallenges((rememberedChallenges = !challenges));
     const challengeIds = new Set(overview.levels.filter((l) => l.level.challenge).map((l) => l.level.levelId));
     const levels = overview.levels.filter((l) => challengeIds.has(l.level.levelId) === challenges);
     const unlinked = challenges ? 0 : overview.unlinked;

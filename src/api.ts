@@ -689,6 +689,11 @@ export const gdCardReady = (name: string, copy: boolean, png: Uint8Array) => inv
 export const gdCardFailed = () => invoke<void>("gd_card_failed");
 export const onGdCardRequest = (handler: (request: CardRequest) => void): Promise<UnlistenFn> =>
   listen<CardRequest>("gd-card-request", (e) => handler(e.payload));
+/** A level beaten in the game and not yet celebrated. */
+export type GdWin = { levelId: number; fromPercent: number; atMs: number };
+export const gdWins = () => invoke<GdWin[]>("gd_wins");
+export const gdWinSeen = (levelId: number) => invoke<void>("gd_win_seen", { levelId });
+
 /** Kits or lists were changed from inside the game. */
 export const onGdChanged = (handler: () => void): Promise<UnlistenFn> => listen("gd-changed", () => handler());
 

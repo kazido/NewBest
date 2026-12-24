@@ -201,7 +201,7 @@ export function GdImport({ onDone }: { onDone: () => void }) {
   if (!drafts) return <div className="gd" />;
 
   return (
-    <div className="gd gd-import">
+    <div className="gd gd-import" data-busy>
       <header className="gd-head">
         <h1>Link clips to levels</h1>
         <p className="muted">

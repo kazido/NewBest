@@ -247,8 +247,15 @@ impl Library {
         let counted_until = number(PLAYED_UNTIL_MS)?;
         let mut until = counted_until;
         let (mut played, mut beaten, mut marks) = (Vec::new(), Vec::new(), Vec::new());
+        let mut wins = Vec::new();
         for line in text.lines() {
-            if line.contains("\"type\":\"beaten\"") {
+            if let Some(w) = crate::gd_wins::WinLine::parse(line) {
+                // Its "beaten" line may already be counted, at the same millisecond.
+                if w.end_ms >= counted_until {
+                    until = until.max(w.end_ms);
+                    wins.push(w);
+                }
+            } else if line.contains("\"type\":\"beaten\"") {
                 if let Ok(b) = serde_json::from_str::<BeatenLine>(line) {
                     if b.at_ms > counted_until {
                         until = until.max(b.at_ms);
@@ -272,12 +279,15 @@ impl Library {
         }
         // Attempt lines alone leave nothing to remember: they are read again
         // until something counts, rather than changing the library each time.
-        if played.is_empty() && beaten.is_empty() && marks.is_empty() {
+        if played.is_empty() && beaten.is_empty() && marks.is_empty() && wins.is_empty() {
             return Ok(false);
         }
         // Kits and lists first: applying one twice does no harm, so the place
         // in the log is only saved once they are in.
-        let changed = !beaten.is_empty() || !marks.is_empty();
+        let changed = !beaten.is_empty() || !marks.is_empty() || !wins.is_empty();
+        for win in wins {
+            self.note_gd_win(win)?;
+        }
         for b in beaten {
             self.set_gd_kit(b.level_id, &b.kit, b.at_ms)?;
         }

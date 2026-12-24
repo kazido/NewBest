@@ -781,6 +781,18 @@ pub async fn gd_set_attempts(state: State<'_, AppState>, level_id: i64, total: O
     blocking(move || library.set_gd_attempts(level_id, total, &gd_save_levels())).await
 }
 
+/// Levels beaten in the game that the app hasn't celebrated yet.
+#[tauri::command]
+pub async fn gd_wins(state: State<'_, AppState>) -> CommandResult<Vec<clipdeck_core::gd_wins::GdWin>> {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+    Ok(state.library.gd_wins(now).map_err(|e| e.to_string())?)
+}
+
+#[tauri::command]
+pub async fn gd_win_seen(state: State<'_, AppState>, level_id: i64) -> CommandResult<()> {
+    Ok(state.library.gd_win_seen(level_id).map_err(|e| e.to_string())?)
+}
+
 /// The Geometry Dash section's front page: levels with clips, and unlinked GD clips.
 #[tauri::command]
 pub async fn gd_overview(state: State<'_, AppState>) -> CommandResult<clipdeck_core::library::GdOverview> {
