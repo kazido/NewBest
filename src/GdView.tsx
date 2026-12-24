@@ -14,6 +14,7 @@ import {
   gdSetWorking,
   gdSetRemoved,
   gdMarkWorking,
+  gdOpenYoutube,
   listClips,
   onLiveEvent,
   onGdChanged,
@@ -55,6 +56,7 @@ import type { MenuItem, MenuSwitch } from "./ContextMenu";
 import { VideoEditor } from "./VideoEditor";
 import { GdSection } from "./GdSection";
 import { GdLevelSide } from "./GdLevelSide";
+import { tagStyle } from "./tags";
 import { GdLevelSearch } from "./GdLevelSearch";
 import { GdTodoList } from "./GdTodoList";
 import { useNotice } from "./Notice";
@@ -233,7 +235,33 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const levelDeaths = level && deaths?.page === page && hasDeaths(deaths) ? deaths : null;
   const charts = timeline.length > 1 || levelDeaths !== null;
   const shownIn = (g: RunGroup) => (opened.has(sectionKey(g)) ? g.all : g.best);
-  const shownClips = useMemo(() => (front ? [] : groups.flatMap(shownIn).flatMap((i) => i.clip ?? [])), [groups, front, opened]);
+  const beaten = !!level && isBeaten(level);
+  const completion = useMemo(
+    () =>
+      beaten
+        ? (clips ?? []).filter((c) => c.run && isCompletion(c.run)).sort((a, b) => b.createdAtMs - a.createdAtMs)[0]
+        : undefined,
+    [beaten, clips],
+  );
+  const headline = !!completion || (beaten && !!level?.youtube);
+  // The completion is not listed again under More clips.
+  const listed = useMemo(
+    () =>
+      completion
+        ? groups.flatMap((g) => {
+            const all = g.all.filter((i) => i.clip?.id !== completion.id);
+            const best = g.best.filter((i) => i.clip?.id !== completion.id);
+            return all.length ? [{ ...g, all, best: best.length ? best : all.slice(0, 1) }] : [];
+          })
+        : groups,
+    [groups, completion],
+  );
+  const moreKey = `${page}:more clips`;
+  const showRest = !headline || opened.has(moreKey);
+  const shownClips = useMemo(
+    () => (front ? [] : [...(completion ? [completion] : []), ...(showRest ? listed.flatMap(shownIn).flatMap((i) => i.clip ?? []) : [])]),
+    [listed, completion, showRest, front, opened],
+  );
   useEffect(() => {
     onOrder(shownClips);
   }, [shownClips, onOrder]);
@@ -433,7 +461,6 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
 
   // A level known only by name has no online facts to hang these on.
   const known = !!level && level.level.levelId > 0;
-  const beaten = !!level && isBeaten(level);
   const switches: MenuSwitch[] = [];
   const actions: MenuItem[] = [];
   if (level) {
@@ -611,6 +638,24 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           }}
         />
       )}
+      {completion ? (
+        <div className="gd-win">
+          <RunCard clip={completion} extra={false} onOpen={onOpenClip} onChange={changeClip} selection={selectionTools.selection} />
+        </div>
+      ) : (
+        headline &&
+        level && (
+          <button
+            className="gd-win gd-win-video"
+            onClick={() => gdOpenYoutube(level.level.levelId).catch((e) => notify(errorMessage(e), "bad"))}
+          >
+            <svg viewBox="0 0 24 24" width="56" height="56" fill="currentColor" aria-hidden="true">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+            Watch on YouTube
+          </button>
+        )
+      )}
       {charts && (
         <div key={`history-${page}`} className={historyOpen ? "gd-history open" : "gd-history"}>
           <div>
@@ -630,7 +675,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           </div>
         </div>
       )}
-      {groups.map((g) => {
+      {showRest && listed.map((g) => {
         const toggles = g.best.length < g.all.length;
         return (
           <GdSection
@@ -672,6 +717,11 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           </GdSection>
         );
       })}
+      {headline && listed.length > 0 && (
+        <button className="gd-more" aria-expanded={showRest} onClick={() => toggleOpened(moreKey)}>
+          {showRest ? "Fewer clips" : "More clips"}
+        </button>
+      )}
       </div>
       {level && (
         <GdLevelSide
@@ -772,7 +822,7 @@ function RunCard({
             {formatDate(clip.createdAtMs)}
           </span>
           {tags.map((t) => (
-            <span key={t} className="gd-tag">
+            <span key={t} className="gd-tag" style={tagStyle(t)}>
               {t}
             </span>
           ))}

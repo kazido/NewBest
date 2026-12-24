@@ -20,8 +20,8 @@ export function useGdKit(levelId: number | undefined, version: number): Kit | nu
   return found && found.levelId === levelId ? found.kit : undefined;
 }
 
-const STAGGER = 75;
-const SLIDE = 340;
+const STAGGER = 40;
+const SLIDE = 240;
 
 /** The cube, with the rest behind it until it is clicked. The buttons come once
  *  the last icon is out. */

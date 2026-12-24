@@ -30,10 +30,14 @@ export function GdLevelSide({
         {menu}
       </div>
       {known && <Youtube summary={summary} onChange={onChange} />}
-      {known && beaten && <Stars summary={summary} onChange={onChange} />}
-      {known && <Thoughts summary={summary} onChange={onChange} />}
+      {known && (
+        <div className="gd-aside-notes">
+          {beaten && <Stars summary={summary} onChange={onChange} />}
+          <Thoughts summary={summary} onChange={onChange} />
+        </div>
+      )}
       {beaten && (
-        <div>
+        <div className="gd-aside-date">
           <span className="gd-aside-name">Completed</span>
           <button className="gd-beaten" onClick={onDate} title="Change the date">
             {summary.beatenDate ? formatRoughDate(summary.beatenDate) : "Add completion date"}
@@ -72,7 +76,7 @@ function Youtube({ summary, onChange }: { summary: GdLevelSummary; onChange: () 
   };
   useEffect(() => save, []);
   return (
-    <div>
+    <div className="gd-aside-youtube">
       <label className="gd-aside-name" htmlFor="gd-youtube">YouTube link</label>
       <div className="gd-aside-link">
         <input
@@ -161,6 +165,19 @@ function Thoughts({ summary, onChange }: { summary: GdLevelSummary; onChange: ()
     edited.current = false;
     void saving.then(() => reload.current());
   };
+  // The icon turns into a tick for a moment.
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1200);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const copy = () =>
+    void navigator.clipboard
+      .writeText(text)
+      .then(() => setCopied(true))
+      .catch((e) => notify(errorMessage(e), "bad"));
+
   // Also when the page is left while typing.
   useEffect(() => refresh, []);
 
@@ -172,22 +189,8 @@ function Thoughts({ summary, onChange }: { summary: GdLevelSummary; onChange: ()
 
   return (
     <div>
-      <span className="gd-aside-name">
-        <label htmlFor="gd-thoughts">Thoughts</label>
-        {text && (
-          <button
-            className="gd-aside-copy"
-            onClick={() =>
-              void navigator.clipboard
-                .writeText(text)
-                .then(() => notify("Copied"))
-                .catch((e) => notify(errorMessage(e), "bad"))
-            }
-          >
-            Copy
-          </button>
-        )}
-      </span>
+      <label className="gd-aside-name" htmlFor="gd-thoughts">Thoughts</label>
+      <div className="gd-thoughts-field">
       <textarea
         id="gd-thoughts"
         value={text}
@@ -201,6 +204,14 @@ function Thoughts({ summary, onChange }: { summary: GdLevelSummary; onChange: ()
         }}
         onChange={(e) => write(e.target.value)}
       />
+        {text && (
+          <button className="gd-copy" aria-label={copied ? "Copied" : "Copy"} title={copied ? "Copied" : "Copy"} onClick={copy}>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {copied ? <path d="M5 12.5l4.5 4.5L19 7.5" /> : <path d="M9 9h11v11H9zM5 15H4V4h11v1" />}
+            </svg>
+          </button>
+        )}
+      </div>
     </div>
   );
 }
