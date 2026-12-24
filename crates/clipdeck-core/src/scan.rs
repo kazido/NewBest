@@ -105,9 +105,8 @@ pub fn scan(
             if library.get(file.id)?.is_some_and(|c| c.path != *path) {
                 continue;
             }
-            if file.status != ClipStatus::Missing {
-                library.set_status(file.id, ClipStatus::Missing)?;
-            }
+            // Also for one already missing: it keeps its run.
+            library.set_status(file.id, ClipStatus::Missing)?;
             summary.missing += 1;
         }
     }

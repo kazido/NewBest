@@ -320,6 +320,35 @@ const MIGRATIONS: &[&str] = &[
         name  TEXT NOT NULL,
         PRIMARY KEY (level, id, name)
     ) WITHOUT ROWID;",
+    // 38: a run stays when its clip goes (see gd_cleanup.rs). `had_clip` runs
+    // keep their place in the history, and `gd_gone` remembers a deleted clip's
+    // run so that restoring its file links them again. The log is read again
+    // from the start to mark the runs that were captured.
+    "ALTER TABLE gd_plays ADD COLUMN had_clip INTEGER NOT NULL DEFAULT 0;
+    UPDATE gd_plays SET had_clip = 1 WHERE kept = 1;
+    -- A run kept for a clip whose date is only its file's: it dates no win.
+    ALTER TABLE gd_plays ADD COLUMN undated INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE gd_gone (
+        path          TEXT NOT NULL COLLATE NOCASE PRIMARY KEY,
+        size_bytes    INTEGER NOT NULL,
+        file_mtime_ms INTEGER NOT NULL,
+        level_id      INTEGER NOT NULL,
+        attempt       INTEGER,
+        start_percent INTEGER,
+        end_percent   INTEGER,
+        practice      INTEGER NOT NULL,
+        start_pos     INTEGER NOT NULL,
+        result        TEXT,
+        new_best      INTEGER NOT NULL,
+        noclip        INTEGER NOT NULL,
+        hand_start    INTEGER,
+        hand_end      INTEGER,
+        local_copy    INTEGER NOT NULL,
+        hand_practice INTEGER,
+        best_before   INTEGER,
+        play_ms       INTEGER
+    );
+    DELETE FROM settings WHERE key = 'gd_plays_offset';",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
