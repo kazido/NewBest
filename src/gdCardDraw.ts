@@ -176,63 +176,21 @@ function iconRow(ctx: Ctx, icons: CanvasImageSource[], x: number, cy: number, cu
   }
 }
 
-/** The name without the mark, centered on a point; `k` is the logo's scale. */
-function wordmark(ctx: Ctx, cx: number, cy: number, k: number) {
-  ctx.save();
-  ctx.translate(cx - ((LOGO_WIDTH - WORD_AT) * k) / 2, cy - 17 * k);
-  ctx.scale(k, k);
-  letters(ctx);
-  ctx.restore();
-}
-
-/** The mark on a triangle that covers the top right corner. */
-function cornerMark(ctx: Ctx) {
-  const side = 168;
-  ctx.beginPath();
-  ctx.moveTo(WIDTH - side, 0);
-  ctx.lineTo(WIDTH, 0);
-  ctx.lineTo(WIDTH, side);
-  ctx.closePath();
-  ctx.fillStyle = PANEL;
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(WIDTH - side, 0);
-  ctx.lineTo(WIDTH, side);
-  ctx.strokeStyle = BORDER;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.save();
-  ctx.translate(WIDTH - 72, 26);
-  mark(ctx, 48 / 240);
-  ctx.restore();
-}
-
 /** The logo, `height` high, centered on a point. */
 function logo(ctx: Ctx, cx: number, cy: number, height: number) {
   const k = height / 40;
   ctx.save();
   ctx.translate(cx - (LOGO_WIDTH * k) / 2, cy - 16 * k);
   ctx.scale(k, k);
-  mark(ctx, MARK_SCALE);
-  ctx.translate(WORD_AT, 1);
-  letters(ctx);
-  ctx.restore();
-}
-
-/** The Split mark from its top left corner. */
-function mark(ctx: Ctx, scale: number) {
   ctx.save();
-  ctx.scale(scale, scale);
+  ctx.scale(MARK_SCALE, MARK_SCALE);
   ctx.fillStyle = TEXT;
   ctx.fill(new Path2D(MARK_N));
   ctx.fillStyle = ACCENT;
   ctx.fill(new Path2D(MARK_TIP));
   ctx.restore();
-}
 
-/** "newbest", from the top left of the logo's lettering. */
-function letters(ctx: Ctx) {
-  ctx.save();
+  ctx.translate(WORD_AT, 1);
   ctx.scale(LETTER, LETTER);
   ctx.lineWidth = PEN;
   ctx.lineCap = "round";
@@ -378,41 +336,42 @@ function drawDemons(ctx: Ctx, data: CardData, inviting: boolean): Spot {
 
 export const BEATEN_CARD = { width: WIDTH, height: HEIGHT };
 
-/** A level just beaten: its picture, and what it took. */
+/** A level just beaten. The level's picture is the whole card, its name and
+ *  "100%" stand on a full progress bar, and what it took is under that. */
 export function drawBeaten(ctx: Ctx, data: BeatenData) {
+  const left = 56;
+  const right = WIDTH - left;
+  const line = (value: string, x: number, y: number, size: number, style: TextStyle = {}) =>
+    text(ctx, value, x, y, size, { flat: true, ...style });
+
   ctx.fillStyle = BG;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   if (data.art) {
-    cover(ctx, data.art, 260, 0, 940, 520);
-    fade(ctx, [260, 0, 740, 520], [260, 0, 1000, 0], [[0, BG], [0.35, shaded(0.9)], [1, CLEAR]]);
-    fade(ctx, [0, 400, WIDTH, 120], [0, 400, 0, 520], [[0, CLEAR], [1, BG]]);
+    // A little larger than the card: many pictures have black edges.
+    const bleed = 0.08;
+    cover(ctx, data.art, -WIDTH * bleed, -HEIGHT * bleed, WIDTH * (1 + 2 * bleed), HEIGHT * (1 + 2 * bleed));
+    const dark = (alpha: number) => `rgba(8,9,12,${alpha})`;
+    fade(ctx, [0, 0, WIDTH, HEIGHT], [0, 0, 0, HEIGHT], [[0, dark(0.55)], [0.2, dark(0.12)], [0.38, dark(0.3)], [0.7, dark(0.8)], [1, dark(0.96)]]);
   }
-  cornerMark(ctx);
-  text(ctx, data.levelName, 46, 112, 76, { max: 820 });
-  if (data.creator) text(ctx, `by ${data.creator}`, 50, 158, 28, { color: SOFT, max: 700 });
-  // What says it was beaten, to anyone the card is sent to.
-  text(ctx, "100%", 46, 302, 128, { color: GREEN });
 
-  panel(ctx, 24, 532, 1152, 119);
+  const name = data.name ? line(data.name, left, 77, 34, { max: 480 }) + 26 : 0;
+  iconRow(ctx, data.icons, left + name, 65, 36, 520, 11);
+
+  // Large italics lean in from the margin: these start a little before it.
+  line(data.levelName, left - 6, 398, 168, { max: right - left });
+  const done = line("100%", left - 4, 548, 168, { color: ACCENT });
+  if (data.creator) line(`by ${data.creator}`, right, 548, 30, { color: SOFT, align: "right", max: right - left - done - 40 });
+  rounded(ctx, left, 576, right - left, 8, 4);
+  ctx.fillStyle = ACCENT;
+  ctx.fill();
+
+  let x = left;
   if (data.difficulty) {
-    fit(ctx, data.face, 88, 591, 74);
-    text(ctx, data.difficulty, data.face ? 136 : 56, 601, 30, { max: 200 });
+    fit(ctx, data.face, left + 22, 621, 48);
+    if (data.face) x += 58;
+    x += line(data.difficulty, x, 631, 28) + 44;
   }
-  const time = data.playedMs > 0 ? formatPlaytime(data.playedMs) : null;
-  if (data.attempts > 0) {
-    // Alone, it takes the middle of the room the two share.
-    const x = time ? 372 : 446;
-    text(ctx, number(data.attempts), x, 592, 40, { max: 130 });
-    text(ctx, data.attempts === 1 ? "Attempt" : "Attempts", x, 625, 20, { color: MUTED });
-  }
-  if (time) {
-    text(ctx, time, 520, 592, 40, { max: 130 });
-    text(ctx, "Time played", 520, 625, 20, { color: MUTED });
-  }
-  ctx.fillStyle = BORDER;
-  ctx.fillRect(672, 552, 1.5, 79);
-  ctx.fillRect(1004, 552, 1.5, 79);
-  if (data.name) text(ctx, data.name, 696, 583, 30, { max: 290 });
-  iconRow(ctx, data.icons, 696, data.name ? 617 : 591, 27, 290, 7);
-  wordmark(ctx, 1090, 591.5, 0.76);
+  if (data.attempts > 0) x += line(`${number(data.attempts)} ${data.attempts === 1 ? "attempt" : "attempts"}`, x, 631, 28) + 44;
+  if (data.playedMs > 0) line(formatPlaytime(data.playedMs), x, 631, 28);
+  logo(ctx, right - (LOGO_WIDTH * 0.85) / 2, 621, 34);
 }
