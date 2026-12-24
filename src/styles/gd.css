@@ -75,7 +75,7 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 .gd-tool .filter-count { margin: 0; }
 .gd-row {
   position: relative; isolation: isolate; overflow: hidden;
-  display: grid; grid-template-columns: 44px 38px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 10px;
   padding: 6px 14px; text-align: left; border-color: transparent; background: var(--panel-2);
 }
 .gd-row:hover:not(:disabled) { background: var(--panel-2); border-color: transparent; }
@@ -103,7 +103,7 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 }
 .gd-row:is(:hover, :focus-visible)::after { --lift: 22%; }
 .gd-row:has(.gd-row-picture) :is(.gd-row-sub, .gd-row-tries) { color: color-mix(in srgb, var(--text) 82%, transparent); }
-.gd-row-rank { font-family: var(--font-heading); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gd-row-rank { flex: none; color: color-mix(in srgb, var(--text) 70%, transparent); font-variant-numeric: tabular-nums; }
 .gd-row-face { display: flex; justify-content: center; overflow: hidden; }
 .gd-row-face .gd-face { height: 34px; }
 .gd-row-face > span { font-size: 10px; line-height: 1.15; text-align: center; }
