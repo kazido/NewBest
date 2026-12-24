@@ -4,11 +4,11 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use clipdeck_core::library::Library;
-use clipdeck_core::live::LiveIngest;
-use clipdeck_core::media::Tools;
-use clipdeck_core::obs::ObsClient;
-use clipdeck_core::own_obs::OwnObs;
+use newbest_core::library::Library;
+use newbest_core::live::LiveIngest;
+use newbest_core::media::Tools;
+use newbest_core::obs::ObsClient;
+use newbest_core::own_obs::OwnObs;
 use tauri::{AppHandle, Manager};
 
 pub struct AppState {
@@ -23,7 +23,7 @@ pub struct AppState {
     pub live: Mutex<Option<LiveIngest>>,
     /// The connection to OBS. Replaced when its settings change.
     pub obs: Mutex<Option<ObsClient>>,
-    /// ClipDeck's own OBS (installed or not).
+    /// New Best's own OBS (installed or not).
     pub own_obs: OwnObs,
     tools: Mutex<Option<Tools>>,
 }
@@ -44,7 +44,7 @@ impl AppState {
 
     /// Find FFmpeg once and remember where it is. A failed lookup is not
     /// cached, so installing FFmpeg and retrying works without a restart.
-    pub fn tools(&self, app: &AppHandle) -> clipdeck_core::Result<Tools> {
+    pub fn tools(&self, app: &AppHandle) -> newbest_core::Result<Tools> {
         let mut cached = self.tools.lock().unwrap();
         if let Some(tools) = cached.as_ref() {
             return Ok(tools.clone());

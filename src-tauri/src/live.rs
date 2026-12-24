@@ -1,9 +1,9 @@
-//! Starts and restarts the folder watcher from `clipdeck-core`.
+//! Starts and restarts the folder watcher from `newbest-core`.
 
 use std::sync::Arc;
 
-use clipdeck_core::games;
-use clipdeck_core::live::{Detector, LiveEvent, LiveIngest};
+use newbest_core::games;
+use newbest_core::live::{Detector, LiveEvent, LiveIngest};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::state::AppState;

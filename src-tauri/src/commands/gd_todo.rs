@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use clipdeck_core::library::GdLevel;
+use newbest_core::library::GdLevel;
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 
@@ -12,14 +12,14 @@ use crate::state::AppState;
 
 /// The levels the game's save shows as beaten.
 pub(super) fn beaten_in_game() -> Arc<HashSet<i64>> {
-    use clipdeck_core::gd_import::{beaten_levels, save_path};
+    use newbest_core::gd_import::{beaten_levels, save_path};
     save_path().map(|p| beaten_levels(&p)).unwrap_or_default()
 }
 
 /// The levels to offer when adding to the list. Asks no server.
 #[tauri::command]
 pub async fn gd_todo_choices(state: State<'_, AppState>, challenges: bool) -> CommandResult<Vec<GdLevel>> {
-    use clipdeck_core::gd_import::{save_path, saved_levels};
+    use newbest_core::gd_import::{save_path, saved_levels};
     let library = state.library.clone();
     blocking(move || {
         let saved = save_path().map(|p| saved_levels(&p)).unwrap_or_default();

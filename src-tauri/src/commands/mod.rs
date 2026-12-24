@@ -1,5 +1,5 @@
 //! Functions the UI can call. Each one validates input, calls into
-//! `clipdeck-core`, and converts errors to a message the UI can show.
+//! `newbest-core`, and converts errors to a message the UI can show.
 
 pub mod app;
 pub mod gd_card;
@@ -16,7 +16,7 @@ pub type CommandResult<T> = Result<T, String>;
 pub async fn blocking<T, F>(work: F) -> CommandResult<T>
 where
     T: Send + 'static,
-    F: FnOnce() -> clipdeck_core::Result<T> + Send + 'static,
+    F: FnOnce() -> newbest_core::Result<T> + Send + 'static,
 {
     tauri::async_runtime::spawn_blocking(work)
         .await

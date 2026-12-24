@@ -3,10 +3,10 @@
 
 use std::path::PathBuf;
 
-use clipdeck_core::gd_autoclip::Autoclip;
-use clipdeck_core::gd_ingame::{write_whole, CARD_DIR};
-use clipdeck_core::gd_launch::{self, GameState};
-use clipdeck_core::media::share::copy_file_to_clipboard;
+use newbest_core::gd_autoclip::Autoclip;
+use newbest_core::gd_ingame::{write_whole, CARD_DIR};
+use newbest_core::gd_launch::{self, GameState};
+use newbest_core::media::share::copy_file_to_clipboard;
 use serde::Serialize;
 use tauri::State;
 
@@ -15,7 +15,7 @@ use crate::state::AppState;
 
 /// The folder shared with the mod.
 fn shared_dir() -> Result<PathBuf, String> {
-    clipdeck_core::gd::log_path()
+    newbest_core::gd::log_path()
         .and_then(|log| log.parent().map(PathBuf::from))
         .ok_or_else(|| "Windows didn't say where the game's files are.".to_string())
 }
@@ -47,7 +47,7 @@ pub async fn gd_kit(state: State<'_, AppState>, level_id: i64) -> CommandResult<
 /// Give a level the icons equipped in the game now.
 #[tauri::command]
 pub async fn gd_use_current_kit(state: State<'_, AppState>, level_id: i64) -> CommandResult<()> {
-    let kit = clipdeck_core::gd_profile::current_kit(&shared_dir()?)
+    let kit = newbest_core::gd_profile::current_kit(&shared_dir()?)
         .ok_or("The game hasn't sent your icons yet. Open Geometry Dash with the new mod first.")?;
     let library = state.library.clone();
     blocking(move || library.choose_gd_kit(level_id, Some(&kit), now_ms())).await
@@ -69,7 +69,7 @@ fn now_ms() -> i64 {
 pub async fn gd_equip_kit(state: State<'_, AppState>, level_id: i64) -> CommandResult<()> {
     let library = state.library.clone();
     let kit = blocking(move || library.gd_kit(level_id)).await?.ok_or("No icons are saved for this level.")?;
-    if !clipdeck_core::games::process_running(crate::gd::GAME_EXE) {
+    if !newbest_core::games::process_running(crate::gd::GAME_EXE) {
         return Err("Open Geometry Dash first.".into());
     }
     crate::gd::equip(kit);
@@ -92,7 +92,7 @@ pub async fn gd_play() -> Result<GameState, String> {
 /// The autoclip choices; None without the mod, which is what reports runs.
 #[tauri::command]
 pub async fn gd_autoclip(state: State<'_, AppState>) -> CommandResult<Option<Autoclip>> {
-    if !clipdeck_core::gd::log_path().is_some_and(|log| log.exists()) {
+    if !newbest_core::gd::log_path().is_some_and(|log| log.exists()) {
         return Ok(None);
     }
     let library = state.library.clone();

@@ -93,7 +93,7 @@ type ShowMenu = (e: MenuPoint, menu: MenuItem[] | MenuSpec) => void;
 const MenuContext = createContext<ShowMenu>(() => {});
 export const useMenu = () => useContext(MenuContext);
 
-/** ClipDeck's own right-click menu. The browser menu is switched off everywhere except text boxes. */
+/** New Best's own right-click menu. The browser menu is switched off everywhere except text boxes. */
 export function MenuProvider({ children }: { children: React.ReactNode }) {
   const [menu, setMenu] = useState<(MenuSpec & { x: number; y: number; id: number }) | null>(null);
   const opened = useRef(0);

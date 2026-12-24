@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
 $root = Split-Path $PSScriptRoot -Parent
-$log = Join-Path $env:TEMP 'clipdeck-dev.log'
+$log = Join-Path $env:TEMP 'newbest-dev.log'
 $icon = Join-Path $root 'src-tauri\icons\icon.ico'
 
 function Show-Message($text) {
@@ -15,10 +15,10 @@ function Show-Message($text) {
 }
 
 function Get-App {
-    Get-Process clipdeck -ErrorAction SilentlyContinue | Where-Object Path | Select-Object -First 1
+    Get-Process newbest -ErrorAction SilentlyContinue | Where-Object Path | Select-Object -First 1
 }
 
-# Running the program again makes ClipDeck's single-instance guard bring the open one to the front.
+# Running the program again makes New Best's single-instance guard bring the open one to the front.
 function Show-RunningApp {
     $app = Get-App
     if ($app) {
@@ -37,13 +37,13 @@ function Stop-Dev {
     if (-not $dev) { return }
     if (-not $dev.HasExited) { & taskkill.exe /PID $dev.Id /T /F | Out-Null }
     Get-NodeProcess "$([regex]::Escape($root))\\node_modules\\.*vite\.js" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-    # Quitting ClipDeck closes its OBS itself. If it went away any other way (a build that was
+    # Quitting New Best closes its OBS itself. If it went away any other way (a build that was
     # never fixed, a crash), close it here: it has no tray icon to do it from.
-    $exe = Join-Path $root 'src-tauri\target\debug\clipdeck.exe'
+    $exe = Join-Path $root 'src-tauri\target\debug\newbest.exe'
     if (-not (Get-App) -and (Test-Path $exe)) { Start-Process $exe '--close-own-obs' -Wait -WindowStyle Hidden }
 }
 
-$mutex = New-Object System.Threading.Mutex($false, 'ClipDeckDevLauncher')
+$mutex = New-Object System.Threading.Mutex($false, 'NewBestDevLauncher')
 $owned = $false
 $tray = $null
 $dev = $null
@@ -61,10 +61,10 @@ try {
     Get-NodeProcess "$folder\\node_modules\\.*vite\.js" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 
     # Opened by hand, so show the window, even if an OBS left running makes this a quiet takeover.
-    Remove-Item (Join-Path $env:APPDATA 'com.bryson.clipdeck\window-hidden') -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path $env:APPDATA 'com.bry400.newbest\window-hidden') -ErrorAction SilentlyContinue
 
     # Tells the app a person opened it, so this start comes to the front. Restarts after code changes don't.
-    $byHand = Join-Path $env:APPDATA 'com.bryson.clipdeck\opened-by-hand'
+    $byHand = Join-Path $env:APPDATA 'com.bry400.newbest\opened-by-hand'
     New-Item -ItemType File -Force -Path $byHand | Out-Null
 
     $tray = New-Object System.Windows.Forms.NotifyIcon
@@ -76,7 +76,7 @@ try {
     $dev = Start-Process cmd.exe -ArgumentList "/c npm run tauri dev > `"$log`" 2>&1" `
         -WorkingDirectory $root -NoNewWindow -PassThru
 
-    # A code change closes ClipDeck, rebuilds it and opens it again. ClipDeck's OBS keeps recording
+    # A code change closes New Best, rebuilds it and opens it again. New Best's OBS keeps recording
     # meanwhile. If it has not come back and nothing has been built for this long, stop waiting.
     $giveUpAfter = [TimeSpan]::FromMinutes(15)
     $opened = $false

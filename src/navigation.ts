@@ -2,7 +2,7 @@
 //
 // Back goes *up* the app, never through history: a clip closes to the page it
 // was opened from, a page goes to the one that leads to it, and everything
-// else goes home (the page ClipDeck opens on), where back stops. Escape, the
+// else goes home (the page New Best opens on), where back stops. Escape, the
 // mouse back button, Alt+Left and the on-screen buttons are all this one step.
 // Forward (the mouse button, Alt+Right) only undoes the back steps just made,
 // and is forgotten as soon as something else is opened.
@@ -32,7 +32,7 @@ export const HOME: Place = { view: "library", folder: null, clipId: null };
 /** The front page of the Geometry Dash section. */
 export const GD_HOME: Place = { view: "gd", folder: null, clipId: null, level: null };
 
-// ----- The page ClipDeck opens on (Settings > App) -----
+// ----- The page New Best opens on (Settings > App) -----
 export type StartPage = "gd" | "library";
 const START_KEY = "startPage";
 
@@ -48,7 +48,7 @@ export function storeStartPage(page: StartPage) {
   try {
     localStorage.setItem(START_KEY, page);
   } catch {
-    // Not saved: ClipDeck opens on the Geometry Dash section.
+    // Not saved: New Best opens on the Geometry Dash section.
   }
 }
 

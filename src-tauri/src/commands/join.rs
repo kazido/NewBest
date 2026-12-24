@@ -1,10 +1,10 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use clipdeck_core::gd_curve::{self, Curve};
-use clipdeck_core::join_runs::Item;
-use clipdeck_core::library::Clip;
-use clipdeck_core::Error;
+use newbest_core::gd_curve::{self, Curve};
+use newbest_core::join_runs::Item;
+use newbest_core::library::Clip;
+use newbest_core::Error;
 use tauri::{AppHandle, Emitter, State};
 
 use super::{blocking, CommandResult};
@@ -22,7 +22,7 @@ fn running() -> std::sync::MutexGuard<'static, Option<Arc<AtomicBool>>> {
 pub async fn clip_percent(app: AppHandle, state: State<'_, AppState>, id: i64) -> CommandResult<Curve> {
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
     let library = state.library.clone();
-    blocking(move || gd_curve::curve_for(&library, &tools, id, clipdeck_core::gd::log_path().as_deref())).await
+    blocking(move || gd_curve::curve_for(&library, &tools, id, newbest_core::gd::log_path().as_deref())).await
 }
 
 /// Join clips into one new clip, sending "join-progress" (0 to 1) on the way.
@@ -48,7 +48,7 @@ pub async fn join_clips(
         let progress = |fraction: f64| {
             let _ = app.emit("join-progress", fraction);
         };
-        let id = clipdeck_core::join_runs::join_runs(&library, &tools, &items, &name, &cancel, &progress, level_id)?;
+        let id = newbest_core::join_runs::join_runs(&library, &tools, &items, &name, &cancel, &progress, level_id)?;
         library.get(id)?.ok_or_else(|| Error::Join("The new clip could not be read back.".into()))
     })
     .await;

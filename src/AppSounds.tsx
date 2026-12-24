@@ -3,7 +3,7 @@ import { Select } from "./Select";
 import { IconButton, Line, Toggle, VolumeSlider } from "./SettingsParts";
 import { previewUiSound, saveUiSoundChoice, UI_SOUNDS, uiSoundChoice, type UiSound, type UiSoundChoice } from "./uiSounds";
 
-/** Switch, version and volume for each of ClipDeck's own sounds. */
+/** Switch, version and volume for each of New Best's own sounds. */
 export function AppSounds() {
   return (
     <>

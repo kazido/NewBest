@@ -1,5 +1,5 @@
-// Local test mod for New Best (ClipDeck). Not for publishing (Geode does not accept AI-written mods).
-// Appends JSON lines to %LOCALAPPDATA%\ClipDeck\gd-attempts.jsonl:
+// Local test mod for New Best. Not for publishing (Geode does not accept AI-written mods).
+// Appends JSON lines to %LOCALAPPDATA%\NewBest\gd-attempts.jsonl:
 //   {"type":"attempt", ...}  one per finished attempt
 //   {"type":"capture", ...}  the attempt the player asked to clip (Capture button)
 //   {"type":"beaten", ...}   the icon kit a level was just beaten with
@@ -271,9 +271,9 @@ $on_mod(Loaded) {
 
 static void addIndicator() {
     auto overlay = OverlayManager::get();
-    if (overlay->getChildByID("clipdeck-status"_spr)) return;
+    if (overlay->getChildByID("newbest-status"_spr)) return;
     auto indicator = StatusIndicator::create();
-    indicator->setID("clipdeck-status"_spr);
+    indicator->setID("newbest-status"_spr);
     indicator->setLayoutOptions(AnchorLayoutOptions::create()->setAnchor(Anchor::TopRight)->setOffset({-2.f, -1.f}));
     overlay->addChild(indicator);
     overlay->updateLayout();
@@ -472,7 +472,7 @@ class $modify(LoggedPlayLayer, PlayLayer) {
     bool init(GJGameLevel* level, bool dontCreateObjects) {
         g_lastAttempt.reset();
         if (!PlayLayer::init(level, dontCreateObjects)) return false;
-        // Lets ClipDeck link clips saved with its own hotkey to this level.
+        // Lets New Best link clips saved with its own hotkey to this level.
         appendLine(levelLine("level_enter", m_level));
         return true;
     }
@@ -567,7 +567,7 @@ static CCMenu* makeCaptureMenu(CCObject* target, SEL_MenuHandler handler, CCPoin
     auto menu = CCMenu::create();
     menu->addChild(button);
     menu->setPosition(pos);
-    menu->setID("clipdeck-capture-menu");
+    menu->setID("newbest-capture-menu");
     return menu;
 }
 

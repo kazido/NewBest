@@ -4,7 +4,7 @@
 // Source: the "full-shared" build from https://www.gyan.dev/ffmpeg/builds/ (about 60 MB to download,
 // about 240 MB unpacked). The "full" build is used because it can read AV1 clips (NVIDIA's
 // recorder makes them); the smaller "essentials" build cannot read some of them, so those clips
-// would have no thumbnails. It is a GPL build, so if ClipDeck is released, keep the FFmpeg licence
+// would have no thumbnails. It is a GPL build, so if New Best is released, keep the FFmpeg licence
 // and a link to its source with the app.
 
 import { execFileSync } from "node:child_process";
@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 
 const url = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-full-shared.7z";
 const bin = join(process.cwd(), "src-tauri", "bin");
-const work = join(tmpdir(), "clipdeck-ffmpeg");
+const work = join(tmpdir(), "newbest-ffmpeg");
 
 const hasShared = () => existsSync(join(bin, "ffmpeg.exe")) && existsSync(join(bin, "ffprobe.exe")) && readdirSync(bin).some((n) => /^avcodec-.*\.dll$/i.test(n));
 if (hasShared()) {

@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use clipdeck_core::gd_card::GdCard;
-use clipdeck_core::library::GdLevel;
+use newbest_core::gd_card::GdCard;
+use newbest_core::library::GdLevel;
 use tauri::State;
 
 use super::{blocking, CommandResult};
@@ -12,10 +12,10 @@ use crate::state::AppState;
 pub async fn gd_card(state: State<'_, AppState>) -> CommandResult<GdCard> {
     let library = state.library.clone();
     blocking(move || {
-        use clipdeck_core::gd_import::{beaten_demons, save_path};
+        use newbest_core::gd_import::{beaten_demons, save_path};
         let demons = save_path().map(|p| beaten_demons(&p)).unwrap_or_default();
-        let hardest = clipdeck_core::gd::log_path()
-            .and_then(|log| clipdeck_core::gd_profile::read(log.parent()?, &library))
+        let hardest = newbest_core::gd::log_path()
+            .and_then(|log| newbest_core::gd_profile::read(log.parent()?, &library))
             .and_then(|profile| profile.hardest);
         library.gd_card(&demons, &super::library::gd_save_levels(), hardest.as_deref())
     })
@@ -28,7 +28,7 @@ pub async fn gd_time_is_whole(state: State<'_, AppState>, level_id: i64, attempt
     let library = state.library.clone();
     blocking(move || {
         // The last runs may not be in yet.
-        if let Some(log) = clipdeck_core::gd::log_path() {
+        if let Some(log) = newbest_core::gd::log_path() {
             library.read_gd_plays(&log)?;
         }
         library.gd_time_is_whole(level_id, attempts, &super::library::gd_save_levels())

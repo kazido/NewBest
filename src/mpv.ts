@@ -59,7 +59,7 @@ let starting: Promise<void> | null = null;
 /**
  * Make sure mpv is running. Safe to call as often as needed: the plugin does
  * nothing if mpv is already there. This matters because the plugin destroys
- * mpv whenever the window's close button is pressed (ClipDeck only hides the
+ * mpv whenever the window's close button is pressed (New Best only hides the
  * window then), so mpv has to be started again the next time it is needed.
  * Rejects if the mpv libraries are missing or fail to load.
  */
