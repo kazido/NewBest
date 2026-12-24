@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-/** Settings > Licenses: what ClipDeck is built with, and on what terms. The text
+/** Settings > Licenses: what New Best is built with, and on what terms. The text
  *  is large, so it is only loaded when the page is opened. */
 export function Licenses() {
   const [text, setText] = useState("Loading…");

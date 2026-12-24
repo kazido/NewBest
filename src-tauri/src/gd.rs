@@ -3,16 +3,16 @@
 //! we cut it down to that attempt. This also passes on what the mod and the app
 //! tell each other in game.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use clipdeck_core::gd::{self, Capture, Equip, GameMessages, LogTail, Message, PendingSaves};
-use clipdeck_core::gd_autoclip::{self, Due, Queue};
-use clipdeck_core::gd_ingame::{self, Kit};
-use clipdeck_core::library::{GdLevel, GdRun};
-use clipdeck_core::live::LiveEvent;
+use newbest_core::gd::{self, Capture, Equip, GameMessages, LogTail, Message, PendingSaves};
+use newbest_core::gd_autoclip::{self, Due, Queue};
+use newbest_core::gd_ingame::{self, Kit};
+use newbest_core::library::{GdLevel, GdRun};
+use newbest_core::live::LiveEvent;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::state::AppState;
@@ -29,7 +29,7 @@ static MISSED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// The level open in the game, as the mod's log last said.
 static CURRENT_LEVEL: Mutex<Option<GdLevel>> = Mutex::new(None);
 
-use clipdeck_core::gd::GAME_NAME;
+use newbest_core::gd::GAME_NAME;
 pub const GAME_EXE: &str = "GeometryDash.exe";
 
 fn now_ms() -> i64 {
@@ -95,11 +95,16 @@ pub fn start(app: &AppHandle) {
     std::thread::spawn(move || {
         let library = app.state::<AppState>().library.clone();
         let mut tail = LogTail::new(path.clone());
-        let status = gd::status_path();
+        let mut path = path;
         let mut status_written_ms = 0;
         let mut news_read_ms = 0;
         let mut runs_read_ms = 0;
         loop {
+            if let Some(moved) = gd::log_path().filter(|now| *now != path) {
+                path = moved;
+                tail.follow(path.clone());
+            }
+            let status = gd::status_path();
             let new_message = SEND_NOW.swap(false, Ordering::Relaxed);
             if let Some(status) = status.as_deref().filter(|_| new_message || now_ms() - status_written_ms >= STATUS_EVERY_MS) {
                 status_written_ms = now_ms();
@@ -175,7 +180,7 @@ const AREDL_RETRY: Duration = Duration::from_secs(60 * 60);
 fn keep_demon_ranks(app: &AppHandle) {
     let library = app.state::<AppState>().library.clone();
     std::thread::spawn(move || loop {
-        let wait = match clipdeck_core::aredl::refresh_if_stale(&library, now_ms()) {
+        let wait = match newbest_core::aredl::refresh_if_stale(&library, now_ms()) {
             Ok(()) => AREDL_CHECK,
             Err(e) => {
                 eprintln!("{e}");
@@ -194,13 +199,17 @@ const INFO_CHECK: Duration = Duration::from_secs(3);
 fn keep_game_info(app: &AppHandle) {
     let app = app.clone();
     let library = app.state::<AppState>().library.clone();
-    let Some(path) = gd::log_path().map(|p| p.with_file_name(gd_ingame::INFO_FILE)) else { return };
     std::thread::spawn(move || {
         // What it was last made from: the library, and the game's save.
         let mut made_from = None;
         let mut written = String::new();
+        let mut path = PathBuf::new();
         loop {
-            let save = clipdeck_core::gd_import::save_path().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
+            let Some(now) = gd::log_path().map(|p| p.with_file_name(gd_ingame::INFO_FILE)) else { return };
+            if now != path {
+                (path, made_from, written) = (now, None, String::new());
+            }
+            let save = newbest_core::gd_import::save_path().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
             match library.change_count() {
                 Ok(changes) if made_from != Some((changes, save)) => {
                     let levels = crate::commands::library::gd_save_levels();
@@ -233,7 +242,7 @@ fn keep_game_info(app: &AppHandle) {
     });
 }
 
-/// Remove the status on exit, so the game shows ClipDeck as closed at once.
+/// Remove the status on exit, so the game shows New Best as closed at once.
 pub fn clear_status() {
     let mut quitting = QUITTING.lock().unwrap();
     *quitting = true;
@@ -342,7 +351,7 @@ pub fn on_clip_added(app: &AppHandle, id: i64) {
         let level = CURRENT_LEVEL.lock().unwrap().clone();
         // The log can still name a level after GD crashed or was closed from
         // inside one, so only trust it while the game is running.
-        if let Some(level) = level.filter(|_| clipdeck_core::games::process_running(GAME_EXE)) {
+        if let Some(level) = level.filter(|_| newbest_core::games::process_running(GAME_EXE)) {
             link_to_level(app, id, level);
         }
         return;
@@ -383,14 +392,14 @@ fn trim_to_attempt(app: &AppHandle, id: i64, c: &Capture, saved_at_ms: i64) -> R
     }
 
     let to_bin = |path: &Path| crate::commands::library::move_to_bin(path);
-    let new_id = clipdeck_core::scan::export_trim(&library, &tools, id, from, to, false, Some(&to_bin))
+    let new_id = newbest_core::scan::export_trim(&library, &tools, id, from, to, false, Some(&to_bin))
         .map_err(|e| e.to_string())?;
 
     // Keep how far the attempt was at each moment, while it is known where the
     // cut clip sits in time. A lossless cut starts early, so go by its end.
     if let Ok(Some(cut)) = library.get(new_id) {
         let end_ms = saved_at_ms - clip.duration_ms as i64 + (to * 1000.0) as i64;
-        if let Err(e) = clipdeck_core::gd_curve::keep_capture(&library, &cut, c, end_ms - cut.duration_ms as i64) {
+        if let Err(e) = newbest_core::gd_curve::keep_capture(&library, &cut, c, end_ms - cut.duration_ms as i64) {
             eprintln!("could not keep the percentages of clip {new_id}: {e}");
         }
     }

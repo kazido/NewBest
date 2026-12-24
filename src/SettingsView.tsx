@@ -437,9 +437,9 @@ function ObsSettingsForm() {
 
   function choose(next: ObsChoice) {
     setChoice(next);
-    // Switching needs no set-up when ClipDeck's OBS is already there.
+    // Switching needs no set-up when New Best's OBS is already there.
     if (next === "mine" || own?.installed) {
-      // Then start ClipDeck's OBS right away (an error just means it is already running).
+      // Then start New Best's OBS right away (an error just means it is already running).
       void save({ ...saved!, own: next === "own" }).then((ok) => {
         if (ok && next === "own") launchObs().catch(() => {});
       });
@@ -562,7 +562,7 @@ function withCurrent(options: SelectOption<string>[], value: number, label: (v: 
 
 const summary = (r: Recording) => `${r.height}p · ${r.fps} fps · ${QUALITY_LABEL[r.quality]}`;
 
-/** Picture size, frame rate, quality and replay length of ClipDeck's OBS. */
+/** Picture size, frame rate, quality and replay length of New Best's OBS. */
 function RecordingForm() {
   const [info, setInfo] = useState<RecordingInfo | null>(null);
   const [draft, setDraft] = useState<Recording | null>(null);
@@ -875,7 +875,7 @@ const START_OPTIONS: SelectOption<StartPage>[] = [
   { value: "library", label: "Clips" },
 ];
 
-/** Which section ClipDeck shows when it opens. Takes effect next time it opens. */
+/** Which section New Best shows when it opens. Takes effect next time it opens. */
 function StartPageLine() {
   const [page, setPage] = useState(storedStartPage);
   return (

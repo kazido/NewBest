@@ -1,4 +1,4 @@
-//! The Tauri shell: wires the UI to `clipdeck-core`. Keep logic out of here.
+//! The Tauri shell: wires the UI to `newbest-core`. Keep logic out of here.
 
 mod commands;
 mod dev_restart;
@@ -13,19 +13,54 @@ mod stream_share;
 mod toast;
 mod tray;
 
-use clipdeck_core::library::Library;
+use newbest_core::library::Library;
+use newbest_core::old_name;
 use tauri::Manager;
+use tauri_plugin_autostart::ManagerExt;
 
 /// Passed on the command line when Windows starts the app at login.
 const STARTED_AT_LOGIN: &str = "--hidden";
 
-/// `clipdeck.exe --close-own-obs`: see [`dev_restart::close_own_obs`].
+/// `newbest.exe --close-own-obs`: see [`dev_restart::close_own_obs`].
 const CLOSE_OWN_OBS: &str = "--close-own-obs";
+
+const IDENTIFIER: &str = "com.bry400.newbest";
+
+/// The library from before the app was renamed comes over on the first start. Test copies never
+/// touch the real one.
+fn bring_old_library(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    if is_test_copy(app) {
+        return Ok(());
+    }
+    let (data, web) = (app.path().app_data_dir()?, app.path().app_local_data_dir()?);
+    let folders = old_name::Folders {
+        old_data: data.with_file_name(old_name::OLD_IDENTIFIER),
+        old_web: web.with_file_name(old_name::OLD_IDENTIFIER),
+        new_data: data,
+        new_web: web,
+    };
+    if let Err(problem) = old_name::move_over(&folders) {
+        eprintln!("could not bring the library over: {problem}");
+        // Starting without it would look like everything was lost.
+        // Not at login, when a game may be on screen.
+        if !std::env::args().any(|arg| arg == STARTED_AT_LOGIN) && dev_restart::opened_by_hand(app) {
+            old_name::tell(&format!("New Best could not bring your library over. Nothing was changed.\n\n{problem}"));
+        }
+        std::process::exit(1);
+    }
+    // A development build must not put itself in the startup list.
+    if !cfg!(debug_assertions) && old_name::take_old_startup_entry() {
+        if let Err(problem) = app.autolaunch().enable() {
+            eprintln!("could not keep New Best starting with Windows: {problem}");
+        }
+    }
+    Ok(())
+}
 
 /// A build under any other identifier is a copy made for testing, running beside the real app. It
 /// must not take the hotkey or put popups and sounds over whatever is on screen.
 fn is_test_copy<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
-    app.config().identifier != "com.bryson.clipdeck"
+    app.config().identifier != IDENTIFIER
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -35,7 +70,7 @@ pub fn run() {
         return dev_restart::close_own_obs(&context.config().identifier);
     }
     tauri::Builder::default()
-        // Must come first. A second copy of ClipDeck does not start: it hands over to the one that is
+        // Must come first. A second copy of New Best does not start: it hands over to the one that is
         // already running, which comes to the front.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             tray::show_main_window(app);
@@ -50,9 +85,11 @@ pub fn run() {
             Some(vec![STARTED_AT_LOGIN]),
         ))
         .setup(|app| {
+            // Before anything reads or writes the app's folders, or opens a web view.
+            bring_old_library(app.handle())?;
             startup_log::start(app.handle());
             let data_dir = app.path().app_data_dir()?;
-            let library = Library::open(&data_dir.join("clipdeck.db"), &data_dir.join("thumbs"))?;
+            let library = Library::open(&data_dir.join(newbest_core::db::FILE), &data_dir.join("thumbs"))?;
             let source_dir = library.source_dir()?;
             // A cleanup round never finished (e.g. a crash): nothing is deleted without "Finish".
             let _ = library.clear_pending_deletes();
@@ -70,14 +107,16 @@ pub fn run() {
                 scope.allow_directory(dir, true)?;
             }
             // The player's icons, as the mod draws them.
-            if let Some(shared) = clipdeck_core::gd::log_path().and_then(|log| Some(log.parent()?.to_path_buf())) {
-                scope.allow_directory(shared.join(clipdeck_core::gd_profile::ICON_DIR), true)?;
-                scope.allow_directory(shared.join(clipdeck_core::gd_ingame::KIT_DIR), true)?;
+            if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+                for shared in old_name::shared_dirs(local.as_ref()) {
+                    scope.allow_directory(shared.join(newbest_core::gd_profile::ICON_DIR), true)?;
+                    scope.allow_directory(shared.join(newbest_core::gd_ingame::KIT_DIR), true)?;
+                }
             }
 
             // Notification sounds live in a folder the user can add .wav files to.
             let sounds_dir = data_dir.join("sounds");
-            if let Err(problem) = clipdeck_core::sounds::ensure_builtin(&sounds_dir) {
+            if let Err(problem) = newbest_core::sounds::ensure_builtin(&sounds_dir) {
                 eprintln!("could not prepare the sounds folder: {problem}");
             }
 
@@ -98,8 +137,8 @@ pub fn run() {
             std::thread::spawn(move || {
                 let start = std::time::Instant::now();
                 loop {
-                    clipdeck_core::obs::tidy_obs_docks();
-                    clipdeck_core::obs_mark::mark(&own_obs);
+                    newbest_core::obs::tidy_obs_docks();
+                    newbest_core::obs_mark::mark(&own_obs);
                     let ms = if start.elapsed().as_secs() < 8 { 150 } else { 1000 };
                     std::thread::sleep(std::time::Duration::from_millis(ms));
                 }
@@ -150,10 +189,10 @@ pub fn run() {
                 if state.library.startup_sound().unwrap_or(true) {
                     let volume = state.library.popup_options().map(|o| o.volume).unwrap_or(70);
                     if volume > 0 {
-                        if let Some(path) = clipdeck_core::sounds::startup_sound_path(&state.sound_cache_dir) {
-                            clipdeck_core::sounds::play_tracked(
-                                &clipdeck_core::sounds::at_volume(&path, volume, &state.sound_cache_dir),
-                                clipdeck_core::sounds::startup_sound_length(),
+                        if let Some(path) = newbest_core::sounds::startup_sound_path(&state.sound_cache_dir) {
+                            newbest_core::sounds::play_tracked(
+                                &newbest_core::sounds::at_volume(&path, volume, &state.sound_cache_dir),
+                                newbest_core::sounds::startup_sound_length(),
                             );
                         }
                     }
@@ -174,7 +213,7 @@ pub fn run() {
                 live::start(app.handle());
                 // Half-made videos from a join a crash cut off.
                 if let Some(state) = app.try_state::<state::AppState>() {
-                    let _ = clipdeck_core::join_runs::clean_up(&state.library);
+                    let _ = newbest_core::join_runs::clean_up(&state.library);
                 }
             }
             level_folders::start(app.handle());

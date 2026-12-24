@@ -1,5 +1,5 @@
 {
-  "name": "clipdeck",
+  "name": "newbest",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "setup-ffmpeg": "node scripts/setup-ffmpeg.mjs",
-    "verify": "npm run build && cd crates/clipdeck-core && cargo test && cd ../../src-tauri && cargo check",
+    "verify": "npm run build && cd crates/newbest-core && cargo test && cd ../../src-tauri && cargo check",
     "licenses": "node scripts/licenses.mjs"
   },
   "dependencies": {

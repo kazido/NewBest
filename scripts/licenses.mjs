@@ -1,4 +1,4 @@
-// Writes the notices shown in Settings > Licenses: everything ClipDeck ships or
+// Writes the notices shown in Settings > Licenses: everything New Best ships or
 // downloads, with license texts. Run after changing dependencies or updating the
 // bundled FFmpeg or mpv (then check the versions in scripts/licenses-ships.txt):
 //
@@ -33,7 +33,7 @@ function crates() {
   }
   return [...seen]
     .map((id) => packages.get(id))
-    .filter((p) => !p.name.startsWith("clipdeck"))
+    .filter((p) => !p.name.startsWith("newbest"))
     .map((p) => ({ name: `${p.name} ${p.version}`, license: p.license ?? "see text", by: p.authors.join(", "), dir: dirname(p.manifest_path) }));
 }
 

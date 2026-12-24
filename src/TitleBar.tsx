@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Logo } from "./Logo";
 
-/** ClipDeck's own window bar, replacing the Windows one.
+/** New Best's own window bar, replacing the Windows one.
  *  While a clip is open, `onClose` is set: the X closes the clip first, so a miss-click
  *  on the window's X (right above the clip's X) does not hide the whole app. */
 export function TitleBar({ onClose, children }: {

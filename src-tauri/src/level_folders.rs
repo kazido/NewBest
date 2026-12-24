@@ -1,10 +1,10 @@
-//! Runs the level folders pass from `clipdeck-core` while the app is open.
+//! Runs the level folders pass from `newbest-core` while the app is open.
 
 use std::time::Duration;
 
-use clipdeck_core::level_folders::{file_clips, is_on, recover};
-use clipdeck_core::library::Library;
-use clipdeck_core::live::LiveEvent;
+use newbest_core::level_folders::{file_clips, is_on, recover};
+use newbest_core::library::Library;
+use newbest_core::live::LiveEvent;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::state::AppState;
@@ -13,7 +13,7 @@ use crate::state::AppState;
 const EVERY: Duration = Duration::from_secs(3);
 /// A test copy may hold a copy of the real library, which points at the real
 /// clips, so it only moves files when asked to with this.
-const TEST_COPY_MAY_MOVE: &str = "CLIPDECK_LEVEL_FOLDERS";
+const TEST_COPY_MAY_MOVE: &str = "NEWBEST_LEVEL_FOLDERS";
 
 fn may_move(app: &AppHandle) -> bool {
     !crate::is_test_copy(app) || std::env::var_os(TEST_COPY_MAY_MOVE).is_some()

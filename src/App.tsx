@@ -254,7 +254,7 @@ export default function App() {
     };
   }, [query, currentDir, layout, filtering, refresh]);
 
-  // The first time ClipDeck opens with a clips folder chosen, show the guide.
+  // The first time New Best opens with a clips folder chosen, show the guide.
   useEffect(() => {
     if (!settings || settings.sourceDir === null) return;
     try {

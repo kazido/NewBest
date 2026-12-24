@@ -10,7 +10,7 @@ export const sameName = (level: GdLevel, name: string) => plain(level.name) === 
 /** What the online search says about a name. */
 type Check = { found: "one"; level: GdLevel } | { found: "several" | "none" | "failed" };
 
-/** How sure ClipDeck is of the level a row names. Only "confirmed" has a real level. */
+/** How sure New Best is of the level a row names. Only "confirmed" has a real level. */
 export type Match = { state: "confirmed"; level: GdLevel } | { state: "checking" | "several" | "none" | "failed"; level: GdLevel };
 
 /** Long enough that a name still being typed isn't searched for. */
@@ -19,7 +19,7 @@ const SETTLE_MS = 900;
 const PAGE = 10;
 
 /**
- * Matches level names to real levels: one ClipDeck already knows, else the only
+ * Matches level names to real levels: one New Best already knows, else the only
  * level of that name the online search returns. Several of one name are never
  * chosen between. Names are searched one at a time, each only once.
  */

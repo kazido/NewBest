@@ -4,8 +4,6 @@ A Geometry Dash progress tracker for Windows, with your OBS replay clips behind 
 your runs and the videos of them in one place, and it also files the clips from your other games.
 Everything is stored on your PC: no account, no cloud, no telemetry.
 
-New Best used to be called ClipDeck. Some internal names, and this repository, still use the old one.
-
 ![The Geometry Dash tracker](docs/screenshots/tracker.png)
 
 ![A level's page, with its runs](docs/screenshots/level.png)
@@ -44,7 +42,7 @@ clipping, including how to stream at the same time.
 ## Download
 
 **There is no New Best installer yet.** The one on the [Releases page](../../releases) is version 1.0.0 under
-the old name, ClipDeck. It is a clip manager only, without the Geometry Dash tracker. To use New Best, build
+an older name. It is a clip manager only, without the Geometry Dash tracker. To use New Best, build
 it from source.
 
 ## Building from source
@@ -60,7 +58,7 @@ npm run setup-ffmpeg                    # before building an installer: bundles 
 npm run tauri build                     # creates the installer
 ```
 
-Tests for the core logic: `cd crates/clipdeck-core && cargo test` (needs FFmpeg on your PATH).
+Tests for the core logic: `cd crates/newbest-core && cargo test` (needs FFmpeg on your PATH).
 
 ## Privacy
 

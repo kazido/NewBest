@@ -13,7 +13,7 @@ import { useDialog } from "./useDialog";
 import { playUiSound } from "./uiSounds";
 import { storedMotion } from "./useTheme";
 
-/** The levels ClipDeck knows, for picking a favorite. */
+/** The levels New Best knows, for picking a favorite. */
 async function knownLevels(): Promise<GdLevel[]> {
   const { levels, others, todo } = await gdOverview();
   const byId = new Map([...levels, ...others, ...todo].map((l) => [l.level.levelId, l]));

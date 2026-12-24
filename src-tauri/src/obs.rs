@@ -5,11 +5,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use clipdeck_core::library::ObsSettings;
-use clipdeck_core::obs::{self, ObsClient, ObsConfig, ObsEvent, ObsStatus};
-use clipdeck_core::obs_mark;
-use clipdeck_core::own_obs::{self, OwnObs};
-use clipdeck_core::recording::{self, Hardware, Priority, Quality, Recording};
+use newbest_core::library::ObsSettings;
+use newbest_core::obs::{self, ObsClient, ObsConfig, ObsEvent, ObsStatus};
+use newbest_core::obs_mark;
+use newbest_core::own_obs::{self, OwnObs};
+use newbest_core::recording::{self, Hardware, Priority, Quality, Recording};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -23,13 +23,13 @@ struct ReplaySaved {
     path: String,
 }
 
-/// Which OBS ClipDeck uses, how to reach it and how to start it.
+/// Which OBS New Best uses, how to reach it and how to start it.
 struct Target {
     port: u16,
     password: String,
     /// Its obs64.exe, if it can be found.
     exe: Option<PathBuf>,
-    /// ClipDeck's own OBS: its folder and start options.
+    /// New Best's own OBS: its folder and start options.
     own: Option<(PathBuf, &'static [&'static str])>,
 }
 
@@ -102,7 +102,7 @@ pub fn connect(app: &AppHandle) {
                 }
                 match (before, ready) {
                     (Some(true), true) | (None | Some(false), false) => {}
-                    // It never stopped if ClipDeck only restarted around it.
+                    // It never stopped if New Best only restarted around it.
                     (_, true) if quiet => {}
                     (_, true) => toast::show(&emitter, Kind::Good, SoundEvent::Ready, "Ready to clip", "Replay buffer is running"),
                     (Some(true), false) => {
@@ -152,7 +152,7 @@ pub fn autostart(app: &AppHandle) {
     });
 }
 
-/// ClipDeck is quitting: close its own OBS too. An installed OBS is left alone.
+/// New Best is quitting: close its own OBS too. An installed OBS is left alone.
 pub fn quit(app: &AppHandle) {
     let state = app.state::<AppState>();
     // Stop listening first, so closing OBS doesn't announce "Not recording".
@@ -164,7 +164,7 @@ pub fn quit(app: &AppHandle) {
     obs_mark::unmark(state.own_obs.root());
 }
 
-/// True when ClipDeck is connected to OBS (and so hears about saves directly).
+/// True when New Best is connected to OBS (and so hears about saves directly).
 pub fn is_connected(app: &AppHandle) -> bool {
     let state = app.state::<AppState>();
     let client = state.obs.lock().unwrap();
@@ -213,7 +213,7 @@ pub fn set_obs_settings(
         .set_obs_settings(&settings)
         .map_err(|e| e.to_string())?;
     connect(&app);
-    // Switched to the installed OBS: close ClipDeck's, which has no tray icon
+    // Switched to the installed OBS: close New Best's, which has no tray icon
     // of its own to close it from and would go on recording unseen.
     if was_own && !settings.own {
         let app = app.clone();
@@ -288,7 +288,7 @@ fn show_when_started(port: u16, folder: Option<&Path>) {
     }
 }
 
-/// Whether ClipDeck's own OBS is set up, and the version it sets up.
+/// Whether New Best's own OBS is set up, and the version it sets up.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OwnObsStatus {
@@ -302,7 +302,7 @@ pub fn own_obs_status(state: State<'_, AppState>) -> OwnObsStatus {
     OwnObsStatus { installed: state.own_obs.installed(), version: own_obs::VERSION, download_bytes: own_obs::DOWNLOAD_BYTES }
 }
 
-/// Download and set up ClipDeck's own OBS, then switch to it and start it.
+/// Download and set up New Best's own OBS, then switch to it and start it.
 /// Progress goes to the UI as `own-obs-progress` (bytes downloaded).
 #[tauri::command]
 pub async fn install_own_obs(app: AppHandle) -> CommandResult<()> {
@@ -353,20 +353,20 @@ fn setup_config(state: &AppState) -> Result<ObsConfig, String> {
 
 /// What OBS is set to right now (picture size, frame rate, replay buffer, save folder).
 #[tauri::command]
-pub async fn read_obs_setup(state: State<'_, AppState>) -> CommandResult<clipdeck_core::obs_setup::Current> {
+pub async fn read_obs_setup(state: State<'_, AppState>) -> CommandResult<newbest_core::obs_setup::Current> {
     let config = setup_config(&state)?;
-    tauri::async_runtime::spawn_blocking(move || clipdeck_core::obs_setup::read(&config))
+    tauri::async_runtime::spawn_blocking(move || newbest_core::obs_setup::read(&config))
         .await
         .map_err(|e| e.to_string())?
 }
 
 /// Give OBS good settings for clipping. `replay_seconds` is how long the replay buffer keeps.
 #[tauri::command]
-pub async fn apply_obs_setup(state: State<'_, AppState>, replay_seconds: u32) -> CommandResult<clipdeck_core::obs_setup::Report> {
+pub async fn apply_obs_setup(state: State<'_, AppState>, replay_seconds: u32) -> CommandResult<newbest_core::obs_setup::Report> {
     let settings = state.library.obs_settings().map_err(|e| e.to_string())?;
     if Target::of(&state.own_obs, &settings).own.is_some() {
         // Set up for clipping when it was made; its picture size is the person's choice.
-        return Ok(clipdeck_core::obs_setup::Report {
+        return Ok(newbest_core::obs_setup::Report {
             changes: Vec::new(),
             notes: vec!["New Best's own OBS is already set up for clipping. Change it in its own settings.".into()],
         });
@@ -377,20 +377,20 @@ pub async fn apply_obs_setup(state: State<'_, AppState>, replay_seconds: u32) ->
         .source_dir()
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "Choose a clips folder in New Best first.".to_string())?;
-    let wanted = clipdeck_core::obs_setup::Wanted {
+    let wanted = newbest_core::obs_setup::Wanted {
         replay_seconds: replay_seconds.clamp(10, 300),
         folder: folder.to_string_lossy().into_owned(),
     };
-    tauri::async_runtime::spawn_blocking(move || clipdeck_core::obs_setup::apply(&config, &wanted))
+    tauri::async_runtime::spawn_blocking(move || newbest_core::obs_setup::apply(&config, &wanted))
         .await
         .map_err(|e| e.to_string())?
 }
 
-/// The Recording page: ClipDeck's OBS's settings, this PC, and what suits it.
+/// The Recording page: New Best's OBS's settings, this PC, and what suits it.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecordingInfo {
-    /// None when ClipDeck's OBS isn't set up.
+    /// None when New Best's OBS isn't set up.
     current: Option<Recording>,
     hardware: Hardware,
     balanced: Recording,
@@ -422,7 +422,7 @@ pub async fn recording_info(app: AppHandle) -> CommandResult<RecordingInfo> {
     .map_err(|e| e.to_string())
 }
 
-/// Change ClipDeck's OBS's recording settings: closes it, writes them, starts it again.
+/// Change New Best's OBS's recording settings: closes it, writes them, starts it again.
 #[tauri::command]
 pub async fn set_recording(app: AppHandle, recording: Recording) -> CommandResult<()> {
     tauri::async_runtime::spawn_blocking(move || {

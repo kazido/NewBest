@@ -1,4 +1,4 @@
-/* ClipDeck's own little sounds, made here from sine waves and noise, so there is
+/* New Best's own little sounds, made here from sine waves and noise, so there is
  * nothing to license (the celebration's are recordings). They go through Web Audio, not the popup player, so they
  * never cut off a popup sound. */
 
@@ -129,7 +129,7 @@ function playNote(audio: AudioContext, note: Note, peak: number) {
 }
 
 function play(notes: Note[], loudest: number, volume: number) {
-  // Silent unless ClipDeck is in front, so nothing plays over the game.
+  // Silent unless New Best is in front, so nothing plays over the game.
   if (!document.hasFocus() || volume <= 0) return;
   const audio = (context ??= new AudioContext());
   // Squared, so the slider sounds even from end to end.

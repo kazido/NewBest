@@ -1,4 +1,4 @@
-//! The system-wide hotkey that shows or hides the ClipDeck window.
+//! The system-wide hotkey that shows or hides the New Best window.
 
 use tauri::plugin::TauriPlugin;
 use tauri::{AppHandle, Wry};

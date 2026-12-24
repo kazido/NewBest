@@ -108,7 +108,7 @@ textarea:focus { outline: none; border-color: var(--accent); }
 
 kbd { display: inline-block; min-width: 20px; padding: 0 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: var(--radius); background: var(--panel-2); color: var(--text); font-size: 12px; font-weight: 500; line-height: 18px; font-family: inherit; text-align: center; }
 
-/* Select: ClipDeck's own dropdown (see Select.tsx). */
+/* Select: New Best's own dropdown (see Select.tsx). */
 .select { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 140px; text-align: left; }
 .select-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select-chevron { width: 10px; height: 6px; flex: none; color: var(--muted); }

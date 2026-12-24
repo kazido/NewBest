@@ -1,10 +1,10 @@
-//! Watches for a streaming OBS and makes room for it (see `clipdeck_core::stream_share`).
+//! Watches for a streaming OBS and makes room for it (see `newbest_core::stream_share`).
 
 use std::time::Duration;
 
-use clipdeck_core::obs::{self, ObsConfig};
-use clipdeck_core::own_obs;
-use clipdeck_core::stream_share::{plan, set_shown};
+use newbest_core::obs::{self, ObsConfig};
+use newbest_core::own_obs;
+use newbest_core::stream_share::{plan, set_shown};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
@@ -16,13 +16,13 @@ pub fn start(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         let mut popups_hidden = false;
-        // The process of ClipDeck's OBS the sources were last switched off in.
+        // The process of New Best's OBS the sources were last switched off in.
         let mut applied_to = None;
         loop {
             let state = app.state::<AppState>();
             let open = obs::open_obs(state.own_obs.root());
             let own_mode = state.own_obs.installed() && state.library.obs_settings().is_ok_and(|s| s.own);
-            // Beside ClipDeck's OBS, another one is for streaming: keep popups off it.
+            // Beside New Best's OBS, another one is for streaming: keep popups off it.
             if popups_hidden != (own_mode && open.other) {
                 popups_hidden = !popups_hidden;
                 toast::hide_from_capture(&app, popups_hidden);
@@ -31,7 +31,7 @@ pub fn start(app: &AppHandle) {
             if let Some(pid) = open.own {
                 let wanted = own_mode && open.other && state.library.stream_share().unwrap_or(false);
                 if let Err(problem) = update(&app, wanted, pid, &mut applied_to) {
-                    // ClipDeck's OBS may still be starting; tried again next round.
+                    // New Best's OBS may still be starting; tried again next round.
                     eprintln!("streaming: {problem}");
                 }
             }
@@ -40,13 +40,13 @@ pub fn start(app: &AppHandle) {
     });
 }
 
-/// Switch the Game Capture of ClipDeck's OBS off or back on, only when that changes
+/// Switch the Game Capture of New Best's OBS off or back on, only when that changes
 /// (or that OBS has restarted), so a source switched by hand mid-stream stays put.
 /// What to switch is saved first, so a half-done or interrupted change is finished later.
 fn update(app: &AppHandle, wanted: bool, pid: u32, applied_to: &mut Option<u32>) -> Result<(), String> {
     let state = app.state::<AppState>();
     let library = &state.library;
-    let text = |e: clipdeck_core::Error| e.to_string();
+    let text = |e: newbest_core::Error| e.to_string();
     let saved = library.stream_hidden().map_err(text)?;
     let config = ObsConfig {
         host: "127.0.0.1".into(),

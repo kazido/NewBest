@@ -6,7 +6,7 @@ const MOST_SHOWN = 50;
 
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value"> & {
   value: string;
-  /** The levels ClipDeck already knows, offered in the list. */
+  /** The levels New Best already knows, offered in the list. */
   levels: GdLevel[];
   faces: Faces | null;
   onType: (text: string) => void;

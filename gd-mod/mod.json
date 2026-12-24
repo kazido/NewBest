@@ -1,11 +1,11 @@
 {
 	"geode": "6.1.0",
 	"gd": { "win": "2.2091" },
-	"id": "clipdeck.attempt_log_test",
+	"id": "bry400.newbest",
 	"name": "New Best Attempt Log (test)",
-	"version": "v0.9.1",
+	"version": "v0.10.0",
 	"resources": { "sprites": ["resources/newbest.png"] },
-	"developer": "clipdeck",
+	"developer": "bry400",
 	"description": "Local test only: logs each attempt so New Best can auto-clip it, and shows New Best inside the game.",
 	"settings": {
 		"show-status": {
