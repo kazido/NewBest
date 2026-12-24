@@ -318,6 +318,8 @@ const MIGRATIONS: &[&str] = &[
     // from the start to mark the runs that were captured.
     "ALTER TABLE gd_plays ADD COLUMN had_clip INTEGER NOT NULL DEFAULT 0;
     UPDATE gd_plays SET had_clip = 1 WHERE kept = 1;
+    -- A run kept for a clip whose date is only its file's: it dates no win.
+    ALTER TABLE gd_plays ADD COLUMN undated INTEGER NOT NULL DEFAULT 0;
     CREATE TABLE gd_gone (
         path          TEXT NOT NULL COLLATE NOCASE PRIMARY KEY,
         size_bytes    INTEGER NOT NULL,

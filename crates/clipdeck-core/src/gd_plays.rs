@@ -322,7 +322,7 @@ pub(crate) struct OwnBest {
 pub(crate) fn own_bests(conn: &Connection) -> Result<HashMap<(i64, String), OwnBest>> {
     let mut stmt = conn.prepare(&format!(
         "SELECT source_id, CASE WHEN source_id > 0 THEN '' ELSE lower(name) END AS local, MAX(end_percent),
-                MIN(CASE WHEN end_percent = 100 THEN end_ms END)
+                MIN(CASE WHEN end_percent = 100 AND NOT undated THEN end_ms END)
          FROM gd_plays p
          WHERE practice = 0 AND start_pos = 0 AND start_percent = 0 AND noclip IS 0 AND length != {PLATFORMER}
            AND end_percent > 0 AND NOT EXISTS ({CLIPS_OF_RUN})

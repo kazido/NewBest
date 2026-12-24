@@ -11,6 +11,7 @@
 
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 
+use crate::auto_tags::dated_sql;
 use crate::library::Library;
 use crate::Result;
 
@@ -34,6 +35,7 @@ struct Shown {
     best_before: Option<i64>,
     at_ms: i64,
     duration_ms: i64,
+    dated: bool,
 }
 
 /// What `gd_runs` says about a clip, apart from which clip.
@@ -78,18 +80,35 @@ pub(crate) fn link_restored(conn: &Connection, clip_id: i64) -> Result<()> {
     Ok(())
 }
 
+/// A missing clip is back and tells its run itself again, so the row added for
+/// it goes: it would stay behind if the clip were then corrected or moved.
+/// Call while the clip still says it is missing.
+pub(crate) fn clip_returned(conn: &Connection, clip_id: i64) -> Result<()> {
+    let its_run = "SELECT r.play_ms FROM gd_runs r JOIN clips c ON c.id = r.clip_id
+        WHERE c.id = ?1 AND c.status = 'missing'";
+    let dropped = conn.execute(&format!("DELETE FROM gd_plays WHERE kept AND start_ms IN ({its_run})"), [clip_id])?;
+    if dropped > 0 {
+        conn.execute("UPDATE gd_runs SET play_ms = NULL WHERE clip_id = ?1", [clip_id])?;
+    }
+    Ok(())
+}
+
 /// Make sure a clip's run is recorded without the clip. The level stays listed.
 pub(crate) fn keep_run_of(tx: &Transaction, clip_id: i64) -> Result<()> {
     // A clip of a linked copy was played on the copy.
     let shown = tx
         .query_row(
+            concat!(
             "SELECT r.level_id, max(s.level_id, 0), s.level_name, s.creator, s.level_length, g.play_ms,
                     r.start_percent, r.end_percent, r.start_pos, r.practice, r.noclip, r.result, r.by_hand,
-                    g.best_before, c.created_at_ms, c.duration_ms, g.end_percent
+                    g.best_before, c.created_at_ms, c.duration_ms, g.end_percent, ",
+            dated_sql!(),
+            "
              FROM gd_shown r JOIN gd_runs g USING (clip_id) JOIN clips c ON c.id = r.clip_id
              LEFT JOIN gd_moved m ON m.clip_id = r.clip_id
              JOIN gd_levels s ON s.level_id = COALESCE((SELECT level_id FROM gd_levels WHERE level_id = m.source_id), r.level_id)
-             WHERE r.clip_id = ?1",
+             WHERE r.clip_id = ?1"
+            ),
             [clip_id],
             |r| {
                 Ok(Shown {
@@ -110,6 +129,7 @@ pub(crate) fn keep_run_of(tx: &Transaction, clip_id: i64) -> Result<()> {
                     at_ms: r.get(14)?,
                     duration_ms: r.get(15)?,
                     clip_end: r.get(16)?,
+                    dated: r.get(17)?,
                 })
             },
         )
@@ -160,11 +180,11 @@ fn keep_run(tx: &Transaction, run: &Shown) -> Result<Option<i64>> {
     // Two clips of one moment each keep their own run.
     while tx.execute(
         "INSERT OR IGNORE INTO gd_plays (start_ms, end_ms, source_id, name, creator, length, start_percent,
-            end_percent, practice, start_pos, noclip, result, best_before, kept, had_clip)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 1, 1)",
+            end_percent, practice, start_pos, noclip, result, best_before, kept, had_clip, undated)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 1, 1, ?14)",
         params![
             start_ms, run.at_ms, run.source_id, run.name, run.creator, run.length, start, end,
-            run.practice, run.start_pos, run.noclip, result, run.best_before
+            run.practice, run.start_pos, run.noclip, result, run.best_before, !run.dated
         ],
     )? == 0
     {
@@ -314,10 +334,10 @@ mod tests {
         library.set_status(id, ClipStatus::Missing).unwrap();
         library.set_status(id, ClipStatus::Missing).unwrap();
         assert_eq!(bests(&library), [55]);
+        super::clip_returned(&library.conn(), id).unwrap();
         library.set_status(id, ClipStatus::Ready).unwrap();
-        assert_eq!(bests(&library), [0i64; 0]);
+        assert_eq!(library.conn().query_row("SELECT count(*) FROM gd_plays", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
         let count = |sql: &str| library.conn().query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
-        assert_eq!(count("SELECT count(*) FROM gd_plays"), 1);
         // Deleted, then the same file back from the Recycle Bin.
         library.delete(id).unwrap();
         let back = {
@@ -334,6 +354,7 @@ mod tests {
         super::link_restored(&library.conn(), back).unwrap();
         let run = library.get(back).unwrap().unwrap().run.unwrap();
         assert_eq!((run.end_percent, run.by_hand), (Some(55), true));
+        // The restored clip tells the run, so the row kept for it adds nothing.
         assert_eq!(bests(&library), [0i64; 0]);
         assert_eq!(count("SELECT count(*) FROM gd_gone"), 0);
         assert_eq!(count("SELECT count(*) FROM gd_plays"), 1);

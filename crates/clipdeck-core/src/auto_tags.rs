@@ -51,7 +51,7 @@ pub(crate) const VIEWS: &str = concat!(
      CREATE TEMP VIEW level_wins AS
      SELECT level_id, dated, at_ms FROM run_facts WHERE from_zero AND reached = 100
      UNION ALL
-     SELECT l.level_id, 1, p.end_ms
+     SELECT l.level_id, NOT p.undated, p.end_ms
      FROM gd_levels l JOIN gd_plays p
        ON p.source_id = MAX(l.level_id, 0) AND (l.level_id > 0 OR p.name = l.level_name)
      WHERE p.end_percent = 100 AND p.practice = 0 AND p.start_pos = 0 AND p.start_percent = 0 AND p.noclip IS 0 AND p.length != 5
