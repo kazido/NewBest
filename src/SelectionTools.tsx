@@ -29,9 +29,8 @@ export function SelectionTools({
 
   async function remove(clips: Clip[], force?: boolean) {
     // The player may still have the file open, which would block the delete.
-    await mpv.stop().catch(() => {});
     try {
-      await deleteClips(clips.map((c) => c.id), force);
+      await mpv.whileReleased(clips.map((c) => c.path), () => deleteClips(clips.map((c) => c.id), force));
     } catch (e) {
       // Some may be gone already: keep the dialog to the ones that are left.
       const left = await Promise.all(clips.map((c) => getClip(c.id).then((now) => (now.path === c.path ? now : null), () => null)));

@@ -798,7 +798,8 @@ impl Library {
                     (SELECT MIN(position) FROM gd_todo t WHERE t.level_id = l.level_id) AS todo,
                     l.level_favorite,
                     EXISTS(SELECT 1 FROM gd_seen s WHERE s.level_id = l.level_id AND s.answer = 1) AS added,
-                    l.thoughts
+                    l.thoughts,
+                    l.removed
              FROM gd_levels l
              LEFT JOIN (gd_shown r JOIN clips c ON c.id = r.clip_id AND {live}) ON r.level_id = l.level_id
              GROUP BY l.level_id
@@ -844,11 +845,12 @@ impl Library {
                     thoughts: row.get(25)?,
                     favorite: row.get(23)?,
                 };
-                Ok((todo, row.get::<_, bool>(24)?, summary))
+                // Taken off the list: not listed, whatever else is kept of it.
+                Ok((todo, row.get::<_, bool>(24)?, row.get::<_, bool>(26)?, summary))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         // A run from 0 counts for the level whether or not it was clipped.
-        for (_, _, summary) in &mut rows {
+        for (.., summary) in &mut rows {
             let level = &summary.level;
             let key = match level.level_id {
                 id if id > 0 => (id, String::new()),
@@ -862,16 +864,16 @@ impl Library {
                 summary.beaten_date = crate::gd_plays::local_day(&conn, ms)?;
             }
         }
-        let mut todo: Vec<_> = rows.iter().filter(|(at, _, l)| at.is_some() && !l.beaten()).collect();
+        let mut todo: Vec<_> = rows.iter().filter(|(at, .., l)| at.is_some() && !l.beaten()).collect();
         todo.sort_by_key(|(at, ..)| *at);
         let todo = todo.into_iter().map(|(.., l)| l.clone()).collect();
         // Without a clip or an entry there is no progress to list, unless it was
         // marked as in progress or added when offered.
         let (levels, others): (Vec<_>, Vec<_>) = rows
             .into_iter()
-            .map(|(_, added, l)| (added, l))
-            .partition(|(added, l)| *added || l.clips > 0 || l.own_best.is_some() || l.working_chosen == Some(true));
-        let (levels, others) = (levels.into_iter().map(|(_, l)| l).collect(), others.into_iter().map(|(_, l)| l).collect());
+            .map(|(_, added, removed, l)| (added, removed, l))
+            .partition(|(added, removed, l)| !*removed && (*added || l.clips > 0 || l.own_best.is_some() || l.working_chosen == Some(true)));
+        let (levels, others) = (levels.into_iter().map(|(.., l)| l).collect(), others.into_iter().map(|(.., l)| l).collect());
         let (unlinked, unlinked_cover) = conn.query_row(
             &format!(
                 "SELECT COUNT(*),
@@ -957,6 +959,7 @@ impl Library {
             if link.level.challenge {
                 set_challenge(&tx, level.level_id, true)?;
             }
+            set_removed(&tx, level.level_id, false)?;
             let run = GdRun {
                 level,
                 attempt: None,
@@ -989,7 +992,8 @@ impl Library {
             .collect::<rusqlite::Result<Vec<i64>>>()?;
         // A name-only level with a creator is a copy the mod saw: keep sending it here.
         let copy = level_row(&tx, name_only_id)?.is_some_and(|l| !l.creator.is_empty());
-        move_runs(&tx, &clips, level, copy)?;
+        let target = move_runs(&tx, &clips, level, copy)?;
+        set_removed(&tx, target.level_id, false)?;
         tx.commit()?;
         Ok(())
     }
@@ -1002,6 +1006,7 @@ impl Library {
         let tx = conn.transaction()?;
         let target = move_runs(&tx, clip_ids, level, remember)?;
         set_challenge(&tx, target.level_id, level.challenge)?;
+        set_removed(&tx, target.level_id, false)?;
         tx.commit()?;
         Ok(target.level_id)
     }
@@ -1182,10 +1187,21 @@ impl Library {
         Ok(())
     }
 
+    /// Take a level off the list, or put it back. Only the list: its runs,
+    /// clips, deaths and everything chosen for it stay.
+    pub fn set_gd_removed(&self, level_id: i64, removed: bool) -> Result<()> {
+        set_removed(&self.conn(), level_id, removed)
+    }
+
     /// Choose "Working on" or "For fun" for a level, or with None go back to
     /// going by its runs.
     pub fn set_gd_working(&self, level_id: i64, on: Option<bool>) -> Result<()> {
-        self.conn().execute("UPDATE gd_levels SET working = ?2 WHERE level_id = ?1", params![level_id, on])?;
+        let conn = self.conn();
+        conn.execute("UPDATE gd_levels SET working = ?2 WHERE level_id = ?1", params![level_id, on])?;
+        // Choosing a tab for a level that was taken off the list adds it again.
+        if on.is_some() {
+            set_removed(&conn, level_id, false)?;
+        }
         Ok(())
     }
 
@@ -1199,6 +1215,9 @@ impl Library {
         let tx = conn.transaction()?;
         upsert_gd_level(&tx, level, 0)?;
         tx.execute("UPDATE gd_levels SET working = ?2 WHERE level_id = ?1", params![level.level_id, on])?;
+        if on {
+            set_removed(&tx, level.level_id, false)?;
+        }
         tx.commit()?;
         Ok(())
     }
@@ -1999,12 +2018,17 @@ pub(crate) fn forget_unused_level(conn: &rusqlite::Connection, level_id: i64) ->
     conn.execute(
         "DELETE FROM gd_levels WHERE level_id = ?1 AND last_played_ms = 0
             AND own_best IS NULL AND rating IS NULL AND youtube = '' AND thoughts = '' AND level_favorite = 0
-            AND COALESCE(working, 0) = 0
+            AND COALESCE(working, 0) = 0 AND removed = 0
             AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)
             AND NOT EXISTS (SELECT 1 FROM gd_aliases WHERE target_id = ?1)
             AND NOT EXISTS (SELECT 1 FROM gd_todo WHERE level_id = ?1)",
         [level_id],
     )?;
+    Ok(())
+}
+
+pub(crate) fn set_removed(conn: &rusqlite::Connection, level_id: i64, removed: bool) -> Result<()> {
+    conn.execute("UPDATE gd_levels SET removed = ?2 WHERE level_id = ?1", params![level_id, removed])?;
     Ok(())
 }
 
@@ -2167,6 +2191,12 @@ pub(crate) fn absorb_name_only(tx: &rusqlite::Transaction, l: &GdLevel) -> Resul
     for source in named {
         carry_choices(tx, source, l.level_id)?;
     }
+    // Taken off the list under its name, it stays off under its ID.
+    tx.execute(
+        "UPDATE gd_levels SET removed = 1 WHERE level_id = ?1 AND EXISTS
+            (SELECT 1 FROM gd_levels WHERE level_id < 0 AND creator = '' AND level_name = ?2 COLLATE NOCASE AND removed)",
+        params![l.level_id, l.name],
+    )?;
     tx.execute("DELETE FROM gd_levels WHERE level_id < 0 AND creator = '' AND level_name = ?1 COLLATE NOCASE", [&l.name])?;
     Ok(())
 }

@@ -10,7 +10,7 @@ use serde::Serialize;
 use crate::gd_import::is_robtop_level;
 use crate::gd_plays::PLATFORMER;
 use crate::gd_stats::{looks_like_copy, SaveLevel};
-use crate::library::{absorb_name_only, upsert_gd_level, GdLevel, Library};
+use crate::library::{absorb_name_only, set_removed, upsert_gd_level, GdLevel, Library};
 use crate::Result;
 
 /// A run from 0 past this is worth asking about.
@@ -81,6 +81,7 @@ impl Library {
                     SUM(p.start_pos) * 2 > COUNT(*)
              FROM gd_seen s JOIN gd_plays p ON p.source_id = s.level_id
              WHERE s.answer IS NULL AND NOT EXISTS (SELECT 1 FROM gd_aliases a WHERE a.source_id = s.level_id)
+               AND NOT EXISTS (SELECT 1 FROM gd_levels l WHERE l.level_id = s.level_id AND l.removed)
              GROUP BY s.level_id
              ORDER BY MAX(p.end_ms) DESC"
         ))?;
@@ -119,6 +120,7 @@ impl Library {
             upsert_gd_level(&tx, level, last_ms)?;
             tx.execute("UPDATE gd_levels SET working = COALESCE(working, 1) WHERE level_id = ?1", [level.level_id])?;
             absorb_name_only(&tx, level)?;
+            set_removed(&tx, level.level_id, false)?;
         }
         // An added level stays listed however it is filed afterwards.
         tx.execute("UPDATE gd_seen SET answer = ?2 WHERE level_id = ?1", params![level.level_id, add])?;
@@ -179,5 +181,25 @@ mod tests {
         library.set_setting("gd_plays_offset", "0").unwrap();
         library.read_gd_plays(&log).unwrap();
         assert!(names(&library).is_empty());
+    }
+
+    #[test]
+    fn a_level_taken_off_the_list_stays_off_until_added_again() {
+        let dir = std::env::temp_dir().join(format!("clipdeck-removed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let library = Library::open(&dir.join("t.db"), &dir.join("thumbs")).unwrap();
+        let level = GdLevel { level_id: 7, name: "Seven".into(), stars: 5, ..GdLevel::default() };
+        library.set_gd_progress(&level, 40, None).unwrap();
+        library.set_gd_thoughts(7, "Nice").unwrap();
+        library.set_gd_removed(7, true).unwrap();
+        // Entered again by the app itself (a completion from the mod's log), it stays off.
+        library.set_gd_progress(&level, 100, Some(5)).unwrap();
+        let overview = library.gd_overview().unwrap();
+        assert!(overview.levels.is_empty());
+        assert_eq!(overview.others[0].thoughts, "Nice");
+        library.forget_unrated_leftovers().unwrap();
+        library.clear_gd_progress(7).unwrap();
+        library.mark_gd_working(&level, true).unwrap();
+        assert_eq!(library.gd_overview().unwrap().levels[0].thoughts, "Nice");
     }
 }

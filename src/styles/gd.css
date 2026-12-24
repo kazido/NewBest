@@ -53,9 +53,12 @@ button.gd-hero-name { position: absolute; top: 10px; right: 14px; max-width: 60%
 
 /* Level list (GdLevelList.tsx) */
 .gd-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-lg); }
-.gd-list-tools { display: flex; gap: 6px; margin-bottom: 6px; }
+.gd-list-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .gd-list-tools .filter-pop { max-height: min(70vh, calc(100vh - 360px)); }
-.gd-list-tools > input { flex: 1; min-width: 0; }
+/* Each button is as tall as its own line: 100% would be both lines once they wrap. */
+.gd-list-tools > .gd-tool { height: auto; }
+/* Too narrow to read what is typed, it takes a line of its own instead. */
+.gd-list-tools > input { flex: 1 1 170px; min-width: 0; }
 /* The list's tabs: plain text, with a line that slides under the chosen one. */
 .gd-tabs { position: relative; display: flex; flex: none; margin-right: 6px; }
 .gd-tabs button { padding: 0 8px; font-size: 13px; white-space: nowrap; color: var(--muted); }

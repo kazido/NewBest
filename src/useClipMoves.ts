@@ -67,8 +67,7 @@ export function useClipMoves(rootDir: string, currentDir: string, selected: Set<
         notify("Pick a folder inside your clips folder.", "bad");
         return;
       }
-      await mpv.stop().catch(() => {});
-      await moveInto(list.map((c) => c.id), dest);
+      await mpv.whileReleased(list.map((c) => c.path), () => moveInto(list.map((c) => c.id), dest));
     } catch (e) {
       notify(errorMessage(e), "bad");
     }

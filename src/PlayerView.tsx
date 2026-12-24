@@ -283,7 +283,6 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
               onClose={() => setTrim(null)}
               onExported={onExported}
               onOpenClip={onOpenClip}
-              onBeforeReplace={() => mpv.stop().catch(() => {})}
               onReplaced={(made) => {
                 onChange(made);
                 if (shownClip.current !== clip.id) return;
@@ -393,19 +392,17 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
           onCancel={() => setConfirmDelete(null)}
           onConfirm={async () => {
             // Windows won't move a file that is still open in the player.
-            await mpv.stop().catch(() => {});
             try {
-              await deleteClips([confirmDelete.id]);
+              await mpv.whileReleased([confirmDelete.path], () => deleteClips([confirmDelete.id]));
             } catch (e) {
-              mpv.loadFile(confirmDelete.path).catch(() => {});
+              if (shownClip.current === confirmDelete.id) mpv.loadFile(confirmDelete.path).catch(() => {});
               throw e;
             }
             setConfirmDelete(null);
             onDeleted(confirmDelete);
           }}
           onForce={async () => {
-            await mpv.stop().catch(() => {});
-            await deleteClips([confirmDelete.id], true);
+            await mpv.whileReleased([confirmDelete.path], () => deleteClips([confirmDelete.id], true));
             setConfirmDelete(null);
             onDeleted(confirmDelete);
           }}

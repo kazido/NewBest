@@ -435,7 +435,8 @@ export default function App() {
               const list = shownOrder.current;
               const at = list.findIndex((c) => c.id === gone.id);
               const next = list[at + 1] ?? list[at - 1];
-              seenClips.current.delete(gone.id);
+              // It stays known until the next page is up: forgetting it now would close the
+              // player for a moment, and the list behind would hand back the order with it in.
               shownOrder.current = list.filter((c) => c.id !== gone.id);
               refresh();
               if (next && next.id !== gone.id) showClip(next);

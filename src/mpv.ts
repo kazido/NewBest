@@ -150,13 +150,43 @@ function parseAudioTracks(node: unknown): AudioTrack[] {
     }));
 }
 
-export async function loadFile(path: string): Promise<void> {
-  await setProperty("lavfi-complex", ""); // undo any "all tracks" mix from the last clip
-  await command("loadfile", [path]);
-  await setProperty("pause", false);
+// Files are opened and closed strictly in turn, so a slow open can never land
+// after the close that followed it and leave a clip playing with no player.
+let fileChain: Promise<unknown> = Promise.resolve();
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const next = fileChain.catch(() => {}).then(work);
+  fileChain = next;
+  return next;
 }
 
-export const stop = () => command("stop");
+/** Files being deleted, moved or replaced, which nothing may open again meanwhile. */
+const released: string[] = [];
+
+export function loadFile(path: string): Promise<void> {
+  return inTurn(async () => {
+    if (released.includes(path)) return;
+    await setProperty("lavfi-complex", ""); // undo any "all tracks" mix from the last clip
+    await command("loadfile", [path]);
+    await setProperty("pause", false);
+  });
+}
+
+export const stop = () => inTurn(() => command("stop"));
+
+/**
+ * Close the player's file and keep these ones closed while `work` changes them.
+ * Without this, coming back to the window during a slow delete reopened the
+ * clip, which then went on playing with its file held open.
+ */
+export async function whileReleased<T>(paths: string[], work: () => Promise<T>): Promise<T> {
+  released.push(...paths);
+  try {
+    await stop().catch(() => {});
+    return await work();
+  } finally {
+    for (const path of paths) released.splice(released.indexOf(path), 1);
+  }
+}
 // Pause/resume requests go out strictly one after another, so a quick
 // "pause, then resume" from a short scrub can never be applied the wrong way round.
 let pauseChain: Promise<unknown> = Promise.resolve();

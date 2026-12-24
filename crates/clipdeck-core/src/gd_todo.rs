@@ -6,7 +6,7 @@ use std::sync::Arc;
 use rusqlite::params;
 
 use crate::gd_import::known_levels;
-use crate::library::{forget_unused_level, upsert_gd_level, GdLevel, GdLevelSummary, GdOverview, Library};
+use crate::library::{forget_unused_level, set_removed, upsert_gd_level, GdLevel, GdLevelSummary, GdOverview, Library};
 use crate::{Error, Result};
 
 impl GdLevelSummary {
@@ -97,7 +97,7 @@ impl Library {
         self.conn().execute(
             "DELETE FROM gd_levels WHERE stars = 0 AND difficulty LIKE 'Unrated%'
                 AND own_best IS NULL AND own_ms IS NULL AND rating IS NULL AND youtube = '' AND thoughts = '' AND level_favorite = 0
-                AND working IS NULL AND beaten_date IS NULL AND attempts_fix = 0
+                AND working IS NULL AND beaten_date IS NULL AND attempts_fix = 0 AND removed = 0
                 AND level_id NOT IN (SELECT level_id FROM gd_runs)
                 AND level_id NOT IN (SELECT level_id FROM gd_todo)
                 AND level_id NOT IN (SELECT target_id FROM gd_aliases)
@@ -126,6 +126,7 @@ impl Library {
              VALUES ('', ?1, (SELECT COALESCE(MAX(position), 0) + 1 FROM gd_todo))",
             [level.level_id],
         )?;
+        set_removed(&tx, level.level_id, false)?;
         tx.commit()?;
         Ok(())
     }

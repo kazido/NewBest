@@ -275,6 +275,8 @@ export const gdConfirmLevel = (nameOnlyId: number, level: GdLevel) => retagging(
 /** Put clips under another level. `remember` when theirs is a copy of it, so it keeps going there. */
 export const gdSetLevel = (clipIds: number[], level: GdLevel, remember: boolean) =>
   retagging(invoke<number>("gd_set_level", { clipIds, level, remember }));
+/** Off the list only: everything kept about the level stays. */
+export const gdSetRemoved = (levelId: number, removed: boolean) => invoke<void>("gd_set_removed", { levelId, removed });
 /** Null goes back to going by the level's runs. */
 export const gdSetWorking = (levelId: number, on: boolean | null) => invoke<void>("gd_set_working", { levelId, on });
 export const gdSetChallenge = (levelId: number, on: boolean) => invoke<void>("gd_set_challenge", { levelId, on });

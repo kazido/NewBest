@@ -284,6 +284,7 @@ pub fn run() {
             commands::library::gd_set_level,
             commands::library::gd_set_challenge,
             commands::library::gd_set_working,
+            commands::library::gd_set_removed,
             commands::library::gd_set_favorite,
             commands::library::gd_mark_working,
             commands::library::gd_attempts,

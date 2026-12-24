@@ -279,6 +279,9 @@ const MIGRATIONS: &[&str] = &[
         ms    INTEGER NOT NULL
     );
     DELETE FROM settings WHERE key = 'gd_plays_offset';",
+    // 33: a level taken off the list by hand. Nothing kept about it is touched;
+    // it stays off until the player adds it again.
+    "ALTER TABLE gd_levels ADD COLUMN removed INTEGER NOT NULL DEFAULT 0;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

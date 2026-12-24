@@ -38,6 +38,7 @@ export function GdLevelList({
   onAdd,
   onWorking,
   onFavorite,
+  onRemoved,
   wished,
   onWish,
   attempts,
@@ -58,6 +59,8 @@ export function GdLevelList({
   /** Resolves to whether it was saved; null goes by the runs again. */
   onWorking: (levelId: number, on: boolean | null) => Promise<boolean>;
   onFavorite: (levelId: number, on: boolean) => void;
+  /** Take off the list, or put back. Resolves to whether it was saved. */
+  onRemoved: (levelId: number, removed: boolean) => Promise<boolean>;
   /** The levels on the wishlist. */
   wished: Set<number>;
   onWish: (summary: GdLevelSummary, on: boolean) => void;
@@ -155,6 +158,17 @@ export function GdLevelList({
     setLeaving(level.levelId);
     window.setTimeout(done, 200);
   };
+  const remove = ({ level }: GdLevelSummary) => {
+    // Stay on this tab, even once its last level has left.
+    setView((v) => (remembered[kept] = { ...v, tab: shownTab(levels, v) }));
+    setLeaving(level.levelId);
+    window.setTimeout(() => {
+      void onRemoved(level.levelId, true).then((saved) => {
+        setLeaving(null);
+        if (saved) notify(`Removed ${level.name} from the list`, "good", { label: "Undo", run: () => void onRemoved(level.levelId, false) });
+      });
+    }, 200);
+  };
   const menuFor = (summary: GdLevelSummary): MenuSpec => {
     const { level, working, favorite } = summary;
     const items: MenuSpec["items"] = [];
@@ -170,6 +184,7 @@ export function GdLevelList({
       items.push({ label: "Replay celebration", onClick: () => replayWin(level.levelId) });
       items.push({ label: "Replay rebeat", onClick: () => replayWin(level.levelId, true) });
     }
+    items.push({ label: "Remove from list", onClick: () => remove(summary) });
     return {
       icons: [{ label: favorite ? "Remove from favorites" : "Favorite", icon: "star", on: favorite, onClick: () => onFavorite(level.levelId, !favorite) }],
       items,

@@ -1023,6 +1023,12 @@ pub async fn gd_set_challenge(state: State<'_, AppState>, level_id: i64, on: boo
 }
 
 #[tauri::command]
+pub async fn gd_set_removed(state: State<'_, AppState>, level_id: i64, removed: bool) -> CommandResult<()> {
+    let library = state.library.clone();
+    blocking(move || library.set_gd_removed(level_id, removed)).await
+}
+
+#[tauri::command]
 pub async fn gd_set_working(state: State<'_, AppState>, level_id: i64, on: Option<bool>) -> CommandResult<()> {
     let library = state.library.clone();
     blocking(move || library.set_gd_working(level_id, on)).await
@@ -1078,7 +1084,12 @@ pub async fn gd_set_progress(
     date_ms: Option<i64>,
 ) -> CommandResult<()> {
     let library = state.library.clone();
-    blocking(move || library.set_gd_progress(&level, best, date_ms)).await
+    blocking(move || {
+        library.set_gd_progress(&level, best, date_ms)?;
+        // Entered by hand, so a level taken off the list is added again.
+        library.set_gd_removed(level.level_id, false)
+    })
+    .await
 }
 
 #[tauri::command]

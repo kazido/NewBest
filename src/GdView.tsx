@@ -12,6 +12,7 @@ import {
   gdSetFavorite,
   gdAttempts,
   gdSetWorking,
+  gdSetRemoved,
   gdMarkWorking,
   listClips,
   onLiveEvent,
@@ -259,6 +260,11 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   };
   // Null hands the choice back to the runs; the reload says which tab that is.
   const setWorking = (levelId: number, on: boolean | null) => mark(levelId, on === null ? {} : { working: on }, gdSetWorking(levelId, on));
+  const setRemoved = (levelId: number, removed: boolean) =>
+    gdSetRemoved(levelId, removed).then(
+      () => (reload(), true),
+      (err) => (notify(errorMessage(err), "bad"), false),
+    );
   const setFavorite = (levelId: number, on: boolean) => {
     if (on) playUiSound("favorite");
     return mark(levelId, { favorite: on }, gdSetFavorite(levelId, on));
@@ -386,6 +392,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               onAdd={challenges ? undefined : () => setEntering("add")}
               onWorking={setWorking}
               onFavorite={setFavorite}
+              onRemoved={setRemoved}
               wished={new Set(overview.todo.map((l) => l.level.levelId))}
               onWish={(summary, on) => void changeTodo(on ? gdTodoAdd(summary.level) : gdTodoRemove(summary.level.levelId))}
               attempts={attempts}

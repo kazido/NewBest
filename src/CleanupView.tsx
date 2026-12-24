@@ -261,14 +261,16 @@ export function CleanupView({
     setBusy(true);
     try {
       // The player may still have a file open, which would block deleting it.
-      if (waiting.current > 0) await mpv.stop().catch(() => {});
+      const doomed = round.filter((_, i) => decisions[i] === "delete").map((c) => c.path);
       // From here the backend carries them out, even if this screen is left.
       settled.current = true;
       waiting.current = 0;
-      const result = await finishPendingDeletes().catch((e) => {
-        settled.current = false;
-        throw e;
-      });
+      const carryOut = () =>
+        finishPendingDeletes().catch((e) => {
+          settled.current = false;
+          throw e;
+        });
+      const result = await (doomed.length > 0 ? mpv.whileReleased(doomed, carryOut) : carryOut());
       if (result.failed.length > 0) {
         // Those stay in the library, visible again.
         const unhidden = await discardPendingDeletes().then(
@@ -337,8 +339,7 @@ export function CleanupView({
         setProblem("Pick a folder inside your clips folder.");
         return;
       }
-      await mpv.stop().catch(() => {});
-      await moveClips([clip.id], dest);
+      await mpv.whileReleased([clip.path], () => moveClips([clip.id], dest));
       update(await getClip(clip.id));
       await setReviewed(clip.id, true);
       setDecisions((d) => d.map((x, i) => (i === index ? "keep" : x)));
@@ -634,6 +635,7 @@ export function CleanupView({
         {problem && <p className="bad small">{problem}</p>}
       </div>
       <div className="mock-wrap">
+        <span className="mock-label">Example</span>
         <CleanupPreview sample={sample} />
       </div>
     </div>

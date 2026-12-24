@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { errorMessage, exportTrim, type Clip, type Filmstrip } from "./api";
+import * as mpv from "./mpv";
 import { StripFrames } from "./FramePreview";
 import { Select } from "./Select";
 
@@ -49,7 +50,6 @@ export function TrimPanel({
   onClose,
   onExported,
   onOpenClip,
-  onBeforeReplace,
   onReplaced,
   onReplaceFailed,
 }: {
@@ -67,8 +67,6 @@ export function TrimPanel({
   onClose: () => void;
   onExported: (clip: Clip) => void;
   onOpenClip: (clip: Clip) => void;
-  /** Called before the original is replaced, so the player can let go of the file. */
-  onBeforeReplace: () => Promise<void>;
   /** The clip now is the trimmed version. */
   onReplaced: (clip: Clip) => void;
   onReplaceFailed: () => void;
@@ -175,8 +173,9 @@ export function TrimPanel({
     setProblem(null);
     setSaved(null);
     try {
-      if (!keepOriginal) await onBeforeReplace();
-      const made = await exportTrim(clip.id, start, trim.end, trim.precise, keepOriginal);
+      const save = () => exportTrim(clip.id, start, trim.end, trim.precise, keepOriginal);
+      // The player lets go of the original while it is replaced.
+      const made = await (keepOriginal ? save() : mpv.whileReleased([clip.path], save));
       if (keepOriginal) {
         setSaved(made);
         onExported(made);
