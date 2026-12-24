@@ -2,6 +2,7 @@
 //!
 //! `cargo run --example level_folders -- <app data folder> list|check|on|off|move|put-back`
 //! `cargo run --example level_folders -- <app data folder> keep <folder in the clips folder>`
+//! `cargo run --example level_folders -- <app data folder> video <file in the clips folder> <level id>`
 //!
 //! `list` only shows what would move. `check` looks for every clip's file.
 //! `move` is for when the app isn't moving them itself (the setting is off).
@@ -61,6 +62,12 @@ fn main() -> Result<()> {
         "keep" => {
             let folder = rest.first().expect("which folder?");
             println!("left in {folder}: {}", leave_in(&library, &root, &root.join(folder))?);
+        }
+        "video" => {
+            let [file, level] = rest else { panic!("which file and level?") };
+            let id = library.id_of_path(&root.join(file).to_string_lossy())?.expect("not a clip in the library");
+            let attached = library.set_level_video(id, level.parse().expect("a level id"))?;
+            println!("{}", if attached { "attached" } else { "left alone: it shows a run" });
         }
         "on" => set_on(&library, true)?,
         "off" => set_on(&library, false)?,

@@ -306,7 +306,13 @@ const MIGRATIONS: &[&str] = &[
     // mod never logged are `kept`, and a cleaned level stays listed.
     "ALTER TABLE gd_plays ADD COLUMN kept INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE gd_levels ADD COLUMN cleaned INTEGER NOT NULL DEFAULT 0;",
-    // 36: a run stays when its clip goes (see gd_cleanup.rs). `had_clip` runs
+    // 36: videos made for a level (see level_videos.rs). Not runs: they have no
+    // percent and count toward nothing.
+    "CREATE TABLE gd_level_videos (
+        clip_id  INTEGER PRIMARY KEY REFERENCES clips(id) ON DELETE CASCADE,
+        level_id INTEGER NOT NULL
+    );",
+    // 37: a run stays when its clip goes (see gd_cleanup.rs). `had_clip` runs
     // keep their place in the history, and `gd_gone` remembers a deleted clip's
     // run so that restoring its file links them again. The log is read again
     // from the start to mark the runs that were captured.

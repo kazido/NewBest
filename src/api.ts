@@ -265,6 +265,8 @@ export const gdThumbSave = (path: string, jpg: Uint8Array) => invoke<void>("gd_t
 export const gdBarArt = () => invoke<string | null>("gd_bar_art");
 /** The clips of a level, or with null the GD clips not linked to one. */
 export const gdLevelClips = (levelId: number | null) => invoke<Clip[]>("gd_level_clips", { levelId });
+/** The videos made for a level. Not runs, so not among its clips. */
+export const gdLevelVideos = (levelId: number) => invoke<Clip[]>("gd_level_videos", { levelId });
 export const gdImport = () => invoke<{ rows: ImportRow[]; levels: GdLevel[] }>("gd_import");
 /** Levels found online by name or ID. `archive` means they came from GDHistory. */
 export const gdSearch = (query: string) => invoke<{ levels: GdLevel[]; archive: boolean }>("gd_search", { query });
@@ -514,7 +516,7 @@ export type JoinItem =
   | { kind: "stretch"; id: number; from: number; to: number; texts?: JoinText[]; fadeIn?: number; fadeOut?: number; volume?: number }
   | { kind: "gap"; texts: JoinText[]; seconds?: number; fadeOut?: number };
 /** Make one new video out of these, in order. */
-export const joinClips = (items: JoinItem[], name: string) => invoke<Clip>("join_clips", { items, name });
+export const joinClips = (items: JoinItem[], name: string, levelId: number) => invoke<Clip>("join_clips", { items, name, levelId });
 export const cancelJoin = () => invoke<void>("cancel_join");
 export const onJoinProgress = (handler: (fraction: number) => void): Promise<UnlistenFn> =>
   listen<number>("join-progress", (e) => handler(e.payload));

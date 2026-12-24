@@ -100,6 +100,7 @@ impl Library {
                 AND working IS NULL AND beaten_date IS NULL AND attempts_fix = 0 AND removed = 0
                 AND level_id NOT IN (SELECT level_id FROM gd_runs)
                 AND level_id NOT IN (SELECT level_id FROM gd_todo)
+                AND level_id NOT IN (SELECT level_id FROM gd_level_videos)
                 AND level_id NOT IN (SELECT target_id FROM gd_aliases)
                 AND level_id NOT IN (SELECT source_id FROM gd_aliases)
                 AND level_id NOT IN (SELECT target_id FROM gd_moved)

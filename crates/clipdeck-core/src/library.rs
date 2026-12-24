@@ -160,7 +160,8 @@ macro_rules! untouched_sql {
         "NOT EXISTS (SELECT 1 FROM clip_tags ct JOIN tags t ON t.id = ct.tag_id
              WHERE ct.clip_id = clips.id
                AND NOT (t.name IN ('Run', 'Completion') AND EXISTS (SELECT 1 FROM gd_runs r WHERE r.clip_id = ct.clip_id)))
-         AND NOT EXISTS (SELECT 1 FROM auto_tags a WHERE a.clip_id = clips.id AND a.tag = 'Completion')"
+         AND NOT EXISTS (SELECT 1 FROM auto_tags a WHERE a.clip_id = clips.id AND a.tag = 'Completion')
+         AND clips.id NOT IN (SELECT clip_id FROM gd_level_videos)"
     };
 }
 
@@ -903,10 +904,10 @@ impl Library {
             &format!(
                 "SELECT COUNT(*),
                         (SELECT c2.thumb_path FROM clips c2 LEFT JOIN gd_runs r2 ON r2.clip_id = c2.id
-                          WHERE r2.clip_id IS NULL AND c2.game = ?1 AND c2.status != 'missing' AND c2.pending_delete = 0
+                          WHERE r2.clip_id IS NULL AND c2.id NOT IN (SELECT clip_id FROM gd_level_videos) AND c2.game = ?1 AND c2.status != 'missing' AND c2.pending_delete = 0
                           ORDER BY c2.created_at_ms DESC LIMIT 1)
                  FROM clips c LEFT JOIN gd_runs r ON r.clip_id = c.id
-                 WHERE r.clip_id IS NULL AND c.game = ?1 AND {live}"
+                 WHERE r.clip_id IS NULL AND c.id NOT IN (SELECT clip_id FROM gd_level_videos) AND c.game = ?1 AND {live}"
             ),
             [crate::gd::GAME_NAME],
             |row| Ok((row.get(0)?, row.get(1)?)),
@@ -919,7 +920,10 @@ impl Library {
     pub fn gd_level_clips(&self, level_id: Option<i64>) -> Result<Vec<Clip>> {
         let (filter, value): (&str, rusqlite::types::Value) = match level_id {
             Some(id) => ("gd_runs.level_id = ?1", id.into()),
-            None => ("gd_runs.clip_id IS NULL AND game = ?1", crate::gd::GAME_NAME.to_string().into()),
+            None => (
+                "gd_runs.clip_id IS NULL AND clips.id NOT IN (SELECT clip_id FROM gd_level_videos) AND game = ?1",
+                crate::gd::GAME_NAME.to_string().into(),
+            ),
         };
         let sql = format!(
             "SELECT {CLIP_COLUMNS} FROM {CLIP_FROM}
@@ -974,7 +978,8 @@ impl Library {
             let created: Option<i64> = tx
                 .query_row(
                     "SELECT created_at_ms FROM clips LEFT JOIN gd_runs ON gd_runs.clip_id = clips.id
-                     WHERE clips.id = ?1 AND gd_runs.clip_id IS NULL",
+                     WHERE clips.id = ?1 AND gd_runs.clip_id IS NULL
+                       AND clips.id NOT IN (SELECT clip_id FROM gd_level_videos)",
                     [link.clip_id],
                     |row| row.get(0),
                 )
@@ -1018,6 +1023,7 @@ impl Library {
         // A name-only level with a creator is a copy the mod saw: keep sending it here.
         let copy = level_row(&tx, name_only_id)?.is_some_and(|l| !l.creator.is_empty());
         let target = move_runs(&tx, &clips, level, copy)?;
+        tx.execute("UPDATE gd_level_videos SET level_id = ?2 WHERE level_id = ?1", params![name_only_id, target.level_id])?;
         set_removed(&tx, target.level_id, false)?;
         tx.commit()?;
         Ok(())
@@ -1837,7 +1843,7 @@ impl Library {
     }
 }
 
-const CLIP_COLUMNS: &str = concat!("id, path, file_name, title, size_bytes, created_at_ms, duration_ms, \
+pub(crate) const CLIP_COLUMNS: &str = concat!("id, path, file_name, title, size_bytes, created_at_ms, duration_ms, \
      width, height, fps_num, fps_den, video_codec, container, bit_rate, audio_tracks, \
      thumb_path, status, game, favorite, \
      (SELECT group_concat(tag, char(31)) FROM auto_tags WHERE auto_tags.clip_id = clips.id), \
@@ -1862,11 +1868,11 @@ const CLIP_COLUMNS: &str = concat!("id, path, file_name, title, size_bytes, crea
 );
 
 /// Clips with their Geometry Dash run, if they have one.
-const CLIP_FROM: &str = "clips \
+pub(crate) const CLIP_FROM: &str = "clips \
      LEFT JOIN gd_shown AS gd_runs ON gd_runs.clip_id = clips.id \
      LEFT JOIN gd_levels ON gd_levels.level_id = gd_runs.level_id";
 
-fn clip_from_row(row: &Row<'_>) -> rusqlite::Result<Clip> {
+pub(crate) fn clip_from_row(row: &Row<'_>) -> rusqlite::Result<Clip> {
     Ok(Clip {
         id: row.get(0)?,
         path: row.get(1)?,
@@ -2049,7 +2055,8 @@ pub(crate) fn forget_unused_level(conn: &rusqlite::Connection, level_id: i64) ->
             AND COALESCE(working, 0) = 0 AND removed = 0
             AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)
             AND NOT EXISTS (SELECT 1 FROM gd_aliases WHERE target_id = ?1)
-            AND NOT EXISTS (SELECT 1 FROM gd_todo WHERE level_id = ?1)",
+            AND NOT EXISTS (SELECT 1 FROM gd_todo WHERE level_id = ?1)
+            AND NOT EXISTS (SELECT 1 FROM gd_level_videos WHERE level_id = ?1)",
         [level_id],
     )?;
     Ok(())
@@ -2081,6 +2088,11 @@ fn carry_choices(tx: &rusqlite::Transaction, from: i64, to: i64) -> Result<()> {
          WHERE level_id = ?2 AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)",
         params![from, to],
     )?;
+    tx.execute(
+        "UPDATE gd_level_videos SET level_id = ?2
+         WHERE level_id = ?1 AND NOT EXISTS (SELECT 1 FROM gd_runs WHERE level_id = ?1)",
+        params![from, to],
+    )?;
     // To a confirmed level only: the list holds no others.
     if to > 0 {
         tx.execute(
@@ -2101,6 +2113,17 @@ fn carry_choices(tx: &rusqlite::Transaction, from: i64, to: i64) -> Result<()> {
 
 fn move_runs(tx: &rusqlite::Transaction, clip_ids: &[i64], level: &GdLevel, remember: bool) -> Result<GdLevel> {
     let target = resolve_level(tx, level)?;
+    // A level's video only changes which level it belongs to.
+    let mut runs = Vec::new();
+    for &clip in clip_ids {
+        if tx.execute("UPDATE gd_level_videos SET level_id = ?2 WHERE clip_id = ?1", params![clip, target.level_id])? == 0 {
+            runs.push(clip);
+        }
+    }
+    let clip_ids = runs.as_slice();
+    if clip_ids.is_empty() {
+        return Ok(target);
+    }
     // Choosing a remembered copy itself undoes that: its clips stay with it from now on.
     let (id, name, creator) = alias_key(&target);
     tx.execute("DELETE FROM gd_aliases WHERE source_id = ?1 AND name = ?2 AND creator = ?3", params![id, name, creator])?;
@@ -2173,7 +2196,8 @@ fn move_runs(tx: &rusqlite::Transaction, clip_ids: &[i64], level: &GdLevel, reme
     // Name-only rows nothing points at would linger in the level lists.
     tx.execute(
         "DELETE FROM gd_levels WHERE level_id < 0 AND creator = ''
-         AND level_id NOT IN (SELECT level_id FROM gd_runs) AND level_id NOT IN (SELECT target_id FROM gd_aliases)",
+         AND level_id NOT IN (SELECT level_id FROM gd_runs) AND level_id NOT IN (SELECT target_id FROM gd_aliases)
+         AND level_id NOT IN (SELECT level_id FROM gd_level_videos)",
         [],
     )?;
     Ok(target)

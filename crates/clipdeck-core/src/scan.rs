@@ -359,5 +359,8 @@ pub fn export_trim(
         }
         library.copy_hidden(original.id, new_id)?;
     }
+    if replace.is_none() {
+        library.copy_level_video(original.id, new_id)?;
+    }
     Ok(new_id)
 }
