@@ -12,6 +12,10 @@ pub const DEFAULT_WIDTH: u32 = 480;
 /// Widest frame kept for a banner. Narrower clips keep their own width.
 pub const BANNER_MAX_WIDTH: u32 = 2560;
 
+/// Widest frame kept for a poster: twice the widest a card is drawn.
+pub const POSTER_MAX_WIDTH: u32 = 1600;
+const POSTER_SUFFIX: &str = "-poster.jpg";
+
 /// Ends a banner's file name. Changed whenever banners are made differently,
 /// so the old ones are replaced.
 const BANNER_SUFFIX: &str = "-banner-mid.jpg";
@@ -257,6 +261,23 @@ pub fn banner(tools: &Tools, input: &Path, duration_ms: u64, chosen_ms: Option<u
         let at_secs = chosen_ms
             .filter(|&ms| ms < duration_ms)
             .map_or_else(|| duration_ms as f64 / 2000.0, |ms| ms as f64 / 1000.0);
+        frame(tools, input, &path, at_secs, &width, 2)?;
+    }
+    Ok(path)
+}
+
+/// A sharp copy of a clip's thumbnail, for where it is shown large. Made on
+/// first use from the same frame; lists keep the small one.
+pub fn poster(tools: &Tools, input: &Path, duration_ms: u64, chosen_ms: Option<u64>, dir: &Path, clip_id: i64, size_bytes: u64) -> Result<PathBuf> {
+    let mark = chosen_ms.map_or_else(String::new, |ms| format!("{CHOSEN_MARK}{ms}"));
+    let path = dir.join(format!("{clip_id}-{size_bytes}{mark}{POSTER_SUFFIX}"));
+    if !path.is_file() {
+        remove_older(dir, clip_id, POSTER_SUFFIX);
+        let width = format!("'min({POSTER_MAX_WIDTH},iw)'");
+        // A trim may have left the clip shorter than the picked moment.
+        let at_secs = chosen_ms
+            .filter(|&ms| ms < duration_ms)
+            .map_or_else(|| pick_timestamp_secs(duration_ms), |ms| ms as f64 / 1000.0);
         frame(tools, input, &path, at_secs, &width, 2)?;
     }
     Ok(path)
