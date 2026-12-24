@@ -1,11 +1,13 @@
 //! Levels played with the mod that aren't in the list, offered to be added once
-//! they have been worked on enough. A level turned down is not offered again.
+//! they have been worked on enough. A level turned down is not offered again,
+//! and RobTop's own levels are never offered.
 
 use std::collections::HashSet;
 
 use rusqlite::params;
 use serde::Serialize;
 
+use crate::gd_import::is_robtop_level;
 use crate::gd_plays::PLATFORMER;
 use crate::gd_stats::{looks_like_copy, SaveLevel};
 use crate::library::{absorb_name_only, upsert_gd_level, GdLevel, Library};
@@ -59,7 +61,7 @@ impl Library {
         };
         Ok(seen
             .into_iter()
-            .filter(|s| !copy(s))
+            .filter(|s| !is_robtop_level(s.level.level_id, &s.level.creator) && !copy(s))
             .filter_map(|s| {
                 let attempts = attempts.get(&s.level.level_id).copied();
                 let enough = s.best.is_some_and(|b| b > PASSED) || attempts.is_some_and(|a| a > ATTEMPTS);
@@ -144,20 +146,22 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let log = dir.join("log.jsonl");
         let lines = [
-            line(1000, 1, "Far", 5, 0, 31, false),
-            line(2000, 2, "Near", 5, 0, 30, false),
-            line(3000, 3, "Practised", 5, 0, 90, true),
-            line(4000, 4, "Grind", 5, 0, 5, false),
-            line(5000, 5, "Far copy", 0, 0, 80, false),
-            line(6000, 6, "Start Pos", 0, 60, 90, false),
+            line(1000, 101, "Far", 5, 0, 31, false),
+            line(2000, 102, "Near", 5, 0, 30, false),
+            line(3000, 103, "Practised", 5, 0, 90, true),
+            line(4000, 104, "Grind", 5, 0, 5, false),
+            line(5000, 105, "Far copy", 0, 0, 80, false),
+            line(6000, 106, "Start Pos", 0, 60, 90, false),
+            line(7000, 1, "Stereo Madness", 1, 0, 90, false),
+            line(8000, 5001, "The Tower", 4, 0, 90, false),
         ]
         .concat();
         std::fs::write(&log, lines).unwrap();
         let library = Library::open(&dir.join("db.sqlite"), &dir.join("thumbs")).unwrap();
         library.read_gd_plays(&log).unwrap();
         let save = [
-            SaveLevel { id: 4, attempts: 1001, ..SaveLevel::default() },
-            SaveLevel { id: 6, attempts: 5000, ..SaveLevel::default() },
+            SaveLevel { id: 104, attempts: 1001, ..SaveLevel::default() },
+            SaveLevel { id: 106, attempts: 5000, ..SaveLevel::default() },
         ];
         let names = |l: &Library| l.gd_offers(&save).unwrap().into_iter().map(|o| o.level.name).collect::<Vec<_>>();
         assert_eq!(names(&library), ["Grind", "Far"]);
