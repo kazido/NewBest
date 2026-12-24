@@ -141,6 +141,7 @@ impl Library {
                         l.stars > 0 OR l.own_best IS NOT NULL OR l.rating IS NOT NULL OR l.youtube != '' OR l.thoughts != ''
                         OR l.level_favorite != 0 OR l.working IS NOT NULL
                         OR EXISTS (SELECT 1 FROM gd_todo t WHERE t.level_id = l.level_id)
+                        OR EXISTS (SELECT 1 FROM gd_level_videos v WHERE v.level_id = l.level_id)
                         OR EXISTS (SELECT 1 FROM gd_aliases a WHERE a.target_id = l.level_id)
                         OR EXISTS (SELECT 1 FROM gd_runs r WHERE r.level_id = l.level_id AND r.result = 'completed'
                                    AND r.practice = 0 AND r.start_pos = 0 AND r.noclip = 0 AND COALESCE(r.start_percent, 0) = 0)

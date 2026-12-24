@@ -1,77 +1,102 @@
-/* A level page: what you have got at the very top, then the page beside its
-   sidebar. Narrow by choice, or by a small window, the sidebar goes under the
-   title. */
-.gd-page { position: relative; container-type: inline-size; }
-.gd-page.narrow { width: 100%; max-width: 700px; margin: 0 auto; }
-.gd-top { position: sticky; top: -28px; z-index: 30; margin: -28px 0 8px; padding: 14px 0 10px; background: var(--bg); text-align: center; font-family: var(--font-heading); font-size: 30px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.gd-cols { display: grid; grid-template-columns: minmax(0, 1fr) 288px; column-gap: 36px; align-items: start; }
-.gd-main { min-width: 0; }
-.gd-aside { display: flex; flex-direction: column; gap: 22px; padding-left: 24px; border-left: 1px solid var(--border); }
-.gd-aside > * { min-width: 0; }
-/* It stays beside the clips while the window is tall enough to show all of it. */
-@media (min-height: 720px) { .gd-aside { position: sticky; top: 40px; } }
-.gd-aside-tools { display: flex; justify-content: flex-end; gap: 9px; }
-.gd-aside-tools > button { height: 36px; }
-.gd-aside-name { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; color: var(--muted); font-size: 13px; }
-.gd-aside-name b { color: var(--text); }
-.gd-aside-notes { display: flex; flex-direction: column; gap: 22px; }
+/* A level page: one column under the header, the same wide or narrow. The view
+   and settings buttons stay in the window's top right corner. */
+.gd-page { position: relative; container-type: inline-size; margin: 0 auto; }
+.gd-page.narrow { max-width: 700px; }
+.gd-page.level { padding-top: 22px; }
+.gd-corner { position: sticky; top: -16px; z-index: 40; display: flex; justify-content: flex-end; gap: 8px; height: 0; margin: -16px calc(16px - var(--gd-gutter)) 16px 0; }
+.gd-corner > button { width: 38px; height: 36px; flex: none; }
+.gd-title-percent { display: flex; align-items: center; gap: 14px; font-family: var(--font-heading); font-size: 28px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.gd-title-rule { width: 1px; height: 26px; background: var(--border); }
+.gd-gold { width: 84px; height: 40px; overflow: visible; font-family: var(--font-heading); font-size: 32px; font-weight: 800; }
+.gd-gold text { stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; }
+
+.gd-details { display: flex; flex-direction: column; gap: 14px; margin-bottom: 24px; }
+.gd-details-row { display: flex; align-items: center; gap: 10px; }
+.gd-youtube-field { flex: 1; min-width: 0; }
+.gd-youtube-line { display: flex; gap: 8px; }
+.gd-youtube-line input { flex: 1; min-width: 0; }
+.gd-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.gd-fav, .gd-fav:hover:not(:disabled) { flex: none; width: 36px; height: 36px; padding: 5px; border-color: transparent; background: none; color: var(--muted); transition: scale 0.12s; }
+.gd-fav:hover:not(:disabled) { scale: 1.15; }
+.gd-fav svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.gd-fav.on, .gd-fav.on:hover:not(:disabled) { color: var(--star); }
+.gd-fav.on svg { fill: currentColor; animation: gd-star-pop 0.42s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.gd-notes { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--panel); }
+.gd-detail-name { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; color: var(--muted); font-size: 13px; }
+.gd-detail-name b { color: var(--text); }
+.gd-page .gd-history .gd-charts { padding-top: 12px; }
+.gd-fold, .gd-fold:hover:not(:disabled) { display: grid; place-items: center; width: 22px; height: 20px; padding: 0; border-color: transparent; background: none; color: var(--muted); }
+.gd-fold svg { transition: rotate 0.2s; }
+.gd-fold[aria-expanded="false"] svg { rotate: -90deg; }
+.gd-date-corner { position: absolute; top: 24px; right: 0; display: grid; justify-items: end; }
+.gd-date-corner .gd-detail-name { margin-bottom: 2px; font-size: 12px; }
+/* The date reads as text; pointing at it underlines it. */
+.gd-date-corner .gd-beaten, .gd-date-corner .gd-beaten:hover:not(:disabled) { height: auto; min-height: 0; padding: 0; border: 0; background: none; color: var(--text); }
+.gd-date-corner .gd-beaten:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
+/* As wide as the completion video under them. */
+.gd-page.level:not(.narrow) .gd-details { max-width: 720px; }
+.gd-aredl { margin-top: 6px; color: var(--muted); font-size: 12px; }
+/* The title keeps clear of the date. */
+.gd-page.level .gd-head:has(~ .gd-details .gd-date-corner) .gd-title { padding-right: 150px; flex-wrap: wrap; }
 .gd-thoughts-field { position: relative; }
-.gd-aside .gd-thoughts-field textarea { padding-right: 34px; }
+/* The box grows with what is written. Unless it is being written in, it reads as
+   plain text. Folded, only its first line shows. */
+.gd-thoughts-field { interpolate-size: allow-keywords; }
+.gd-thoughts-field textarea { display: block; width: 100%; field-sizing: content; height: auto; min-height: 38px; padding-right: 34px; resize: none; overflow: hidden; user-select: text; transition: height 0.22s ease, background-color 0.15s, border-color 0.15s; }
+.gd-thoughts-field textarea:not(:focus) { border-color: transparent; background: transparent; }
+.gd-thoughts-field.folded textarea { height: 30px; min-height: 30px; padding-bottom: 0; }
+:root[data-motion="off"] .gd-burst { display: none; }
+@media (prefers-reduced-motion: reduce) { .gd-burst { display: none; } }
+:root[data-motion="off"] :is(.gd-thoughts-field textarea, .gd-fold svg, .gd-fav svg) { animation: none; transition: none; }
 .gd-copy { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; opacity: 0; transition: opacity 0.12s; }
 .gd-thoughts-field:is(:hover, :focus-within) .gd-copy { opacity: 1; }
 .gd-aside-link { display: flex; gap: 8px; }
 .gd-aside-link input { flex: 1; min-width: 0; }
 .gd-aside textarea { display: block; width: 100%; min-height: 130px; resize: vertical; user-select: text; }
-.gd-beaten { width: 100%; text-align: left; }
 
-.gd-stars { display: flex; justify-content: space-between; max-width: 290px; }
-.gd-star, .gd-star:hover:not(:disabled) { width: 24px; height: 26px; padding: 0; border: 0; background: none; color: color-mix(in srgb, var(--muted) 40%, var(--bg)); transition: scale 0.12s; }
-.gd-star.on, .gd-star.on:hover:not(:disabled) { color: var(--star); }
+.gd-stars { display: flex; justify-content: space-between; max-width: 310px; }
+.gd-star, .gd-star:hover:not(:disabled) { position: relative; width: 28px; height: 28px; padding: 0; border: 0; background: none; transition: scale 0.12s; }
 .gd-star:hover:not(:disabled) { scale: 1.2; }
-.gd-star svg { display: block; width: 100%; height: 100%; fill: currentColor; }
-.gd-star.pop svg { animation: gd-star-pop 0.42s cubic-bezier(0.3, 1.6, 0.5, 1) both; animation-delay: calc(var(--i) * 40ms); }
-.gd-star.last svg { animation-name: gd-star-last; animation-duration: 0.6s; }
+.gd-star > :is(img, svg) { display: block; width: 100%; height: 100%; }
+/* Not given: the same star, grey and faint. */
+.gd-star:not(.on) > :is(img, svg) { filter: grayscale(1) brightness(0.55); opacity: 0.4; }
+.gd-star.pop > :is(img, svg) { animation: gd-star-pop 0.42s cubic-bezier(0.3, 1.6, 0.5, 1) both; animation-delay: calc(var(--i) * 40ms); }
+.gd-star.last > :is(img, svg) { animation-name: gd-star-last; animation-duration: 0.6s; }
+/* Sparks thrown off the clicked star. */
+.gd-burst { position: absolute; inset: 50%; pointer-events: none; z-index: 1; }
+.gd-burst i { position: absolute; left: -1.5px; top: -4px; width: 3px; height: 8px; border-radius: 2px; background: var(--star); opacity: 0; animation: gd-burst 0.5s ease-out calc(var(--i) * 40ms + 60ms); }
+.gd-burst i:nth-child(even) { height: 5px; background: #fff789; }
+@keyframes gd-burst { from { opacity: 1; transform: rotate(var(--a)) translateY(-10px); } 60% { opacity: 1; } to { opacity: 0; transform: rotate(var(--a)) translateY(-27px) scaleY(0.35); } }
 @keyframes gd-star-pop { 50% { transform: translateY(-4px) scale(1.4); } }
 @keyframes gd-star-last { 55% { transform: rotate(180deg) scale(1.75); } 100% { transform: rotate(360deg); } }
 
 /* The icons a level was beaten with: the cube, the rest sliding out from behind
    it one after another. */
-.gd-kit { display: flex; align-items: center; gap: 12px; height: 40px; margin-top: 12px; }
-.gd-kit-icons { display: flex; flex: none; align-items: center; }
-.gd-kit-icons > * { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; }
+.gd-kit { display: flex; align-items: center; gap: 12px; width: max-content; max-width: 100%; height: 40px; margin-top: 12px; }
+.gd-kit-icons { display: flex; flex: none; align-items: center; gap: 6px; }
+.gd-kit-icons > span { display: grid; place-items: center; width: 40px; height: 40px; }
 .gd-kit-icons img { max-width: 34px; max-height: 34px; }
-.gd-kit-cube, .gd-kit-cube:hover:not(:disabled) { position: relative; z-index: 12; background: var(--bg); border-color: transparent; transition: scale 0.12s; }
-.gd-kit-cube:hover:not(:disabled) { scale: 1.1; }
-.gd-kit-icons > span { position: relative; margin-left: -40px; opacity: 0; pointer-events: none; transform: rotate(-200deg) scale(0.5); transition: margin-left 0.18s cubic-bezier(0.3, 1.3, 0.5, 1), transform 0.24s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.1s; transition-delay: calc(var(--back) * 15ms); }
-.gd-kit.open .gd-kit-icons > span { margin-left: 6px; opacity: 1; transform: none; transition-delay: calc(var(--n) * 40ms); }
-.gd-kit-buttons { display: flex; flex: none; gap: 8px; white-space: nowrap; visibility: hidden; opacity: 0; translate: -8px 0; }
+/* Faded out, not hidden, so the keyboard still reaches them. */
+.gd-kit-buttons { display: flex; flex: none; gap: 8px; white-space: nowrap; opacity: 0; transition: opacity 0.15s; }
 .gd-kit-buttons > button { height: 32px; }
-.gd-kit.ready .gd-kit-buttons { visibility: visible; opacity: 1; translate: none; transition: opacity 0.2s, translate 0.2s; }
-:root[data-motion="off"] :is(.gd-star svg, .gd-kit-icons > span, .gd-kit-buttons) { animation: none; transition: none; }
-@media (prefers-reduced-motion: reduce) { .gd-star svg, .gd-kit-icons > span, .gd-kit-buttons { animation: none; transition: none; } }
+.gd-kit:is(:hover, :focus-within) .gd-kit-buttons { opacity: 1; }
+:root[data-motion="off"] :is(.gd-star > :is(img, svg), .gd-kit-buttons) { animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce) { .gd-star > :is(img, svg), .gd-kit-buttons { animation: none; transition: none; } }
 
 /* A beaten level's completion, or your video of it, then the rest on request. */
 .gd-win { width: 100%; max-width: 720px; margin: 0 0 24px; }
 .gd-win .gd-run-label { font-size: 24px; }
 .gd-win-video { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; aspect-ratio: 16 / 9; font-size: 18px; }
-.gd-more-row { display: flex; justify-content: center; gap: 10px; margin: 8px auto 24px; }
-.gd-more { color: var(--muted); }
+/* It stays at hand while the clips it opened are scrolled through. */
+.gd-more-row { position: sticky; top: -16px; z-index: 35; display: flex; justify-content: center; gap: 10px; width: max-content; margin: 0 auto 24px; }
 .gd-more-row:empty { display: none; }
+.gd-more { color: var(--muted); }
+.gd-rest { animation: gd-hero-in 0.25s ease; }
+:root[data-motion="off"] .gd-rest { animation: none; }
+@media (prefers-reduced-motion: reduce) { .gd-rest, .gd-fav svg { animation: none; } .gd-thoughts-field textarea { transition: none; } }
 
 @container (max-width: 900px) {
-  .gd-cols { display: flex; flex-direction: column; align-items: stretch; }
-  .gd-main { display: contents; }
-  .gd-main > .gd-head { order: -2; }
-  /* Thoughts across the top with the stars on it; the date in the view's corner. */
-  .gd-aside { position: static; order: -1; flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 16px; margin-bottom: 24px; padding: 0; border-left: 0; }
-  .gd-aside-notes { flex-basis: 100%; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--panel); }
-  .gd-aside-notes .gd-aside-name { justify-content: flex-start; gap: 10px; }
-  .gd-aside-youtube { flex: 1 1 280px; }
-  .gd-aside-date { position: absolute; top: -14px; right: 0; z-index: 31; }
-  .gd-aside-date .gd-aside-name { justify-content: flex-end; margin-bottom: 2px; font-size: 12px; }
-  .gd-beaten { width: auto; }
   .gd-cover { flex-basis: 100%; }
-  .gd-win { align-self: center; }
 }
 /* No room beside the icons: the kit's buttons get a row of their own, there all along. */
 @container (max-width: 660px) {

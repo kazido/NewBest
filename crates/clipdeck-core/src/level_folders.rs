@@ -1,5 +1,5 @@
-//! Keeping every clip of a Geometry Dash level in that level's own folder,
-//! `<clips folder>\Geometry Dash\<level>\`.
+//! Keeping every clip and video of a Geometry Dash level in that level's own
+//! folder, `<clips folder>\Geometry Dash\<level>\`.
 //!
 //! One pass compares where each linked clip is with where it belongs, so every
 //! way of linking a clip is covered without knowing about it. A clip is moved
@@ -134,6 +134,19 @@ pub fn plan(library: &Library, root: &Path) -> Result<Plan> {
         plan.moves.push(Move { clip_id: row.id, from: row.path, to, level_id: row.level_id });
     }
     Ok(plan)
+}
+
+/// The folder a new file of this level belongs in; None while level folders
+/// are off.
+pub fn folder_for(library: &Library, root: &Path, level_id: i64) -> Result<Option<PathBuf>> {
+    if !is_on(library)? {
+        return Ok(None);
+    }
+    let names = folder_names(library)?;
+    let Some((_, name, _)) = names.iter().find(|(id, ..)| *id == level_id) else { return Ok(None) };
+    let folder = child_dir(&child_dir(root, &safe_file_name(crate::gd::GAME_NAME)), name);
+    save_names(library, &names)?;
+    Ok(Some(folder))
 }
 
 /// Leave the clips in `dir`, a folder the player sorted by hand, where they
@@ -357,7 +370,9 @@ fn folder_names(library: &Library) -> Result<Vec<(i64, String, String)>> {
         let mut stmt = conn.prepare(
             "SELECT l.level_id, l.level_name, l.creator, f.name, f.level_name
              FROM gd_levels l LEFT JOIN gd_level_folders f ON f.level_id = l.level_id
-             JOIN (SELECT level_id, COUNT(*) AS clips FROM gd_runs GROUP BY level_id) r ON r.level_id = l.level_id
+             JOIN (SELECT level_id, COUNT(*) AS clips
+                   FROM (SELECT level_id FROM gd_runs UNION ALL SELECT level_id FROM gd_level_videos)
+                   GROUP BY level_id) r ON r.level_id = l.level_id
              ORDER BY l.level_id < 0, r.clips DESC, l.level_id",
         )?;
         let rows = stmt.query_map([], |row| {
@@ -543,12 +558,13 @@ fn same_contents(a: &Path, b: &Path) -> std::io::Result<bool> {
 fn rows(library: &Library) -> Result<Vec<Row>> {
     let conn = library.conn();
     let mut stmt = conn.prepare(
-        "SELECT c.id, c.path, r.level_id, f.level_id, f.folder
+        "SELECT c.id, c.path, COALESCE(r.level_id, v.level_id), f.level_id, f.folder
          FROM clips c
          LEFT JOIN gd_runs r ON r.clip_id = c.id
+         LEFT JOIN gd_level_videos v ON v.clip_id = c.id
          LEFT JOIN gd_filed f ON f.clip_id = c.id
          WHERE c.status = 'ready' AND c.pending_delete = 0 AND (c.game IS NULL OR c.game = ?1)
-           AND (r.clip_id IS NOT NULL OR f.clip_id IS NOT NULL)
+           AND (r.clip_id IS NOT NULL OR v.clip_id IS NOT NULL OR f.clip_id IS NOT NULL)
          ORDER BY c.id",
     )?;
     let rows = stmt.query_map([crate::gd::GAME_NAME], |row| {

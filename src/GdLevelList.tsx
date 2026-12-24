@@ -173,18 +173,18 @@ export function GdLevelList({
     const { level, working, favorite } = summary;
     const items: MenuSpec["items"] = [];
     if (!isBeaten(summary)) {
-      items.push({ label: `Move to ${TAB_NAMES[working ? "fun" : "working"]}`, onClick: () => move(summary) });
+      items.push({ label: `Move to ${TAB_NAMES[working ? "fun" : "working"]}`, icon: "move", onClick: () => move(summary) });
       // A level known only by name can't be wished for.
       if (level.levelId > 0) {
         const on = wished.has(level.levelId);
-        items.push({ label: on ? "Remove from Wishlist" : "Add to Wishlist \u2728", onClick: () => onWish(summary, !on) });
+        items.push({ label: on ? "Remove from Wishlist" : "Add to Wishlist", icon: "sparkle", onClick: () => onWish(summary, !on) });
       }
     }
     if (isBeaten(summary)) {
-      items.push({ label: "Replay celebration", onClick: () => replayWin(level.levelId) });
-      items.push({ label: "Replay rebeat", onClick: () => replayWin(level.levelId, true) });
+      items.push({ label: "Replay celebration", icon: "play", onClick: () => replayWin(level.levelId) });
+      items.push({ label: "Replay rebeat", icon: "repeat", onClick: () => replayWin(level.levelId, true) });
     }
-    items.push({ label: "Remove from list", onClick: () => remove(summary) });
+    items.push({ label: "Remove from list", icon: "remove", onClick: () => remove(summary) });
     return {
       icons: [{ label: favorite ? "Remove from favorites" : "Favorite", icon: "star", on: favorite, onClick: () => onFavorite(level.levelId, !favorite) }],
       items,
@@ -225,14 +225,14 @@ export function GdLevelList({
         <div key={level.levelId} data-level={level.levelId} className={["gd-row-box", leaving === level.levelId && "leaving", glow.includes(level.levelId) && "fresh"].filter(Boolean).join(" ")} onContextMenu={(e) => showMenu(e, menuFor(summary))} onPointerEnter={() => playUiSound("hover")}>
         <button className="gd-row" onClick={() => onOpenPage(level.levelId)}>
           <GdRowPicture levelId={level.levelId} clips={byLevel.get(level.levelId) ?? NO_CLIPS} />
-          <span className="gd-row-star">{favorite && <span role="img" aria-label="Favorite">{"\u2605"}</span>}</span>
           <span className="gd-row-rank">{level.aredlRank != null && `#${level.aredlRank}`}</span>
           <span className="gd-row-face">
             <Difficulty name={level.difficulty} faces={faces} />
           </span>
           <span className="gd-row-text">
             <span className="gd-row-name">
-              {level.name}
+              <span>{level.name}</span>
+              {favorite && <span className="gd-row-star" role="img" aria-label="Favorite">{"\u2605"}</span>}
             </span>
             <span className="gd-row-sub">
               {[level.levelId < 0 ? "Not confirmed" : level.creator && `by ${level.creator}`, view.recent && recentLabel(summary)]
@@ -277,7 +277,6 @@ export function GdLevelList({
 
       {unlinked > 0 && !narrowed && (
         <button className="gd-row unlinked" onClick={() => onOpenPage("none")}>
-          <span className="gd-row-star" />
           <span className="gd-row-rank" />
           <span className="gd-row-face" />
           <span className="gd-row-text">

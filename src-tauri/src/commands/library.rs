@@ -371,6 +371,29 @@ pub async fn clip_banner(app: AppHandle, state: State<'_, AppState>, id: i64) ->
     .await
 }
 
+/// A sharp copy of a clip's thumbnail, for a card shown large (made on first use).
+#[tauri::command]
+pub async fn clip_poster(app: AppHandle, state: State<'_, AppState>, id: i64) -> CommandResult<String> {
+    let tools = state.tools(&app).map_err(|e| e.to_string())?;
+    let library = state.library.clone();
+    blocking(move || {
+        let clip = library
+            .get(id)?
+            .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
+        let path = clipdeck_core::media::thumbnail::poster(
+            &tools,
+            Path::new(&clip.path),
+            clip.duration_ms,
+            clip.thumb_path.as_deref().and_then(|t| clipdeck_core::media::thumbnail::chosen_at_ms(Path::new(t))),
+            library.thumbs_dir(),
+            clip.id,
+            clip.size_bytes,
+        )?;
+        Ok(path.to_string_lossy().into_owned())
+    })
+    .await
+}
+
 /// Take a clip's thumbnail from `at_secs`, or with none go back to the automatic one.
 #[tauri::command]
 pub async fn set_clip_thumbnail(app: AppHandle, state: State<'_, AppState>, id: i64, at_secs: Option<f64>) -> CommandResult<Clip> {
@@ -919,6 +942,13 @@ pub async fn gd_bar_art(state: State<'_, AppState>) -> CommandResult<Option<Path
 pub async fn gd_level_clips(state: State<'_, AppState>, level_id: Option<i64>) -> CommandResult<Vec<Clip>> {
     let library = state.library.clone();
     blocking(move || library.gd_level_clips(level_id)).await
+}
+
+/// The videos made for a level.
+#[tauri::command]
+pub async fn gd_level_videos(state: State<'_, AppState>, level_id: i64) -> CommandResult<Vec<Clip>> {
+    let library = state.library.clone();
+    blocking(move || library.gd_level_videos(level_id)).await
 }
 
 /// What a level's recorded runs add to its clips.

@@ -16,8 +16,8 @@ export const forgetCleanup = () => void (remembered = null);
 
 /** The completion is never offered up. */
 const locked = (c: Clip) => !!c.run && isCompletion(c.run);
-/** Ticked unless it is the worst fail or starred to keep. */
-const offered = (c: Clip) => !c.favorite && !c.tags.includes("Worst fail");
+/** Ticked unless it is the worst fail, starred to keep, or has a name of its own. */
+const offered = (c: Clip) => !c.favorite && !c.titled && !c.tags.includes("Worst fail");
 
 /** A beaten level's clips, to move the ones not worth keeping to the Recycle Bin. */
 export function GdCleanup({
@@ -99,7 +99,7 @@ export function GdCleanup({
     <div className="modal-back" onMouseDown={close}>
       <div className="modal gd-cleanup" role="dialog" aria-modal="true" aria-label="Clean up clips" onMouseDown={(e) => e.stopPropagation()}>
         <h2>Clean up clips</h2>
-        <p className="muted small">Star a clip to keep it. The runs stay in the level's history.</p>
+        <p className="muted small">Star a clip to keep it; renamed clips start unticked. The runs stay in the level's history.</p>
         {warning && <p className="small">{warning}</p>}
         <ul className="gd-cleanup-list">
           {rows.map((c) => (
@@ -110,6 +110,7 @@ export function GdCleanup({
               </button>
               <span className="gd-cleanup-what">
                 <strong>{(c.run && formatRun(c.run)) ?? clipNameInLevel(c)}</strong>
+                {c.titled && c.run && <span>{c.title}</span>}
                 <span className="muted small">{formatDate(c.createdAtMs)}</span>
                 {c.tags.map((t) => (
                   <span key={t} className="gd-tag" style={tagStyle(t)}>

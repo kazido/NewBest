@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { useMenu } from "./ContextMenu";
-import { ThumbnailDialog } from "./ThumbnailDialog";
 import { deleteClips, errorMessage, revealInFolder, setClipNotes, gdSetNoclip, getClip, hasPickedThumbnail, setClipThumbnail, type Clip } from "./api";
 import { GdSetLevelDialog } from "./GdSetLevelDialog";
 import { GdSetPercentDialog } from "./GdSetPercentDialog";
@@ -49,12 +48,10 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   const [changingLevel, setChangingLevel] = useState(false);
   const [settingPercent, setSettingPercent] = useState(false);
   /** The moment a YouTube thumbnail is being made from. */
-  const [thumbnailAt, setThumbnailAt] = useState<number | null>(null);
   // Ctrl+arrows work under a dialog; it must not carry over to the next clip.
   useEffect(() => {
     setChangingLevel(false);
     setSettingPercent(false);
-    setThumbnailAt(null);
   }, [clip.id]);
   const [shareOpen, setShareOpen] = useState(false);
   // The clip a delete confirmation is about, fixed when it opens.
@@ -98,15 +95,8 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
       })
       .catch((e) => notify(errorMessage(e), "bad"));
   const useFrame = () => changeThumbnail(time);
-  const makeThumbnail = () => {
-    setThumbnailAt(time);
-    run(mpv.setPaused(true));
-  };
-  const thumbnailItems = [
-    ...(clip.run ? [{ label: "Make thumbnail from this frame…", onClick: makeThumbnail }] : []),
-    { label: "Use this frame as thumbnail", onClick: useFrame },
-    ...(hasPickedThumbnail(clip) ? [{ label: "Reset thumbnail", onClick: () => changeThumbnail(null) }] : []),
-  ];
+  // Using the frame has its own button at the top, so right-click only offers the way back.
+  const thumbnailItems = hasPickedThumbnail(clip) ? [{ label: "Reset thumbnail", icon: "undo" as const, onClick: () => changeThumbnail(null) }] : [];
   const audioOptions: SelectOption<string>[] = [
     ...state.audioTracks.map((_, i) => ({ value: String(i), label: trackName(i) })),
     { value: MIX, label: "All tracks mixed" },
@@ -238,10 +228,6 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
           />
         )}
 
-        {thumbnailAt !== null && clip.run && (
-          <ThumbnailDialog clips={[clip]} levelName={clip.run.level.name} startAt={thumbnailAt} onClose={() => setThumbnailAt(null)} />
-        )}
-
         {settingPercent && (
           <GdSetPercentDialog
             clip={clip}
@@ -255,7 +241,7 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
 
         {/* Transparent: mpv's picture shows through here. */}
         <div className="video-wrap">
-          <div className="video-area" ref={videoArea} onClick={togglePlay} onContextMenu={(e) => showMenu(e, thumbnailItems)} />
+          <div className="video-area" ref={videoArea} onClick={togglePlay} onContextMenu={(e) => thumbnailItems.length > 0 && showMenu(e, thumbnailItems)} />
           {dragging && strip && <BigFrame strip={strip} time={dragTime} />}
           {onPrev && (
             <button className="nav-arrow prev" onClick={onPrev} title="Previous clip (Ctrl+Left)" aria-label="Previous clip">

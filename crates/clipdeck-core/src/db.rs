@@ -306,7 +306,13 @@ const MIGRATIONS: &[&str] = &[
     // mod never logged are `kept`, and a cleaned level stays listed.
     "ALTER TABLE gd_plays ADD COLUMN kept INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE gd_levels ADD COLUMN cleaned INTEGER NOT NULL DEFAULT 0;",
-    // 36: what linking copies by name has already compared (see
+    // 36: videos made for a level (see level_videos.rs). Not runs: they have no
+    // percent and count toward nothing.
+    "CREATE TABLE gd_level_videos (
+        clip_id  INTEGER PRIMARY KEY REFERENCES clips(id) ON DELETE CASCADE,
+        level_id INTEGER NOT NULL
+    );",
+    // 37: what linking copies by name has already compared (see
     // gd_name_links.rs): copies by their key, and levels by ID (`level` 1).
     "CREATE TABLE gd_name_checks (
         level INTEGER NOT NULL,

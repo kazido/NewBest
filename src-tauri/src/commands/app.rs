@@ -116,6 +116,14 @@ pub fn open_sounds_folder(app: AppHandle, state: State<'_, AppState>) -> Command
         .map_err(|e| e.to_string())
 }
 
+/// The creator's other mod, opened from Settings > About. Only this page can be opened.
+#[tauri::command]
+pub fn open_mod_page(app: AppHandle) -> CommandResult<()> {
+    app.opener()
+        .open_url("https://geode-sdk.org/mods/bry400.no_block_glow", None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
 /// Show a file selected in Explorer.
 #[tauri::command]
 pub fn reveal_in_folder(app: AppHandle, path: String) -> CommandResult<()> {

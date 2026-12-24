@@ -32,6 +32,7 @@ pub mod gd_tracker;
 pub mod gd_wins;
 pub mod join_runs;
 pub mod level_folders;
+mod level_videos;
 pub mod library;
 pub mod live;
 pub mod media;
