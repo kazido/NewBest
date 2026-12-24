@@ -65,7 +65,10 @@ export function GdTimeline({ steps, onOpen }: { steps: ProgressStep[]; onOpen: (
                   <text x={PAD.left - 10} y={y(p) + 4} textAnchor="end">{p}%</text>
                 </g>
               ))}
-              <polyline className="gd-graph-line" points={steps.map((s, i) => `${xs[i]},${y(s.percent)}`).join(" ")} />
+              <polyline className="gd-graph-line" points={steps
+                // Level until the next best: it stands until it is beaten.
+                .map((s, i) => `${i ? `${xs[i]},${y(steps[i - 1].percent)} ` : ""}${xs[i]},${y(s.percent)}`)
+                .join(" ")} />
               {labels.map((l, i) => (
                 <text key={l.x} x={l.x} y={HEIGHT - 6} textAnchor={i === 0 ? "start" : l.x === end ? "end" : "middle"}>{l.text}</text>
               ))}
