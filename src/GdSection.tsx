@@ -12,12 +12,15 @@ export function GdSection({
   count,
   open,
   onToggle,
+  bar,
   children,
 }: {
   title: string;
   count: number;
   open: boolean;
   onToggle?: () => void;
+  /** Shown beside the heading. */
+  bar?: ReactNode;
   children: ReactNode;
 }) {
   const grid = useRef<HTMLDivElement>(null);
@@ -55,6 +58,7 @@ export function GdSection({
   );
   return (
     <section className="gd-group">
+      <div className="gd-group-head">
       <h2>
         {onToggle ? (
           <button className="gd-group-toggle" onClick={toggle} aria-expanded={open} title={open ? "Show only the best" : "Show every clip"}>
@@ -67,6 +71,8 @@ export function GdSection({
           heading
         )}
       </h2>
+        {bar}
+      </div>
       <div ref={grid} className="gd-clips">
         {children}
       </div>

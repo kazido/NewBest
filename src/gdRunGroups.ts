@@ -60,6 +60,10 @@ function quietRuns(plays: GdPlays | null, clipped: Run[]): Run[] {
   return [...newBests, ...furthest.filter((r) => !same(r))].filter((r) => !shown(r));
 }
 
+/** The two sections a level page puts a bar beside. */
+export const PROGRESS = "Progress from 0";
+export const OPENED = "Start positions and practice";
+
 export function groupRuns(clips: Clip[], plays: GdPlays | null = null): RunGroup[] {
   const read = clips.map((clip) => ({ clip, run: readRun(clip) }));
   const clipped = read.flatMap((c) => (c.run ? [c.run] : []));
@@ -74,8 +78,8 @@ export function groupRuns(clips: Clip[], plays: GdPlays | null = null): RunGroup
   const noclip = itemsOf(runs.filter((r) => r.noclip));
   const inFull = (title: string, all: RunItem[]): RunGroup => ({ title, all, best: all });
   return [
-    { title: "Progress from 0", all: progress, best: progress.slice(0, 1) },
-    { title: "Start positions and practice", all: itemsOf(opened), best: itemsOf(widest) },
+    { title: PROGRESS, all: progress, best: progress.slice(0, 1) },
+    { title: OPENED, all: itemsOf(opened), best: itemsOf(widest) },
     inFull("Noclip", noclip),
     inFull(clipped.length > 0 ? "Other clips" : "Clips", other),
   ].filter((g) => g.all.length > 0);

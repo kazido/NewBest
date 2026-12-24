@@ -1,0 +1,56 @@
+/* A level page: what you have got at the very top, then the page beside its
+   sidebar. Narrow by choice, or by a small window, the sidebar goes under the
+   title. */
+.gd-page { container-type: inline-size; }
+.gd-page.narrow { width: 100%; max-width: 700px; margin: 0 auto; }
+.gd-top { position: sticky; top: -28px; z-index: 30; margin: -28px 0 8px; padding: 14px 0 10px; background: var(--bg); text-align: center; font-family: var(--font-heading); font-size: 30px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.gd-cols { display: grid; grid-template-columns: minmax(0, 1fr) 288px; column-gap: 36px; align-items: start; }
+.gd-main { min-width: 0; }
+.gd-aside { display: flex; flex-direction: column; gap: 22px; padding-left: 24px; border-left: 1px solid var(--border); }
+.gd-aside > * { min-width: 0; }
+/* It stays beside the clips while the window is tall enough to show all of it. */
+@media (min-height: 720px) { .gd-aside { position: sticky; top: 40px; } }
+.gd-aside-tools { display: flex; justify-content: flex-end; gap: 9px; }
+.gd-aside-tools > button { height: 36px; }
+.gd-aside-name { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; color: var(--muted); font-size: 13px; }
+.gd-aside-name b { color: var(--text); }
+.gd-aside-copy { padding: 0 8px; font-size: 12px; }
+.gd-aside-link { display: flex; gap: 8px; }
+.gd-aside-link input { flex: 1; min-width: 0; }
+.gd-aside textarea { display: block; width: 100%; min-height: 130px; resize: vertical; user-select: text; }
+.gd-beaten { width: 100%; text-align: left; }
+
+.gd-stars { display: flex; justify-content: space-between; max-width: 290px; }
+.gd-star, .gd-star:hover:not(:disabled) { width: 24px; height: 26px; padding: 0; border: 0; background: none; color: color-mix(in srgb, var(--muted) 40%, var(--bg)); transition: scale 0.12s; }
+.gd-star.on, .gd-star.on:hover:not(:disabled) { color: var(--star); }
+.gd-star:hover:not(:disabled) { scale: 1.2; }
+.gd-star svg { display: block; width: 100%; height: 100%; fill: currentColor; }
+.gd-star.pop svg { animation: gd-star-pop 0.42s cubic-bezier(0.3, 1.6, 0.5, 1) both; animation-delay: calc(var(--i) * 40ms); }
+.gd-star.last svg { animation-name: gd-star-last; animation-duration: 0.6s; }
+@keyframes gd-star-pop { 50% { transform: translateY(-4px) scale(1.4); } }
+@keyframes gd-star-last { 55% { transform: rotate(180deg) scale(1.75); } 100% { transform: rotate(360deg); } }
+
+/* The icons a level was beaten with: the cube, the rest sliding out from behind
+   it one after another. */
+.gd-kit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.gd-kit-icons { display: flex; flex-wrap: wrap; align-items: center; row-gap: 6px; }
+.gd-kit-icons > * { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; }
+.gd-kit-icons img { max-width: 34px; max-height: 34px; }
+.gd-kit-cube, .gd-kit-cube:hover:not(:disabled) { position: relative; z-index: 12; background: var(--bg); border-color: transparent; transition: scale 0.12s; }
+.gd-kit-cube:hover:not(:disabled) { scale: 1.1; }
+.gd-kit-icons > span { position: relative; margin-left: -40px; opacity: 0; pointer-events: none; transform: rotate(-200deg) scale(0.5); transition: margin-left 0.26s cubic-bezier(0.3, 1.5, 0.5, 1), transform 0.34s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.14s; transition-delay: calc(var(--back) * 25ms); }
+.gd-kit.open .gd-kit-icons > span { margin-left: 6px; opacity: 1; transform: none; transition-delay: calc(var(--n) * 75ms); }
+.gd-kit-buttons { display: flex; gap: 8px; visibility: hidden; opacity: 0; translate: -8px 0; }
+.gd-kit-buttons > button { height: 32px; }
+.gd-kit.ready .gd-kit-buttons { visibility: visible; opacity: 1; translate: none; transition: opacity 0.2s, translate 0.2s; }
+:root[data-motion="off"] :is(.gd-star svg, .gd-kit-icons > span, .gd-kit-buttons) { animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce) { .gd-star svg, .gd-kit-icons > span, .gd-kit-buttons { animation: none; transition: none; } }
+
+@container (max-width: 900px) {
+  .gd-cols { display: flex; flex-direction: column; align-items: stretch; }
+  .gd-main { display: contents; }
+  .gd-main > .gd-head { order: -2; }
+  .gd-aside { position: static; order: -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; gap: 18px; margin-bottom: 24px; padding: 18px 0 0; border-left: 0; border-top: 1px solid var(--border); }
+  .gd-aside-tools { grid-column: 1 / -1; justify-content: flex-start; }
+  .gd-cover { flex-basis: 100%; }
+}

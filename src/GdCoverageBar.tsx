@@ -1,10 +1,7 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { fileUrl, gdBarArt, type Clip } from "./api";
 import { gaps, partName, type Part } from "./gdCoverage";
 import { plural } from "./format";
-
-/** Where the bar stays on a level's page: "bottom" or "top". */
-const PLACE: "bottom" | "top" = "top";
 
 // The game's art for the bar, asked for once.
 let art: Promise<string | null> | null = null;
@@ -25,11 +22,35 @@ export function useBarArt(): string | null {
   return url;
 }
 
-/** A level page's progress bar, after the game's own: filled where a run has
+/** The bar's frame, with the game's art when there is one. */
+function Groove({ children }: { children: ReactNode }) {
+  const picture = useBarArt();
+  return (
+    <div
+      className={picture ? "gd-cover-groove art" : "gd-cover-groove"}
+      style={picture ? ({ "--groove": `url("${picture}")` } as CSSProperties) : undefined}
+    >
+      <div className="gd-cover-track">{children}</div>
+    </div>
+  );
+}
+
+/** How far you have got from 0. */
+export function GdProgressBar({ percent, labelled }: { percent: number; labelled: boolean }) {
+  return (
+    <div className="gd-cover" role="img" aria-label={`Best from 0: ${percent}%`}>
+      <Groove>
+        <span className="gd-cover-fill" style={{ left: 0, width: `${percent}%` }} />
+      </Groove>
+      {labelled && <span className="gd-cover-percent">{percent}%</span>}
+    </div>
+  );
+}
+
+/** A level page's runs bar, after the game's own: filled where a run has
  *  been through the level, lighter where that run has no clip. A part with a
  *  clip, clicked, plays it; a gap only says what is missing. */
 export function GdCoverageBar({ parts, onOpen }: { parts: Part[]; onOpen: (clip: Clip) => void }) {
-  const picture = useBarArt();
   const covered = parts.reduce((sum, p) => sum + p.to - p.from, 0);
   // What is under the pointer or focus. It is kept while the note fades out.
   const [tip, setTip] = useState<{ from: number; to: number; text: string; clip?: Clip; shown: boolean } | null>(null);
@@ -73,19 +94,9 @@ export function GdCoverageBar({ parts, onOpen }: { parts: Part[]; onOpen: (clip:
     })),
   ].sort((a, b) => a.from - b.from);
   return (
-    <section className={`gd-cover ${PLACE}`} aria-label={`Progress: your runs cover ${covered}% of the level`}>
-      <div className="gd-cover-bar">
-        <h2>Progress</h2>
-        <div className="gd-cover-line">
-          <span aria-hidden="true">0%</span>
-          <div
-            className={picture ? "gd-cover-groove art" : "gd-cover-groove"}
-            style={picture ? ({ "--groove": `url("${picture}")` } as CSSProperties) : undefined}
-          >
-            <div className="gd-cover-track">{pieces.map((p) => p.node)}</div>
-          </div>
-          <span aria-hidden="true">100%</span>
-        </div>
+    <div className="gd-cover" role="group" aria-label={`Your runs cover ${Math.floor(covered)}% of the level`}>
+      <Groove>{pieces.map((p) => p.node)}</Groove>
+      <span className="gd-cover-percent" aria-hidden="true">{Math.floor(covered)}%</span>
         {tip && (
           // By the middle of its stretch, held inside the bar at either end.
           <div
@@ -97,7 +108,6 @@ export function GdCoverageBar({ parts, onOpen }: { parts: Part[]; onOpen: (clip:
             <span>{tip.text}</span>
           </div>
         )}
-      </div>
-    </section>
+    </div>
   );
 }
