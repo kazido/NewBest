@@ -480,6 +480,8 @@ export interface PopupOptions {
 
 export interface AppPrefs {
   hotkey: string;
+  /** Another program has the hotkey, so pressing it does nothing here. */
+  hotkeyTaken: boolean;
   popups: boolean;
   popupOptions: PopupOptions;
   /** File names of the sounds that can be chosen. */

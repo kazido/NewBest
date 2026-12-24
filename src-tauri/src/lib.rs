@@ -21,6 +21,12 @@ const STARTED_AT_LOGIN: &str = "--hidden";
 /// `clipdeck.exe --close-own-obs`: see [`dev_restart::close_own_obs`].
 const CLOSE_OWN_OBS: &str = "--close-own-obs";
 
+/// A build under any other identifier is a copy made for testing, running beside the real app. It
+/// must not take the hotkey or put popups and sounds over whatever is on screen.
+fn is_test_copy<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
+    app.config().identifier != "com.bryson.clipdeck"
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let context = tauri::generate_context!();

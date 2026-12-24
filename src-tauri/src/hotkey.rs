@@ -19,6 +19,9 @@ pub fn plugin() -> TauriPlugin<Wry> {
 /// means no hotkey. Fails if the text is not a valid key combination or
 /// another program already owns it.
 pub fn apply(app: &AppHandle, hotkey: &str) -> Result<(), String> {
+    if crate::is_test_copy(app) {
+        return Ok(());
+    }
     let shortcuts = app.global_shortcut();
     shortcuts.unregister_all().map_err(|e| e.to_string())?;
     if hotkey.trim().is_empty() {
@@ -27,4 +30,10 @@ pub fn apply(app: &AppHandle, hotkey: &str) -> Result<(), String> {
     shortcuts.register(hotkey.trim()).map_err(|e| {
         format!("Could not use {hotkey} as the hotkey ({e}). Another program may already be using it.")
     })
+}
+
+/// True when `hotkey` is wanted but not ours, because something else had it first.
+pub fn is_taken(app: &AppHandle, hotkey: &str) -> bool {
+    let hotkey = hotkey.trim();
+    !hotkey.is_empty() && !crate::is_test_copy(app) && !app.global_shortcut().is_registered(hotkey)
 }
