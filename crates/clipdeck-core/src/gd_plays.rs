@@ -194,6 +194,25 @@ impl Library {
         Ok(())
     }
 
+    /// Whether the mod saw (nearly) all of a level's `attempts`, so that the time
+    /// it logged is the whole time and not only what came after it was installed.
+    /// A few attempts never get a line, hence not all of them.
+    pub fn gd_time_is_whole(&self, level_id: i64, attempts: i64, save: &[SaveLevel]) -> Result<bool> {
+        // A level not listed has no linked copies to add.
+        let sources = self.gd_sources(&[level_id], save)?.pop().map(|(_, s)| s);
+        let sources = sources.unwrap_or_else(|| vec![Source { id: level_id, name: String::new(), copy: false }]);
+        let conn = self.conn();
+        let mut seen = 0;
+        for source in sources {
+            seen += conn.query_row(
+                "SELECT count(*) FROM gd_plays WHERE source_id = ?1 AND (?1 > 0 OR name = ?2)",
+                params![source.id, source.name],
+                |r| r.get::<_, i64>(0),
+            )?;
+        }
+        Ok(attempts > 0 && seen * 5 >= attempts * 4)
+    }
+
     /// The recorded runs of one level and its linked copies.
     pub fn gd_level_plays(&self, level_id: i64, save: &[SaveLevel]) -> Result<GdPlays> {
         Ok(self.gd_plays_of(&[level_id], save)?.remove(&level_id).unwrap_or_default())
@@ -354,6 +373,15 @@ mod tests {
 
     fn level(level_id: i64) -> GdLevel {
         GdLevel { level_id, name: "L".into(), ..GdLevel::default() }
+    }
+
+    #[test]
+    fn time_is_whole_only_when_nearly_every_attempt_was_logged() {
+        let log: String = (1..=8).map(|n| line(n * 1000, 7, 0, 50, "")).collect();
+        let (library, path) = library("whole", &log);
+        library.read_gd_plays(&path).unwrap();
+        assert!(library.gd_time_is_whole(7, 10, &[]).unwrap());
+        assert!(!library.gd_time_is_whole(7, 11, &[]).unwrap());
     }
 
     #[test]

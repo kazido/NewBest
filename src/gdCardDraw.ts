@@ -1,6 +1,7 @@
 // Draws the two shareable profile cards on a canvas, so what is shown is exactly
 // the picture that gets shared. A stat with no data is left out.
 
+import { formatPlaytime } from "./format";
 import { ACCENT, glyphs, LETTER, LOGO_WIDTH, MARK_N, MARK_SCALE, MARK_TIP, PEN, WORD_AT } from "./logoShapes";
 import type { CardLevel, GdCard } from "./api";
 
@@ -29,6 +30,8 @@ export interface BeatenData {
   creator: string;
   difficulty: string;
   attempts: number;
+  /** 0 unless it covers all the attempts. */
+  playedMs: number;
   art: CanvasImageSource | null;
   face: CanvasImageSource | null;
   icons: CanvasImageSource[];
@@ -173,21 +176,63 @@ function iconRow(ctx: Ctx, icons: CanvasImageSource[], x: number, cy: number, cu
   }
 }
 
+/** The name without the mark, centered on a point; `k` is the logo's scale. */
+function wordmark(ctx: Ctx, cx: number, cy: number, k: number) {
+  ctx.save();
+  ctx.translate(cx - ((LOGO_WIDTH - WORD_AT) * k) / 2, cy - 17 * k);
+  ctx.scale(k, k);
+  letters(ctx);
+  ctx.restore();
+}
+
+/** The mark on a triangle that covers the top right corner. */
+function cornerMark(ctx: Ctx) {
+  const side = 168;
+  ctx.beginPath();
+  ctx.moveTo(WIDTH - side, 0);
+  ctx.lineTo(WIDTH, 0);
+  ctx.lineTo(WIDTH, side);
+  ctx.closePath();
+  ctx.fillStyle = PANEL;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(WIDTH - side, 0);
+  ctx.lineTo(WIDTH, side);
+  ctx.strokeStyle = BORDER;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(WIDTH - 72, 26);
+  mark(ctx, 48 / 240);
+  ctx.restore();
+}
+
 /** The logo, `height` high, centered on a point. */
 function logo(ctx: Ctx, cx: number, cy: number, height: number) {
   const k = height / 40;
   ctx.save();
   ctx.translate(cx - (LOGO_WIDTH * k) / 2, cy - 16 * k);
   ctx.scale(k, k);
+  mark(ctx, MARK_SCALE);
+  ctx.translate(WORD_AT, 1);
+  letters(ctx);
+  ctx.restore();
+}
+
+/** The Split mark from its top left corner. */
+function mark(ctx: Ctx, scale: number) {
   ctx.save();
-  ctx.scale(MARK_SCALE, MARK_SCALE);
+  ctx.scale(scale, scale);
   ctx.fillStyle = TEXT;
   ctx.fill(new Path2D(MARK_N));
   ctx.fillStyle = ACCENT;
   ctx.fill(new Path2D(MARK_TIP));
   ctx.restore();
+}
 
-  ctx.translate(WORD_AT, 1);
+/** "newbest", from the top left of the logo's lettering. */
+function letters(ctx: Ctx) {
+  ctx.save();
   ctx.scale(LETTER, LETTER);
   ctx.lineWidth = PEN;
   ctx.lineCap = "round";
@@ -342,25 +387,32 @@ export function drawBeaten(ctx: Ctx, data: BeatenData) {
     fade(ctx, [260, 0, 740, 520], [260, 0, 1000, 0], [[0, BG], [0.35, shaded(0.9)], [1, CLEAR]]);
     fade(ctx, [0, 400, WIDTH, 120], [0, 400, 0, 520], [[0, CLEAR], [1, BG]]);
   }
-  if (data.name) text(ctx, data.name, 50, 70, 32, { max: 600 });
-  iconRow(ctx, data.icons, 50, data.name ? 107 : 62, 30, 440, 9);
-  text(ctx, data.levelName, 46, 278, 76, { max: 760 });
-  if (data.creator) text(ctx, `by ${data.creator}`, 50, 324, 28, { color: SOFT, max: 700 });
+  cornerMark(ctx);
+  text(ctx, data.levelName, 46, 112, 76, { max: 820 });
+  if (data.creator) text(ctx, `by ${data.creator}`, 50, 158, 28, { color: SOFT, max: 700 });
   // What says it was beaten, to anyone the card is sent to.
-  text(ctx, "100%", 46, 468, 128, { color: GREEN });
+  text(ctx, "100%", 46, 302, 128, { color: GREEN });
 
   panel(ctx, 24, 532, 1152, 119);
   if (data.difficulty) {
     fit(ctx, data.face, 88, 591, 74);
-    text(ctx, data.difficulty, data.face ? 136 : 56, 601, 30, { max: 300 });
+    text(ctx, data.difficulty, data.face ? 136 : 56, 601, 30, { max: 200 });
   }
-  // No time played: it only counts from when the mod was installed.
+  const time = data.playedMs > 0 ? formatPlaytime(data.playedMs) : null;
   if (data.attempts > 0) {
-    text(ctx, number(data.attempts), 488, 592, 40, { max: 200 });
-    text(ctx, data.attempts === 1 ? "Attempt" : "Attempts", 488, 625, 20, { color: MUTED });
+    // Alone, it takes the middle of the room the two share.
+    const x = time ? 372 : 446;
+    text(ctx, number(data.attempts), x, 592, 40, { max: 130 });
+    text(ctx, data.attempts === 1 ? "Attempt" : "Attempts", x, 625, 20, { color: MUTED });
+  }
+  if (time) {
+    text(ctx, time, 520, 592, 40, { max: 130 });
+    text(ctx, "Time played", 520, 625, 20, { color: MUTED });
   }
   ctx.fillStyle = BORDER;
-  ctx.fillRect(925, 552, 1.5, 79);
-  logo(ctx, (926.5 + 1176) / 2, 591.5, 32);
+  ctx.fillRect(672, 552, 1.5, 79);
+  ctx.fillRect(1004, 552, 1.5, 79);
+  if (data.name) text(ctx, data.name, 696, 583, 30, { max: 290 });
+  iconRow(ctx, data.icons, 696, data.name ? 617 : 591, 27, 290, 7);
+  wordmark(ctx, 1090, 591.5, 0.76);
 }
-

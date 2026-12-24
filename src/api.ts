@@ -256,6 +256,8 @@ export interface GdCard {
 }
 export const gdCard = () => invoke<GdCard>("gd_card");
 export const gdCardFavorite = (level: GdLevel) => invoke<void>("gd_card_favorite", { level });
+/** Whether the time the mod has logged covers this many attempts. */
+export const gdTimeIsWhole = (levelId: number, attempts: number) => invoke<boolean>("gd_time_is_whole", { levelId, attempts });
 export const gdCardSave = (path: string, png: Uint8Array) => invoke<void>("gd_card_save", { path, png: Array.from(png) });
 /** The game's progress bar picture, if the game is installed. */
 export const gdBarArt = () => invoke<string | null>("gd_bar_art");

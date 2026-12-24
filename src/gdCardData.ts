@@ -1,6 +1,6 @@
 // Gathers what a card shows: the numbers, and the pictures ready to draw.
 
-import { fileUrl, gdCard, type CardLevel, type GdProfile } from "./api";
+import { fileUrl, gdCard, gdTimeIsWhole, type CardLevel, type GdProfile } from "./api";
 import { loadCardFont, type BeatenData, type CardData } from "./gdCardDraw";
 import type { Faces } from "./GdDifficulty";
 import { levelPicture } from "./gdLevelPictures";
@@ -54,11 +54,12 @@ export async function loadCardData(faces: Faces | null, profile: GdProfile | nul
 
 /** The card for a level just beaten, from what the game says about it. */
 export async function loadBeatenData(level: CardRequest, faces: Faces | null, profile: GdProfile | null, typedName: string): Promise<BeatenData> {
-  const [art, face, icons] = await Promise.all([
+  const [wholeTime, art, face, icons] = await Promise.all([
+    gdTimeIsWhole(level.levelId, level.attempts).catch(() => false),
     levelPicture(level.levelId).then(bitmap),
     faceOf(faces, level.difficulty),
     iconsOf(profile),
     loadCardFont(),
   ]);
-  return { ...level, name: profile?.name || typedName, art, face, icons };
+  return { ...level, playedMs: wholeTime ? level.playedMs : 0, name: profile?.name || typedName, art, face, icons };
 }
