@@ -266,6 +266,7 @@ pub async fn delete_clips(
         // exactly the ones that failed: "delete permanently" can only reach those.
         let mut done = Vec::new();
         let mut failed = Vec::new();
+        let _files = library.hold_files();
         for id in ids {
             let Some(clip) = library.get(id)? else { continue };
             let path = Path::new(&clip.path);
@@ -551,6 +552,7 @@ pub fn reset_reviewed(state: State<'_, AppState>) -> CommandResult<()> {
 /// A clip that can't be moved stays marked and is listed in `failed`; the rest still go.
 pub fn apply_pending_deletes(library: &clipdeck_core::library::Library) -> clipdeck_core::Result<Deleted> {
     let mut done = Deleted { count: 0, bytes: 0, failed: Vec::new() };
+    let _files = library.hold_files();
     for clip in library.pending_deletes()? {
         let path = Path::new(&clip.path);
         if path.exists() {
