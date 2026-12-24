@@ -307,7 +307,7 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
     setFraction(0);
     working.current = true;
     try {
-      setDone(await joinClips(toItems(edit), edit.name));
+      setDone(await joinClips(toItems(edit), edit.name, levelId));
     } catch (e) {
       const message = errorMessage(e);
       if (message !== "cancelled") setProblem(message);

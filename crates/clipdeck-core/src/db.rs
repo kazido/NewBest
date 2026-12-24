@@ -306,6 +306,12 @@ const MIGRATIONS: &[&str] = &[
     // mod never logged are `kept`, and a cleaned level stays listed.
     "ALTER TABLE gd_plays ADD COLUMN kept INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE gd_levels ADD COLUMN cleaned INTEGER NOT NULL DEFAULT 0;",
+    // 36: videos made for a level (see level_videos.rs). Not runs: they have no
+    // percent and count toward nothing.
+    "CREATE TABLE gd_level_videos (
+        clip_id  INTEGER PRIMARY KEY REFERENCES clips(id) ON DELETE CASCADE,
+        level_id INTEGER NOT NULL
+    );",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

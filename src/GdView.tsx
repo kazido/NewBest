@@ -4,6 +4,7 @@ import {
   fileUrl,
   gdFaces,
   gdLevelClips,
+  gdLevelVideos,
   gdLevelDeaths,
   gdLevelPlays,
   type GdDeaths,
@@ -101,6 +102,8 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const stage = useWinStage();
   const overview = useMemo(() => loaded && holdWins(loaded, held), [loaded, held]);
   const [clips, setClips] = useState<Clip[] | null>(null);
+  // Videos made for the level: shown on its page, but not its runs.
+  const [videos, setVideos] = useState<Clip[]>([]);
   // The level page's recorded runs without a clip.
   const [plays, setPlays] = useState<GdPlays | null>(null);
   const [deaths, setDeaths] = useState<(GdDeaths & { page: number }) | null>(null);
@@ -182,17 +185,18 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const load = async () => {
       const o = await gdOverview();
       if (typeof levelId === "number") {
-        const [c, p, d] = await Promise.all([gdLevelClips(levelId), gdLevelPlays(levelId), gdLevelDeaths(levelId)]);
-        return { o, c, p, d, all: null };
+        const [c, p, d, v] = await Promise.all([gdLevelClips(levelId), gdLevelPlays(levelId), gdLevelDeaths(levelId), gdLevelVideos(levelId)]);
+        return { o, c, p, d, v, all: null };
       }
-      if (levelId !== undefined) return { o, c: await gdLevelClips(levelId), p: null, d: null, all: null };
-      return { o, c: null, p: null, d: null, all: await allGdClips() };
+      if (levelId !== undefined) return { o, c: await gdLevelClips(levelId), p: null, d: null, v: [], all: null };
+      return { o, c: null, p: null, d: null, v: [], all: await allGdClips() };
     };
     load()
-      .then(({ o, c, p, d, all }) => {
+      .then(({ o, c, p, d, v, all }) => {
         if (!current) return;
         setOverview(o);
         setClips(c);
+        setVideos(v);
         setPlays(p);
         setDeaths(d && { page: levelId as number, ...d });
         if (typeof levelId === "number") {
@@ -268,8 +272,8 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const moreKey = `${page}:more clips`;
   const showRest = !headline || opened.has(moreKey);
   const shownClips = useMemo(
-    () => (front ? [] : [...(completion ? [completion] : []), ...(showRest ? listed.flatMap(shownIn) : [])]),
-    [listed, completion, showRest, front, opened],
+    () => (front ? [] : [...(completion ? [completion] : []), ...videos, ...(showRest ? listed.flatMap(shownIn) : [])]),
+    [listed, completion, videos, showRest, front, opened],
   );
   useEffect(() => {
     onOrder(shownClips);
@@ -277,6 +281,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
 
   const changeClip = (updated: Clip) => {
     setClips((all) => all && all.map((c) => (c.id === updated.id ? updated : c)));
+    setVideos((all) => all.map((c) => (c.id === updated.id ? updated : c)));
     setNewest((all) => all && all.map((c) => (c.id === updated.id ? updated : c)));
     onClipChange(updated);
     // "No level" lists by game, so a clip given another game has to drop off.
@@ -626,7 +631,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
         />
       )}
       {level && entering === "join" && (
-        <VideoEditor key={`join-${page}`} levelId={Number(page)} clips={clips ?? []} levelName={level.level.name} onClose={() => setEntering(null)} />
+        <VideoEditor key={`join-${page}`} levelId={Number(page)} clips={clips ?? []} levelName={level.level.name} onClose={() => (setEntering(null), reload())} />
       )}
       {level && entering === "thumbnail" && !!clips?.length && (
         <ThumbnailDialog key={`thumbnail-${page}`} clips={clips} levelName={level.level.name} onClose={() => setEntering(null)} />
@@ -668,6 +673,13 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             Watch on YouTube
           </button>
         )
+      )}
+      {level && videos.length > 0 && (
+        <GdSection title={videos.length === 1 ? "Video" : "Videos"} open>
+          {videos.map((clip) => (
+            <RunCard key={clip.id} clip={clip} extra={false} onOpen={onOpenClip} onChange={changeClip} selection={selectionTools.selection} />
+          ))}
+        </GdSection>
       )}
       {charts && (
         <div key={`history-${page}`} className={historyOpen ? "gd-history open" : "gd-history"}>

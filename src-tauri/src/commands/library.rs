@@ -921,6 +921,13 @@ pub async fn gd_level_clips(state: State<'_, AppState>, level_id: Option<i64>) -
     blocking(move || library.gd_level_clips(level_id)).await
 }
 
+/// The videos made for a level.
+#[tauri::command]
+pub async fn gd_level_videos(state: State<'_, AppState>, level_id: i64) -> CommandResult<Vec<Clip>> {
+    let library = state.library.clone();
+    blocking(move || library.gd_level_videos(level_id)).await
+}
+
 /// What a level's recorded runs add to its clips.
 #[tauri::command]
 pub async fn gd_level_plays(state: State<'_, AppState>, level_id: i64) -> CommandResult<clipdeck_core::gd_plays::GdPlays> {
