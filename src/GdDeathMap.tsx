@@ -31,7 +31,6 @@ export function hasDeaths(deaths: GdDeaths): boolean {
 /** A level's deaths along its 0 to 100, beside the History chart. Runs from 0,
  *  or with start positions and copies added in. */
 export function GdDeathMap({ deaths }: { deaths: GdDeaths }) {
-  const [recent, setRecent] = useState(false);
   const [every, setEvery] = useState(() => localStorage.getItem(EVERY_KEY) === "1");
   const [hover, setHover] = useState<number | null>(null);
   const total = (counts: number[]) => counts.reduce((sum, n) => sum + n, 0);
@@ -41,17 +40,10 @@ export function GdDeathMap({ deaths }: { deaths: GdDeaths }) {
   const fromZero = total(deaths.all) > 0;
   const extra = total(deaths.other) > 0;
   const mixed = extra && (every || !fromZero);
-  const all = mixed ? added(deaths.all, deaths.other) : deaths.all;
-  const lately = mixed ? added(deaths.week, deaths.otherWeek) : deaths.week;
-  // A week that says nothing, or nothing else, is no choice.
-  const inWeek = total(lately);
-  const choice = inWeek > 0 && inWeek < total(all);
-  const week = recent && choice;
-  const counts = week ? lately : all;
+  const counts = mixed ? added(deaths.all, deaths.other) : deaths.all;
   const top = Math.max(FULL, ...counts);
   const spots = worstSpots(counts);
-  const cleared = week ? deaths.clearedWeek : deaths.cleared;
-  const runs = total(counts) + cleared;
+  const runs = total(counts) + deaths.cleared;
   const died = counts.flatMap((n, at) => (n > 0 ? [at] : []));
   const shown = hover;
   const include = () => {
@@ -75,7 +67,7 @@ export function GdDeathMap({ deaths }: { deaths: GdDeaths }) {
   // further in would make that untrue, so it isn't told with them.
   const passed = (at: number) => {
     if (mixed) return null;
-    const past = total(counts.slice(at + 1)) + cleared;
+    const past = total(counts.slice(at + 1)) + deaths.cleared;
     if (past === 0) return "none passed";
     return runs >= past * 2 ? `1 in ${Math.round(runs / past)} pass` : `${Math.floor((past / runs) * 100)}% pass`;
   };
@@ -86,20 +78,16 @@ export function GdDeathMap({ deaths }: { deaths: GdDeaths }) {
   return (
     <section className="gd-deaths" aria-label="Deaths">
       <div className="gd-deaths-head">
-        <h2>Deaths</h2>
-        <div role="group" aria-label="Runs and time">
-          {fromZero && extra && (
-            <button aria-pressed={every} onClick={include} title="Add deaths from start positions and linked copies">
-              Start positions
+        <h2>
+          Deaths {"\u2013"}
+          {fromZero && extra ? (
+            <button className="gd-deaths-from" onClick={include} title={mixed ? "Show runs from 0 only" : "Add deaths from start positions and linked copies"}>
+              {mixed ? "all" : "from 0"}
             </button>
+          ) : (
+            <span>{fromZero ? "from 0" : "all"}</span>
           )}
-          {choice && (
-            <>
-              <button aria-pressed={!week} onClick={() => setRecent(false)}>All</button>
-              <button aria-pressed={week} onClick={() => setRecent(true)}>Week</button>
-            </>
-          )}
-        </div>
+        </h2>
       </div>
       <div
         className="gd-deaths-plot"
