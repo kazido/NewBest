@@ -872,6 +872,19 @@ pub async fn gd_level_plays(state: State<'_, AppState>, level_id: i64) -> Comman
     blocking(move || library.gd_level_plays(level_id, &gd_save_levels())).await
 }
 
+/// Where a level is died on.
+#[tauri::command]
+pub async fn gd_level_deaths(state: State<'_, AppState>, level_id: i64) -> CommandResult<clipdeck_core::gd_deaths::GdDeaths> {
+    let library = state.library.clone();
+    blocking(move || {
+        // Read in this order: a save written in between is then counted short, not twice.
+        let save = gd_save_levels();
+        let saved_at = clipdeck_core::gd_import::save_path().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
+        library.gd_level_deaths(level_id, &save, saved_at, std::time::SystemTime::now())
+    })
+    .await
+}
+
 /// Levels played enough to ask about adding them to the list.
 #[tauri::command]
 pub async fn gd_offers(state: State<'_, AppState>) -> CommandResult<Vec<clipdeck_core::gd_offers::GdOffer>> {

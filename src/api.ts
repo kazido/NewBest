@@ -339,6 +339,14 @@ export interface GdPlays {
   fails: { percent: number; count: number }[];
 }
 
+/** Deaths from 0 at each percent, 0 to 99. */
+export interface GdDeaths {
+  all: number[];
+  /** Only the last week's. */
+  week: number[];
+}
+
+export const gdLevelDeaths = (levelId: number) => invoke<GdDeaths>("gd_level_deaths", { levelId });
 export const gdLevelPlays = (levelId: number) => invoke<GdPlays>("gd_level_plays", { levelId });
 
 /** A level played enough to ask about adding it to the list. */

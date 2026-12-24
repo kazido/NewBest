@@ -10,7 +10,7 @@ const PLACE: "bottom" | "top" = "top";
 let art: Promise<string | null> | null = null;
 
 /** Null without the game, which leaves the bar drawn in CSS. */
-function useBarArt(): string | null {
+export function useBarArt(): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     art ??= gdBarArt()

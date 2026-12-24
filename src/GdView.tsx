@@ -4,7 +4,9 @@ import {
   fileUrl,
   gdFaces,
   gdLevelClips,
+  gdLevelDeaths,
   gdLevelPlays,
+  type GdDeaths,
   gdOverview,
   gdSetChallenge,
   gdSetFavorite,
@@ -39,6 +41,7 @@ import { GdOffers } from "./GdOffers";
 import { GdCoverageBar } from "./GdCoverageBar";
 import { GdKit, useGdKit } from "./GdKit";
 import { coveredParts } from "./gdCoverage";
+import { GdDeathMap } from "./GdDeathMap";
 import { isBeaten, TAB_NAMES } from "./gdLevelSort";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { GdTimeline } from "./GdTimeline";
@@ -87,6 +90,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const [clips, setClips] = useState<Clip[] | null>(null);
   // The level page's recorded runs without a clip.
   const [plays, setPlays] = useState<GdPlays | null>(null);
+  const [deaths, setDeaths] = useState<(GdDeaths & { page: number }) | null>(null);
   // The clips the front page's banner picks from, newest first. Kept while a
   // level page is open, so the banner is already there on the way back.
   const [newest, setNewest] = useState<Clip[] | null>(null);
@@ -164,18 +168,19 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const load = async () => {
       const o = await gdOverview();
       if (typeof levelId === "number") {
-        const [c, p] = await Promise.all([gdLevelClips(levelId), gdLevelPlays(levelId)]);
-        return { o, c, p, all: null };
+        const [c, p, d] = await Promise.all([gdLevelClips(levelId), gdLevelPlays(levelId), gdLevelDeaths(levelId)]);
+        return { o, c, p, d, all: null };
       }
-      if (levelId !== undefined) return { o, c: await gdLevelClips(levelId), p: null, all: null };
-      return { o, c: null, p: null, all: await allGdClips() };
+      if (levelId !== undefined) return { o, c: await gdLevelClips(levelId), p: null, d: null, all: null };
+      return { o, c: null, p: null, d: null, all: await allGdClips() };
     };
     load()
-      .then(({ o, c, p, all }) => {
+      .then(({ o, c, p, d, all }) => {
         if (!current) return;
         setOverview(o);
         setClips(c);
         setPlays(p);
+        setDeaths(d && { page: levelId as number, ...d });
         if (typeof levelId === "number") {
           // Only what is ready now: the colour never changes on an open page.
           const color = knownLevelColor(levelId);
@@ -628,6 +633,8 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           }}
         />
       )}
+      {/* Keyed to the level: another page's deaths never show on this one. */}
+      {level && deaths?.page === page && <GdDeathMap key={page} deaths={deaths} underBar={parts.length > 0 && !isBeaten(level)} />}
       <SelectionTools
         tools={selectionTools}
         onClipChange={changeClip}

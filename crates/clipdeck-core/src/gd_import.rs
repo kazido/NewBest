@@ -307,10 +307,17 @@ fn levels_with_attempts(played: &str, made: &str) -> Vec<crate::gd_stats::SaveLe
                 creator: text("k5"),
                 attempts: number("k18"),
                 original: number("k42"),
+                deaths: pairs(&text("k134")),
             };
             (found.id > 0 || !found.name.is_empty()).then_some(found)
         })
         .collect()
+}
+
+/// A save list of "number,number,..." as pairs.
+fn pairs(list: &str) -> Vec<(i64, i64)> {
+    let mut numbers = list.split(',').map(|n| n.parse().ok());
+    std::iter::from_fn(|| Some((numbers.next()??, numbers.next()??))).collect()
 }
 
 /// GD saves are XOR 11, then URL-safe base64, then gzip.

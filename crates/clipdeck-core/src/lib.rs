@@ -11,6 +11,7 @@ pub mod games;
 pub mod gd;
 pub mod gd_card;
 pub mod gd_curve;
+pub mod gd_deaths;
 pub mod gd_faces;
 pub mod gd_outlines;
 pub mod gd_plays;

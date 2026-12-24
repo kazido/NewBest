@@ -204,6 +204,7 @@ pub fn run() {
             commands::library::gd_level_picture,
             commands::library::gd_level_stats,
             commands::library::gd_level_plays,
+            commands::library::gd_level_deaths,
             commands::library::gd_offers,
             commands::library::gd_answer_offer,
             commands::library::gd_set_copy,
