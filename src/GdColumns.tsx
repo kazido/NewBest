@@ -35,7 +35,7 @@ export function GdColumns({ className, levels, completions, todo, faces, onOpenL
   if (closest.length > 0) {
     panels.push({
       id: "closest",
-      title: "Closest to beating",
+      title: "Closest to beating 🏁",
       rows: closest.map(({ level, bestPercent }) => (
         <button key={level.levelId} className="gd-side-row" onClick={() => onOpenLevel(level.levelId)}>
           <Difficulty name={level.difficulty} faces={faces} />
@@ -53,7 +53,7 @@ export function GdColumns({ className, levels, completions, todo, faces, onOpenL
   if (completions.length > 0) {
     panels.push({
       id: "completions",
-      title: "Latest completions",
+      title: "Latest completions 💯",
       rows: completions.map(({ summary: { level, cover, beatenDate }, clip }) => {
         const thumb = clip?.thumbPath ?? cover;
         return (
