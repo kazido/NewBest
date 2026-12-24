@@ -2,7 +2,7 @@
 // the picture that gets shared. A stat with no data is left out.
 
 import { formatPlaytime } from "./format";
-import { CLIP_COLORS, glyphs, LETTER, LOGO_WIDTH, PEN, PLAY, WORD_AT } from "./logoShapes";
+import { ACCENT, glyphs, LETTER, LOGO_WIDTH, MARK_N, MARK_SCALE, MARK_TIP, PEN, WORD_AT } from "./logoShapes";
 import type { CardLevel, GdCard } from "./api";
 
 /** Everything a card shows. Pictures that could not be had are null or left out. */
@@ -178,32 +178,24 @@ function iconRow(ctx: Ctx, icons: CanvasImageSource[], x: number, cy: number, cu
 function logo(ctx: Ctx, cx: number, cy: number, height: number) {
   const k = height / 40;
   ctx.save();
-  ctx.translate(cx - (LOGO_WIDTH * k) / 2, cy - height / 2);
+  ctx.translate(cx - (LOGO_WIDTH * k) / 2, cy - 16 * k);
   ctx.scale(k, k);
-  CLIP_COLORS.forEach((color, i) => {
-    rounded(ctx, i * 5, 10 - i * 5, 30, 30, 7);
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.strokeStyle = BG;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  });
-  // The play mark on the front clip.
-  const play = new Path2D(PLAY);
-  ctx.fillStyle = ctx.strokeStyle = BG;
-  ctx.lineJoin = "round";
-  ctx.lineWidth = 2.2;
-  ctx.stroke(play);
-  ctx.fill(play);
+  ctx.save();
+  ctx.scale(MARK_SCALE, MARK_SCALE);
+  ctx.fillStyle = TEXT;
+  ctx.fill(new Path2D(MARK_N));
+  ctx.fillStyle = ACCENT;
+  ctx.fill(new Path2D(MARK_TIP));
+  ctx.restore();
 
   ctx.translate(WORD_AT, 1);
   ctx.scale(LETTER, LETTER);
   ctx.lineWidth = PEN;
   ctx.lineCap = "round";
-  for (const { at, green, strokes } of glyphs) {
+  for (const { at, accent, strokes } of glyphs) {
     ctx.save();
     ctx.translate(at, 0);
-    ctx.strokeStyle = green ? GREEN : TEXT;
+    ctx.strokeStyle = accent ? ACCENT : TEXT;
     ctx.stroke(new Path2D(strokes));
     ctx.restore();
   }
