@@ -1,3 +1,4 @@
+import { GdName } from "./GdName";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { GdLevelSummary } from "./api";
@@ -70,7 +71,7 @@ export function GdTodoList({
               }}
             >
               <b>{index + 1}</b>
-              <span className="gd-side-name">{level.name}</span>
+              <GdName className="gd-side-name" name={level.name} rank={level.aredlRank} />
               {bestPercent !== null && <span className="gd-ticket-best">{bestPercent}%</span>}
               <Grip />
             </button>

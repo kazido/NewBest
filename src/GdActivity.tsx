@@ -1,6 +1,7 @@
 // The calendar card: the days played, the days a level was beaten, and what is
 // known of a day that is clicked.
 
+import { GdName } from "./GdName";
 import { useEffect, useState } from "react";
 import { errorMessage, gdSessions, type GdLevelSummary, type GdMark, type GdSession } from "./api";
 import { formatDate, formatPlaytime, plural } from "./format";
@@ -141,6 +142,7 @@ export function useActivityCard(
                 sessions={sessions.filter((s) => dayKey(new Date(s.startMs)) === last).reverse()}
                 marks={marks.filter((m) => dayKey(new Date(m.atMs)) === last)}
                 beaten={beaten.get(last) ?? []}
+                ranks={new Map(levels.map((l) => [l.level.levelId, l.level.aredlRank]))}
                 onOpen={onOpen}
                 onClose={() => open(null)}
               />
@@ -159,6 +161,7 @@ function Day({
   sessions,
   marks,
   beaten,
+  ranks,
   onOpen,
   onClose,
 }: {
@@ -166,6 +169,7 @@ function Day({
   sessions: GdSession[];
   marks: GdMark[];
   beaten: GdLevelSummary[];
+  ranks: Map<number, number | undefined>;
   onOpen: (levelId: number) => void;
   onClose: () => void;
 }) {
@@ -183,7 +187,9 @@ function Day({
     found.attempts += mark.attempts;
     levels.set(key, found);
   }
-  const line = (key: string, levelId: number | null, name: string, value: string) => (
+  const line = (key: string, levelId: number | null, text: string, value: string) => {
+    const name = <GdName name={text} rank={levelId === null ? undefined : ranks.get(levelId)} />;
+    return (
     <li key={key}>
       {levelId !== null ? (
         <button onClick={() => onOpen(levelId)}>{name}</button>
@@ -192,7 +198,8 @@ function Day({
       )}
       <span className="muted small">{value}</span>
     </li>
-  );
+    );
+  };
   return (
     <>
       <div className="gd-day-head">

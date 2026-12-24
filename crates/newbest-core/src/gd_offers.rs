@@ -65,7 +65,10 @@ impl Library {
             .filter_map(|s| {
                 let attempts = attempts.get(&s.level.level_id).copied();
                 let enough = s.best.is_some_and(|b| b > PASSED) || attempts.is_some_and(|a| a > ATTEMPTS);
-                enough.then_some(GdOffer { level: s.level, best: s.best, attempts })
+                enough.then(|| {
+                    let aredl_rank = self.aredl_rank(s.level.level_id);
+                    GdOffer { level: GdLevel { aredl_rank, ..s.level }, best: s.best, attempts }
+                })
             })
             .collect())
     }

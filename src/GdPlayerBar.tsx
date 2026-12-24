@@ -49,6 +49,7 @@ export function GdPlayerBar({ levels, others, faces, onOpen }: {
                 ) : (
                   hardest
                 )}
+                {linked?.level.aredlRank != null && <span className="gd-row-rank"> #{linked.level.aredlRank}</span>}
               </strong>
             </span>
           )}

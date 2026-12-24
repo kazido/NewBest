@@ -1,3 +1,4 @@
+import { GdName } from "./GdName";
 import { useEffect, useState } from "react";
 import { errorMessage, gdSessions, type Clip, type GdLevelSummary, type GdRecapLevel, type GdRecapRun, type GdSession } from "./api";
 import { formatDate, formatPlaytime, plural } from "./format";
@@ -137,7 +138,7 @@ function Recap({
             const name = (
               <>
                 {summary && <Difficulty name={summary.level.difficulty} faces={faces} />}
-                <span>{l.name}</span>
+                <GdName name={l.name} rank={summary?.level.aredlRank} />
               </>
             );
             return (

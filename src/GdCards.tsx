@@ -1,5 +1,6 @@
 // The cards beside the level list that only show what the levels already say.
 
+import { GdName } from "./GdName";
 import { useState } from "react";
 import { fileUrl, type Clip, type GdLevelSummary, type GdMark, type GdRise } from "./api";
 import { formatRoughDate, plural, roughDateMs } from "./format";
@@ -32,7 +33,7 @@ export function closestCard(levels: GdLevelSummary[], faces: Faces | null, onOpe
         <span className="gd-lane-top">
           <span className="gd-lane-name">
             <Difficulty name={level.difficulty} faces={faces} />
-            <span className="gd-side-name">{level.name}</span>
+            <GdName className="gd-side-name" name={level.name} rank={level.aredlRank} />
           </span>
           <span className="gd-best-label">{bestPercent}%</span>
         </span>
@@ -72,7 +73,7 @@ export function completionsCard(
       <button key={level.levelId} className="gd-entry" onClick={() => (clip ? onOpenClip(clip, videos) : onOpen(level.levelId))}>
         <DateBlock date={beatenDate!} />
         <span className="gd-side-text">
-          <span className="gd-side-name">{level.name}</span>
+          <GdName className="gd-side-name" name={level.name} rank={level.aredlRank} />
           {attempts[level.levelId] > 0 && (
             <span className="muted small">
               {attempts[level.levelId].toLocaleString()} {attempts[level.levelId] === 1 ? "attempt" : "attempts"}
@@ -125,7 +126,7 @@ export function bestsCard(levels: GdLevelSummary[], rises: GdRise[], onOpen: (le
       <>
         <button className="gd-climb" onClick={() => onOpen(first.level.levelId)}>
           <span className="gd-climb-top">
-            <span className="gd-side-name">{first.level.name}</span>
+            <GdName className="gd-side-name" name={first.level.name} rank={first.level.aredlRank} />
             {jump(first)}
           </span>
           <Steps values={first.rises.map((r) => r.percent)} width={310} height={84} area />
@@ -141,7 +142,7 @@ export function bestsCard(levels: GdLevelSummary[], rises: GdRise[], onOpen: (le
         </button>
         {rest.map((c) => (
           <button key={c.level.levelId} className="gd-climb mini" onClick={() => onOpen(c.level.levelId)}>
-            <span className="gd-side-name">{c.level.name}</span>
+            <GdName className="gd-side-name" name={c.level.name} rank={c.level.aredlRank} />
             <Steps values={c.rises.map((r) => r.percent)} width={64} height={28} />
             {jump(c)}
           </button>
@@ -208,7 +209,7 @@ function Resume({ summary: { level, cover, bestPercent }, ago, step, onOpen }: {
       {src && <img src={src} alt="" draggable={false} />}
       <span className="gd-resume-text">
         <span className="gd-side-text">
-          <span className="gd-side-name">{level.name}</span>
+          <GdName className="gd-side-name" name={level.name} rank={level.aredlRank} />
           <span>{ago}</span>
         </span>
         <span className="gd-resume-percent">{bestPercent}%</span>

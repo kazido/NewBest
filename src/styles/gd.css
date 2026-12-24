@@ -103,7 +103,11 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 }
 .gd-row:is(:hover, :focus-visible)::after { --lift: 22%; }
 .gd-row:has(.gd-row-picture) :is(.gd-row-sub, .gd-row-tries) { color: color-mix(in srgb, var(--text) 82%, transparent); }
-.gd-row-rank { flex: none; color: color-mix(in srgb, var(--text) 70%, transparent); font-variant-numeric: tabular-nums; }
+.gd-row-rank { flex: none; opacity: 0.7; font-variant-numeric: tabular-nums; }
+/* A name with its rank (GdName.tsx): the name gives way, the rank stays. */
+.gd-named { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.gd-reel .gd-named { justify-content: center; }
+.gd-named > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gd-row-face { display: flex; justify-content: center; overflow: hidden; }
 .gd-row-face .gd-face { height: 34px; }
 .gd-row-face > span { font-size: 10px; line-height: 1.15; text-align: center; }

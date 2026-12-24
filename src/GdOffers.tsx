@@ -1,3 +1,4 @@
+import { GdName } from "./GdName";
 import { useEffect, useState } from "react";
 import { errorMessage, gdAnswerOffer, gdOffers, type GdOffer } from "./api";
 import { plural } from "./format";
@@ -35,7 +36,7 @@ export function GdOffers({ version, faces, onAdded }: { version: number; faces: 
         {offers.map((offer) => (
           <li key={offer.level.levelId}>
             <Difficulty name={offer.level.difficulty} faces={faces} />
-            <span className="gd-offer-name">{offer.level.name}</span>
+            <GdName className="gd-offer-name" name={offer.level.name} rank={offer.level.aredlRank} />
             <span className="muted small">
               {[offer.best !== null && `${offer.best}%`, offer.attempts !== null && plural(offer.attempts, "attempt")].filter(Boolean).join(" \u00b7 ")}
             </span>

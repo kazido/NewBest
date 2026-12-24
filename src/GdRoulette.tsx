@@ -1,3 +1,4 @@
+import { GdName } from "./GdName";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { GdLevelSummary } from "./api";
@@ -7,13 +8,13 @@ const ROW = 40;
 const SPINS = 24;
 
 type Pool = "working" | "fun";
-type Entry = { id: number; name: string };
+type Entry = { id: number; name: string; rank?: number };
 export type Pools = Record<Pool, Entry[]>;
 
 /** The unbeaten levels a spin can land on; null when there are none. */
 export function roulettePools(levels: GdLevelSummary[]): Pools | null {
   const of = (working: boolean) =>
-    levels.filter((l) => !isBeaten(l) && l.working === working).map((l) => ({ id: l.level.levelId, name: l.level.name }));
+    levels.filter((l) => !isBeaten(l) && l.working === working).map((l) => ({ id: l.level.levelId, name: l.level.name, rank: l.level.aredlRank }));
   const pools = { working: of(true), fun: of(false) };
   return pools.working.length + pools.fun.length > 0 ? pools : null;
 }
@@ -84,7 +85,9 @@ export function GdRoulette({ pools, onOpen }: { pools: Pools; onOpen: (levelId: 
       <button className="gd-reel" aria-label={spin ? "Spinning" : `Open ${rows[1].name}`} disabled={spin !== null} onClick={() => onOpen(rows[1].id)}>
         <span ref={reel}>
           {rows.map((e, i) => (
-            <span key={i}>{e.name}</span>
+            <span key={i}>
+              <GdName name={e.name} rank={e.rank} />
+            </span>
           ))}
         </span>
       </button>
