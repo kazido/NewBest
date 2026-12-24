@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard, TryLockError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{params, Connection, OptionalExtension, Row};
@@ -105,6 +105,8 @@ pub struct Library {
     /// Folders made in ClipDeck since it started. Shown even while empty; other empty
     /// folders on the drive are not, as programs keep their own folders in Videos.
     new_folders: Mutex<Vec<PathBuf>>,
+    /// Taken while clip files are worked on or moved; see `hold_files`.
+    files: RwLock<()>,
     /// Videos being copied in right now, which the watcher leaves alone.
     importing: Mutex<Vec<PathBuf>>,
 }
@@ -428,7 +430,23 @@ impl Library {
             thumbs_dir: thumbs_dir.to_path_buf(),
             new_folders: Mutex::new(Vec::new()),
             importing: Mutex::new(Vec::new()),
+            files: RwLock::new(()),
         })
+    }
+
+    /// Held while working with clips' files (a trim, a join, a delete), so that
+    /// none of them is moved to its level's folder meanwhile.
+    pub fn hold_files(&self) -> RwLockReadGuard<'_, ()> {
+        self.files.read().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The other side: None while anyone holds the files.
+    pub(crate) fn try_move_files(&self) -> Option<RwLockWriteGuard<'_, ()>> {
+        match self.files.try_write() {
+            Ok(files) => Some(files),
+            Err(TryLockError::Poisoned(e)) => Some(e.into_inner()),
+            Err(TryLockError::WouldBlock) => None,
+        }
     }
 
     pub fn thumbs_dir(&self) -> &Path {

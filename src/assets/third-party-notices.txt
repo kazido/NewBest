@@ -57,7 +57,7 @@ Microsoft Edge WebView2, by Microsoft
 FONTS
 
 Bricolage Grotesque (Mathieu Triay) and Geist (Vercel): SIL Open Font License 1.1.
-Birthstone, Allura, Cormorant and Cinzel (thumbnails): SIL Open Font License 1.1.
+Birthstone, Kaushan Script, Playfair Display, Cormorant, Cinzel, Pirata One, Bebas Neue, Montserrat, Jost and Orbitron (thumbnails): SIL Open Font License 1.1.
 TeX Gyre Heros (GUST e-foundry): GUST Font License.
 Pusab (Ryoichi Tsunekawa, Flat-it, http://flat-it.com/): freeware.
 
@@ -2434,9 +2434,15 @@ License (GUST-FONT-LICENSE.txt). Unmodified, from https://ctan.org/pkg/tex-gyre-
 
 The thumbnail fonts (thumbs/), unchanged from Google Fonts, also under the SIL Open Font License 1.1:
   Birthstone: Copyright 2019 The Birthstone Project Authors (https://github.com/googlefonts/birthstone)
-  Allura: Copyright 2010 The Allura Project Authors (https://github.com/googlefonts/allura)
   Cormorant: Copyright 2015 The Cormorant Project Authors (github.com/CatharsisFonts/Cormorant)
   Cinzel: Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel)
+  Kaushan Script: Copyright (c) 2011, Pablo Impallari (www.impallari.com)
+  Playfair Display: Copyright 2017 The Playfair Display Project Authors (https://github.com/clauseggers/Playfair-Display)
+  Pirata One: Copyright (c) 2012, Rodrigo Fuenzalida, Nicolas Massi (www.taip.com.ar)
+  Bebas Neue: Copyright 2010 by Dharma Type
+  Montserrat: Copyright 2024 The Montserrat.Git Project Authors (https://github.com/JulietaUla/Montserrat.git)
+  Jost: Copyright 2020 The Jost Project Authors (https://github.com/indestructible-type)
+  Orbitron: Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron)
 
 % This is a preliminary version (2006-09-30), barring acceptance from
 % the LaTeX Project Team and other feedback, of the GUST Font License.

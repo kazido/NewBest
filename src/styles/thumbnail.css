@@ -1,8 +1,14 @@
 /* "Make thumbnail". The fonts are only for the pictures it draws (SIL Open Font License). */
 @font-face { font-family: "Thumb Birthstone"; src: url("../assets/fonts/thumbs/birthstone.ttf") format("truetype"); }
-@font-face { font-family: "Thumb Allura"; src: url("../assets/fonts/thumbs/allura.ttf") format("truetype"); }
+@font-face { font-family: "Thumb Kaushan"; src: url("../assets/fonts/thumbs/kaushan.ttf") format("truetype"); }
+@font-face { font-family: "Thumb Playfair"; src: url("../assets/fonts/thumbs/playfair.ttf") format("truetype"); font-weight: 400 900; }
 @font-face { font-family: "Thumb Cormorant"; src: url("../assets/fonts/thumbs/cormorant.ttf") format("truetype"); font-weight: 300 700; }
 @font-face { font-family: "Thumb Cinzel"; src: url("../assets/fonts/thumbs/cinzel.ttf") format("truetype"); font-weight: 400 900; }
+@font-face { font-family: "Thumb Pirata"; src: url("../assets/fonts/thumbs/pirata.ttf") format("truetype"); }
+@font-face { font-family: "Thumb Bebas"; src: url("../assets/fonts/thumbs/bebas.ttf") format("truetype"); }
+@font-face { font-family: "Thumb Montserrat"; src: url("../assets/fonts/thumbs/montserrat.ttf") format("truetype"); font-weight: 100 900; }
+@font-face { font-family: "Thumb Jost"; src: url("../assets/fonts/thumbs/jost.ttf") format("truetype"); font-weight: 100 900; }
+@font-face { font-family: "Thumb Orbitron"; src: url("../assets/fonts/thumbs/orbitron.ttf") format("truetype"); font-weight: 400 900; }
 
 .modal.thumb { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; width: min(1160px, 94vw); max-height: 92vh; overflow-y: auto; }
 .thumb-main { display: grid; gap: 10px; align-content: start; min-width: 0; }
@@ -15,6 +21,8 @@
 .thumb-time { font-variant-numeric: tabular-nums; }
 .thumb-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; min-width: 0; }
 .thumb-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+/* Many fonts: they scroll on their own. */
+.thumb-choices.fonts { max-height: 36vh; overflow-y: auto; }
 .thumb-choices.colors { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .thumb-choice { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 3px; min-width: 0; border-width: 2px; font-size: 11px; }
 .thumb-choice.on { border-color: var(--accent); }

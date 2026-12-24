@@ -282,7 +282,27 @@ const MIGRATIONS: &[&str] = &[
     // 33: a level taken off the list by hand. Nothing kept about it is touched;
     // it stays off until the player adds it again.
     "ALTER TABLE gd_levels ADD COLUMN removed INTEGER NOT NULL DEFAULT 0;",
-    // 34: a level's cleanup (see gd_cleanup.rs). Runs it added for clips the
+    // 34: a folder per level (see level_folders.rs): each level's folder name,
+    // where each clip was last filed, and every file move, to finish or undo it.
+    "CREATE TABLE gd_level_folders (
+        level_id   INTEGER PRIMARY KEY,
+        name       TEXT NOT NULL,
+        level_name TEXT NOT NULL
+    );
+    CREATE TABLE gd_filed (
+        clip_id  INTEGER PRIMARY KEY REFERENCES clips(id) ON DELETE CASCADE,
+        level_id INTEGER NOT NULL,
+        folder   TEXT NOT NULL
+    );
+    CREATE TABLE file_moves (
+        id        INTEGER PRIMARY KEY,
+        clip_id   INTEGER NOT NULL,
+        from_path TEXT NOT NULL,
+        to_path   TEXT NOT NULL,
+        at_ms     INTEGER NOT NULL,
+        state     TEXT NOT NULL
+    );",
+    // 35: a level's cleanup (see gd_cleanup.rs). Runs it added for clips the
     // mod never logged are `kept`, and a cleaned level stays listed.
     "ALTER TABLE gd_plays ADD COLUMN kept INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE gd_levels ADD COLUMN cleaned INTEGER NOT NULL DEFAULT 0;",
