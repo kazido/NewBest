@@ -22,6 +22,20 @@ pub async fn gd_card(state: State<'_, AppState>) -> CommandResult<GdCard> {
     .await
 }
 
+/// Whether the time the mod has logged for a level covers all its attempts.
+#[tauri::command]
+pub async fn gd_time_is_whole(state: State<'_, AppState>, level_id: i64, attempts: i64) -> CommandResult<bool> {
+    let library = state.library.clone();
+    blocking(move || {
+        // The last runs may not be in yet.
+        if let Some(log) = clipdeck_core::gd::log_path() {
+            library.read_gd_plays(&log)?;
+        }
+        library.gd_time_is_whole(level_id, attempts, &super::library::gd_save_levels())
+    })
+    .await
+}
+
 /// Pick the all-time favorite level shown on the card, or none.
 #[tauri::command]
 pub async fn gd_card_favorite(state: State<'_, AppState>, level: Option<GdLevel>) -> CommandResult<()> {

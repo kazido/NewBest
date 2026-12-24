@@ -254,6 +254,7 @@ pub fn run() {
             commands::gd_card::gd_card,
             commands::gd_card::gd_card_save,
             commands::gd_card::gd_card_favorite,
+            commands::gd_card::gd_time_is_whole,
             commands::gd_game::gd_kit,
             commands::gd_game::gd_use_current_kit,
             commands::gd_game::gd_equip_kit,
