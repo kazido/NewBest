@@ -297,7 +297,8 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         int startPercent = 0;
         int bestAtStart = 0;
         bool open = false;
-        // What the attempt ever was: both can be switched off before it ends.
+        // What the attempt ever was: all can be switched off before it ends.
+        bool startPos = false;
         bool practice = false;
         bool noclip = false;
         std::vector<Sample> samples;
@@ -354,14 +355,14 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         auto f = m_fields.self();
         if (!f->open || !this->counts()) return;
         // A start position at 0% still isn't a run from the start.
-        bool startPos = m_startPosObject != nullptr || m_isTestMode;
+        bool startPos = this->fromStartPos();
         sessionFor(m_level).reached(startPos ? std::max(1, f->startPercent) : f->startPercent, percent);
     }
 
     matjson::Value describe(char const* result, int endPercent, int64_t endMs) {
         auto f = m_fields.self();
         bool practice = f->practice || m_isPracticeMode;
-        bool startPos = m_startPosObject != nullptr || m_isTestMode;
+        bool startPos = this->fromStartPos();
         auto samples = matjson::Value::array();
         for (auto sample : f->samples) samples.push(sampleJson(sample));
         // Where it ended, whenever the last sample was.
@@ -391,6 +392,10 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         });
     }
 
+    bool fromStartPos() {
+        return m_fields->startPos || m_startPosObject != nullptr || m_isTestMode;
+    }
+
     // Whether this attempt can be a best: not practice, noclip or a platformer.
     bool counts() {
         auto f = m_fields.self();
@@ -401,7 +406,7 @@ class $modify(LoggedPlayLayer, PlayLayer) {
     bool isCompletion() {
         auto f = m_fields.self();
         return f->open && m_level && m_level->m_levelID.value() > 0 && !f->practice && !m_isPracticeMode && !f->noclip
-            && m_startPosObject == nullptr && !m_isTestMode && f->startPercent == 0;
+            && !this->fromStartPos() && f->startPercent == 0;
     }
 
     void noteCompletion() {
@@ -441,7 +446,7 @@ class $modify(LoggedPlayLayer, PlayLayer) {
     void leave() {
         auto f = m_fields.self();
         if (!f->open) return;
-        if (m_startPosObject || m_isTestMode || f->startPercent > 0) writeAttempt("restart", this->getCurrentPercentInt());
+        if (this->fromStartPos() || f->startPercent > 0) writeAttempt("restart", this->getCurrentPercentInt());
         else {
             f->open = false;
             // Or Capture would take the run before this one for it.
@@ -476,6 +481,7 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         f->startPercent = this->getCurrentPercentInt();
         f->bestAtStart = m_level ? m_level->m_normalPercent.value() : 0;
         f->practice = m_isPracticeMode;
+        f->startPos = m_startPosObject != nullptr || m_isTestMode;
         f->noclip = false;
         f->open = true;
         f->samples.clear();

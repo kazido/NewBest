@@ -3,7 +3,7 @@
 	"gd": { "win": "2.2091" },
 	"id": "clipdeck.attempt_log_test",
 	"name": "New Best Attempt Log (test)",
-	"version": "v0.7.1",
+	"version": "v0.7.2",
 	"developer": "clipdeck",
 	"description": "Local test only: logs each attempt so New Best can auto-clip it, and shows New Best inside the game.",
 	"settings": {
@@ -23,7 +23,7 @@
 		"spot-load": {
 			"type": "keybind",
 			"name": "Jump to practice spot",
-			"description": "Restarts from the saved spot, and pressed again, goes back to where you jumped from. Works in the level and its copies.",
+			"description": "Restarts from the saved spot, and pressed again, goes back to where you jumped from. Practice only: nothing done from the spot counts as progress. Not in platformer levels.",
 			"default": "C",
 			"category": "gameplay"
 		}

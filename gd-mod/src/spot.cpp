@@ -1,8 +1,9 @@
 // The practice spot, after Skate's session marker: holding one key saves the start
 // position you're on (usually in a start position copy), another jumps to it and back.
 // The jump stays in the level being played, so it is instant: the saved start
-// position is made again there, and the game treats it like any other, so nothing
-// done from it counts as progress.
+// position is made again there, and the game treats it like any other: its test
+// mode, which saves no percent, completion, coins, orbs or rewards. Attempts and
+// jumps still count, as with every start position.
 #include "shared.hpp"
 #include <Geode/Geode.hpp>
 #include <Geode/loader/SettingV3.hpp>
@@ -82,24 +83,43 @@ class $modify(SpotPlayLayer, PlayLayer) {
         // The start position made for the spot, and what it took the place of.
         Ref<StartPosObject> spot;
         Ref<StartPosObject> from;
-        bool fromTestMode = false;
     };
+
+    // Whether the run being played is one from the spot.
+    bool atSpot() {
+        auto spot = m_fields->spot.data();
+        return spot && m_startPosObject == spot;
+    }
+
+    // The game sets test mode with every start position. Made sure of again
+    // where it saves, so nothing from the spot can ever count.
+    void destroyPlayer(PlayerObject* player, GameObject* object) {
+        if (this->atSpot()) m_isTestMode = true;
+        PlayLayer::destroyPlayer(player, object);
+    }
+
+    void levelComplete() {
+        if (this->atSpot()) m_isTestMode = true;
+        PlayLayer::levelComplete();
+    }
+
+    void onQuit() {
+        if (this->atSpot()) m_isTestMode = true;
+        m_fields->playing = false;
+        PlayLayer::onQuit();
+    }
 
     void setupHasCompleted() {
         PlayLayer::setupHasCompleted();
         m_fields->playing = true;
     }
 
-    void onQuit() {
-        m_fields->playing = false;
-        PlayLayer::onQuit();
-    }
-
     // Restarts the level from a start position, or from 0 with none.
-    void restartFrom(StartPosObject* startPos, bool testMode) {
+    void restartFrom(StartPosObject* startPos) {
         leaveAttempt();
+        // Test mode goes on with a start position and off with none, so progress
+        // counts again from the next run from 0.
         this->setActiveStartPosObject(startPos);
-        m_isTestMode = testMode;
         // As the game switches start positions itself; checkpoints go too.
         this->resetLevelFromStart();
         this->updateVisibility(0.f);
@@ -112,8 +132,10 @@ class $modify(SpotPlayLayer, PlayLayer) {
     void loadSpot() {
         auto f = m_fields.self();
         if (!f->playing || m_isPaused || m_hasCompletedLevel || m_levelEndAnimationStarted || !m_level) return;
-        if (f->spot && m_startPosObject == f->spot.data()) {
-            this->restartFrom(f->from, f->fromTestMode);
+        // A full restart there would lose the checkpoints a platformer saves.
+        if (m_level->isPlatformer()) return;
+        if (this->atSpot()) {
+            this->restartFrom(f->from);
             return;
         }
         auto saved = spotFor(m_level);
@@ -121,9 +143,8 @@ class $modify(SpotPlayLayer, PlayLayer) {
         auto made = makeStartPos(*saved);
         if (!made) return;
         f->from = m_startPosObject;
-        f->fromTestMode = m_isTestMode;
         f->spot = made;
-        this->restartFrom(made, true);
+        this->restartFrom(made);
     }
 
     // Saves the start position being played from. Nothing is shown while playing:
