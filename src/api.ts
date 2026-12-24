@@ -343,8 +343,6 @@ export interface GdPlays {
   best: GdPlay[];
   /** New bests from 0, oldest first. */
   newBests: GdPlay[];
-  /** Deaths from 0 late in the level, clip or not, furthest first. */
-  fails: { percent: number; count: number }[];
 }
 
 /** Deaths at each percent, 0 to 99: `all` and `week` are runs from 0. */

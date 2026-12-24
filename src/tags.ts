@@ -3,6 +3,7 @@ const COLORS: Record<string, string> = {
   Completion: "#7bd88f",
   Fluke: "#ffd166",
   "New best": "#4f8bff",
+  "Worst fail": "#ff9f43",
   Choke: "#ff6b6b",
   "Start position": "#9aa0b4",
 };

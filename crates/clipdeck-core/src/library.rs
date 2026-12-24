@@ -2428,43 +2428,64 @@ mod gd_tests {
         let tags = |id| library.get(id).unwrap().unwrap().tags;
 
         let (early, win) = (play(1, 10, 0, 40), play(1, 20, 0, 100));
-        assert_eq!(tags(early), ["New best"]);
-        assert_eq!(tags(win), ["Completion", "Fluke", "New best"]);
+        assert_eq!(tags(early), ["Worst fail"]);
+        assert_eq!(tags(win), ["Completion", "Fluke"]);
         // Beating it again is neither.
         assert_eq!(tags(play(1, 30, 0, 100)), ["Completion"]);
         // A practice run is no progress, and marking one corrects the others.
         library.set_gd_practice(&[early], true).unwrap();
         assert!(tags(early).is_empty());
-        assert_eq!(tags(win), ["Completion", "New best"], "no earlier best is known");
+        assert_eq!(tags(win), ["Completion"], "no earlier best is known");
 
         // From 50% or more it is no fluke; dying at 90% or later is a choke.
         let close = play(2, 10, 0, 93);
         assert_eq!(tags(close), ["New best", "Choke"]);
-        assert_eq!(tags(play(2, 20, 0, 100)), ["Completion", "New best"]);
+        assert_eq!(tags(play(2, 20, 0, 100)), ["Completion"]);
+        assert_eq!(tags(close), ["Worst fail", "Choke"]);
         assert_eq!(tags(play(2, 30, 60, 95)), ["Start position"]);
 
         // An older video's date says nothing about the order.
         let (first, last) = (play(3, 10, 0, 20), play(3, 20, 0, 100));
         library.conn().execute("UPDATE gd_runs SET attempt = NULL, new_best = 0 WHERE clip_id = ?1", [first]).unwrap();
         library.conn().execute("UPDATE clips SET imported_at_ms = 999999999999 WHERE id = ?1", [first]).unwrap();
-        assert!(tags(first).is_empty());
-        assert_eq!(tags(last), ["Completion", "New best"]);
+        assert_eq!(tags(first), ["Worst fail"]);
+        assert_eq!(tags(last), ["Completion"]);
 
         // The game's own previous best settles it when the clips can't: here a
         // further attempt was never clipped.
-        let (_, win) = (play(4, 10, 0, 30), play(4, 20, 0, 100));
-        assert_eq!(tags(win), ["Completion", "Fluke", "New best"]);
+        let (early, win) = (play(4, 10, 0, 30), play(4, 20, 0, 100));
+        assert_eq!(tags(win), ["Completion", "Fluke"]);
         library.set_gd_best_before(win, Some(90)).unwrap();
-        assert_eq!(tags(win), ["Completion", "New best"]);
+        assert_eq!(tags(win), ["Completion"]);
+        assert!(tags(early).is_empty(), "the furthest fail has no clip");
         let short = play(4, 15, 0, 60);
         library.set_gd_best_before(short, Some(90)).unwrap();
         assert!(tags(short).is_empty());
         // Without any clip before it, the game's best is enough for a fluke.
         let only = play(5, 10, 0, 100);
         library.set_gd_best_before(only, Some(40)).unwrap();
-        assert_eq!(tags(only), ["Completion", "Fluke", "New best"]);
+        assert_eq!(tags(only), ["Completion", "Fluke"]);
         library.set_gd_best_before(only, Some(0)).unwrap();
-        assert_eq!(tags(only), ["Completion", "New best"]);
+        assert_eq!(tags(only), ["Completion"]);
+
+        // One clip a level: the furthest fail before the win, the first of
+        // equals. Start positions and deaths after beating it never count.
+        let (low, high) = (play(6, 10, 0, 64), play(6, 11, 0, 87));
+        let again = play(6, 12, 0, 87);
+        assert_eq!(tags(high), ["New best"]);
+        assert!(tags(low).is_empty() && tags(again).is_empty());
+        play(6, 13, 50, 99);
+        play(6, 20, 0, 100);
+        assert!(tags(play(6, 30, 0, 98)).iter().all(|t| t == "Choke"));
+        assert_eq!(tags(high), ["Worst fail"]);
+        // A recorded run that went further without a clip leaves none.
+        let recorded = "INSERT INTO gd_plays (start_ms, end_ms, source_id, length, start_percent, end_percent,
+            practice, start_pos, noclip, result) VALUES (?1, ?1, 6, 3, 0, ?2, 0, 0, 0, 'died')";
+        library.conn().execute(recorded, params![14 * 86_400_000_i64, 87]).unwrap();
+        library.conn().execute(recorded, params![25 * 86_400_000_i64, 99]).unwrap();
+        assert_eq!(tags(high), ["Worst fail"]);
+        library.conn().execute(recorded, params![15 * 86_400_000_i64, 93]).unwrap();
+        assert!(tags(high).is_empty());
 
         // Tags from before stay hidden, and still keep a clip out of cleanup.
         let before = library.cleanup_remaining().unwrap();
@@ -2489,7 +2510,7 @@ mod gd_tests {
 
         library.set_gd_percent(id, Some((0, 100))).unwrap();
         assert_eq!((got().title.as_str(), got().titled, best(), done()), ("Wave 100%", false, Some(100), 1));
-        assert_eq!(got().tags, ["Completion", "New best"]);
+        assert_eq!(got().tags, ["Completion"]);
         // A later automatic read does not take it back.
         library.set_gd_run(id, &run(7, Some(60)), 2).unwrap();
         assert_eq!(got().run.unwrap().end_percent, Some(100));

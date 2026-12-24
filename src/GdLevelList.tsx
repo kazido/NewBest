@@ -7,7 +7,7 @@ import { useMenu, type MenuSpec } from "./ContextMenu";
 import { useNotice } from "./Notice";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { DEFAULT_VIEW, difficultyTiers, isBeaten, recentLabel, shownLevels, shownTab, TAB_NAMES, type LevelListView, type LevelTab } from "./gdLevelSort";
-import { playHoverSound } from "./uiSounds";
+import { playUiSound } from "./uiSounds";
 import { dropFreshWins, freshWins, replayWin, useWinStage } from "./gdWins";
 
 // Kept while the app runs, so opening a level or a clip does not reset the list.
@@ -222,7 +222,7 @@ export function GdLevelList({
         const { level, completions, bestPercent, favorite } = summary;
         const tried = attempts[level.levelId];
         return (
-        <div key={level.levelId} data-level={level.levelId} className={["gd-row-box", leaving === level.levelId && "leaving", glow.includes(level.levelId) && "fresh"].filter(Boolean).join(" ")} onContextMenu={(e) => showMenu(e, menuFor(summary))} onPointerEnter={playHoverSound}>
+        <div key={level.levelId} data-level={level.levelId} className={["gd-row-box", leaving === level.levelId && "leaving", glow.includes(level.levelId) && "fresh"].filter(Boolean).join(" ")} onContextMenu={(e) => showMenu(e, menuFor(summary))} onPointerEnter={() => playUiSound("hover")}>
         <button className="gd-row" onClick={() => onOpenPage(level.levelId)}>
           <GdRowPicture levelId={level.levelId} clips={byLevel.get(level.levelId) ?? NO_CLIPS} />
           <span className="gd-row-rank">{level.aredlRank != null && `#${level.aredlRank}`}</span>

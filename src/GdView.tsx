@@ -669,18 +669,6 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           </GdSection>
         );
       })}
-      {!!plays?.fails.length && (
-        <section className="gd-group">
-          <h2>Worst fails</h2>
-          <ul className="gd-fails">
-            {plays.fails.map((f) => (
-              <li key={f.percent}>
-                {f.percent}%{f.count > 1 && <span className="muted"> {"\u00d7"}{f.count}</span>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
       {/* A beaten level is covered from end to end already. */}
       {parts.length > 0 && !(level && isBeaten(level)) && (
         <GdCoverageBar

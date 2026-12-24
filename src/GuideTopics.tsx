@@ -101,7 +101,7 @@ export function GuideTopics({ faces, hotkey, onTracker, onClips, onSettings }: G
       title: "Tags add themselves",
       picture: (
         <span className="ex-chips">
-          {["Completion", "New best", "Fluke", "Choke", "Start position"].map((tag) => (
+          {["Completion", "New best", "Worst fail", "Fluke", "Choke", "Start position"].map((tag) => (
             <span key={tag} className="ex-chip">
               {tag}
             </span>

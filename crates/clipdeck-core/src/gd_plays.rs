@@ -20,8 +20,6 @@ use crate::Result;
 const OFFSET: &str = "gd_plays_offset";
 /// The game's length number for a platformer level, where percentages mean nothing.
 pub(crate) const PLATFORMER: i64 = 5;
-/// From here a death from 0 is one of a level's worst fails.
-const WORST_FROM: i64 = 80;
 
 /// A run that can be listed: it has a stretch of the level.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -34,12 +32,6 @@ pub struct GdPlay {
     pub at_ms: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-pub struct GdFail {
-    pub percent: i64,
-    pub count: i64,
-}
-
 /// What a level's recorded runs add to its clips.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -48,8 +40,6 @@ pub struct GdPlays {
     pub best: Vec<GdPlay>,
     /// Runs without a clip that were a new best from 0, oldest first.
     pub new_bests: Vec<GdPlay>,
-    /// Deaths from 0 late in the level, clip or not, furthest first.
-    pub fails: Vec<GdFail>,
 }
 
 /// An "attempt" line of the mod's log.
@@ -106,7 +96,6 @@ pub(crate) const CLIPS_OF_RUN: &str = "SELECT r.clip_id FROM gd_runs r JOIN clip
 struct Row {
     play: GdPlay,
     best_before: i64,
-    died: bool,
     counts: bool,
     clipped: bool,
 }
@@ -253,7 +242,7 @@ fn note_level(conn: &Connection, a: &AttemptLine) -> Result<usize> {
 
 fn read_rows(conn: &Connection, level_id: i64, source: &Source, rows: &mut Vec<Row>) -> Result<()> {
     let mut stmt = conn.prepare_cached(&format!(
-        "SELECT start_percent, end_percent, start_pos, end_ms, best_before, result = 'died',
+        "SELECT start_percent, end_percent, start_pos, end_ms, best_before,
                 practice = 0 AND noclip IS 0 AND length != {PLATFORMER} AND end_percent > start_percent,
                 EXISTS ({CLIPS_OF_RUN} AND r.level_id = ?3)
          FROM gd_plays p WHERE source_id = ?1 AND (?1 > 0 OR name = ?2)"
@@ -268,9 +257,8 @@ fn read_rows(conn: &Connection, level_id: i64, source: &Source, rows: &mut Vec<R
                 at_ms: r.get(3)?,
             },
             best_before: r.get::<_, Option<i64>>(4)?.unwrap_or(0),
-            died: r.get(5)?,
-            counts: r.get(6)?,
-            clipped: r.get(7)?,
+            counts: r.get(5)?,
+            clipped: r.get(6)?,
         })
     })?;
     for row in found {
@@ -284,15 +272,11 @@ fn gather(mut rows: Vec<Row>) -> GdPlays {
     rows.sort_by_key(|r| r.play.at_ms);
     let from_zero = |p: &GdPlay| p.from == 0 && !p.start_pos;
     let mut best: BTreeMap<(i64, bool), GdPlay> = BTreeMap::new();
-    let mut fails: BTreeMap<i64, i64> = BTreeMap::new();
     let mut new_bests = Vec::new();
     let mut reached = 0;
     for row in &rows {
         let play = row.play;
         if from_zero(&play) {
-            if row.died && play.to >= WORST_FROM {
-                *fails.entry(play.to).or_default() += 1;
-            }
             // The game's own best counts runs from before they were recorded.
             if !row.clipped && play.to > reached.max(row.best_before) {
                 new_bests.push(play);
@@ -310,7 +294,6 @@ fn gather(mut rows: Vec<Row>) -> GdPlays {
     GdPlays {
         best: best.into_values().collect(),
         new_bests,
-        fails: fails.into_iter().rev().map(|(percent, count)| GdFail { percent, count }).collect(),
     }
 }
 
@@ -420,7 +403,6 @@ mod tests {
         assert_eq!(ends(&plays.best), [(0, 85), (60, 100)]);
         assert_eq!(plays.best[0].at_ms, 7000, "the newest of equals");
         assert_eq!(ends(&plays.new_bests), [(0, 40), (0, 85)]);
-        assert_eq!(plays.fails, [GdFail { percent: 85, count: 2 }]);
     }
 
     #[test]
@@ -454,7 +436,6 @@ mod tests {
         library.read_gd_plays(&path).unwrap();
         let plays = library.gd_level_plays(7, &[]).unwrap();
         assert!(plays.best.is_empty() && plays.new_bests.is_empty());
-        assert_eq!(plays.fails, [GdFail { percent: 88, count: 1 }]);
         // Without the clip it is still a run.
         library.delete(clip).unwrap();
         assert_eq!(library.gd_level_plays(7, &[]).unwrap().best[0].to, 88);

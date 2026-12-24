@@ -123,11 +123,15 @@ function playNote(audio: AudioContext, note: Note, peak: number) {
 function play(notes: Note[], loudest: number, volume: number) {
   // Silent unless ClipDeck is in front, so nothing plays over the game.
   if (!document.hasFocus() || volume <= 0) return;
-  context ??= new AudioContext();
-  void context.resume();
+  const audio = (context ??= new AudioContext());
   // Squared, so the slider sounds even from end to end.
   const peak = loudest * (volume / 100) ** 2;
-  for (const note of notes) playNote(context, note, peak);
+  const sound = () => notes.forEach((note) => playNote(audio, note, peak));
+  if (audio.state === "running") return sound();
+  // Notes queued on a stopped clock would all go off together once it starts,
+  // so one that can't start promptly is dropped.
+  const asked = performance.now();
+  void audio.resume().then(() => performance.now() - asked < 200 && sound());
 }
 
 /** Play one version at a volume (0-100), whether or not the sound is switched on. */
@@ -162,19 +166,4 @@ function playFile(part: WinPart, volume: number, rate = 1) {
 export function playWinPart(part: WinPart, rise = 0) {
   const { on, volume } = uiSoundChoice("win");
   if (on) playFile(part, volume, 1 + rise * 0.5);
-}
-
-/** At most one hover sound in this many milliseconds. */
-const HOVER_GAP = 140;
-let hoveredAt = 0;
-let scrolledAt = 0;
-window.addEventListener("scroll", () => (scrolledAt = performance.now()), { capture: true, passive: true });
-
-/** The hover sound, kept from turning into noise: not too often, and not when the
- *  list scrolls under a resting pointer. */
-export function playHoverSound() {
-  const now = performance.now();
-  if (now - hoveredAt < HOVER_GAP || now - scrolledAt < 200) return;
-  hoveredAt = now;
-  playUiSound("hover");
 }
