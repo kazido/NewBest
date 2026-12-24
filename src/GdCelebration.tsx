@@ -24,6 +24,41 @@ const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matche
 
 class Stopped extends Error {}
 
+/** The list's contents, and what else on the page follows from a win. */
+const LIST = ".gd-list > :not(.gd-list-tools)";
+const AROUND = ".gd-side > *, .player-bar";
+
+/** Make a change to the page behind without anything popping: what matches
+ *  `dip` fades out first, then it and whatever is new fade in. Never stopped
+ *  halfway, so it also serves on the way out of a skip. */
+async function shift(change: () => void, dip: string) {
+  if (still()) return change();
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const all = () => [...document.querySelectorAll<HTMLElement>(`${LIST}, ${AROUND}`)];
+  const come = (el: HTMLElement) => el.animate({ opacity: [0, 1], translate: ["0 6px", "0 0"] }, { duration: 320, easing: EASE });
+  const before = new Set(all());
+  const fresh = new Set<HTMLElement>();
+  const out = [...document.querySelectorAll<HTMLElement>(dip)].map((el) => el.animate({ opacity: 0 }, { duration: 180, easing: "ease-in", fill: "forwards" }));
+  await pause(190);
+  // Whatever arrives starts unseen, before it is ever painted.
+  const watch = new MutationObserver(() => {
+    for (const el of all()) if (!before.has(el) && !fresh.has(el)) { fresh.add(el); come(el); }
+  });
+  watch.observe(document.querySelector(".shell") ?? document.body, { childList: true, subtree: true });
+  change();
+  await pause(60);
+  watch.disconnect();
+  out.forEach((a) => a.cancel());
+  for (const el of all()) if (!fresh.has(el) && el.matches(dip)) come(el);
+}
+
+/** What to dip as a level is let go: the lines under the list too, when it
+ *  is about to empty and they would leave with it. */
+const released = () => (document.querySelectorAll(".gd-list .gd-row-box").length > 1 ? AROUND : `${AROUND}, .gd-list > .gd-list-none`);
+
+/** What to dip when the list is about to show another tab than `tab`. */
+const unlessOn = (tab: string) => (document.querySelector(".gd-tabs .on")?.textContent === tab ? AROUND : `${LIST}, ${AROUND}`);
+
 type Move = (el: Element, frames: Keyframe[] | PropertyIndexedKeyframes, ms: number, easing?: string) => Promise<void>;
 
 /** First wins still show as they were; a level beaten again already is in Completed. */
@@ -71,8 +106,9 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
     // Wins that could not be shown: left alone until you come back again.
     const missed = new Set<number>();
 
-    /** One level. `pace` shortens the ones after the first. False if its row never showed. */
-    async function celebrate(win: GdWin, waiting: Map<number, number>, pace: number, stop: AbortSignal) {
+    /** One level. `pace` shortens the ones after the first. False if its row never
+     *  showed. What it leaves on screen is put away by `tidy`, once unseen. */
+    async function celebrate(win: GdWin, waiting: Map<number, number>, pace: number, stop: AbortSignal, tidy: (() => void)[]) {
       const box = stageBox.current!;
       const part = <T extends HTMLElement>(name: string) => box.querySelector<T>(`.win-${name}`)!;
       const row = `[data-level="${win.levelId}"]`;
@@ -87,40 +123,37 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
       };
       const title = part("title");
       title.textContent = win.again ? "Beaten again" : "Level complete";
-      // Its own transforms are undone with the rest.
-      const forget = () => moves.splice(0).forEach((a) => a.cancel());
+      tidy.push(() => moves.splice(0).forEach((a) => a.cancel()));
 
-      try {
-        if (win.again) {
-          setStage({ levelId: win.levelId, tab: still() ? "beaten" : "working" }, new Map(waiting));
-          showList.current();
-          if (!still()) {
-            await confused(part, pace, stop, move);
-            setStage({ levelId: win.levelId, tab: "beaten" }, new Map(waiting));
-          }
-        } else {
-          setStage({ levelId: win.levelId }, new Map(waiting));
-          showList.current();
-        }
-        return await finish();
-      } finally {
-        forget();
+      showList.current();
+      await shift(() => setStage({ levelId: win.levelId, tab: win.again ? (still() ? "beaten" : "working") : undefined }, new Map(waiting)), unlessOn(win.again && still() ? TAB_NAMES.beaten : TAB_NAMES.working));
+      if (win.again && !still()) {
+        await confused(part, pace, stop, move);
+        await shift(() => setStage({ levelId: win.levelId, tab: "beaten" }, new Map(waiting)), unlessOn(TAB_NAMES.beaten));
       }
+      return await finish();
 
       /** The part with the card, on the level's own row. */
       async function finish() {
       const source = await find(row, stop);
       if (!source) return false;
       await wait(250, stop);
-      source.scrollIntoView({ block: "center" });
-      // Let a switch of tab be seen before anything covers it.
-      if (win.again) await wait(450 * pace, stop);
+      source.scrollIntoView({ block: "center", behavior: still() ? "auto" : "smooth" });
+      // The scroll, and a switch of tab, are seen before anything covers them.
+      await wait(450, stop);
       const from = source.getBoundingClientRect();
 
       const card = part<HTMLDivElement>("card");
       const copy = source.cloneNode(true) as HTMLElement;
       copy.querySelector(".gd-row-more")?.remove();
       copy.removeAttribute("data-level");
+      copy.classList.remove("fresh", "leaving");
+      // Ready before it covers the row, or the picture would blink.
+      const picture = copy.querySelector("img");
+      if (picture) {
+        picture.loading = "eager";
+        await Promise.race([picture.decode().catch(() => {}), wait(300, stop)]);
+      }
       card.replaceChildren(copy);
       Object.assign(card.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px` });
       const percent = copy.querySelector<HTMLElement>(".gd-row-best")!;
@@ -133,7 +166,15 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
       };
       show(win.fromPercent);
       source.style.visibility = "hidden";
-      try {
+      tidy.push(() => {
+        source.style.visibility = "";
+        card.replaceChildren();
+        card.style.transform = "";
+      });
+      // The first paint of the stage can be slow: nothing moves until it is past.
+      await frame(stop);
+      await frame(stop);
+
         const scale = Math.min(1.35, (window.innerWidth * 0.82) / from.width);
         const middle = { x: window.innerWidth / 2 - (from.left + from.width / 2), y: window.innerHeight / 2 - (from.top + from.height / 2) };
         const raised = `translate(${middle.x}px, ${middle.y}px) scale(${scale})`;
@@ -151,13 +192,15 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
           void move(card, { opacity: [0, 1] }, 200);
           void move(part("title"), { opacity: [0, 1] }, 200);
           await wait(1600, stop);
-          await move(box, { opacity: [1, 0] }, 250);
-          setStage({ levelId: win.levelId }, without(waiting, win.levelId));
+          void move(card, { opacity: 0 }, 250);
+          void move(part("title"), { opacity: 0 }, 250);
+          await move(part("shade"), { opacity: 0 }, 250);
+          await shift(() => setStage({ levelId: win.levelId }, without(waiting, win.levelId)), released());
           return true;
         }
 
         playWinPart("rise");
-        void move(part("shine"), { opacity: [win.again ? 0.4 : 0, 1], scale: [win.again ? 0.8 : 0.5, 1] }, 1400);
+        void move(part("shine"), { opacity: [0, 1], scale: [0.5, 1] }, 1400);
         // A small dip first, a little past the top, then at rest.
         const rise = move(
           card,
@@ -197,7 +240,7 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
         show(100);
         playWinPart("win");
         void move(card, [{ transform: raised }, { transform: `${raised} scale(1.06)`, offset: 0.3 }, { transform: `${raised} scale(0.99)`, offset: 0.68 }, { transform: raised }], 700, "ease-in-out");
-        void move(percent, [{ scale: 1 }, { scale: 1.28, offset: 0.35 }, { scale: 1 }], 650, "ease-in-out");
+        void move(percent, [{ scale: 1, opacity: 0.35 }, { scale: 1.28, opacity: 1, offset: 0.35 }, { scale: 1, opacity: 1 }], 650, "ease-in-out");
         void move(part("title"), { opacity: [0, 1], translate: ["0 18px", "0 0"] }, 600);
         void move(part("ring"), { opacity: [0.7, 0], scale: [0.4, 2.4] }, 1200);
         sparkle(box, window.innerWidth / 2, window.innerHeight / 2, 190, 1200, move);
@@ -206,11 +249,17 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
         // Back down to its place. A new one shrinks away there and the list
         // closes up; one beaten again stays.
         for (const name of ["shine", "bar", "title"]) void move(part(name), { opacity: 0 }, 450, "ease-in-out");
-        void move(part("shade"), { opacity: 0 }, 900, "ease-in-out");
+        const clear = move(part("shade"), { opacity: 0 }, 900, "ease-in-out");
+        // It settles flat again as it lands.
+        void move(copy, { boxShadow: "0 0 0 rgb(0 0 0 / 0)" }, 750, "ease-in");
         playWinPart("fall");
         const home = move(card, [{ transform: raised }, { transform: "translate(0, 0) scale(1)" }], 750, SWING);
         if (win.again) {
           await home;
+          await clear;
+          // Swapped back while the two look the same, before the stage fades.
+          source.style.visibility = "";
+          card.replaceChildren();
           return true;
         }
         await wait(520 * pace, stop);
@@ -219,11 +268,12 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
         // The negative margin takes the list's own gap with it.
         await move(source, { height: [`${from.height}px`, "0px"], marginBottom: ["0px", "-4px"], overflow: ["clip", "clip"] }, 520, SWING);
         await home;
-        setStage({ levelId: win.levelId }, without(waiting, win.levelId));
+        await shift(() => setStage({ levelId: win.levelId }, without(waiting, win.levelId)), released());
 
         const tab = [...document.querySelectorAll<HTMLElement>(".gd-tabs button")].find((b) => b.textContent === TAB_NAMES.beaten);
         if (tab) {
-          tab.scrollIntoView({ block: "nearest" });
+          tab.scrollIntoView({ block: "nearest", behavior: "smooth" });
+          await wait(300, stop);
           const at = tab.getBoundingClientRect();
           playWinPart("sparkle");
           void tab.animate([{ color: "var(--muted)" }, { color: "var(--good)", offset: 0.25 }, { color: "var(--good)", offset: 0.6 }, { color: "var(--muted)" }], { duration: 1400, easing: "ease-in-out" });
@@ -231,11 +281,6 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
           await wait(1000 * pace, stop);
         }
         return true;
-      } finally {
-        source.style.visibility = "";
-        card.replaceChildren();
-        card.style.transform = "";
-      }
       }
     }
 
@@ -279,6 +324,8 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
       running = true;
       const stop = (current = new AbortController());
       const limit = setTimeout(() => stop.abort(), LIMIT_MS * wins.length);
+      const tidy: (() => void)[] = [];
+      const putAway = () => tidy.splice(0).forEach((t) => t());
       const app = document.querySelector<HTMLElement>(".shell");
       const waiting = unbeaten(wins);
       blockInput(() => stop.abort());
@@ -288,7 +335,9 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
       addFreshWins(wins.map((w) => w.levelId));
       try {
         for (const [i, win] of wins.entries()) {
-          const shown = await celebrate(win, waiting, i === 0 ? 1 : 0.6, stop.signal);
+          const shown = await celebrate(win, waiting, i === 0 ? 1 : 0.6, stop.signal, tidy);
+          // The last one stays put until the whole stage has faded.
+          if (i < wins.length - 1) putAway();
           waiting.delete(win.levelId);
           // One that couldn't be shown waits for next time.
           if (real && shown) await gdWinSeen(win.levelId);
@@ -300,14 +349,27 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
         if (real) await Promise.all([...waiting.keys()].map((id) => gdWinSeen(id).catch(() => {})));
       } finally {
         clearTimeout(limit);
+        const box = stageBox.current;
+        // Everything leaves together, however it ended.
+        const fade = box?.animate({ opacity: [1, 0] }, { duration: 240, easing: "ease-in-out", fill: "forwards" });
+        await new Promise((r) => setTimeout(r, 250));
+        if (box) {
+          box.hidden = true;
+          // A skip can leave the rays stopped.
+          box.querySelector<HTMLElement>(".win-shine")!.style.animationPlayState = "";
+        }
+        fade?.cancel();
+        // A skip releases every level at once.
+        // After a skip the rows jump too; otherwise nothing is left to change.
+        // What was being moved goes back while the list is faded out.
+        const release = () => {
+          putAway();
+          setStage(null, new Map());
+        };
+        if (stop.signal.aborted) await shift(release, `${LIST}, ${AROUND}`);
+        else release();
         blockInput(null);
         if (app) app.inert = false;
-        if (stageBox.current) {
-          stageBox.current.hidden = true;
-          // A skip can leave the rays stopped.
-          stageBox.current.querySelector<HTMLElement>(".win-shine")!.style.animationPlayState = "";
-        }
-        setStage(null, new Map());
         running = false;
       }
       // A replay, or a level beaten while this played.
