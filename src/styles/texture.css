@@ -1,0 +1,27 @@
+/* Texture on progress bars, and on cards when asked (texture.ts). Each look only
+   sets the variables; the rules at the bottom put them on. Only pictures are
+   laid over, so every bar keeps its own color. */
+:root[data-texture="grain"] {
+  --speckle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.65' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -7 0 0 0 3.5'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+  --fleck: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.65' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 7 0 0 0 -3.5'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='.6'/%3E%3C/svg%3E");
+  --tex-fill: var(--speckle), var(--fleck), linear-gradient(rgb(255 255 255 / 0.35), transparent 45%, rgb(0 0 0 / 0.25));
+  --tex-track: var(--speckle), linear-gradient(rgb(0 0 0 / 0.35), transparent 60%);
+  --tex-card: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 2 0 0 0 -1'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.2'/%3E%3C/svg%3E"), linear-gradient(rgb(255 255 255 / 0.05), transparent 70%);
+}
+:root[data-texture="brushed"] {
+  --tex-fill: repeating-linear-gradient(115deg, rgb(255 255 255 / 0.34) 0 3px, transparent 3px 5px, rgb(0 0 0 / 0.16) 5px 7px, transparent 7px 9px), linear-gradient(rgb(255 255 255 / 0.22), transparent 60%);
+  --tex-track: repeating-linear-gradient(115deg, rgb(var(--ink, 255 255 255) / 0.1) 0 1px, transparent 1px 4px);
+  --tex-card: repeating-linear-gradient(115deg, rgb(var(--ink, 255 255 255) / 0.028) 0 1px, transparent 1px 3px), repeating-linear-gradient(115deg, transparent 0 5px, rgb(0 0 0 / 0.07) 5px 6px, transparent 6px 11px), linear-gradient(115deg, transparent 20%, rgb(255 255 255 / 0.05) 48%, transparent 76%);
+}
+:root[data-texture="bevel"] {
+  --tex-fill: linear-gradient(rgb(255 255 255 / 0.5) 0 38%, transparent 38% 68%, rgb(0 0 0 / 0.3) 68%);
+  --tex-track: linear-gradient(rgb(0 0 0 / 0.5), transparent 55%, rgb(255 255 255 / 0.1));
+  --tex-card: linear-gradient(rgb(255 255 255 / 0.1) 0 2px, transparent 2px calc(100% - 3px), rgb(0 0 0 / 0.35) calc(100% - 3px)), linear-gradient(rgb(255 255 255 / 0.06), transparent 45%, rgb(0 0 0 / 0.14));
+}
+
+/* Filled parts. */
+:root:not([data-texture="off"]) :is(.gd-lane-track i, .gd-cover-fill, .gd-cover-track button, .gd-cover-track [data-unclipped], .gd-recap-bar i, .cu-progress i, .ve-progress span, .bar-fill, .win-bar > div, .ex-bar span) { background-image: var(--tex-fill) !important; }
+/* The empty rest of each bar. */
+:root:not([data-texture="off"]) :is(.gd-lane-track, .gd-cover-track, .gd-recap-bar, .cu-progress, .ve-progress, .bar-track, .win-bar, .ex-bar) { background-image: var(--tex-track) !important; }
+/* Cards, only when switched on. */
+:root:not([data-texture="off"])[data-texture-cards="on"] :is(.gd-side section.gd-card-box, .player-bar) { background-image: var(--tex-card); }

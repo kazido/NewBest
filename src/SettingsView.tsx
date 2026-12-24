@@ -1,3 +1,4 @@
+import { TEXTURE_OPTIONS, useTexture } from "./texture";
 import { useEffect, useState } from "react";
 import { DEFAULT_UI_SCALE, UI_SCALES } from "./useUiScale";
 import { Select, type SelectOption } from "./Select";
@@ -87,6 +88,7 @@ export const SETTINGS_PAGES: { key: SettingsPage; label: string }[] = [
 export function SettingsView(props: Props) {
   const fontOptions = useFontChoices().map((f) => ({ value: f.key, label: f.label }));
   const { settings, tools, toolError, lastScan, scanning } = props;
+  const [texture, setTexture] = useTexture();
   return (
     <div className="settings">
       <h1>Settings</h1>
@@ -183,6 +185,16 @@ export function SettingsView(props: Props) {
         <Line label="Font" hint="Let each theme pick its own look, or choose one. Those marked headings leave small text as it is.">
           <Select value={props.font} options={fontOptions} onChange={props.onFontChange} />
         </Line>
+
+        <Line label="Texture" hint="A surface on progress bars. Off keeps the flat colors.">
+          <Select value={texture.texture} options={TEXTURE_OPTIONS} onChange={(v) => setTexture({ texture: v })} />
+        </Line>
+
+        {texture.texture !== "off" && (
+          <Line label="Texture on cards" hint="Also give the player bar and the side cards a softer version.">
+            <Toggle checked={texture.onCards} onChange={(onCards) => setTexture({ onCards })} />
+          </Line>
+        )}
 
         <Line label="Animations" hint="Fades, slides and hover shines. Turn off to keep everything still.">
           <Toggle checked={props.motion} onChange={props.onMotionChange} />

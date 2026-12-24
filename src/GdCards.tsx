@@ -38,7 +38,7 @@ export function closestCard(levels: GdLevelSummary[], faces: Faces | null, onOpe
           <span className="gd-best-label">{bestPercent}%</span>
         </span>
         <span className="gd-lane-track">
-          <i style={{ width: `${bestPercent}%`, background: LANES[i] }} />
+          <i style={{ width: `${bestPercent}%`, backgroundColor: LANES[i] }} />
         </span>
       </button>
     )),
