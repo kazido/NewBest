@@ -172,7 +172,7 @@ function ModInstall({ seen }: { seen: boolean | null }) {
   if (state === null || state === "notBundled") return null;
   return (
     <>
-      {state === "noGame" && <p>Geometry Dash wasn't found. Install it through Steam, or open it once while {APP_NAME} is running.</p>}
+      {state === "noGame" && <p>Geometry Dash wasn't found in your Steam libraries.</p>}
       {state === "noGeode" && (
         <p>
           First install <strong>Geode</strong> from <strong>geode-sdk.org</strong>. It is what loads mods into Geometry Dash.

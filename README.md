@@ -26,7 +26,8 @@ You need Windows 10 or 11.
 2. The installer isn't signed, so Windows may say "Windows protected your PC". Click **More info**, then
    **Run anyway**.
 
-There are no automatic updates. To update, run the newer installer over the old one.
+There are no automatic updates. To update, run the newer installer over the old one. If the mod changed, the
+Guide offers **Update the mod**.
 
 ## Setup
 
@@ -67,7 +68,8 @@ you do from a start position counts as progress.
 - **The clip is black:** use a Game Capture or Display Capture source in OBS, then restart the game.
 - **No popup over the game:** popups can't draw over exclusive fullscreen. You still hear the sound, or use
   borderless fullscreen.
-- **The mod button says Geometry Dash wasn't found:** open the game once while New Best is running.
+- **The Guide says Geometry Dash wasn't found:** it looks in your Steam libraries. For another copy, put
+  `bry400.newbest.geode` from the release into the game's `geode\mods` folder yourself.
 - **Runs don't show up:** check that the mod is enabled in Geode, and restart the game after installing it.
 
 ## Uninstall

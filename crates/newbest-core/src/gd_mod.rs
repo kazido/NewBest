@@ -63,7 +63,8 @@ pub fn state(game: Option<&Path>, bundled: &Path) -> ModState {
         return ModState::NoGame;
     };
     let mods = game.join("geode").join("mods");
-    if !mods.is_dir() {
+    // Geode makes the mods folder the first time the game starts with it.
+    if !game.join("Geode.dll").is_file() && !mods.is_dir() {
         return ModState::NoGeode;
     }
     match std::fs::read(mods.join(MOD_FILE)) {
@@ -87,7 +88,8 @@ pub fn install(game: Option<&Path>, bundled: &Path, game_open: bool) -> Result<M
     let mods = game.join("geode").join("mods");
     // Written aside first, so a failure never leaves half a mod for the game to read.
     let part = mods.join(format!("{MOD_FILE}.part"));
-    std::fs::copy(bundled, &part)
+    std::fs::create_dir_all(&mods)
+        .and_then(|_| std::fs::copy(bundled, &part))
         .and_then(|_| std::fs::rename(&part, mods.join(MOD_FILE)))
         .map_err(|e| {
             let _ = std::fs::remove_file(&part);
@@ -139,6 +141,10 @@ mod tests {
         assert_eq!(state(Some(&game), &bundled), ModState::Installed);
         std::fs::write(&bundled, b"newer mod").unwrap();
         assert_eq!(state(Some(&game), &bundled), ModState::Different);
+        assert_eq!(install(Some(&game), &bundled, false), Ok(ModState::Installed));
+        // Geode just installed, the game not opened yet: no mods folder.
+        std::fs::remove_dir_all(game.join("geode")).unwrap();
+        std::fs::write(game.join("Geode.dll"), b"").unwrap();
         assert_eq!(install(Some(&game), &bundled, false), Ok(ModState::Installed));
         let _ = std::fs::remove_dir_all(&root);
     }
