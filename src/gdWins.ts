@@ -4,8 +4,7 @@
 import { useSyncExternalStore } from "react";
 import type { GdOverview, GdWin } from "./api";
 
-/** `moved` once the level has gone to Completed. */
-export type WinStage = { levelId: number; moved: boolean };
+export type WinStage = { levelId: number };
 
 /** Levels still shown as they were, with the best they had. */
 type Held = ReadonlyMap<number, number>;
@@ -41,6 +40,29 @@ export function holdWins(overview: GdOverview, waiting: Held): GdOverview {
     }),
   };
 }
+
+// ----- Levels not yet looked at in Completed, newest last -----
+
+const FRESH = "gdFreshWins";
+
+export function freshWins(): number[] {
+  try {
+    return JSON.parse(localStorage.getItem(FRESH) ?? "[]");
+  } catch {
+    return [];
+  }
+}
+
+function saveFresh(ids: number[]) {
+  try {
+    localStorage.setItem(FRESH, JSON.stringify(ids));
+  } catch {
+    // Only the glow is lost.
+  }
+}
+
+export const addFreshWins = (ids: number[]) => saveFresh([...freshWins().filter((id) => !ids.includes(id)), ...ids]);
+export const dropFreshWins = (ids: number[]) => saveFresh(freshWins().filter((id) => !ids.includes(id)));
 
 // ----- Replaying one, which touches no saved data -----
 

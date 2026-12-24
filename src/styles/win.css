@@ -12,7 +12,7 @@
 }
 @keyframes win-turn { to { rotate: 360deg; } }
 .win-ring { left: 50%; top: 50%; width: 360px; height: 360px; margin: -180px 0 0 -180px; border-radius: 50%; border: 2px solid var(--good); opacity: 0; }
-.win-spark { left: calc(50% - 3px); top: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--accent-bright); opacity: 0; }
+.win-spark { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-bright); opacity: 0; }
 .win-spark:nth-of-type(even) { background: var(--good); }
 .win-title { left: 0; right: 0; text-align: center; font-family: var(--font-heading); font-size: 30px; font-weight: 600; color: var(--text); opacity: 0; }
 .win-card { border-radius: var(--radius-lg); }
@@ -21,3 +21,13 @@
 .win-bar { left: 50%; translate: -50% 0; height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; opacity: 0; }
 .win-bar > div { height: 100%; background: var(--good); }
 .win-skip { left: 0; right: 0; bottom: 18px; margin: 0; text-align: center; font-size: 12px; color: var(--muted); }
+
+/* A newly completed level, the first time Completed is opened. */
+.gd-row-box.fresh { border-radius: var(--radius); animation: win-fresh 4.2s ease-in-out both; }
+@keyframes win-fresh {
+  0%, 100% { box-shadow: 0 0 0 2px transparent, 0 0 0 transparent; }
+  14%, 70% { box-shadow: 0 0 0 2px var(--good), 0 0 22px color-mix(in srgb, var(--good) 70%, transparent); }
+  42% { box-shadow: 0 0 0 2px var(--good), 0 0 10px color-mix(in srgb, var(--good) 40%, transparent); }
+}
+:root[data-motion="off"] .gd-row-box.fresh { animation: none; box-shadow: 0 0 0 2px var(--good); }
+@media (prefers-reduced-motion: reduce) { .gd-row-box.fresh { animation: none; box-shadow: 0 0 0 2px var(--good); } }
