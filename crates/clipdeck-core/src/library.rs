@@ -760,7 +760,17 @@ impl Library {
     /// Every level with clips or progress entered by hand, newest played first, plus the GD clips that are
     /// not linked to a level yet.
     pub fn gd_overview(&self) -> Result<GdOverview> {
+        self.overview(true)
+    }
+
+    /// The same as the clips and entries alone have it, without recorded runs.
+    pub(crate) fn gd_overview_clips(&self) -> Result<GdOverview> {
+        self.overview(false)
+    }
+
+    fn overview(&self, with_runs: bool) -> Result<GdOverview> {
         let conn = self.conn();
+        let bests = if with_runs { crate::gd_plays::own_bests(&conn)? } else { Default::default() };
         let live = "c.status != 'missing' AND c.pending_delete = 0";
         let dated = dated_sql!();
         let mut stmt = conn.prepare(&format!(
@@ -792,7 +802,7 @@ impl Library {
              ORDER BY COALESCE(MAX(c.created_at_ms), l.own_ms, 0) DESC, l.level_name COLLATE NOCASE",
             aredl_rank_of!("l.level_id")
         ))?;
-        let rows = stmt
+        let mut rows = stmt
             .query_map([], |row| {
                 let todo: Option<i64> = row.get(22)?;
                 let best_percent: Option<i64> = row.get(7)?;
@@ -832,6 +842,21 @@ impl Library {
                 Ok((todo, summary))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
+        // A run from 0 counts for the level whether or not it was clipped.
+        for (_, summary) in &mut rows {
+            let level = &summary.level;
+            let key = match level.level_id {
+                id if id > 0 => (id, String::new()),
+                _ if !level.creator.is_empty() => (0, level.name.to_ascii_lowercase()),
+                _ => continue,
+            };
+            let Some(best) = bests.get(&key) else { continue };
+            summary.working = summary.working_chosen.unwrap_or(true);
+            summary.best_percent = summary.best_percent.max(Some(best.percent));
+            if let Some(ms) = best.beaten_ms.filter(|_| !summary.beaten_by_hand && summary.beaten_date.is_none()) {
+                summary.beaten_date = crate::gd_plays::local_day(&conn, ms)?;
+            }
+        }
         let mut todo: Vec<_> = rows.iter().filter(|(at, l)| at.is_some() && !l.beaten()).collect();
         todo.sort_by_key(|(at, _)| *at);
         let todo = todo.into_iter().map(|(_, l)| l.clone()).collect();
@@ -981,19 +1006,37 @@ impl Library {
 
     /// Mark or unmark runs as made with noclip.
     pub fn set_gd_noclip(&self, clip_ids: &[i64], on: bool) -> Result<()> {
-        self.mark_gd_runs("UPDATE gd_runs SET noclip = ?2 WHERE clip_id = ?1", clip_ids, on)
+        self.mark_gd_runs(
+            &[
+                "UPDATE gd_runs SET noclip = ?2 WHERE clip_id = ?1",
+                "UPDATE gd_plays SET noclip = ?2 WHERE start_ms IN (SELECT play_ms FROM gd_runs WHERE clip_id = ?1)",
+            ],
+            clip_ids,
+            on,
+        )
     }
 
     /// The same for practice. The player's choice wins over what the mod said.
     pub fn set_gd_practice(&self, clip_ids: &[i64], on: bool) -> Result<()> {
-        self.mark_gd_runs("UPDATE gd_runs SET hand_practice = ?2 WHERE clip_id = ?1", clip_ids, on)
+        self.mark_gd_runs(
+            &[
+                "UPDATE gd_runs SET hand_practice = ?2 WHERE clip_id = ?1",
+                "UPDATE gd_plays SET practice = ?2 WHERE start_ms IN (SELECT play_ms FROM gd_runs WHERE clip_id = ?1)",
+            ],
+            clip_ids,
+            on,
+        )
     }
 
-    fn mark_gd_runs(&self, update: &str, clip_ids: &[i64], on: bool) -> Result<()> {
+    /// A mark is made on the clip and on its recorded run, so it holds after the
+    /// clip is deleted.
+    fn mark_gd_runs(&self, updates: &[&str], clip_ids: &[i64], on: bool) -> Result<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         for &clip in clip_ids {
-            tx.execute(update, params![clip, on])?;
+            for update in updates {
+                tx.execute(update, params![clip, on])?;
+            }
         }
         tx.commit()?;
         Ok(())
@@ -1264,11 +1307,12 @@ impl Library {
     }
 
     /// Give a copy of a clip what its run doesn't carry: the hidden hand-added
-    /// tags and the game's previous best. Call once the copy has its run.
+    /// tags, the game's previous best and which recorded run it shows. Call once the copy has its run.
     pub(crate) fn copy_hidden(&self, from: i64, to: i64) -> Result<()> {
         let conn = self.conn();
         conn.execute(
-            "UPDATE gd_runs SET best_before = (SELECT best_before FROM gd_runs WHERE clip_id = ?1) WHERE clip_id = ?2",
+            "UPDATE gd_runs SET (best_before, play_ms) = (SELECT best_before, play_ms FROM gd_runs WHERE clip_id = ?1)
+             WHERE clip_id = ?2",
             params![from, to],
         )?;
         conn.execute(

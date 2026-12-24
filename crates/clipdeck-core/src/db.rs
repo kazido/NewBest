@@ -220,6 +220,28 @@ const MIGRATIONS: &[&str] = &[
         kit      TEXT NOT NULL,
         at_ms    INTEGER NOT NULL
     );",
+    // 28: every run the mod records, clip or not, by the level that was played
+    // (see gd_plays.rs), and which of them a clip shows. A NULL noclip is from
+    // a mod too old to tell.
+    "CREATE TABLE gd_plays (
+        start_ms      INTEGER NOT NULL,
+        end_ms        INTEGER NOT NULL,
+        source_id     INTEGER NOT NULL,
+        name          TEXT NOT NULL COLLATE NOCASE DEFAULT '',
+        creator       TEXT NOT NULL COLLATE NOCASE DEFAULT '',
+        length        INTEGER NOT NULL,
+        start_percent INTEGER NOT NULL,
+        end_percent   INTEGER NOT NULL,
+        practice      INTEGER NOT NULL,
+        start_pos     INTEGER NOT NULL,
+        noclip        INTEGER,
+        result        TEXT NOT NULL,
+        best_before   INTEGER,
+        PRIMARY KEY (start_ms, source_id, name, creator)
+    );
+    CREATE INDEX gd_plays_source ON gd_plays(source_id, name);
+    ALTER TABLE gd_runs ADD COLUMN play_ms INTEGER;
+    CREATE INDEX gd_runs_play ON gd_runs(play_ms);",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

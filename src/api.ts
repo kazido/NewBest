@@ -319,6 +319,27 @@ export interface GdLevelStats {
   others: GdCopy[];
 }
 export const gdLevelStats = (levelId: number) => invoke<GdLevelStats>("gd_level_stats", { levelId });
+
+/** A run the mod recorded that no clip shows. */
+export interface GdPlay {
+  from: number;
+  to: number;
+  /** Not a run from 0: a start position, or a copy of the level. */
+  startPos: boolean;
+  atMs: number;
+}
+
+/** What a level's recorded runs add to its clips. */
+export interface GdPlays {
+  /** The furthest run from each start. */
+  best: GdPlay[];
+  /** New bests from 0, oldest first. */
+  newBests: GdPlay[];
+  /** Deaths from 0 late in the level, clip or not, furthest first. */
+  fails: { percent: number; count: number }[];
+}
+
+export const gdLevelPlays = (levelId: number) => invoke<GdPlays>("gd_level_plays", { levelId });
 export const gdSetCopy = (levelId: number, copy: GdCopy, linked: boolean) => retagging(invoke<void>("gd_set_copy", { levelId, copy, linked }));
 export const gdSetFavorite = (levelId: number, on: boolean) => invoke<void>("gd_set_favorite", { levelId, on });
 /** Each level's total attempts by level ID; levels with none known are left out. */

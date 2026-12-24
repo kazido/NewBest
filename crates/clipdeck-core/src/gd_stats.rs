@@ -48,6 +48,15 @@ impl Key {
     }
 }
 
+/// A level as it is played, whose recorded runs count for some level.
+pub(crate) struct Source {
+    /// 0 for a level that only exists on this PC, told apart by `name`.
+    pub id: i64,
+    pub name: String,
+    /// Not the level itself but a copy of it.
+    pub copy: bool,
+}
+
 /// A copy of a level, or one that might be.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -371,6 +380,41 @@ impl Library {
             }
         }
         Ok(totals)
+    }
+
+    /// For each of these levels, what counts as playing it: itself and the
+    /// copies its page shows as linked.
+    pub(crate) fn gd_sources(&self, level_ids: &[i64], save: &[SaveLevel]) -> Result<Vec<(i64, Vec<Source>)>> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let Copies { known: _, links, by_original } = Copies::load(&tx, save)?;
+        let mut all = Vec::new();
+        for &level_id in level_ids {
+            let Some(level) = level_row(&tx, level_id)? else { continue };
+            if unconfirmed(&level) {
+                continue;
+            }
+            let refused: HashSet<Key> = tx
+                .prepare_cached("SELECT source_id, name FROM gd_not_copies WHERE target_id = ?1")?
+                .query_map([level_id], |r| Ok(Key::of(r.get(0)?, &r.get::<_, String>(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            let own = Key::of(level.level_id, &level.name);
+            // A level that is itself pointed elsewhere keeps none of its own.
+            let moved = links.get(&own).is_some_and(|&target| target != level_id);
+            let sources = members(level_id, &own, &links, &by_original, &refused)
+                .into_keys()
+                .filter(|key| !(moved && *key == own))
+                .map(|key| {
+                    let copy = key != own;
+                    match key {
+                        Key::Online(id) => Source { id, name: String::new(), copy },
+                        Key::Local(name) => Source { id: 0, name, copy },
+                    }
+                })
+                .collect();
+            all.push((level_id, sources));
+        }
+        Ok(all)
     }
 
     /// A level's attempts and playtime with its copies, and likely copies not

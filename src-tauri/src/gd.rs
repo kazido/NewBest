@@ -71,6 +71,9 @@ fn tell_saved(text: impl Into<String>) {
 
 /// How often lists and kits changed in the game are picked up.
 const LOG_NEWS_EVERY_MS: i64 = 2_000;
+/// Runs are kept less often: each new one redraws pages, and the game is being
+/// played.
+const RUNS_EVERY_MS: i64 = 10_000;
 
 /// Set on exit. Held while writing, so the watch thread can't bring the status
 /// back after it was removed.
@@ -89,6 +92,7 @@ pub fn start(app: &AppHandle) {
         let status = gd::status_path();
         let mut status_written_ms = 0;
         let mut news_read_ms = 0;
+        let mut runs_read_ms = 0;
         loop {
             let new_message = SEND_NOW.swap(false, Ordering::Relaxed);
             if let Some(status) = status.as_deref().filter(|_| new_message || now_ms() - status_written_ms >= STATUS_EVERY_MS) {
@@ -118,6 +122,18 @@ pub fn start(app: &AppHandle) {
                     }
                     Ok(false) => {}
                     Err(e) => eprintln!("could not read the game's log: {e}"),
+                }
+                // Only after the above, so a level's celebration is noted before
+                // its completing run can list it as beaten.
+                if now_ms() - runs_read_ms >= RUNS_EVERY_MS {
+                    runs_read_ms = now_ms();
+                    match library.read_gd_plays(&path) {
+                        Ok(true) => {
+                            let _ = app.emit("gd-changed", ());
+                        }
+                        Ok(false) => {}
+                        Err(e) => eprintln!("could not keep the game's runs: {e}"),
+                    }
                 }
             }
             std::thread::sleep(Duration::from_millis(250));
@@ -230,6 +246,7 @@ pub fn on_clip_added(app: &AppHandle, id: i64) {
             let library = app.state::<AppState>().library.clone();
             if library.set_gd_run(id, &capture.to_run(), capture.end_ms).is_ok() {
                 let _ = library.set_gd_best_before(id, capture.best_before);
+                let _ = library.set_gd_play(id, capture.start_ms);
                 if let Ok(Some(clip)) = library.get(id) {
                     let _ = app.emit("live-event", LiveEvent::Added { id, path: clip.path, game: clip.game });
                 }
@@ -275,6 +292,9 @@ fn trim_to_attempt(app: &AppHandle, id: i64, c: &Capture, saved_at_ms: i64) -> R
     }
     if let Err(e) = library.set_gd_best_before(new_id, c.best_before) {
         eprintln!("could not save the previous best for clip {new_id}: {e}");
+    }
+    if let Err(e) = library.set_gd_play(new_id, c.start_ms) {
+        eprintln!("could not note the run of clip {new_id}: {e}");
     }
     if clip.game.is_none() {
         let _ = library.set_game(new_id, Some(GAME_NAME));

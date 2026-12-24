@@ -1,12 +1,13 @@
 // Which parts of a level the clips show. Noclip runs do not count.
 
-import type { Clip } from "./api";
+import type { Clip, GdPlay } from "./api";
 import { runRanges } from "./gdRunGroups";
 
 export interface Part {
   from: number;
   to: number;
-  /** The clips that show some of it. The first is the one chosen for it: a click plays it. */
+  /** The clips that show some of it. The first is the one chosen for it: a click
+   *  plays it. None where the run chosen for it has no clip. */
   clips: Clip[];
 }
 
@@ -48,16 +49,25 @@ export function cover<T extends Range>(
   return steps;
 }
 
-/** The covered stretches of a level, one for each run the video would use.
- *  Practice runs are left out, as they are from the video. The game's popup
- *  makes the same choice (`bar` in gd_ingame.rs): change both together. */
-export function coveredParts(clips: Clip[]): Part[] {
-  const runs = runRanges(clips).filter((r) => !r.clip.run?.practice);
-  const furthest = (a: (typeof runs)[number], b: (typeof runs)[number]) => b.to - a.to || b.clip.createdAtMs - a.clip.createdAtMs;
+/** The covered stretches of a level, one for each run the video would use, plus
+ *  what only recorded runs without a clip reach. Of runs that get equally far,
+ *  one with a clip is taken. Practice runs are left out, as they are from the
+ *  video. The game's popup makes the same choice (`bar` in gd_ingame.rs):
+ *  change both together. */
+export function coveredParts(clips: Clip[], plays: GdPlay[] = []): Part[] {
+  type Run = Range & { clip?: Clip; atMs: number };
+  const runs: Run[] = [
+    ...runRanges(clips)
+      .filter((r) => !r.clip.run?.practice)
+      .map((r) => ({ ...r, atMs: r.clip.createdAtMs })),
+    ...plays,
+  ];
+  const furthest = (a: Run, b: Run) => b.to - a.to || Number(!!b.clip) - Number(!!a.clip) || b.atMs - a.atMs;
   return cover(runs, furthest).flatMap(({ from, to, run }) => {
     if (!run) return [];
+    if (!run.clip) return [{ from, to, clips: [] }];
     const others = runs.filter((r) => r !== run && r.from < to && r.to > from).sort(furthest);
-    return [{ from, to, clips: [run, ...others].map((r) => r.clip) }];
+    return [{ from, to, clips: [run, ...others].flatMap((r) => r.clip ?? []) }];
   });
 }
 
