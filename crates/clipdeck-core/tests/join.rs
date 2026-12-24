@@ -8,7 +8,7 @@ use clipdeck_core::join_runs::Item;
 use clipdeck_core::media::join::Text;
 
 fn text(value: &str) -> Text {
-    Text { value: value.into(), x: 0.14, y: 0.92, size: 0.04 }
+    Text { value: value.into(), x: 0.14, y: 0.92, size: 0.04, from: 0.1, to: Some(0.3) }
 }
 use clipdeck_core::library::Library;
 use clipdeck_core::media::join::{join, Part};
@@ -42,7 +42,7 @@ fn folder(name: &str) -> PathBuf {
 }
 
 fn whole(paths: &[&PathBuf]) -> Vec<Part> {
-    paths.iter().map(|p| Part::Clip { path: (*p).clone(), range: None, texts: Vec::new(), fade_in: false, fade_out: 0.0 }).collect()
+    paths.iter().map(|p| Part::Clip { path: (*p).clone(), range: None, texts: Vec::new(), fade_in: 0.0, fade_out: 0.0, volume: 1.0 }).collect()
 }
 
 /// Video frames, and the seconds of each audio track.
@@ -99,8 +99,8 @@ fn matching_clips_are_copied_and_different_ones_are_brought_together() {
 
     // Stretches of clips with labels, and a card for a gap, as a splice uses.
     let cut = dir.join("cut.mp4");
-    let stretch = |range, label: &str| Part::Clip { path: a.clone(), range: Some(range), texts: vec![text(label)], fade_in: true, fade_out: 0.5 };
-    let parts = [stretch((0.513, 1.004), "Run 1: 0-18%"), Part::Card(vec![text("18 to 25% missing: it's gone"), Text { value: "%{x}: 'a',b".into(), x: 1.0, y: 0.0, size: 0.1 }]), stretch((1.0, 9.0), "Run 2: 25-59%")];
+    let stretch = |range, label: &str| Part::Clip { path: a.clone(), range: Some(range), texts: vec![text(label)], fade_in: 0.35, fade_out: 0.5, volume: 0.5 };
+    let parts = [stretch((0.513, 1.004), "Run 1: 0-18%"), Part::Card(vec![text("18 to 25% missing: it's gone"), Text { value: "%{x}: 'a',b".into(), x: 1.0, y: 0.0, size: 0.1, from: 0.0, to: None }]), stretch((1.0, 9.0), "Run 2: 25-59%")];
     join(&tools, &parts, &work, &cut, &go, &|_| {}).unwrap();
     assert_clean(&tools, &cut);
     // Every frame follows the one before by the same step, across the joins too.

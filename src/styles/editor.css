@@ -17,12 +17,26 @@
 .ve-time { min-width: 90px; font-variant-numeric: tabular-nums; }
 .ve-grow { flex: 1; }
 .ve-strip { flex: none; margin: 0 14px 12px; overflow-x: auto; overflow-y: hidden; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); touch-action: none; }
-.ve-track { position: relative; height: 104px; }
+.ve-track { position: relative; }
+.ve-clips { position: relative; height: 80px; }
+.ve-texts { position: relative; border-top: 1px solid var(--border); }
+.ve-empty { position: absolute; left: 10px; top: 7px; font-size: 11px; color: var(--muted); }
+.ve-block { position: absolute; height: 20px; box-sizing: border-box; overflow: hidden; padding: 0 10px; font-size: 11px; line-height: 18px; white-space: nowrap; background: rgb(var(--accent-rgb) / 0.16); border: 1px solid var(--border); border-radius: var(--radius); cursor: grab; }
+.ve-block.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.ve-grip { position: absolute; top: 0; bottom: 0; width: 7px; cursor: ew-resize; background: rgb(var(--accent-rgb) / 0.35); }
+.ve-grip.l { left: 0; }
+.ve-grip.r { right: 0; }
+.ve-ramp { position: absolute; top: 0; bottom: 0; background: rgb(0 0 0 / 0.55); pointer-events: none; }
+.ve-ramp.left { left: 0; clip-path: polygon(0 0, 100% 0, 0 100%); }
+.ve-ramp.right { right: 0; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.ve-knob { position: absolute; top: 1px; z-index: 2; width: 11px; height: 11px; box-sizing: border-box; border-radius: 50%; background: var(--text); border: 2px solid var(--panel); cursor: ew-resize; }
+.ve-percent { min-width: 34px; }
+.vedit input[type="range"] { width: 120px; padding: 0; accent-color: var(--accent); }
 .ve-ruler { position: relative; height: 24px; border-bottom: 1px solid var(--border); cursor: ew-resize; }
 .ve-ruler span { position: absolute; top: 4px; padding-left: 4px; border-left: 1px solid var(--border); font-size: 11px; color: var(--muted); white-space: nowrap; }
-.ve-clip { position: absolute; top: 32px; height: 64px; box-sizing: border-box; overflow: hidden; background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); cursor: grab; text-shadow: 0 1px 3px #000; }
+.ve-clip { position: absolute; top: 8px; height: 64px; box-sizing: border-box; overflow: hidden; background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); cursor: grab; text-shadow: 0 1px 3px #000; }
 .ve-clip img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.35; pointer-events: none; }
-.ve-clip b, .ve-clip small { position: relative; display: block; padding: 2px 12px; white-space: nowrap; overflow: hidden; }
+.ve-clip b, .ve-clip small { position: relative; z-index: 1; display: block; padding: 2px 12px; white-space: nowrap; overflow: hidden; }
 .ve-clip b { padding-top: 12px; font-size: 12px; }
 .ve-clip small { font-size: 11px; }
 .ve-clip.narrow b { padding: 12px 2px 0; text-align: center; }
@@ -39,6 +53,6 @@
 .trimming .ve-h.end { background: #e0b34177; }
 .narrow .ve-h { width: 5px; }
 .narrow .ve-h::after { left: 1px; }
-.ve-head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); z-index: 6; pointer-events: none; }
+.ve-head { position: absolute; top: 0; bottom: 0; z-index: 6; width: 2px; margin-left: -1px; background: var(--text); z-index: 6; pointer-events: none; }
 .ve-progress { height: 6px; margin-top: 12px; background: var(--panel-2); border-radius: var(--radius); overflow: hidden; }
 .ve-progress span { display: block; height: 100%; background: var(--accent); transform-origin: left; transition: transform 0.3s linear; }

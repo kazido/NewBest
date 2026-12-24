@@ -33,12 +33,13 @@ pub enum Part {
         /// Only these seconds of the clip, or all of it. Cut this way, the
         /// video is re-encoded, so the cut lands exactly.
         range: Option<(f64, f64)>,
-        /// Text on the picture the whole time.
         texts: Vec<Text>,
-        /// Comes out of black, picture and sound.
-        fade_in: bool,
+        /// Seconds at the start over which picture and sound come out of black.
+        fade_in: f64,
         /// Seconds at the end over which picture and sound fade out; 0 for none.
         fade_out: f64,
+        /// How loud its sound is, 1 as recorded, 0 silent.
+        volume: f64,
     },
     /// A short black card with this text and no sound.
     Card(Vec<Text>),
@@ -52,6 +53,12 @@ pub struct Text {
     pub x: f64,
     pub y: f64,
     pub size: f64,
+    /// When it shows, in seconds from the start of its stretch; to the end
+    /// where `to` is missing.
+    #[serde(default)]
+    pub from: f64,
+    #[serde(default)]
+    pub to: Option<f64>,
 }
 
 /// The filters that draw `texts`. Each goes through a file next to the pieces,
@@ -65,15 +72,16 @@ fn drawn(texts: &[Text], piece: usize, height: u32, work: &Path) -> Result<Strin
         let (x, y) = (text.x.clamp(0.0, 1.0), text.y.clamp(0.0, 1.0));
         chain.push_str(&format!(
             ",drawtext=fontfile='{FONT}':textfile={file}:expansion=none:fontsize={size}:fontcolor=white:\
-             box=1:boxcolor=black@0.55:boxborderw={}:x=w*{x:.4}-tw/2:y=h*{y:.4}-th/2",
-            (size * 0.3).round()
+             box=1:boxcolor=black@0.55:boxborderw={}:x=w*{x:.4}-tw/2:y=h*{y:.4}-th/2:enable='gte(t,{:.3})*lt(t,{:.3})'",
+            (size * 0.3).round(),
+            text.from.max(0.0),
+            text.to.unwrap_or(1e9),
         ));
     }
     Ok(chain)
 }
 
 const CARD_SECONDS: f64 = 1.5;
-const FADE_IN_SECONDS: f64 = 0.35;
 /// Windows' own bold interface font, written the way a filter graph needs it.
 const FONT: &str = r"C\:/Windows/Fonts/segoeuib.ttf";
 
@@ -234,13 +242,15 @@ fn piece_command(
     tracks: usize,
     seconds: f64,
     drawn: &str,
-    fades: (bool, f64),
+    fades: (f64, f64),
+    volume: f64,
 ) -> Command {
     // `fade` is "fade" for the picture and "afade" for sound.
     let faded = |fade: &str| {
         let mut chain = String::new();
-        if fades.0 {
-            chain.push_str(&format!(",{fade}=t=in:st=0:d={:.3}", FADE_IN_SECONDS.min(seconds / 2.0)));
+        let into = fades.0.min(seconds / 2.0);
+        if into > 0.0 {
+            chain.push_str(&format!(",{fade}=t=in:st=0:d={into:.3}"));
         }
         let out = fades.1.min(seconds / 2.0);
         if out > 0.0 {
@@ -264,7 +274,7 @@ fn piece_command(
             "anullsrc=r=48000:cl=stereo".to_string() // this clip has no such track: silence
         };
         // Every piece's sound has to be exactly alike, silence included.
-        filters.push(format!("{source},atrim=0:{seconds:.6}{},aformat={SOUND}[a{track}]", faded("afade")));
+        filters.push(format!("{source},atrim=0:{seconds:.6},volume={:.3}{},aformat={SOUND}[a{track}]", volume.clamp(0.0, 1.0), faded("afade")));
     }
 
     let mut cmd = command(&tools.ffmpeg);
@@ -369,7 +379,8 @@ pub fn join(
     // Copying needs every piece to be a whole clip of one shape.
     let plain = parts
         .iter()
-        .all(|p| matches!(p, Part::Clip { range: None, texts, fade_in: false, fade_out, .. } if texts.is_empty() && *fade_out == 0.0));
+        .all(|p| matches!(p, Part::Clip { range: None, texts, fade_in, fade_out, volume, .. }
+            if texts.is_empty() && *fade_in == 0.0 && *fade_out == 0.0 && *volume == 1.0));
     let same_video = plain && clips.iter().all(|i| i.shape == clips[0].shape);
     let target = (!same_video).then(|| target(&clips));
     // The clip with the most tracks names them.
@@ -397,11 +408,11 @@ pub fn join(
         let drawn = drawn(texts, n, target.as_ref().map_or(0, |t| t.height), work)?;
         let mut cmd = match (input, target.as_ref()) {
             (Some(input), target) => {
-                let fades = match part {
-                    Part::Clip { fade_in, fade_out, .. } => (*fade_in, *fade_out),
-                    Part::Card(_) => (false, 0.0),
+                let (fades, volume) = match part {
+                    Part::Clip { fade_in, fade_out, volume, .. } => ((*fade_in, *fade_out), *volume),
+                    Part::Card(_) => ((0.0, 0.0), 1.0),
                 };
-                piece_command(tools, input, target, names.len(), seconds, &drawn, fades)
+                piece_command(tools, input, target, names.len(), seconds, &drawn, fades, volume)
             }
             (None, Some(target)) => card_command(tools, target, names.len(), &drawn),
             (None, None) => unreachable!("a card always means re-encoding"),

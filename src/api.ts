@@ -503,10 +503,13 @@ export interface JoinText {
   x: number;
   y: number;
   size: number;
+  /** When it shows, in seconds from the start of its stretch; all of it if left out. */
+  from?: number;
+  to?: number;
 }
 export type JoinItem =
   | { kind: "whole"; id: number }
-  | { kind: "stretch"; id: number; from: number; to: number; texts?: JoinText[]; fadeIn?: boolean; fadeOut?: number }
+  | { kind: "stretch"; id: number; from: number; to: number; texts?: JoinText[]; fadeIn?: number; fadeOut?: number; volume?: number }
   | { kind: "gap"; texts: JoinText[] };
 /** Make one new video out of these, in order. */
 export const joinClips = (items: JoinItem[], name: string) => invoke<Clip>("join_clips", { items, name });

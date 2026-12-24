@@ -1,16 +1,25 @@
 // What the level video editor holds: its two templates, a saved unfinished edit,
 // and where each clip is drawn on the timeline.
 
-import type { Clip, JoinItem, JoinText, PercentCurve } from "./api";
+import type { Clip, JoinItem, PercentCurve } from "./api";
 import { clipNameInLevel } from "./format";
 import { planBests } from "./gdBests";
 import { progressTimeline } from "./gdRunGroups";
 import { planSplice, spliceItems, spliceRun } from "./gdSplice";
 
 export type Template = "progress" | "runs";
-export interface Txt extends JoinText {
+/** A block on the text track. */
+export interface Txt {
   key: number;
+  value: string;
+  x: number;
+  y: number;
+  size: number;
+  /** When it is on screen, in seconds of the finished video. */
+  start: number;
+  end: number;
 }
+type Styled = Omit<Txt, "start" | "end">;
 export interface Piece {
   key: number;
   /** The clip, or null for a black card. */
@@ -20,12 +29,18 @@ export interface Piece {
   to: number;
   /** The progress template couldn't find this run's death. */
   untrimmed?: boolean;
-  texts: Txt[];
+  /** Seconds. */
+  fadeIn: number;
+  fadeOut: number;
+  /** 0 to 1. */
+  volume: number;
+  /** Only on a removed clip saved before there was a text track: its text, added when it is put back. */
+  texts?: Styled[];
 }
 export interface Edit {
   name: string;
-  fades: boolean;
   pieces: Piece[];
+  texts: Txt[];
   /** Taken out of the video by hand, with where each was. The saved clips are untouched. */
   removed?: { piece: Piece; at: number }[];
 }
@@ -33,6 +48,8 @@ export interface Edit {
 export const SIZES = { Small: 0.04, Medium: 0.06, Large: 0.1 };
 export const MIN_SECONDS = 0.5;
 export const FADE = 0.4;
+export const MAX_FADE = 3;
+export const TEXT_SECONDS = 3;
 const CARD_SECONDS = 1.5;
 
 let lastKey = Date.now();
@@ -41,6 +58,20 @@ export const newKey = () => ++lastKey;
 export const length = (p: Piece) => p.to - p.from;
 export const total = (pieces: Piece[]) => pieces.reduce((n, p) => n + length(p), 0);
 export const startOf = (pieces: Piece[], i: number) => total(pieces.slice(0, i));
+/** A fade takes at most half its clip, as the render does it. */
+export const fadeOf = (p: Piece, side: "fadeIn" | "fadeOut") => Math.min(p[side], length(p) / 2);
+/** When a text shows: what runs past the end of the video is held inside it. */
+export function shownAt(t: Txt, duration: number) {
+  const start = Math.max(0, Math.min(t.start, duration - MIN_SECONDS));
+  return { start, end: Math.min(duration, Math.max(t.end, start + MIN_SECONDS)) };
+}
+/** The quick switch: a short fade at every cut, or none anywhere. */
+export const withFades = (pieces: Piece[], on: boolean): Piece[] =>
+  pieces.map((p, i) => ({
+    ...p,
+    fadeIn: on && i > 0 && p.id !== null ? FADE : 0,
+    fadeOut: on && i < pieces.length - 1 && p.id !== null ? FADE : 0,
+  }));
 /** The piece on screen at `time`, and how far into it. */
 export function locate(pieces: Piece[], time: number) {
   let start = 0;
@@ -61,32 +92,45 @@ export function templateClips(tpl: Template, clips: Clip[]): Clip[] {
 export function build(tpl: Template, clips: Clip[], curves: ReadonlyMap<number, PercentCurve>, levelName: string): Edit {
   const used = templateClips(tpl, clips);
   if (tpl === "progress") {
-    const planned = planBests(used, curves);
-    const pieces = planned.map((p) => ({
-      key: newKey(), id: p.clip.id, from: p.from, to: p.to, untrimmed: !p.full && !p.found, texts: [],
+    const pieces = planBests(used, curves).map((p) => ({
+      key: newKey(), id: p.clip.id, from: p.from, to: p.to, untrimmed: !p.full && !p.found, fadeIn: 0, fadeOut: 0, volume: 1,
     }));
-    return { name: `${levelName} progress`, fades: true, pieces };
+    return { name: `${levelName} progress`, pieces: withFades(pieces, true), texts: [] };
   }
   const runs = used.flatMap((c) => spliceRun(c, curves.get(c.id)!) ?? []);
-  const pieces = spliceItems(planSplice(runs, new Map()), new Map()).map((item): Piece =>
+  const items = spliceItems(planSplice(runs, new Map()), new Map());
+  const plain = { fadeIn: 0, fadeOut: 0, volume: 1 };
+  const pieces = items.map((item): Piece =>
     item.kind === "stretch"
-      ? { key: newKey(), id: item.id, from: item.from, to: item.to, texts: (item.texts ?? []).map((t) => ({ ...t, key: newKey() })) }
-      : {
-          key: newKey(), id: null, from: 0, to: CARD_SECONDS,
-          texts: item.kind === "gap" ? item.texts.map((t) => ({ ...t, key: newKey() })) : [],
-        },
+      ? { key: newKey(), id: item.id, from: item.from, to: item.to, ...plain }
+      : { key: newKey(), id: null, from: 0, to: CARD_SECONDS, ...plain },
   );
   // A card on its own is not a video.
-  return { name: `${levelName} in runs`, fades: true, pieces: pieces.some((p) => p.id !== null) ? pieces : [] };
+  if (!pieces.some((p) => p.id !== null)) return { name: `${levelName} in runs`, pieces: [], texts: [] };
+  const tags = items.map((item) => (item.kind === "whole" ? [] : (item.texts ?? []).map(({ value, x, y, size }) => ({ key: newKey(), value, x, y, size }))));
+  return { name: `${levelName} in runs`, pieces: withFades(pieces, true), texts: onTrack(pieces, tags) };
 }
 
-export function toItems({ pieces, fades }: Edit): JoinItem[] {
+/** Text that covered whole clips, as blocks on the text track. */
+function onTrack(pieces: Piece[], texts: Styled[][]): Txt[] {
+  return pieces.flatMap((p, i) => texts[i].map((t) => ({ ...t, start: startOf(pieces, i), end: startOf(pieces, i) + length(p) })));
+}
+
+export function toItems({ pieces, texts }: Edit): JoinItem[] {
+  const duration = total(pieces);
   return pieces.map((p, i) => {
-    const texts = p.texts.filter((t) => t.value.trim()).map(({ value, x, y, size }) => ({ value, x, y, size }));
-    if (p.id === null) return { kind: "gap", texts };
+    const begins = startOf(pieces, i);
+    // Each text is handed to every clip it is on screen with.
+    const on = texts.flatMap(({ value, x, y, size, ...t }) => {
+      const { start, end } = shownAt({ ...t, value, x, y, size }, duration);
+      const from = Math.max(0, start - begins);
+      const to = Math.min(length(p), end - begins);
+      return value.trim() && to - from > 0.001 ? [{ value, x, y, size, from, to }] : [];
+    });
+    if (p.id === null) return { kind: "gap", texts: on };
     return {
-      kind: "stretch", id: p.id, from: p.from, to: p.to, texts,
-      fadeIn: fades && i > 0, fadeOut: fades && i < pieces.length - 1 ? FADE : 0,
+      kind: "stretch", id: p.id, from: p.from, to: p.to, texts: on,
+      fadeIn: fadeOf(p, "fadeIn"), fadeOut: fadeOf(p, "fadeOut"), volume: p.volume,
     };
   });
 }
@@ -95,8 +139,22 @@ export const storageKey = (level: number, tpl: Template) => `video-edit:${level}
 
 /** Progress edits saved before the template lost its run tags still hold them.
  *  A bare "Run 2" counts only where the tag sat, so typed text stays. */
-const isOldTag = (t: Txt) =>
+const isOldTag = (t: Styled) =>
   /^Run \d+: [\d.]+-[\d.]+%$/.test(t.value) || (/^Run \d+$/.test(t.value) && t.x === 0.14 && t.y === 0.92);
+
+/** An edit saved before the text track: text belonged to clips, and fades were one switch. */
+function upgrade(old: Edit & { fades?: boolean }): Edit {
+  if (old.texts) return old;
+  const { fades = true, ...edit } = old;
+  const fresh = (p: Piece) => ({ ...p, fadeIn: 0, fadeOut: 0, volume: 1 });
+  const pieces = withFades(edit.pieces.map(fresh), fades);
+  return {
+    ...edit,
+    texts: onTrack(pieces, pieces.map((p) => p.texts ?? [])),
+    pieces: pieces.map(({ texts: _, ...p }) => p),
+    removed: edit.removed?.map((r) => ({ ...r, piece: { ...fresh(r.piece), fadeIn: fades ? FADE : 0, fadeOut: fades ? FADE : 0 } })),
+  };
+}
 
 /** A saved edit, unless one of its clips has gone. */
 export function load(key: string, clips: Clip[]): Edit | null {
@@ -106,8 +164,8 @@ export function load(key: string, clips: Clip[]): Edit | null {
     if (!edit) return null;
     const all = [...edit.pieces, ...(edit.removed ?? []).map((r) => r.piece)];
     if (!all.length || !all.every(fits)) return null;
-    if (key.endsWith(":progress")) for (const p of all) p.texts = p.texts.filter((t) => !isOldTag(t));
-    return edit;
+    if (key.endsWith(":progress")) for (const p of all) p.texts = p.texts?.filter((t) => !isOldTag(t));
+    return upgrade(edit);
   } catch {
     return null;
   }

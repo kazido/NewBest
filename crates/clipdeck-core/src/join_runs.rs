@@ -23,6 +23,10 @@ const MAX_NAME: usize = 100;
 /// folder watcher and scans pass over it.
 const WORK: &str = ".joining";
 
+fn as_recorded() -> f64 {
+    1.0
+}
+
 /// What the new video is made of, in order.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -37,9 +41,11 @@ pub enum Item {
         #[serde(default)]
         texts: Vec<Text>,
         #[serde(default, rename = "fadeIn")]
-        fade_in: bool,
+        fade_in: f64,
         #[serde(default, rename = "fadeOut")]
         fade_out: f64,
+        #[serde(default = "as_recorded")]
+        volume: f64,
     },
     /// A black card with text, such as what is missing.
     Gap { texts: Vec<Text> },
@@ -89,14 +95,15 @@ pub fn join_runs(
         .map(|item| {
             Ok(match item {
                 Item::Whole { id } => {
-                    Part::Clip { path: path_of(*id)?, range: None, texts: Vec::new(), fade_in: false, fade_out: 0.0 }
+                    Part::Clip { path: path_of(*id)?, range: None, texts: Vec::new(), fade_in: 0.0, fade_out: 0.0, volume: 1.0 }
                 }
-                Item::Stretch { id, from, to, texts, fade_in, fade_out } => Part::Clip {
+                Item::Stretch { id, from, to, texts, fade_in, fade_out, volume } => Part::Clip {
                     path: path_of(*id)?,
                     range: Some((*from, *to)),
                     texts: texts.clone(),
                     fade_in: *fade_in,
                     fade_out: *fade_out,
+                    volume: *volume,
                 },
                 Item::Gap { texts } => Part::Card(texts.clone()),
             })
