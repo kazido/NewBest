@@ -282,13 +282,13 @@ fn move_into_game_folder(root: &Path, clip: &Path, game: &str) -> std::io::Resul
 
 /// True once no other program still has the file open for writing.
 #[cfg(windows)]
-fn writer_has_finished(path: &Path) -> bool {
+pub(crate) fn writer_has_finished(path: &Path) -> bool {
     use std::os::windows::fs::OpenOptionsExt;
     // Asking for the file with no sharing fails while OBS still holds it.
     std::fs::OpenOptions::new().read(true).share_mode(0).open(path).is_ok()
 }
 
 #[cfg(not(windows))]
-fn writer_has_finished(path: &Path) -> bool {
+pub(crate) fn writer_has_finished(path: &Path) -> bool {
     std::fs::File::open(path).is_ok()
 }

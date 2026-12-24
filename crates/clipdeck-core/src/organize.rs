@@ -11,7 +11,7 @@ use crate::{Error, Result};
 /// True if `path` is `root` or inside it, with no ".." tricks to climb back out.
 /// Whole folder names are compared, ignoring case as Windows does, so
 /// `C:\ClipsBackup` is not inside `C:\Clips` but `c:\clips\x` is.
-fn inside(root: &Path, path: &Path) -> bool {
+pub(crate) fn inside(root: &Path, path: &Path) -> bool {
     if path.components().any(|c| c == Component::ParentDir) {
         return false;
     }
@@ -122,6 +122,7 @@ pub fn move_clips(library: &Library, root: &Path, ids: &[i64], dest: &Path) -> R
         return Err(Error::NotADirectory(dest.to_path_buf()));
     }
     std::fs::create_dir_all(dest)?;
+    let _files = library.hold_files();
     let mut moved = Vec::new();
     for &id in ids {
         let Some(clip) = library.get(id)? else { continue };

@@ -293,6 +293,7 @@ pub fn export_trim(
     precise: bool,
     replace: Option<&dyn Fn(&Path) -> Result<()>>,
 ) -> Result<i64> {
+    let _files = library.hold_files();
     let original = library
         .get(id)?
         .ok_or_else(|| crate::Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;

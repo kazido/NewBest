@@ -4,6 +4,7 @@ mod commands;
 mod dev_restart;
 mod gd;
 mod hotkey;
+mod level_folders;
 mod live;
 mod obs;
 mod startup_log;
@@ -168,6 +169,7 @@ pub fn run() {
             if source_dir.is_some() {
                 // Catch up on anything that changed while the app was closed,
                 // then keep watching for new clips.
+                level_folders::finish_cut_off(app.handle(), &app.state::<state::AppState>().library);
                 commands::library::spawn_scan(app.handle().clone());
                 live::start(app.handle());
                 // Half-made videos from a join a crash cut off.
@@ -175,6 +177,7 @@ pub fn run() {
                     let _ = clipdeck_core::join_runs::clean_up(&state.library);
                 }
             }
+            level_folders::start(app.handle());
             startup_log::mark(app.handle(), "setup finished");
             Ok(())
         })

@@ -75,6 +75,7 @@ pub fn join_runs(
     {
         return Err(Error::Join("Pick at least two clips to join.".into()));
     }
+    let _files = library.hold_files();
     let path_of = |id: i64| {
         let clip = library.get(id)?.ok_or_else(|| Error::Join("One of these clips is no longer in the library.".into()))?;
         let path = PathBuf::from(&clip.path);
