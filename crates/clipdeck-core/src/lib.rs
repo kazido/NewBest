@@ -20,6 +20,7 @@ pub mod gd_profile;
 pub mod gd_stats;
 pub mod gd_search;
 pub mod gd_todo;
+pub mod gd_wins;
 pub mod join_runs;
 pub mod library;
 pub mod live;

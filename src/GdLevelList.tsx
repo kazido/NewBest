@@ -8,6 +8,7 @@ import { useNotice } from "./Notice";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { DEFAULT_VIEW, difficultyTiers, isBeaten, recentLabel, shownLevels, shownTab, TAB_NAMES, type LevelListView, type LevelTab } from "./gdLevelSort";
 import { playHoverSound } from "./uiSounds";
+import { replayWin, useWinStage } from "./gdWins";
 
 // Kept while the app runs, so opening a level or a clip does not reset the list.
 const remembered = { levels: DEFAULT_VIEW, challenges: DEFAULT_VIEW };
@@ -60,13 +61,30 @@ export function GdLevelList({
   attempts: Record<number, number>;
 }) {
   const kept = challenges ? "challenges" : "levels";
-  const [view, setView] = useState(remembered[kept]);
+  const [chosen, setView] = useState(remembered[kept]);
   const [rows, setRows] = useState(rememberedRows[kept]);
+  // While a win is celebrated, the list shows the tab its level is in, with nothing hiding it.
+  const stage = useWinStage();
+  const staged = stage && levels.find((l) => l.level.levelId === stage.levelId);
+  const stageTab: LevelTab | null = !staged ? null : stage.moved ? "beaten" : staged.working ? "working" : "fun";
+  const view = useMemo(
+    () => (stageTab ? { ...chosen, search: "", tiers: [], favoritesOnly: false, tab: stageTab } : chosen),
+    [chosen, stageTab],
+  );
+  // It stays on Completed afterwards, where the level now is.
+  useEffect(() => {
+    if (stageTab === "beaten") setView((v) => (remembered[kept] = { ...v, tab: "beaten" }));
+  }, [stageTab]);
   const change = (next: Partial<LevelListView>) => {
     setRows((rememberedRows[kept] = STEP));
     setView((v) => (remembered[kept] = { ...v, ...next }));
   };
   const shown = useMemo(() => shownLevels(levels, view), [levels, view]);
+  // Far enough down that the celebrated row exists.
+  const stageAt = staged ? shown.indexOf(staged) : -1;
+  useEffect(() => {
+    if (stageAt >= rows) setRows((rememberedRows[kept] = stageAt + STEP));
+  }, [stageAt, rows]);
   const byLevel = useMemo(() => {
     const map = new Map<number, Clip[]>();
     for (const clip of clips) {
@@ -118,6 +136,7 @@ export function GdLevelList({
         items.push({ label: on ? "Remove from Wishlist" : "Add to Wishlist \u2728", onClick: () => onWish(summary, !on) });
       }
     }
+    if (isBeaten(summary)) items.push({ label: "Replay celebration", onClick: () => replayWin(level.levelId) });
     return {
       icons: [{ label: favorite ? "Remove from favorites" : "Favorite", icon: "star", on: favorite, onClick: () => onFavorite(level.levelId, !favorite) }],
       items,
@@ -155,7 +174,7 @@ export function GdLevelList({
         const { level, completions, bestPercent, favorite } = summary;
         const tried = attempts[level.levelId];
         return (
-        <div key={level.levelId} className={leaving === level.levelId ? "gd-row-box leaving" : "gd-row-box"} onContextMenu={(e) => showMenu(e, menuFor(summary))} onPointerEnter={playHoverSound}>
+        <div key={level.levelId} data-level={level.levelId} className={leaving === level.levelId ? "gd-row-box leaving" : "gd-row-box"} onContextMenu={(e) => showMenu(e, menuFor(summary))} onPointerEnter={playHoverSound}>
         <button className="gd-row" onClick={() => onOpenPage(level.levelId)}>
           <GdRowPicture levelId={level.levelId} clips={byLevel.get(level.levelId) ?? NO_CLIPS} />
           <span className="gd-row-rank">{level.aredlRank != null && `#${level.aredlRank}`}</span>

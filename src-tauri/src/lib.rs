@@ -228,6 +228,8 @@ pub fn run() {
             commands::app::main_window_painted,
             commands::app::local_font,
             commands::library::gd_overview,
+            commands::library::gd_wins,
+            commands::library::gd_win_seen,
             commands::gd_card::gd_card,
             commands::gd_card::gd_card_save,
             commands::gd_card::gd_card_favorite,

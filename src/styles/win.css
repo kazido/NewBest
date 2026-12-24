@@ -1,0 +1,23 @@
+/* The celebration after beating a level (GdCelebration.tsx). */
+.win { position: fixed; inset: 0; z-index: 1000; overflow: hidden; cursor: default; }
+.win[hidden] { display: none; }
+.win > * { position: absolute; pointer-events: none; }
+.win-shade { inset: 0; background: color-mix(in srgb, var(--bg) 40%, rgb(0 0 0 / 0.82)); opacity: 0; }
+.win-shine {
+  left: 50%; width: 1100px; height: 1100px; margin: -550px 0 0 -550px; border-radius: 50%; opacity: 0;
+  /* Soft-edged rays, so they read as light and not as stripes. */
+  background: repeating-conic-gradient(transparent 0 4deg, color-mix(in srgb, var(--accent-bright) 13%, transparent) 10deg, transparent 16deg 20deg);
+  mask-image: radial-gradient(closest-side, #000 10%, rgb(0 0 0 / 0.5) 55%, transparent 90%);
+  animation: win-turn 26s linear infinite;
+}
+@keyframes win-turn { to { rotate: 360deg; } }
+.win-ring { left: 50%; top: 50%; width: 360px; height: 360px; margin: -180px 0 0 -180px; border-radius: 50%; border: 2px solid var(--good); opacity: 0; }
+.win-spark { left: calc(50% - 3px); top: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--accent-bright); opacity: 0; }
+.win-spark:nth-of-type(even) { background: var(--good); }
+.win-title { left: 0; right: 0; text-align: center; font-family: var(--font-heading); font-size: 30px; font-weight: 600; color: var(--text); opacity: 0; }
+.win-card { border-radius: var(--radius-lg); }
+.win-card .gd-row-box { background: var(--panel); border-radius: var(--radius-lg); box-shadow: 0 18px 50px rgb(0 0 0 / 0.55); overflow: hidden; }
+.win-card .gd-row { width: 100%; }
+.win-bar { left: 50%; translate: -50% 0; height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; opacity: 0; }
+.win-bar > div { height: 100%; background: var(--good); }
+.win-skip { left: 0; right: 0; bottom: 18px; margin: 0; text-align: center; font-size: 12px; color: var(--muted); }
