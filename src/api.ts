@@ -358,6 +358,39 @@ export interface GdDeaths {
 export const gdLevelDeaths = (levelId: number) => invoke<GdDeaths>("gd_level_deaths", { levelId });
 export const gdLevelPlays = (levelId: number) => invoke<GdPlays>("gd_level_plays", { levelId });
 
+export interface GdRecapRun {
+  from: number;
+  to: number;
+  /** The clip showing all of it, if there is one. */
+  clipId: number | null;
+}
+
+export interface GdRecapLevel {
+  /** The listed level it counts for, if it is listed. */
+  levelId: number | null;
+  name: string;
+  attempts: number;
+  /** The furthest run from 0. */
+  best: GdRecapRun | null;
+  /** The longest run from further in, a start position or a copy. */
+  startRun: GdRecapRun | null;
+  /** Set when `best` is a new best: what had been reached before. */
+  newBestFrom: number | null;
+}
+
+/** One stretch of play. */
+export interface GdSession {
+  startMs: number;
+  endMs: number;
+  playedMs: number;
+  attempts: number;
+  levels: GdRecapLevel[];
+  /** Where most deaths from 0 were; `level` is an index into `levels`. */
+  worst: { level: number; percent: number; count: number } | null;
+}
+
+export const gdSessions = () => invoke<GdSession[]>("gd_sessions");
+
 /** Death Tracker history: how much is on this PC and how much was imported. */
 export interface GdTrackerCount {
   levels: number;

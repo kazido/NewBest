@@ -272,6 +272,13 @@ const MIGRATIONS: &[&str] = &[
         to_ms         INTEGER
     );
     CREATE INDEX gd_tracker_source ON gd_tracker_deaths(source_id, name);",
+    // 32: when the game was being played, from the mod, for the session recap
+    // (see gd_recap.rs). The log is read again from the start to fill it.
+    "CREATE TABLE gd_played (
+        at_ms INTEGER PRIMARY KEY,
+        ms    INTEGER NOT NULL
+    );
+    DELETE FROM settings WHERE key = 'gd_plays_offset';",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

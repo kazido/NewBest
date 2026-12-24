@@ -87,6 +87,8 @@ struct AttemptLine {
 enum Line {
     Attempt(AttemptLine),
     Capture(crate::gd::Capture),
+    /// Time in a level since the last such line, pauses left out.
+    Played { at_ms: i64, ms: i64 },
     #[serde(other)]
     Other,
 }
@@ -97,7 +99,7 @@ const CAPTURE_WITHIN_MS: i64 = 10 * 60 * 1000;
 
 /// The clips that show all of a run `p`. One captured from the pause menu
 /// stops short of a run that was played on, so it doesn't stand for it.
-const CLIPS_OF_RUN: &str = "SELECT 1 FROM gd_runs r JOIN clips c ON c.id = r.clip_id
+pub(crate) const CLIPS_OF_RUN: &str = "SELECT r.clip_id FROM gd_runs r JOIN clips c ON c.id = r.clip_id
     WHERE r.play_ms = p.start_ms AND COALESCE(r.end_percent, 100) >= p.end_percent
       AND c.status != 'missing' AND c.pending_delete = 0";
 
@@ -167,6 +169,9 @@ impl Library {
                             c.captured_ms, CAPTURE_WITHIN_MS
                         ],
                     )?;
+                }
+                Ok(Line::Played { at_ms, ms }) if ms > 0 => {
+                    added += tx.execute("INSERT OR IGNORE INTO gd_played (at_ms, ms) VALUES (?1, ?2)", [at_ms, ms])?;
                 }
                 _ => {}
             }

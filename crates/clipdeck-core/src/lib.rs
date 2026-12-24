@@ -15,6 +15,7 @@ pub mod gd_deaths;
 pub mod gd_faces;
 pub mod gd_outlines;
 pub mod gd_plays;
+pub mod gd_recap;
 pub mod gd_pictures;
 pub mod gd_import;
 pub mod gd_offers;

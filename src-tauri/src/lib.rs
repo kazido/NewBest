@@ -209,6 +209,7 @@ pub fn run() {
             commands::library::gd_import_tracker,
             commands::library::gd_remove_tracker,
             commands::library::gd_offers,
+            commands::library::gd_sessions,
             commands::library::gd_answer_offer,
             commands::library::gd_set_copy,
             commands::library::gd_set_attempts,

@@ -886,6 +886,13 @@ pub async fn gd_level_deaths(state: State<'_, AppState>, level_id: i64) -> Comma
     .await
 }
 
+/// Each stretch of play, the latest first.
+#[tauri::command]
+pub async fn gd_sessions(state: State<'_, AppState>) -> CommandResult<Vec<clipdeck_core::gd_recap::GdSession>> {
+    let library = state.library.clone();
+    blocking(move || library.gd_sessions(&gd_save_levels())).await
+}
+
 /// The Death Tracker history on this PC, and what of it has been imported.
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
