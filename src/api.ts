@@ -269,6 +269,8 @@ export const gdBarArt = () => invoke<string | null>("gd_bar_art");
 export const gdLevelClips = (levelId: number | null) => invoke<Clip[]>("gd_level_clips", { levelId });
 /** The videos made for a level. Not runs, so not among its clips. */
 export const gdLevelVideos = (levelId: number) => invoke<Clip[]>("gd_level_videos", { levelId });
+/** Clips with no game that look like Geometry Dash's. */
+export const gdUnmarked = () => invoke<number>("gd_unmarked");
 export const gdImport = () => invoke<{ rows: ImportRow[]; levels: GdLevel[] }>("gd_import");
 /** Levels found online by name or ID. `archive` means they came from GDHistory. */
 export const gdSearch = (query: string) => invoke<{ levels: GdLevel[]; archive: boolean }>("gd_search", { query });

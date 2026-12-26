@@ -938,6 +938,19 @@ impl Library {
         Ok(clips)
     }
 
+    /// Clips with no game and no level: some may be Geometry Dash's.
+    pub(crate) fn clips_without_game(&self) -> Result<Vec<Clip>> {
+        let sql = format!(
+            "SELECT {CLIP_COLUMNS} FROM {CLIP_FROM}
+             WHERE status != 'missing' AND pending_delete = 0 AND (game IS NULL OR game = '')
+               AND gd_runs.clip_id IS NULL AND clips.id NOT IN (SELECT clip_id FROM gd_level_videos)"
+        );
+        let conn = self.conn();
+        let mut stmt = conn.prepare(&sql)?;
+        let clips = stmt.query_map([], clip_from_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(clips)
+    }
+
     /// Every level in the library (name-only levels from the importer included).
     pub fn gd_levels(&self) -> Result<Vec<GdLevel>> {
         let conn = self.conn();
@@ -1003,6 +1016,11 @@ impl Library {
                 by_hand: false,
             };
             write_gd_run(&tx, link.clip_id, &run, created)?;
+            // One suggested while it had no game is Geometry Dash's now.
+            tx.execute(
+                "UPDATE clips SET game = ?2 WHERE id = ?1 AND (game IS NULL OR game = '')",
+                params![link.clip_id, crate::gd::GAME_NAME],
+            )?;
             linked += 1;
         }
         tx.commit()?;
@@ -1555,21 +1573,6 @@ impl Library {
     pub(crate) fn adopt_gd_folder(&self, only: Option<i64>) -> Result<()> {
         let Some(root) = self.source_dir()? else { return Ok(()) };
         let games = self.games()?;
-        let is_gd = |name: &std::ffi::OsStr| {
-            let name = name.to_string_lossy().to_lowercase().replace([' ', '-', '_'], "");
-            name == "geometrydash"
-        };
-        let in_gd = |path: &str| {
-            let path = Path::new(path);
-            let skip = root.components().count();
-            crate::organize::inside(&root, path)
-                && path.parent().is_some_and(|p| {
-                    let mut below = p.components().skip(skip).map(|c| c.as_os_str()).peekable();
-                    // A clips folder that is itself Geometry Dash's may hold other games' folders.
-                    let theirs = below.peek().is_some_and(|f| games.iter().any(|g| f.eq_ignore_ascii_case(g)));
-                    below.any(is_gd) || root.file_name().is_some_and(is_gd) && !theirs
-                })
-        };
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         // One clip is looked up by its key, not by reading them all.
@@ -1579,7 +1582,7 @@ impl Library {
             .query_map([only], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         for (id, path) in clips {
-            if in_gd(&path) {
+            if in_gd_folder(&root, Path::new(&path), &games) {
                 tx.execute("UPDATE clips SET game = ?2 WHERE id = ?1", params![id, crate::gd::GAME_NAME])?;
             }
         }
@@ -1889,6 +1892,21 @@ impl Library {
         tx.commit()?;
         Ok(())
     }
+}
+
+/// Whether a clip is in a folder called Geometry Dash, in the clips folder or
+/// being it. `games` are the games in use: in a clips folder that is itself
+/// Geometry Dash's, their folders are theirs.
+pub(crate) fn in_gd_folder(root: &Path, path: &Path, games: &[String]) -> bool {
+    let is_gd = |name: &std::ffi::OsStr| {
+        name.to_string_lossy().to_lowercase().replace([' ', '-', '_'], "") == "geometrydash"
+    };
+    crate::organize::inside(root, path)
+        && path.parent().is_some_and(|p| {
+            let mut below = p.components().skip(root.components().count()).map(|c| c.as_os_str()).peekable();
+            let theirs = below.peek().is_some_and(|f| games.iter().any(|g| !is_gd(g.as_ref()) && f.eq_ignore_ascii_case(g)));
+            below.any(is_gd) || root.file_name().is_some_and(is_gd) && !theirs
+        })
 }
 
 pub(crate) const CLIP_COLUMNS: &str = concat!("id, path, file_name, title, size_bytes, created_at_ms, duration_ms, \
@@ -2458,6 +2476,41 @@ mod gd_tests {
         assert_eq!(game(inside).as_deref(), Some(crate::gd::GAME_NAME));
         assert_eq!((game(loose), game(named), game(cleared)), (None, None, None));
         assert_eq!(game(other).as_deref(), Some("Minecraft"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn clips_without_a_game_are_suggested_only_when_they_clearly_fit() {
+        let root = std::env::temp_dir().join(format!("newbest-gdloose-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let library = Library::open(&root.join("t.db"), &root.join("thumbs")).unwrap();
+        std::fs::create_dir_all(&root).unwrap();
+        library.set_source_dir(&root).unwrap();
+        let add = |parts: &[&str], title: &str| {
+            let path = parts.iter().fold(root.clone(), |p, part| p.join(part)).to_string_lossy().into_owned();
+            let id = add_clip(&library, &path);
+            library.conn().execute("UPDATE clips SET title = ?2, status = 'ready' WHERE id = ?1", params![id, title]).unwrap();
+            id
+        };
+        let clear = add(&["a.mp4"], "56-100Shukketsu");
+        add(&["b.mp4"], "Shukketsu");
+        add(&["c.mp4"], "ace 56%");
+        add(&["Valorant", "d.mp4"], "Shukketsu 56%");
+        let other = add(&["Valorant", "e.mp4"], "e");
+        library.set_game(other, Some("Valorant")).unwrap();
+        let old = add(&["Geometry Dash", "f.mp4"], "whatever");
+        let official = add(&["g.mp4"], "Jumper 56%");
+
+        let known = [GdLevel { name: "Shukketsu".into(), ..run(9000000, None).level }];
+        let known = crate::gd_import::known_levels(known.to_vec(), Vec::new());
+        let rows = crate::gd_import::rows(&library, &known).unwrap();
+        let got: Vec<_> = rows.iter().map(|r| (r.clip.id, r.unsure)).collect();
+        assert_eq!(got.len(), 3, "{got:?}");
+        assert!(got.contains(&(clear, false)) && got.contains(&(old, true)) && got.contains(&(official, true)), "{got:?}");
+
+        let link = crate::gd_import::GdLink { clip_id: clear, level: known[0].clone(), start_percent: Some(56), end_percent: Some(100), noclip: false };
+        assert_eq!(library.link_gd_clips(&[link]).unwrap(), 1);
+        assert_eq!(library.get(clear).unwrap().unwrap().game.as_deref(), Some(crate::gd::GAME_NAME));
         let _ = std::fs::remove_dir_all(&root);
     }
 

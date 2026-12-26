@@ -1068,13 +1068,25 @@ pub struct GdImport {
 
 #[tauri::command]
 pub async fn gd_import(state: State<'_, AppState>) -> CommandResult<GdImport> {
-    use newbest_core::gd_import::{known_levels, save_path, saved_levels, suggest};
+    use newbest_core::gd_import::{known_levels, rows, save_path, saved_levels};
     let library = state.library.clone();
     blocking(move || {
         let saved = save_path().map(|p| saved_levels(&p)).unwrap_or_default();
         let levels = known_levels(library.gd_levels()?, saved);
-        let rows = suggest(library.gd_level_clips(None)?, &levels);
+        let rows = rows(&library, &levels)?;
         Ok(GdImport { rows, levels })
+    })
+    .await
+}
+
+/// How many clips with no game the importer would offer.
+#[tauri::command]
+pub async fn gd_unmarked(state: State<'_, AppState>) -> CommandResult<usize> {
+    use newbest_core::gd_import::{known_levels, save_path, saved_levels, unmarked_count};
+    let library = state.library.clone();
+    blocking(move || {
+        let saved = save_path().map(|p| saved_levels(&p)).unwrap_or_default();
+        unmarked_count(&library, &known_levels(library.gd_levels()?, saved))
     })
     .await
 }

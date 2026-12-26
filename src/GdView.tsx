@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import {
+  gdUnmarked,
   errorMessage,
   fileUrl,
   clipPoster,
@@ -118,6 +119,8 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   // Kept while a level page is open, like the list itself.
   const [attempts, setAttempts] = useState<Record<number, number>>({});
   const [problem, setProblem] = useState<string | null>(null);
+  // Clips with no game that the importer would offer.
+  const [unmarked, setUnmarked] = useState(0);
   const notify = useNotice();
   const [reloads, setReloads] = useState(0);
   const kit = useGdKit(typeof page === "number" ? page : undefined, reloads);
@@ -229,6 +232,17 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
       release();
     };
   }, [page, reloads]);
+
+  useEffect(() => {
+    if (!front) return;
+    let current = true;
+    gdUnmarked()
+      .then((n) => current && setUnmarked(n))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [front, reloads]);
 
   // A level without progress (only on the wishlist, rated…) has a page too.
   const level =
@@ -349,7 +363,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     if (staged && !!staged.level.challenge !== challenges) setChallenges((rememberedChallenges = !challenges));
     const challengeIds = new Set(overview.levels.filter((l) => l.level.challenge).map((l) => l.level.levelId));
     const levels = overview.levels.filter((l) => challengeIds.has(l.level.levelId) === challenges);
-    const unlinked = challenges ? 0 : overview.unlinked;
+    const unlinked = challenges ? 0 : overview.unlinked + unmarked;
     const mine = (newest ?? []).filter((c) => (c.run !== null && challengeIds.has(c.run.level.levelId)) === challenges);
     const completions = levels
       .filter((l) => l.beatenDate)
@@ -364,7 +378,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const bannerClips = (newest ?? []).filter((c) => c.run === null || !challengeIds.has(c.run.level.levelId));
     const banner = bannerClips.length > 0 || bannerLevels.length > 0;
     const todo = overview.todo.filter((l) => l.level.challenge === challenges);
-    const empty = overview.levels.length === 0 && overview.todo.length === 0 && overview.unlinked === 0;
+    const empty = overview.levels.length === 0 && overview.todo.length === 0 && overview.unlinked + unmarked === 0;
     const switchList = () => {
       setChallenges((rememberedChallenges = !challenges));
       setSwitched(true);
@@ -450,6 +464,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               levels={levels}
               clips={newest ?? []}
               unlinked={unlinked}
+              unmarked={challenges ? 0 : unmarked}
               faces={faces}
               onOpenPage={onOpenPage}
               onAdd={challenges ? undefined : () => setEntering("add")}

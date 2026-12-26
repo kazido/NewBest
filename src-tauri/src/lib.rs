@@ -295,6 +295,7 @@ pub fn run() {
             commands::library::gd_profile,
             commands::library::gd_bar_art,
             commands::library::gd_import,
+            commands::library::gd_unmarked,
             commands::library::gd_search,
             commands::library::gd_confirm_level,
             commands::library::gd_set_level,

@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 
-use crate::library::{Clip, GdLevel};
+use crate::library::{in_gd_folder, Clip, GdLevel, Library};
+use crate::Result;
 
 /// Clips further apart than this are separate play sessions.
 const SESSION_GAP_MS: i64 = 2 * 60 * 60 * 1000;
@@ -403,6 +404,51 @@ pub fn suggest(mut clips: Vec<Clip>, known: &[GdLevel]) -> Vec<ImportRow> {
         }
     }
     rows
+}
+
+/// The clips with no game that look like Geometry Dash's: any in its folder,
+/// else one whose name plainly gives a known level and a percent, outside the
+/// folders of other games.
+fn unmarked(library: &Library, names: &Names) -> Result<Vec<Clip>> {
+    let Some(root) = library.source_dir()? else { return Ok(Vec::new()) };
+    let games = library.games()?;
+    let mut clips = library.clips_without_game()?;
+    clips.retain(|clip| {
+        let path = Path::new(&clip.path);
+        let in_a_game = path.strip_prefix(&root).ok().and_then(Path::parent).is_some_and(|below| {
+            below.components().any(|c| games.iter().any(|g| g != crate::gd::GAME_NAME && c.as_os_str().eq_ignore_ascii_case(g)))
+        });
+        in_gd_folder(&root, path, &games)
+            || !in_a_game && names.find(&clip.title).is_some_and(|(_, rest)| {
+                let guess = parse_title(&rest);
+                guess.end_percent.is_some() && !guess.unsure
+            })
+    });
+    Ok(clips)
+}
+
+/// How many clips with no game the importer would offer.
+pub fn unmarked_count(library: &Library, known: &[GdLevel]) -> Result<usize> {
+    Ok(unmarked(library, &Names::new(known))?.len())
+}
+
+/// What the importer lists: the unlinked Geometry Dash clips, and the clips with
+/// no game that look like it.
+pub fn rows(library: &Library, known: &[GdLevel]) -> Result<Vec<ImportRow>> {
+    let mut clips = library.gd_level_clips(None)?;
+    clips.extend(unmarked(library, &Names::new(known))?);
+    let root = library.source_dir()?;
+    let games = library.games()?;
+    let mut rows = suggest(clips, known);
+    // Without a game it may have been cleared on purpose, so one in the folder is
+    // left unticked. So is a loose one named like a level of the game's own,
+    // which are everyday words ("Jumper").
+    for row in rows.iter_mut().filter(|r| r.clip.game.as_deref().is_none_or(str::is_empty)) {
+        let folder = root.as_deref().is_some_and(|root| in_gd_folder(root, Path::new(&row.clip.path), &games));
+        let own = row.level.as_ref().is_some_and(|l| is_robtop_level(l.level_id, &l.creator));
+        row.unsure |= folder || own;
+    }
+    Ok(rows)
 }
 
 /// The level and run a clip points to, and whether that is only a guess.

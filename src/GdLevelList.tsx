@@ -44,6 +44,7 @@ export function GdLevelList({
   levels,
   clips,
   unlinked,
+  unmarked,
   faces,
   onOpenPage,
   onAdd,
@@ -63,6 +64,8 @@ export function GdLevelList({
   clips: Clip[];
   /** GD clips not linked to a level, listed last. */
   unlinked: number;
+  /** Those of them with no game yet; only the importer lists these. */
+  unmarked: number;
   faces: Faces | null;
   onOpenPage: (page: number | "none" | "import") => void;
   /** Add a level without a clip. */
@@ -214,7 +217,7 @@ export function GdLevelList({
         } catch {
           /* stands out again next time */
         }
-        onOpenPage(fresh ? "import" : "none");
+        onOpenPage(fresh || unmarked > 0 ? "import" : "none");
       }}
     >
       <span className="gd-row-face" />

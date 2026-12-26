@@ -354,6 +354,9 @@ const MIGRATIONS: &[&str] = &[
     DELETE FROM settings WHERE key = 'gd_plays_offset';",
     // A game set or cleared by the player, which a folder's name never overrides.
     "ALTER TABLE clips ADD COLUMN game_by_hand INTEGER NOT NULL DEFAULT 0;",
+    // Whether an older clip's game was cleared or never set can't be told apart,
+    // so every one without a game is left alone (and only suggested).
+    "UPDATE clips SET game_by_hand = 1 WHERE game IS NULL OR game = '';",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

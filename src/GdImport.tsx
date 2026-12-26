@@ -209,7 +209,7 @@ export function GdImport({ onDone }: { onDone: () => void }) {
           skip them. Use the magnifier to find any level. Files are not renamed or moved.
         </p>
       </header>
-      {drafts.length === 0 && <p className="gd-empty muted">Every Geometry Dash clip is linked to a level.</p>}
+      {drafts.length === 0 && <p className="gd-empty muted">No clips are waiting for a level.</p>}
 
       {sessions.map((indexes) => {
         const { session, clip: first } = drafts[indexes[0]].row;
