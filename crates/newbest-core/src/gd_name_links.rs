@@ -2,13 +2,16 @@
 //! be saved in the game. Only when exactly one started level (on the list, in
 //! any tab) fits and nothing speaks against it; anything doubtful is left to be
 //! suggested on the level's page. Each pair is compared once.
+//!
+//! A copy the game itself names the original of already counts as that level,
+//! so its clips are filed there too.
 
 use std::collections::{HashMap, HashSet};
 
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 
 use crate::gd_stats::{Copies, GdCopy, Key, SaveLevel};
-use crate::library::{GdLevelSummary, Library};
+use crate::library::{upsert_gd_level, GdLevel, GdLevelSummary, Library};
 use crate::Result;
 
 /// The longest name the game keeps.
@@ -87,14 +90,119 @@ fn differ(a: Option<i64>, b: Option<i64>) -> bool {
 }
 
 impl Library {
-    /// Link the copies that only one level's name fits. Gives a line for each
-    /// link made. Moves clips between levels in the library; unlinking a copy
-    /// puts them back.
+    /// Move the clips of copies the game names to their level. Once per copy:
+    /// clips put back by hand afterwards stay there.
+    fn file_gd_game_copies(&self, save: &[SaveLevel]) -> Result<Vec<String>> {
+        let found = {
+            let mut conn = self.conn();
+            let tx = conn.transaction()?;
+            let Copies { known, links, .. } = Copies::load(&tx, save)?;
+            let refused: HashSet<Key> = tx
+                .prepare("SELECT source_id, name FROM gd_not_copies")?
+                .query_map([], |r| Ok(Key::of(r.get(0)?, &r.get::<_, String>(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            // Levels with clips, and whether something marks them as levels of
+            // their own (rated, beaten from 0, or filled in by hand).
+            let clipped: HashMap<Key, bool> = tx
+                .prepare(
+                    "SELECT l.level_id, l.level_name,
+                        l.stars > 0 OR l.challenge != 0 OR l.own_best IS NOT NULL OR l.rating IS NOT NULL
+                        OR l.youtube != '' OR l.thoughts != ''
+                        OR EXISTS (SELECT 1 FROM gd_level_videos v WHERE v.level_id = l.level_id)
+                        OR EXISTS (SELECT 1 FROM gd_runs r WHERE r.level_id = l.level_id AND r.result = 'completed'
+                                   AND r.practice = 0 AND r.start_pos = 0 AND r.noclip = 0 AND COALESCE(r.start_percent, 0) = 0)
+                     FROM gd_levels l WHERE EXISTS (SELECT 1 FROM gd_runs r WHERE r.level_id = l.level_id)",
+                )?
+                .query_map([], |r| Ok((Key::of(r.get(0)?, &r.get::<_, String>(1)?), r.get::<_, bool>(2)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+
+            let mut found = Vec::new();
+            for (key, (copy, original)) in &known {
+                if *original <= 0 || links.contains_key(key) || refused.contains(key) || clipped.get(key) != Some(&false) {
+                    continue;
+                }
+                let mark = match key {
+                    Key::Online(id) => (*id, "game".to_string()),
+                    Key::Local(name) => (0, format!("game:{name}")),
+                };
+                let done: bool = tx.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM gd_name_checks WHERE level = 0 AND id = ?1 AND name = ?2)",
+                    params![mark.0, mark.1],
+                    |r| r.get(0),
+                )?;
+                // Copies of copies go to the first of them: up to one linked
+                // elsewhere by hand, or one that is a level of its own.
+                let mut id = *original;
+                for _ in 0..8 {
+                    let up = Key::Online(id);
+                    if let Some(&target) = links.get(&up) {
+                        id = target;
+                        break;
+                    }
+                    match known.get(&up) {
+                        Some((_, next)) if *next > 0 && !refused.contains(&up) && clipped.get(&up) != Some(&true) => id = *next,
+                        _ => break,
+                    }
+                }
+                if done || Key::Online(id) == *key {
+                    continue;
+                }
+                let removed: Option<bool> = tx
+                    .query_row("SELECT removed FROM gd_levels WHERE level_id = ?1", [id], |r| r.get(0))
+                    .optional()?;
+                match removed {
+                    // Taken off the list: its clips would vanish with it.
+                    Some(true) => continue,
+                    Some(false) => {}
+                    // Only the copy was ever clipped: the level comes from the save.
+                    None => {
+                        let Some(s) = save.iter().find(|s| s.id == id && !s.name.is_empty()) else { continue };
+                        let level = GdLevel {
+                            level_id: id,
+                            name: s.name.clone(),
+                            creator: s.creator.clone(),
+                            stars: 0,
+                            length: s.length.unwrap_or(0),
+                            difficulty: String::new(),
+                            challenge: false,
+                            aredl_rank: None,
+                        };
+                        upsert_gd_level(&tx, &level, 0)?;
+                    }
+                }
+                // A total corrected by hand stays: the game already counted this copy.
+                let (level, fix): (String, i64) = tx.query_row(
+                    "SELECT level_name, attempts_fix FROM gd_levels WHERE level_id = ?1",
+                    [id],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )?;
+                found.push((id, level, fix, mark, GdCopy { by_game: false, ..copy.clone() }));
+            }
+            tx.commit()?;
+            found
+        };
+
+        let mut made = Vec::new();
+        for (id, level, fix, mark, copy) in found {
+            self.set_gd_copy(id, &copy, true)?;
+            let conn = self.conn();
+            conn.execute("UPDATE gd_levels SET attempts_fix = ?2 WHERE level_id = ?1", params![id, fix])?;
+            conn.execute("INSERT OR IGNORE INTO gd_name_checks (level, id, name) VALUES (0, ?1, ?2)", params![mark.0, mark.1])?;
+            let which = if copy.source_id > 0 { format!("ID {}", copy.source_id) } else { "on this PC".into() };
+            made.push(format!("{} ({which}) -> {level} ({id})", copy.name));
+        }
+        Ok(made)
+    }
+
+    /// Link the copies the game names, then those that only one level's name
+    /// fits. Gives a line for each link made. Moves clips between levels in the
+    /// library; unlinking a copy puts them back.
     pub fn link_gd_copies_by_name(&self, save: &[SaveLevel]) -> Result<Vec<String>> {
         // Without the save there is nothing to speak against a link.
         if save.is_empty() {
             return Ok(Vec::new());
         }
+        let mut made = self.file_gd_game_copies(save)?;
         let levels = self.gd_overview()?.levels;
         let tracked: Vec<&GdLevelSummary> = levels
             .iter()
@@ -217,7 +325,6 @@ impl Library {
             found
         };
 
-        let mut made = Vec::new();
         for (id, level, copy) in found {
             self.set_gd_copy(id, &copy, true)?;
             let which = if copy.source_id > 0 { format!("ID {}", copy.source_id) } else { "on this PC".into() };
@@ -230,7 +337,6 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::GdLevel;
 
     #[test]
     fn copy_names_fit_only_their_level() {
@@ -283,5 +389,69 @@ mod tests {
         library.set_gd_copy(10, &stats.copies[0], false).unwrap();
         library.conn().execute("DELETE FROM gd_name_checks", []).unwrap();
         assert!(library.link_gd_copies_by_name(&save).unwrap().is_empty());
+    }
+
+    #[test]
+    fn clips_of_a_copy_the_game_names_move_to_its_level() {
+        let dir = std::env::temp_dir().join(format!("newbest-gd-gamecopy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let library = Library::open(&dir.join("test.db"), &dir.join("thumbs")).unwrap();
+        let clip = |path: &str| {
+            let conn = library.conn();
+            conn.execute(
+                "INSERT INTO clips (path, file_name, title, size_bytes, file_mtime_ms, created_at_ms, imported_at_ms,
+                    duration_ms, width, height, fps_num, fps_den, video_codec, container, audio_tracks, status)
+                 VALUES (?1, 'a.mp4', 'a', 1, 0, 0, 0, 1000, 1920, 1080, 60, 1, 'h264', 'mp4', 1, 'ok')",
+                [path],
+            )
+            .unwrap();
+            conn.last_insert_rowid()
+        };
+        let level = |level_id, stars| GdLevel {
+            level_id,
+            name: "Shukketsu".into(),
+            creator: "x".into(),
+            stars,
+            length: 3,
+            difficulty: String::new(),
+            challenge: false,
+            aredl_rank: None,
+        };
+        let run = crate::library::GdRun {
+            level: level(31, 0),
+            attempt: Some(1),
+            start_percent: Some(56),
+            end_percent: Some(100),
+            practice: false,
+            start_pos: true,
+            result: Some("completed".into()),
+            new_best: false,
+            noclip: false,
+            by_hand: false,
+        };
+        // A fresh library: the copy is all that was clipped, and the level
+        // itself is only in the game's save. The copy has the very same name,
+        // so names alone never link it.
+        let first = clip("a.mp4");
+        library.set_gd_run(first, &run, 1).unwrap();
+        let save = [
+            SaveLevel { id: 10, name: "Shukketsu".into(), creator: "x".into(), attempts: 9, ..Default::default() },
+            SaveLevel { id: 31, name: "Shukketsu".into(), attempts: 5, original: 10, ..Default::default() },
+        ];
+        assert_eq!(library.link_gd_copies_by_name(&save).unwrap().len(), 1);
+        let cards = |library: &Library| {
+            library.gd_overview().unwrap().levels.iter().map(|l| (l.level.level_id, l.clips)).collect::<Vec<_>>()
+        };
+        assert_eq!(cards(&library), [(10, 1)]);
+        assert_eq!(library.set_gd_run(clip("b.mp4"), &run, 2).unwrap().level_id, 10);
+        assert!(library.link_gd_copies_by_name(&save).unwrap().is_empty());
+
+        // Unlinked, the clips go back and stay there.
+        let copy = library.gd_level_stats(10, &save).unwrap().copies.remove(0);
+        library.set_gd_copy(10, &copy, false).unwrap();
+        assert!(library.link_gd_copies_by_name(&save).unwrap().is_empty());
+        assert_eq!(cards(&library), [(31, 2)]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
