@@ -107,7 +107,7 @@ export function GdImport({ onDone }: { onDone: () => void }) {
         setDrafts(
           rows.map((row) => ({
             row,
-            include: row.fromSession || row.level === null ? false : null,
+            include: row.fromSession || row.unsure || row.level === null ? false : null,
             levelName: row.level?.name ?? "",
             picked: null,
             challenge: null,
@@ -205,7 +205,7 @@ export function GdImport({ onDone }: { onDone: () => void }) {
       <header className="gd-head">
         <h1>Link clips to levels</h1>
         <p className="muted">
-          Guessed from each clip's name; only confirmed levels start ticked. Click a picture to watch the clip. Check the level and run, and untick clips to
+          Guessed from each clip's name; only confirmed levels it is sure of start ticked. Click a picture to watch the clip. Check the level and run, and untick clips to
           skip them. Use the magnifier to find any level. Files are not renamed or moved.
         </p>
       </header>
@@ -276,6 +276,7 @@ export function GdImport({ onDone }: { onDone: () => void }) {
                     <SearchButton onClick={() => setSearch({ indexes: [i], name: d.levelName })} />
                     <span className="gd-import-face">{level && <Difficulty name={level.difficulty} faces={faces} />}</span>
                     {found && <MatchNote match={found} onChoose={() => chooseFor(i)} />}
+                    {d.row.unsure && !ticked(d) && <span className="gd-match warn">A guess from the name: check and tick</span>}
                     {found && (
                       <label className="gd-challenge">
                         <input

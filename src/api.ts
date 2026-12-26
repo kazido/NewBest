@@ -91,6 +91,8 @@ export interface ImportRow {
   session: number;
   /** The level comes from the session, not the clip's own title: left unticked. */
   fromSession: boolean;
+  /** The level or percentage is only a guess. */
+  unsure: boolean;
 }
 
 /** A clip to link, from the importer. Level ID 0 links by name. */

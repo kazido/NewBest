@@ -58,6 +58,8 @@ pub fn scan(
     }
     // No clip changes folders while the folders are being read.
     let _files = library.hold_files();
+    // Clips indexed before their folder said what game they are.
+    library.adopt_gd_folder(None)?;
 
     let mut files = Vec::new();
     collect_videos(dir, &mut files);

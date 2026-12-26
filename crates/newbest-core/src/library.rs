@@ -1360,7 +1360,7 @@ impl Library {
 
     pub fn set_game(&self, id: i64, game: Option<&str>) -> Result<()> {
         self.conn()
-            .execute("UPDATE clips SET game = ?2 WHERE id = ?1", params![id, game])?;
+            .execute("UPDATE clips SET game = ?2, game_by_hand = 1 WHERE id = ?1", params![id, game])?;
         Ok(())
     }
 
@@ -1549,13 +1549,44 @@ impl Library {
         Ok(groups)
     }
 
+    /// Clips in a folder called Geometry Dash (in the clips folder, or being it)
+    /// are that game's, unless they have one or the player chose none. With
+    /// `only`, just that clip.
+    pub(crate) fn adopt_gd_folder(&self, only: Option<i64>) -> Result<()> {
+        let Some(root) = self.source_dir()? else { return Ok(()) };
+        let is_gd = |name: &std::ffi::OsStr| {
+            let name = name.to_string_lossy().to_lowercase().replace([' ', '-', '_'], "");
+            name == "geometrydash"
+        };
+        let in_gd = |path: &str| {
+            let path = Path::new(path);
+            let skip = root.components().count();
+            crate::organize::inside(&root, path)
+                && (root.file_name().is_some_and(is_gd)
+                    || path.parent().is_some_and(|p| p.components().skip(skip).any(|c| is_gd(c.as_os_str()))))
+        };
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let clips = tx
+            .prepare("SELECT id, path FROM clips WHERE (game IS NULL OR game = '') AND game_by_hand = 0 AND (?1 IS NULL OR id = ?1)")?
+            .query_map([only], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        for (id, path) in clips {
+            if in_gd(&path) {
+                tx.execute("UPDATE clips SET game = ?2 WHERE id = ?1", params![id, crate::gd::GAME_NAME])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Give every clip in `ids` the same game (or none).
     pub fn set_games(&self, ids: &[i64], game: Option<&str>) -> Result<usize> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         let mut changed = 0;
         for id in ids {
-            changed += tx.execute("UPDATE clips SET game = ?2 WHERE id = ?1", params![id, game])?;
+            changed += tx.execute("UPDATE clips SET game = ?2, game_by_hand = 1 WHERE id = ?1", params![id, game])?;
         }
         tx.commit()?;
         Ok(changed)
@@ -1823,6 +1854,8 @@ impl Library {
             |row| row.get(0),
         )?;
         crate::gd_cleanup::link_restored(&conn, id)?;
+        drop(conn);
+        self.adopt_gd_folder(Some(id))?;
         Ok(id)
     }
 
@@ -2394,6 +2427,31 @@ mod gd_tests {
         )
         .unwrap();
         conn.last_insert_rowid()
+    }
+
+    #[test]
+    fn a_geometry_dash_folder_sets_the_game_but_never_over_the_player() {
+        let root = std::env::temp_dir().join(format!("newbest-gdfolder-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let library = Library::open(&root.join("t.db"), &root.join("thumbs")).unwrap();
+        std::fs::create_dir_all(&root).unwrap();
+        library.set_source_dir(&root).unwrap();
+        let path = |parts: &[&str]| parts.iter().fold(root.clone(), |p, part| p.join(part)).to_string_lossy().into_owned();
+        let inside = add_clip(&library, &path(&["geometry dash", "deep", "a.mp4"]));
+        let loose = add_clip(&library, &path(&["b.mp4"]));
+        let named = add_clip(&library, &path(&["Geometry Dash.mp4"]));
+        let other = add_clip(&library, &path(&["Geometry Dash", "c.mp4"]));
+        let cleared = add_clip(&library, &path(&["Geometry Dash", "d.mp4"]));
+        library.set_game(other, Some("Minecraft")).unwrap();
+        library.set_game(cleared, None).unwrap();
+
+        library.adopt_gd_folder(None).unwrap();
+
+        let game = |id| library.get(id).unwrap().unwrap().game;
+        assert_eq!(game(inside).as_deref(), Some(crate::gd::GAME_NAME));
+        assert_eq!((game(loose), game(named), game(cleared)), (None, None, None));
+        assert_eq!(game(other).as_deref(), Some("Minecraft"));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

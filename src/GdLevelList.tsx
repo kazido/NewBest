@@ -14,6 +14,16 @@ import { dropFreshWins, freshWins, replayWin, useWinStage } from "./gdWins";
 // Kept while the app runs, so opening a level or a clip does not reset the list.
 const remembered = { levels: DEFAULT_VIEW, challenges: DEFAULT_VIEW };
 
+/** Set once the player has gone to link clips; until then the row stands out. */
+const LINK_SEEN = "gdLinkSeen";
+const linkSeen = () => {
+  try {
+    return localStorage.getItem(LINK_SEEN) !== null;
+  } catch {
+    return true;
+  }
+};
+
 const NO_CLIPS: Clip[] = [];
 
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
@@ -54,7 +64,7 @@ export function GdLevelList({
   /** GD clips not linked to a level, listed last. */
   unlinked: number;
   faces: Faces | null;
-  onOpenPage: (page: number | "none") => void;
+  onOpenPage: (page: number | "none" | "import") => void;
   /** Add a level without a clip. */
   onAdd?: () => void;
   /** Resolves to whether it was saved; null goes by the runs again. */
@@ -192,6 +202,32 @@ export function GdLevelList({
     };
   };
 
+  // Clips waiting for a level: at the top until the player has been there once,
+  // then under the levels.
+  const fresh = !linkSeen();
+  const linkRow = unlinked > 0 && !narrowed && (
+    <button
+      className={fresh ? "gd-row unlinked found" : "gd-row unlinked"}
+      onClick={() => {
+        try {
+          localStorage.setItem(LINK_SEEN, "1");
+        } catch {
+          /* stands out again next time */
+        }
+        onOpenPage(fresh ? "import" : "none");
+      }}
+    >
+      <span className="gd-row-face" />
+      <span className="gd-row-text">
+        <span className="gd-row-name">{fresh ? `${unlinked.toLocaleString()} ${unlinked === 1 ? "clip" : "clips"} found` : "No level"}</span>
+        <span className="gd-row-sub">{fresh ? "Click to link them to their levels" : "GD clips not linked to a level"}</span>
+      </span>
+      <span className="gd-row-end">
+        <span className="gd-row-best none">{"\u2013"}</span>
+      </span>
+    </button>
+  );
+
   return (
     <section className="gd-list" aria-label={challenges ? "Challenges" : "Levels"}>
       <div className="gd-list-tools">
@@ -218,6 +254,8 @@ export function GdLevelList({
           Challenges
         </button>
       </div>
+
+      {fresh && linkRow}
 
       {shown.slice(0, rows).map((summary) => {
         const { level, completions, bestPercent, favorite } = summary;
@@ -276,18 +314,7 @@ export function GdLevelList({
         <p className="gd-list-none muted">No challenges yet. Open a level and tick <strong>Challenge</strong> to list it here.</p>
       )}
 
-      {unlinked > 0 && !narrowed && (
-        <button className="gd-row unlinked" onClick={() => onOpenPage("none")}>
-          <span className="gd-row-face" />
-          <span className="gd-row-text">
-            <span className="gd-row-name">No level</span>
-            <span className="gd-row-sub">GD clips not linked to a level</span>
-          </span>
-          <span className="gd-row-end">
-            <span className="gd-row-best none">{"\u2013"}</span>
-          </span>
-        </button>
-      )}
+      {!fresh && linkRow}
 
       {shown.some((s) => s.level.levelId > 0) && <p className="gd-list-none muted">Level pictures from Level Thumbnails</p>}
     </section>

@@ -120,6 +120,10 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 .gd-row-best.none { color: var(--muted); }
 .gd-row-best.done { color: var(--good); }
 .gd-row.unlinked .gd-row-name { color: var(--muted); }
+/* Clips just found and not looked at yet. */
+.gd-row.unlinked.found { background: rgb(var(--accent-rgb) / 0.18); animation: gd-hero-in 0.3s ease; }
+.gd-row.unlinked.found .gd-row-name { color: var(--text); }
+:root[data-motion="off"] .gd-row.unlinked.found { animation: none; }
 :root[data-motion="off"] :is(.gd-row-picture, .gd-group-toggle, .gd-side-name), :root[data-motion="off"] .gd-row::after { transition: none; }
 @media (prefers-reduced-motion: reduce) { .gd-row-picture, .gd-row::after, .gd-group-toggle, .gd-side-name { transition: none; } }
 .gd-row-box { position: relative; display: grid; min-width: 0; }

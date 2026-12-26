@@ -20,6 +20,8 @@ import {
   gdOpenYoutube,
   listClips,
   onLiveEvent,
+  onScanFinished,
+  onScanProgress,
   onGdChanged,
   gdUseCurrentKit,
   type Clip,
@@ -171,11 +173,21 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const off = onLiveEvent((e) => {
       if (e.kind === "added") setReloads((n) => n + 1);
     });
+    // And while a folder is scanned, so what it finds is there at once.
+    let read = 0;
+    const scanning = onScanProgress(() => {
+      if (Date.now() - read < 1500) return;
+      read = Date.now();
+      setReloads((n) => n + 1);
+    });
+    const scanned = onScanFinished(() => setReloads((n) => n + 1));
     // So do lists and kits changed from inside the game.
     const offGame = onGdChanged(() => setReloads((n) => n + 1));
     return () => {
       void off.then((stop) => stop());
       void offGame.then((stop) => stop());
+      void scanning.then((stop) => stop());
+      void scanned.then((stop) => stop());
     };
   }, []);
 

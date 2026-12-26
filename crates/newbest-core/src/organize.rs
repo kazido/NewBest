@@ -148,6 +148,7 @@ pub fn move_clips(library: &Library, root: &Path, ids: &[i64], dest: &Path) -> R
             library.set_path(id, &clip.path, &clip.file_name)?;
             return Err(e.into());
         }
+        library.adopt_gd_folder(Some(id))?;
         moved.push(id);
     }
     Ok(moved)

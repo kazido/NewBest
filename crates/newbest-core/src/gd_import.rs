@@ -16,7 +16,10 @@ use crate::library::{Clip, GdLevel};
 const SESSION_GAP_MS: i64 = 2 * 60 * 60 * 1000;
 
 /// Words people add to clip names that are not part of the level's name.
-const FILLER: &[&str] = &["lol", "again", "idk", "fail", "raw", "footage", "me", "beating", "beat", "end", "clip", "w"];
+const FILLER: &[&str] = &["lol", "again", "idk", "fail", "raw", "footage", "me", "end", "clip", "w", "nb", "pb"];
+
+/// Words that say the level was beaten.
+const BEATEN: &[&str] = &["beat", "beating", "complete", "completed", "victory"];
 
 /// What a clip's title says about its run.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -26,51 +29,227 @@ pub struct TitleGuess {
     pub start_percent: Option<i64>,
     pub end_percent: Option<i64>,
     pub completed: bool,
+    /// The percentage may be part of the level's name ("Wave2"), so it is only suggested.
+    pub unsure: bool,
 }
 
-/// Reads titles like "aerial gleam 74-100", "Firewall 100%", "86 again",
-/// "me beating Forsaken Neon" or "56-72". Default names ("Geometry Dash
-/// 2026.11.04 - 21.45.09.02", "Replay 2026-11-08 23-05-49") say nothing.
+/// A stretch of a title that is all digits, all letters, all spaces, or one other character.
+struct Token<'a> {
+    text: &'a str,
+    at: usize,
+}
+
+impl Token<'_> {
+    fn first(&self) -> char {
+        self.text.chars().next().unwrap_or(' ')
+    }
+    fn is_number(&self) -> bool {
+        self.first().is_ascii_digit()
+    }
+    fn is_word(&self) -> bool {
+        self.first().is_alphabetic()
+    }
+    fn is_space(&self) -> bool {
+        self.first().is_whitespace()
+    }
+    fn is(&self, chars: &str) -> bool {
+        chars.contains(self.first()) && !self.is_word() && !self.is_number()
+    }
+    fn end(&self) -> usize {
+        self.at + self.text.len()
+    }
+}
+
+fn tokens(text: &str) -> Vec<Token<'_>> {
+    let class = |c: char| {
+        if c.is_ascii_digit() {
+            1
+        } else if c.is_alphabetic() || c == '\'' {
+            2
+        } else if c.is_whitespace() {
+            3
+        } else {
+            0
+        }
+    };
+    let mut out = Vec::new();
+    let mut from = 0;
+    let mut chars = text.char_indices().peekable();
+    while let Some((at, c)) = chars.next() {
+        let next = chars.peek().map(|&(_, n)| n);
+        if next.is_none_or(|n| class(c) == 0 || class(n) != class(c)) {
+            let end = at + c.len_utf8();
+            out.push(Token { text: &text[from..end], at: from });
+            from = end;
+        }
+    }
+    out
+}
+
+fn blank(text: &str, spans: &[(usize, usize)]) -> String {
+    text.char_indices().map(|(at, c)| if spans.iter().any(|&(a, b)| at >= a && at < b) { ' ' } else { c }).collect()
+}
+
+/// The title without what a recorder or Windows added: the game's name, dates,
+/// times, copy numbers and attempt counts.
+fn tidy(title: &str) -> String {
+    let mut title = title.replace('_', " ");
+    // Clips named after the game would otherwise all match the level "Dash".
+    for game in ["geometry dash", "geometrydash"] {
+        while let Some(at) = title.to_ascii_lowercase().find(game) {
+            title.replace_range(at..at + game.len(), " ");
+        }
+    }
+    let t = tokens(&title);
+    let digits = |i: usize, min: usize, max: usize| t.get(i).is_some_and(|x| x.is_number() && (min..=max).contains(&x.text.len()));
+    let joint = |i: usize| t.get(i).is_some_and(|x| x.is("-./:"));
+    let three = |i: usize, a: (usize, usize), b: (usize, usize), c: (usize, usize)| {
+        digits(i, a.0, a.1) && joint(i + 1) && digits(i + 2, b.0, b.1) && joint(i + 3) && digits(i + 4, c.0, c.1)
+    };
+    let mut spans = Vec::new();
+    let mut i = 0;
+    while i < t.len() {
+        let mut last = None;
+        if three(i, (4, 4), (1, 2), (1, 2)) || three(i, (1, 2), (1, 2), (4, 4)) {
+            last = Some(i + 4);
+        } else if three(i, (2, 2), (2, 2), (2, 2)) {
+            // A time, perhaps with hundredths.
+            last = Some(if joint(i + 5) && digits(i + 6, 1, 3) { i + 6 } else { i + 4 });
+        } else if digits(i, 6, usize::MAX) {
+            last = Some(i);
+        } else if t[i].text == "(" && digits(i + 1, 1, 3) && t.get(i + 2).is_some_and(|x| x.text == ")") {
+            last = Some(i + 2);
+        } else if ["att", "attempt", "attempts"].iter().any(|w| t[i].text.eq_ignore_ascii_case(w)) {
+            let n = if t.get(i + 1).is_some_and(Token::is_space) { i + 2 } else { i + 1 };
+            if digits(n, 1, usize::MAX) {
+                last = Some(n);
+            }
+        }
+        match last {
+            Some(last) => {
+                spans.push((t[i].at, t[last].end()));
+                i = last + 1;
+            }
+            None => i += 1,
+        }
+    }
+    blank(&title, &spans)
+}
+
+struct Run {
+    start: Option<i64>,
+    end: i64,
+    span: (usize, usize),
+    /// 0 is a range, 1 has a "%", 2 stands alone, 3 is stuck to a word.
+    kind: u8,
+    unsure: bool,
+}
+
+fn runs(text: &str) -> Vec<Run> {
+    let t = tokens(text);
+    let percent = |i: usize| {
+        let x: &Token = t.get(i)?;
+        (x.is_number() && x.text.len() <= 3).then(|| x.text.parse::<i64>().ok()).flatten().filter(|p| *p <= 100)
+    };
+    let skip = |i: usize| if t.get(i).is_some_and(Token::is_space) { i + 1 } else { i };
+    let sign = |i: usize| t.get(skip(i)).is_some_and(|x| x.text == "%").then(|| skip(i));
+    let mut found = Vec::new();
+    let mut i = 0;
+    while i < t.len() {
+        let Some(n) = percent(i) else {
+            i += 1;
+            continue;
+        };
+        let after = sign(i + 1).map_or(i + 1, |at| at + 1);
+        let mut join = skip(after);
+        let word_to = t.get(join).is_some_and(|x| x.text.eq_ignore_ascii_case("to"));
+        let marks = t[join.min(t.len())..].iter().take_while(|x| x.is("-\u{2013}\u{2014}~>")).count();
+        if word_to || marks > 0 {
+            join = skip(join + marks.max(1));
+            if let Some(b) = percent(join).filter(|b| n < *b) {
+                let last = sign(join + 1).unwrap_or(join);
+                found.push(Run { start: Some(n), end: b, span: (t[i].at, t[last].end()), kind: 0, unsure: false });
+                i = last + 1;
+                continue;
+            }
+        }
+        // "56.7%" is 56.
+        let decimal = t.get(i + 1).is_some_and(|x| x.text == ".") && t.get(i + 2).is_some_and(Token::is_number);
+        let signed = sign(if decimal { i + 3 } else { i + 1 });
+        if let Some(at) = signed {
+            found.push(Run { start: None, end: n, span: (t[i].at, t[at].end()), kind: 1, unsure: false });
+            i = at + 1;
+            continue;
+        }
+        let before = i.checked_sub(1).map(|b| &t[b]).filter(|x| x.is_word());
+        let behind = t.get(i + 1).filter(|x| x.is_word());
+        let part_of_word = |x: &Token| ["st", "nd", "rd", "th", "x", "v", "p", "k", "fps", "hz"].iter().any(|w| x.text.eq_ignore_ascii_case(w));
+        if !before.is_some_and(part_of_word) && !behind.is_some_and(part_of_word) {
+            let glued = before.is_some() || behind.is_some();
+            // A small number after a word is often a sequel: "Sonic Wave 2".
+            let sequel = n < 10 && i.checked_sub(2).is_some_and(|b| t[b].is_word() && t[b + 1].is_space());
+            let span = (t[i].at, t[i].end());
+            found.push(Run { start: None, end: n, span, kind: if glued { 3 } else { 2 }, unsure: glued || sequel });
+        }
+        i += 1;
+    }
+    found
+}
+
+/// Reads titles like "aerial gleam 74-100", "56-100Shukketsu", "shukketsu_56to100",
+/// "Firewall 100%", "86 again" or "me beating Forsaken Neon". Default names
+/// ("Geometry Dash 2026.11.04 - 21.45.09.02", "Replay 2026-11-08 23-05-49") say
+/// nothing.
 pub fn parse_title(title: &str) -> TitleGuess {
     let lower = title.to_lowercase();
     if lower.starts_with("geometry dash 20") || lower.starts_with("replay 20") {
         return TitleGuess::default();
     }
-    let mut guess = TitleGuess { completed: lower.split_whitespace().any(|w| w == "beat" || w == "beating"), ..Default::default() };
-    let mut name_words = Vec::new();
-    for word in title.split_whitespace() {
-        match parse_run(word) {
-            Some((start, end)) if guess.end_percent.is_none() => {
-                guess.start_percent = start;
-                guess.end_percent = Some(end);
-            }
-            Some(_) => {}
-            None if FILLER.contains(&word.to_lowercase().as_str()) => {}
-            None => name_words.push(word),
+    let text = tidy(title);
+    let found = runs(&text);
+    let kind = found.iter().map(|r| r.kind).min();
+    // The first range or "%", else the last bare number: "Sonic Wave 2 56".
+    let mut of_kind = found.iter().filter(|r| Some(r.kind) == kind);
+    let run = if kind >= Some(2) { of_kind.next_back() } else { of_kind.next() };
+    // Other runs are dropped; other bare numbers belong to the name.
+    let spans: Vec<_> = found.iter().filter(|r| r.kind < 2 || Some(r.span) == run.map(|x| x.span)).map(|r| r.span).collect();
+
+    let mut guess = TitleGuess {
+        start_percent: run.and_then(|r| r.start),
+        end_percent: run.map(|r| r.end),
+        unsure: run.is_some_and(|r| r.unsure),
+        ..Default::default()
+    };
+    let rest = blank(&text, &spans);
+    let words: Vec<&str> = rest
+        .split_whitespace()
+        .map(|w| w.trim_matches(|c: char| "-\u{2013}\u{2014}~>%.,()[]+|#".contains(c)))
+        .filter(|w| !w.is_empty())
+        .collect();
+    let is = |w: &str, list: &[&str]| list.iter().any(|x| w.eq_ignore_ascii_case(x));
+    let mut name = Vec::new();
+    let mut i = 0;
+    while i < words.len() {
+        if is(words[i], &["new"]) && words.get(i + 1).is_some_and(|w| is(w, &["best"])) {
+            i += 2;
+            continue;
         }
+        if is(words[i], BEATEN) {
+            guess.completed = true;
+        } else if !is(words[i], FILLER) {
+            name.push(words[i]);
+        }
+        i += 1;
     }
     if guess.end_percent == Some(100) {
         guess.completed = true;
     } else if guess.completed && guess.end_percent.is_none() {
         guess.end_percent = Some(100);
     }
-    if !name_words.is_empty() {
-        guess.level_name = Some(title_case(&name_words.join(" ")));
+    if !name.is_empty() {
+        guess.level_name = Some(title_case(&name.join(" ")));
     }
     guess
-}
-
-/// "49", "49%", "34-87", "34-87%" → (start, end).
-fn parse_run(word: &str) -> Option<(Option<i64>, i64)> {
-    let word = word.strip_suffix('%').unwrap_or(word);
-    let percent = |s: &str| s.parse::<i64>().ok().filter(|p| (0..=100).contains(p) && !s.is_empty() && s.len() <= 3);
-    match word.split_once('-') {
-        Some((a, b)) => {
-            let (a, b) = (percent(a)?, percent(b)?);
-            (a < b).then_some((Some(a), b))
-        }
-        None => Some((None, percent(word)?)),
-    }
 }
 
 /// "aerial gleam" → "Aerial Gleam"; words with capitals are kept as typed.
@@ -102,6 +281,9 @@ pub struct ImportRow {
     /// The level comes from the session, not this clip's own title, so the
     /// importer leaves it unticked until the player checks it.
     pub from_session: bool,
+    /// The level or percentage is a guess (a typo, a number that may be part of
+    /// the name, the folder's name), so it is left unticked too.
+    pub unsure: bool,
 }
 
 /// Whether RobTop made the level. The game gives its own levels fixed numbers:
@@ -158,30 +340,14 @@ pub fn official_levels() -> Vec<GdLevel> {
 /// when the session names exactly one.
 pub fn suggest(mut clips: Vec<Clip>, known: &[GdLevel]) -> Vec<ImportRow> {
     clips.sort_by_key(|c| c.created_at_ms);
+    let names = Names::new(known);
     let mut rows: Vec<ImportRow> = Vec::with_capacity(clips.len());
     let mut session = 0;
     for clip in clips {
         if rows.last().is_some_and(|r| clip.created_at_ms - r.clip.created_at_ms > SESSION_GAP_MS) {
             session += 1;
         }
-        // A known level's name first, so "Level 2" or "The End" stay whole.
-        let (level, guess) = match find_known(&clip.title, known) {
-            Some((level, rest)) => (Some(level.clone()), parse_title(&rest)),
-            None => {
-                let guess = parse_title(&clip.title);
-                let level = guess.level_name.clone().map(|name| GdLevel {
-                    level_id: 0,
-                    name,
-                    creator: String::new(),
-                    stars: 0,
-                    length: 0,
-                    difficulty: String::new(),
-                    challenge: false,
-                    aredl_rank: None,
-                });
-                (level, guess)
-            }
-        };
+        let (level, guess, unsure) = read_clip(&clip, &names);
         rows.push(ImportRow {
             clip,
             level,
@@ -189,12 +355,13 @@ pub fn suggest(mut clips: Vec<Clip>, known: &[GdLevel]) -> Vec<ImportRow> {
             end_percent: guess.end_percent,
             session,
             from_session: false,
+            unsure,
         });
     }
     for s in 0..=session {
-        let mut names = rows.iter().filter(|r| r.session == s).filter_map(|r| r.level.as_ref());
-        let Some(first) = names.next().cloned() else { continue };
-        if names.all(|l| l.name.eq_ignore_ascii_case(&first.name)) {
+        let mut named = rows.iter().filter(|r| r.session == s).filter_map(|r| r.level.as_ref());
+        let Some(first) = named.next().cloned() else { continue };
+        if named.all(|l| l.name.eq_ignore_ascii_case(&first.name)) {
             for row in rows.iter_mut().filter(|r| r.session == s && r.level.is_none()) {
                 row.level = Some(first.clone());
                 row.from_session = true;
@@ -204,28 +371,141 @@ pub fn suggest(mut clips: Vec<Clip>, known: &[GdLevel]) -> Vec<ImportRow> {
     rows
 }
 
-/// The known level whose whole name appears in the title (the longest, if
-/// several), and the title without it.
-fn find_known<'a>(title: &str, known: &'a [GdLevel]) -> Option<(&'a GdLevel, String)> {
-    // Clips named after the game would otherwise all match the level "Dash".
-    let title = title.to_ascii_lowercase().find("geometry dash").map_or_else(
-        || title.to_string(),
-        |at| format!("{}{}", title.get(..at).unwrap_or_default(), title.get(at + "geometry dash".len()..).unwrap_or_default()),
-    );
-    let words: Vec<&str> = title.split_whitespace().collect();
-    let lower: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
-    let mut best: Option<(&GdLevel, usize, usize)> = None; // level, first word, word count
-    for level in known {
-        let name: Vec<String> = level.name.split_whitespace().map(str::to_lowercase).collect();
-        // A name that is only numbers ("1", "2-3") would match every run.
-        if name.is_empty() || name.iter().all(|w| parse_run(w).is_some()) || best.is_some_and(|b| b.2 >= name.len()) {
-            continue;
+/// The level and run a clip points to, and whether that is only a guess.
+fn read_clip(clip: &Clip, names: &Names) -> (Option<GdLevel>, TitleGuess, bool) {
+    // A known level's name first, so "Level 2" or "The End" stay whole.
+    if let Some((level, rest)) = names.find(&clip.title) {
+        let guess = parse_title(&rest);
+        let unsure = guess.unsure;
+        return (Some(level.clone()), guess, unsure);
+    }
+    let guess = parse_title(&clip.title);
+    if let Some(level) = guess.level_name.as_deref().and_then(|name| names.near(name)) {
+        return (Some(level.clone()), guess, true);
+    }
+    if let Some(name) = guess.level_name.clone() {
+        let level = GdLevel {
+            level_id: 0,
+            name,
+            creator: String::new(),
+            stars: 0,
+            length: 0,
+            difficulty: String::new(),
+            challenge: false,
+            aredl_rank: None,
+        };
+        let unsure = guess.unsure;
+        return (Some(level), guess, unsure);
+    }
+    // A folder named after the level ("Geometry Dash\Shukketsu\56-100").
+    let folder = Path::new(&clip.path).parent().and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned());
+    let level = folder.and_then(|f| names.find(&f).map(|(level, _)| level.clone()));
+    let unsure = level.is_some() || guess.unsure;
+    (level, guess, unsure)
+}
+
+/// A name without case, spaces or punctuation, with where each letter was.
+fn compact(text: &str) -> (Vec<char>, Vec<usize>) {
+    text.char_indices()
+        .filter(|(_, c)| c.is_alphanumeric())
+        .map(|(at, c)| (c.to_lowercase().next().unwrap_or(c), at))
+        .unzip()
+}
+
+/// Whether a word can end between these two neighbouring characters.
+fn breaks(left: Option<char>, right: Option<char>) -> bool {
+    let (Some(l), Some(r)) = (left, right) else { return true };
+    !l.is_alphanumeric()
+        || !r.is_alphanumeric()
+        || l.is_numeric() != r.is_numeric()
+        || l.is_lowercase() && r.is_uppercase()
+}
+
+/// The known levels, ready to be looked for in many titles.
+struct Names<'a>(Vec<(Vec<char>, &'a GdLevel)>);
+
+impl<'a> Names<'a> {
+    fn new(known: &'a [GdLevel]) -> Self {
+        let usable = |level: &'a GdLevel| {
+            let (name, _) = compact(&level.name);
+            let word: String = name.iter().collect();
+            // A name that is only numbers ("1", "2-3") would match every run.
+            let numbers = name.iter().all(|c| c.is_numeric());
+            let common = FILLER.contains(&word.as_str()) || BEATEN.contains(&word.as_str());
+            (!numbers && !common).then_some((name, level))
+        };
+        Names(known.iter().filter_map(usable).collect())
+    }
+
+    /// The known level whose whole name appears in the title (the longest, if
+    /// several), however it is spaced, and the title without it.
+    fn find(&self, title: &str) -> Option<(&'a GdLevel, String)> {
+        let title = tidy(title);
+        let (letters, at) = compact(&title);
+        let mut best: Option<(&GdLevel, usize, (usize, usize))> = None;
+        for (name, level) in &self.0 {
+            if best.is_some_and(|b| b.1 >= name.len()) {
+                continue;
+            }
+            let span = letters.windows(name.len()).enumerate().filter(|(_, w)| *w == name.as_slice()).find_map(|(i, _)| {
+                let start = at[i];
+                let last = at[i + name.len() - 1];
+                let end = last + title[last..].chars().next()?.len_utf8();
+                let whole = breaks(title[..start].chars().next_back(), title[start..].chars().next())
+                    && breaks(title[..end].chars().next_back(), title[end..].chars().next());
+                whole.then_some((start, end))
+            });
+            if let Some(span) = span {
+                best = Some((level, name.len(), span));
+            }
         }
-        if let Some(at) = lower.windows(name.len()).position(|w| w == name.as_slice()) {
-            best = Some((level, at, name.len()));
+        best.map(|(level, _, span)| (level, blank(&title, &[span])))
+    }
+
+    /// The one known level a small typo away from `name`.
+    fn near(&self, name: &str) -> Option<&'a GdLevel> {
+        let (name, _) = compact(name);
+        let allowed = match name.len() {
+            0..=4 => return None,
+            5..=9 => 1,
+            _ => 2,
+        };
+        let digits = |n: &[char]| n.iter().filter(|c| c.is_numeric()).copied().collect::<Vec<_>>();
+        let mut best: Option<(usize, &[char], &GdLevel)> = None;
+        let mut tied = false;
+        for (other, level) in &self.0 {
+            if other.len().abs_diff(name.len()) > allowed || digits(other) != digits(&name) {
+                continue;
+            }
+            let d = distance(&name, other);
+            if d > allowed || best.is_some_and(|b| d > b.0) {
+                continue;
+            }
+            // Another level of the same name is no tie: the importer asks which.
+            tied = best.is_some_and(|b| b.0 == d && (tied || b.1 != other.as_slice()));
+            best = Some((d, other, level));
+        }
+        best.filter(|_| !tied).map(|b| b.2)
+    }
+}
+
+/// Letters added, dropped, changed or swapped to get from one name to the other.
+fn distance(a: &[char], b: &[char]) -> usize {
+    let mut rows = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+    for (i, row) in rows.iter_mut().enumerate() {
+        row[0] = i;
+    }
+    rows[0] = (0..=b.len()).collect();
+    for i in 1..=a.len() {
+        for j in 1..=b.len() {
+            let mut d = (rows[i - 1][j] + 1).min(rows[i][j - 1] + 1).min(rows[i - 1][j - 1] + usize::from(a[i - 1] != b[j - 1]));
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                d = d.min(rows[i - 2][j - 2] + 1);
+            }
+            rows[i][j] = d;
         }
     }
-    best.map(|(level, at, n)| (level, [&words[..at], &words[at + n..]].concat().join(" ")))
+    rows[a.len()][b.len()]
 }
 
 /// A clip the player chose to link, from the importer.
@@ -481,7 +761,7 @@ mod tests {
     use super::*;
 
     fn guess(name: Option<&str>, start: Option<i64>, end: Option<i64>, completed: bool) -> TitleGuess {
-        TitleGuess { level_name: name.map(str::to_string), start_percent: start, end_percent: end, completed }
+        TitleGuess { level_name: name.map(str::to_string), start_percent: start, end_percent: end, completed, unsure: false }
     }
 
     #[test]
@@ -498,13 +778,50 @@ mod tests {
     }
 
     #[test]
-    fn known_names_win_and_sessions_fill_unticked() {
-        let level = |id, name: &str| GdLevel { level_id: id, name: name.into(), creator: String::new(), stars: 0, length: 0, difficulty: String::new(), challenge: false, aredl_rank: None };
-        let known = [level(1, "Level 2"), level(2, "The End"), level(3, "1")];
-        let (l, rest) = find_known("level 2 34-87", &known).unwrap();
-        assert_eq!((l.level_id, parse_title(&rest).end_percent), (1, Some(87)));
-        assert_eq!(find_known("the end 100%", &known).unwrap().0.level_id, 2);
-        assert!(find_known("1", &known).is_none());
+    fn reads_imperfect_names() {
+        let run = |title: &str| {
+            let g = parse_title(title);
+            (g.level_name.unwrap_or_default(), g.start_percent, g.end_percent, g.unsure)
+        };
+        let shukketsu = |s, e| ("Shukketsu".to_string(), s, Some(e), false);
+        for title in ["56-100Shukketsu", "Shukketsu56-100", "shukketsu_56to100", "Shukketsu 56% - 100%", "56 to 100 shukketsu", "56~100 Shukketsu (2)", "Shukketsu 56->100 2026-12-01"] {
+            assert_eq!(run(title), shukketsu(Some(56), 100), "{title}");
+        }
+        for title in ["Shukketsu 56%", "56%shukketsu", "shukketsu new best 56", "Shukketsu att 4312 56", "56.7% Shukketsu", "Geometry Dash Shukketsu 56"] {
+            assert_eq!(run(title), shukketsu(None, 56), "{title}");
+        }
+        assert_eq!(run("Shukketsu56"), ("Shukketsu".into(), None, Some(56), true));
+        assert_eq!(run("Sonic Wave 2"), ("Sonic Wave".into(), None, Some(2), true));
+        assert_eq!(run("Sonic Wave 2 56"), ("Sonic Wave 2".into(), None, Some(56), false));
+        assert_eq!(run("1st clip 144fps"), ("1st 144fps".into(), None, None, false));
+        assert_eq!(run("2026-12-01 21-45-09"), (String::new(), None, None, false));
+    }
+
+    fn level(id: i64, name: &str) -> GdLevel {
+        GdLevel { level_id: id, name: name.into(), creator: String::new(), stars: 0, length: 0, difficulty: String::new(), challenge: false, aredl_rank: None }
+    }
+
+    #[test]
+    fn known_names_win_however_they_are_written() {
+        let known = [level(1, "Level 2"), level(2, "The End"), level(3, "1"), level(4, "Sonic Wave"), level(5, "Shukketsu"), level(6, "Dash"), level(7, "Bloodbath")];
+        let names = Names::new(&known);
+        let found = |title: &str| {
+            let (l, rest) = names.find(title)?;
+            let g = parse_title(&rest);
+            Some((l.level_id, g.start_percent, g.end_percent))
+        };
+        assert_eq!(found("level 2 34-87"), Some((1, Some(34), Some(87))));
+        assert_eq!(found("the end 100%"), Some((2, None, Some(100))));
+        assert_eq!(found("56-100Shukketsu"), Some((5, Some(56), Some(100))));
+        assert_eq!(found("sonicwave_56"), Some((4, None, Some(56))));
+        assert_eq!(found("SonicWave56to72"), Some((4, Some(56), Some(72))));
+        assert_eq!(found("Geometry Dash 56"), None);
+        assert_eq!(found("Bloodbathory 56"), None);
+        assert_eq!(found("1"), None);
+        assert_eq!(names.near("Shukkestu").map(|l| l.level_id), Some(5));
+        assert_eq!(names.near("Bloodbat").map(|l| l.level_id), Some(7));
+        assert!(names.near("Level 3").is_none());
+        assert!(names.near("Dahs").is_none());
     }
 
     #[test]

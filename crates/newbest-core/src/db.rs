@@ -352,6 +352,8 @@ const MIGRATIONS: &[&str] = &[
         play_ms       INTEGER
     );
     DELETE FROM settings WHERE key = 'gd_plays_offset';",
+    // A game set or cleared by the player, which a folder's name never overrides.
+    "ALTER TABLE clips ADD COLUMN game_by_hand INTEGER NOT NULL DEFAULT 0;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
