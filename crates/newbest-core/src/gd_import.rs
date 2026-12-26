@@ -21,6 +21,12 @@ const FILLER: &[&str] = &["lol", "again", "idk", "fail", "raw", "footage", "me",
 /// Words that say the level was beaten.
 const BEATEN: &[&str] = &["beat", "beating", "complete", "completed", "victory"];
 
+/// Words that say it wasn't, after all.
+const NOT_BEATEN: &[&str] = &["almost", "nearly", "cant", "can't", "cannot", "not", "never", "failed", "didnt", "didn't", "trying", "to"];
+
+/// What a number before or after these counts, instead of percent.
+const COUNTED: &[&str] = &["att", "attempt", "attempts", "fps", "hz"];
+
 /// What a clip's title says about its run.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -93,6 +99,10 @@ fn blank(text: &str, spans: &[(usize, usize)]) -> String {
 /// The title without what a recorder or Windows added: the game's name, dates,
 /// times, copy numbers and attempt counts.
 fn tidy(title: &str) -> String {
+    const MONTHS: [&str; 23] = [
+        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec", "january", "february", "march",
+        "april", "june", "july", "august", "september", "october", "november", "december",
+    ];
     let mut title = title.replace('_', " ");
     // Clips named after the game would otherwise all match the level "Dash".
     for game in ["geometry dash", "geometrydash"] {
@@ -110,7 +120,9 @@ fn tidy(title: &str) -> String {
     let mut i = 0;
     while i < t.len() {
         let mut last = None;
-        if three(i, (4, 4), (1, 2), (1, 2)) || three(i, (1, 2), (1, 2), (4, 4)) {
+        let word = |i: usize, list: &[&str]| t.get(i).is_some_and(|x| list.iter().any(|w| x.text.eq_ignore_ascii_case(w)));
+        let spaced = |i: usize| if t.get(i).is_some_and(Token::is_space) { i + 1 } else { i };
+        if three(i, (4, 4), (1, 2), (1, 2)) || three(i, (1, 2), (1, 2), (4, 4)) || three(i, (1, 2), (1, 2), (2, 2)) && !three(i, (2, 2), (2, 2), (2, 2)) || three(i, (1, 1), (1, 2), (2, 2)) {
             last = Some(i + 4);
         } else if three(i, (2, 2), (2, 2), (2, 2)) {
             // A time, perhaps with hundredths.
@@ -119,11 +131,12 @@ fn tidy(title: &str) -> String {
             last = Some(i);
         } else if t[i].text == "(" && digits(i + 1, 1, 3) && t.get(i + 2).is_some_and(|x| x.text == ")") {
             last = Some(i + 2);
-        } else if ["att", "attempt", "attempts"].iter().any(|w| t[i].text.eq_ignore_ascii_case(w)) {
-            let n = if t.get(i + 1).is_some_and(Token::is_space) { i + 2 } else { i + 1 };
-            if digits(n, 1, usize::MAX) {
-                last = Some(n);
-            }
+        } else if word(i, COUNTED) && digits(spaced(i + 1), 1, usize::MAX) && !word(i, &["fps", "hz"]) {
+            last = Some(spaced(i + 1));
+        } else if t[i].is_number() && word(spaced(i + 1), COUNTED) {
+            last = Some(spaced(i + 1));
+        } else if word(i, &MONTHS) && digits(spaced(i + 1), 1, 2) {
+            last = Some(spaced(i + 1));
         }
         match last {
             Some(last) => {
@@ -163,12 +176,14 @@ fn runs(text: &str) -> Vec<Run> {
         let after = sign(i + 1).map_or(i + 1, |at| at + 1);
         let mut join = skip(after);
         let word_to = t.get(join).is_some_and(|x| x.text.eq_ignore_ascii_case("to"));
-        let marks = t[join.min(t.len())..].iter().take_while(|x| x.is("-\u{2013}\u{2014}~>")).count();
+        let marks = t[join.min(t.len())..].iter().take_while(|x| x.is("-\u{2013}\u{2014}~>/")).count();
         if word_to || marks > 0 {
             join = skip(join + marks.max(1));
             if let Some(b) = percent(join).filter(|b| n < *b) {
                 let last = sign(join + 1).unwrap_or(join);
-                found.push(Run { start: Some(n), end: b, span: (t[i].at, t[last].end()), kind: 0, unsure: false });
+                // "1-5" and "12/26" may be a day.
+                let unsure = (1..=12).contains(&n) && b <= 31;
+                found.push(Run { start: Some(n), end: b, span: (t[i].at, t[last].end()), kind: 0, unsure });
                 i = last + 1;
                 continue;
             }
@@ -181,15 +196,20 @@ fn runs(text: &str) -> Vec<Run> {
             i = at + 1;
             continue;
         }
+        // "56.7" is 56, but "12.26" may be something else.
+        if decimal {
+            found.push(Run { start: None, end: n, span: (t[i].at, t[i + 2].end()), kind: 2, unsure: true });
+            i += 3;
+            continue;
+        }
         let before = i.checked_sub(1).map(|b| &t[b]).filter(|x| x.is_word());
         let behind = t.get(i + 1).filter(|x| x.is_word());
         let part_of_word = |x: &Token| ["st", "nd", "rd", "th", "x", "v", "p", "k", "fps", "hz"].iter().any(|w| x.text.eq_ignore_ascii_case(w));
         if !before.is_some_and(part_of_word) && !behind.is_some_and(part_of_word) {
             let glued = before.is_some() || behind.is_some();
-            // A small number after a word is often a sequel: "Sonic Wave 2".
-            let sequel = n < 10 && i.checked_sub(2).is_some_and(|b| t[b].is_word() && t[b + 1].is_space());
+            // A small number is often a sequel: "Sonic Wave 2", "Bloodbath #3".
             let span = (t[i].at, t[i].end());
-            found.push(Run { start: None, end: n, span, kind: if glued { 3 } else { 2 }, unsure: glued || sequel });
+            found.push(Run { start: None, end: n, span, kind: if glued { 3 } else { 2 }, unsure: glued || n < 10 });
         }
         i += 1;
     }
@@ -211,13 +231,25 @@ pub fn parse_title(title: &str) -> TitleGuess {
     // The first range or "%", else the last bare number: "Sonic Wave 2 56".
     let mut of_kind = found.iter().filter(|r| Some(r.kind) == kind);
     let run = if kind >= Some(2) { of_kind.next_back() } else { of_kind.next() };
+    // Another bare number that could be a percent leaves it in doubt. Two side
+    // by side ("56 100") are offered as a run.
+    let others: Vec<&Run> = found.iter().filter(|r| kind >= Some(2) && Some(r.span) != run.map(|x| x.span) && r.end >= 10).collect();
+    let pair = run.and_then(|r| {
+        let first = *others.first().filter(|_| others.len() == 1)?;
+        let between = text.get(first.span.1..r.span.0)?;
+        (first.end < r.end && !between.is_empty() && between.trim().is_empty()).then_some(first)
+    });
     // Other runs are dropped; other bare numbers belong to the name.
-    let spans: Vec<_> = found.iter().filter(|r| r.kind < 2 || Some(r.span) == run.map(|x| x.span)).map(|r| r.span).collect();
+    let spans: Vec<_> = found
+        .iter()
+        .filter(|r| r.kind < 2 || Some(r.span) == run.map(|x| x.span) || Some(r.span) == pair.map(|x| x.span))
+        .map(|r| r.span)
+        .collect();
 
     let mut guess = TitleGuess {
-        start_percent: run.and_then(|r| r.start),
+        start_percent: pair.map(|p| p.end).or(run.and_then(|r| r.start)),
         end_percent: run.map(|r| r.end),
-        unsure: run.is_some_and(|r| r.unsure),
+        unsure: run.is_some_and(|r| r.unsure) || !others.is_empty(),
         ..Default::default()
     };
     let rest = blank(&text, &spans);
@@ -235,7 +267,7 @@ pub fn parse_title(title: &str) -> TitleGuess {
             continue;
         }
         if is(words[i], BEATEN) {
-            guess.completed = true;
+            guess.completed |= !words[..i].iter().any(|w| is(w, NOT_BEATEN));
         } else if !is(words[i], FILLER) {
             name.push(words[i]);
         }
@@ -243,7 +275,9 @@ pub fn parse_title(title: &str) -> TitleGuess {
     }
     if guess.end_percent == Some(100) {
         guess.completed = true;
-    } else if guess.completed && guess.end_percent.is_none() {
+    } else if guess.end_percent.is_some() {
+        guess.completed = false;
+    } else if guess.completed {
         guess.end_percent = Some(100);
     }
     if !name.is_empty() {
@@ -790,10 +824,20 @@ mod tests {
         for title in ["Shukketsu 56%", "56%shukketsu", "shukketsu new best 56", "Shukketsu att 4312 56", "56.7% Shukketsu", "Geometry Dash Shukketsu 56"] {
             assert_eq!(run(title), shukketsu(None, 56), "{title}");
         }
+        for (title, start, end) in [("Bloodbath 56 100", Some(56), Some(100)), ("Bloodbath 12.26", None, Some(12)), ("Bloodbath #3", None, Some(3)), ("Bloodbath 12-26", Some(12), Some(26))] {
+            assert_eq!(run(title), ("Bloodbath".into(), start, end, true), "{title}");
+        }
+        for (title, end) in [("Bloodbath 56 60 fps", Some(56)), ("Bloodbath 50 attempts", None), ("Bloodbath 1-5-26", None), ("Dec 26 Bloodbath", None)] {
+            assert_eq!(parse_title(title).end_percent, end, "{title}");
+        }
+        assert_eq!(parse_title("Bloodbath 56/100").start_percent, Some(56));
+        for title in ["cant beat Bloodbath", "Bloodbath almost complete", "Bloodbath 98 almost beat"] {
+            assert!(!parse_title(title).completed, "{title}");
+        }
         assert_eq!(run("Shukketsu56"), ("Shukketsu".into(), None, Some(56), true));
         assert_eq!(run("Sonic Wave 2"), ("Sonic Wave".into(), None, Some(2), true));
         assert_eq!(run("Sonic Wave 2 56"), ("Sonic Wave 2".into(), None, Some(56), false));
-        assert_eq!(run("1st clip 144fps"), ("1st 144fps".into(), None, None, false));
+        assert_eq!(run("1st clip 144fps"), ("1st".into(), None, None, false));
         assert_eq!(run("2026-12-01 21-45-09"), (String::new(), None, None, false));
     }
 

@@ -1554,6 +1554,7 @@ impl Library {
     /// `only`, just that clip.
     pub(crate) fn adopt_gd_folder(&self, only: Option<i64>) -> Result<()> {
         let Some(root) = self.source_dir()? else { return Ok(()) };
+        let games = self.games()?;
         let is_gd = |name: &std::ffi::OsStr| {
             let name = name.to_string_lossy().to_lowercase().replace([' ', '-', '_'], "");
             name == "geometrydash"
@@ -1562,13 +1563,19 @@ impl Library {
             let path = Path::new(path);
             let skip = root.components().count();
             crate::organize::inside(&root, path)
-                && (root.file_name().is_some_and(is_gd)
-                    || path.parent().is_some_and(|p| p.components().skip(skip).any(|c| is_gd(c.as_os_str()))))
+                && path.parent().is_some_and(|p| {
+                    let mut below = p.components().skip(skip).map(|c| c.as_os_str()).peekable();
+                    // A clips folder that is itself Geometry Dash's may hold other games' folders.
+                    let theirs = below.peek().is_some_and(|f| games.iter().any(|g| f.eq_ignore_ascii_case(g)));
+                    below.any(is_gd) || root.file_name().is_some_and(is_gd) && !theirs
+                })
         };
         let mut conn = self.conn();
         let tx = conn.transaction()?;
+        // One clip is looked up by its key, not by reading them all.
+        let one = if only.is_some() { "id = ?1" } else { "?1 IS NULL" };
         let clips = tx
-            .prepare("SELECT id, path FROM clips WHERE (game IS NULL OR game = '') AND game_by_hand = 0 AND (?1 IS NULL OR id = ?1)")?
+            .prepare(&format!("SELECT id, path FROM clips WHERE (game IS NULL OR game = '') AND game_by_hand = 0 AND {one}"))?
             .query_map([only], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         for (id, path) in clips {
