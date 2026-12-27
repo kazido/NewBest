@@ -1,11 +1,3 @@
-//! Joining several clips into one new video.
-//!
-//! Each clip is first turned into a temporary piece with the same shape: its
-//! video (copied as it is when every clip matches, otherwise re-encoded to one
-//! size and frame rate) and the same number of audio tracks, lossless and cut
-//! to exactly the video's length. The pieces are then strung together without
-//! touching the video again, and the audio is encoded in one go, so there are no
-//! gaps or clicks at the joins and sound never drifts.
 
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -18,52 +10,34 @@ use super::probe::track_title;
 use super::tools::{command, run, Tools};
 use crate::{Error, Result};
 
-/// The share of the progress bar given to the last step, against 1 for the pieces.
 const FINAL_SHARE: f64 = 0.15;
 const MAX_FPS: f64 = 360.0;
-/// The last step of every piece's sound. The fixed block size matters: the
-/// pieces are read back as one FLAC stream, set up from the first one, and a
-/// later piece with bigger blocks cannot be decoded.
 const SOUND: &str = "sample_fmts=s16:sample_rates=48000:channel_layouts=stereo,asetnsamples=n=4096:p=0";
 
-/// One stretch of the new video.
 pub enum Part {
     Clip {
         path: PathBuf,
-        /// Only these seconds of the clip, or all of it. Cut this way, the
-        /// video is re-encoded, so the cut lands exactly.
         range: Option<(f64, f64)>,
         texts: Vec<Text>,
-        /// Seconds at the start over which picture and sound come out of black.
         fade_in: f64,
-        /// Seconds at the end over which picture and sound fade out; 0 for none.
         fade_out: f64,
-        /// How loud its sound is, 1 as recorded, 0 silent.
         volume: f64,
     },
-    /// Black with no sound, with this text on it, fading out over its last
-    /// `fade_out` seconds.
     Card { texts: Vec<Text>, seconds: f64, fade_out: f64 },
 }
 
-/// A line of text on the picture. `x` and `y` are where its middle goes, as
-/// fractions of the picture, and `size` its height as a fraction of the picture's.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Text {
     pub value: String,
     pub x: f64,
     pub y: f64,
     pub size: f64,
-    /// When it shows, in seconds from the start of its stretch; to the end
-    /// where `to` is missing.
     #[serde(default)]
     pub from: f64,
     #[serde(default)]
     pub to: Option<f64>,
 }
 
-/// The filters that draw `texts`. Each goes through a file next to the pieces,
-/// so it never needs escaping.
 fn drawn(texts: &[Text], piece: usize, height: u32, work: &Path) -> Result<String> {
     let mut chain = String::new();
     for (n, text) in texts.iter().enumerate() {
@@ -82,23 +56,16 @@ fn drawn(texts: &[Text], piece: usize, height: u32, work: &Path) -> Result<Strin
     Ok(chain)
 }
 
-/// Windows' own bold interface font, written the way a filter graph needs it.
 const FONT: &str = r"C\:/Windows/Fonts/segoeuib.ttf";
 
-/// What matters about one input.
 struct Input {
     path: PathBuf,
-    /// Where to start reading, when only part of the clip is wanted.
     start: Option<f64>,
-    /// Length of the picture in seconds.
     seconds: f64,
     width: u32,
     height: u32,
-    /// Frame rate as FFmpeg writes it, such as "60000/1001".
     rate: String,
-    /// Everything that must be equal for the video to be copied unchanged.
     shape: String,
-    /// The name of each audio track, where it has one.
     tracks: Vec<Option<String>>,
 }
 
@@ -126,7 +93,6 @@ struct Stream {
     color_range: Option<String>,
     color_space: Option<String>,
     color_transfer: Option<String>,
-    /// The codec's own setup data: differs between recordings made with different settings.
     extradata_hash: Option<String>,
     duration: Option<String>,
     #[serde(default)]
@@ -201,7 +167,6 @@ fn read(tools: &Tools, path: &Path, range: Option<(f64, f64)>) -> Result<Input> 
     })
 }
 
-/// "00:01:02.500000000" in seconds.
 fn clock(text: &str) -> Option<f64> {
     text.split(':')
         .try_fold(0.0, |total, part| Some(total * 60.0 + part.trim().parse::<f64>().ok()?))
@@ -214,8 +179,6 @@ fn fps(rate: &str) -> Option<f64> {
     (value > 0.0 && value <= MAX_FPS).then_some(value)
 }
 
-/// The picture every clip is re-encoded to: the largest size and the highest
-/// frame rate among them.
 struct Target {
     width: u32,
     height: u32,
@@ -234,7 +197,6 @@ fn target(inputs: &[&Input]) -> Target {
     Target { width, height, rate, fps }
 }
 
-/// Turn one input into a piece. `target` is None when its video can be copied.
 fn piece_command(
     tools: &Tools,
     input: &Input,
@@ -294,7 +256,6 @@ fn piece_command(
     cmd
 }
 
-/// A title card shaped like the other pieces.
 fn card_command(tools: &Tools, t: &Target, tracks: usize, seconds: f64, drawn: &str, fade_out: f64) -> Command {
     let out = fade_out.min(seconds);
     let fade = if out > 0.0 { format!(",fade=t=out:st={:.6}:d={out:.3}", seconds - out) } else { String::new() };
@@ -317,8 +278,6 @@ fn finish_piece(cmd: &mut Command, tracks: usize) {
     cmd.args(["-c:a", "flac", "-strict", "-2", "-video_track_timescale", "90000", "-f", "mp4"]);
 }
 
-/// Run FFmpeg, reporting how many seconds of output it has written, and killing
-/// it as soon as `cancel` is set.
 fn run_watched(mut cmd: Command, output: &Path, cancel: &AtomicBool, on_time: &mut dyn FnMut(f64)) -> Result<()> {
     cmd.args(["-v", "error", "-nostats", "-progress", "pipe:1", "-y"])
         .arg(output)
@@ -356,9 +315,6 @@ fn run_watched(mut cmd: Command, output: &Path, cancel: &AtomicBool, on_time: &m
     Err(Error::ToolFailed { tool: "ffmpeg", message: message.trim().to_string() })
 }
 
-/// Join `parts`, in order, into the MP4 file `output`. `work` is an empty
-/// folder for the temporary pieces; the caller removes it. `progress` goes
-/// from 0 to 1.
 pub fn join(
     tools: &Tools,
     parts: &[Part],

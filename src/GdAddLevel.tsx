@@ -8,14 +8,12 @@ import { difficultyTiers, tierOf } from "./gdLevelSort";
 import { useDialog } from "./useDialog";
 import { useNotice } from "./Notice";
 
-/** Add a level without a clip: find it, then say how far you got. */
 export function GdAddLevel({
   levels,
   faces,
   onDone,
   onClose,
 }: {
-  /** The levels already listed. */
   levels: GdLevelSummary[];
   faces: Faces | null;
   onDone: () => void;
@@ -44,8 +42,6 @@ export function GdAddLevel({
 
 const PAGE = 50;
 
-/** The demons the game's save shows as beaten that aren't listed as beaten,
- *  one difficulty at a time, once asked for. Shows nothing without any. */
 function BeatenInGame({ faces, onPick }: { faces: Faces | null; onPick: (level: GdLevel) => void }) {
   const [levels, setLevels] = useState<GdLevel[]>([]);
   const [chosen, setTier] = useState<string | null>(null);
@@ -118,7 +114,6 @@ function BeatenInGame({ faces, onPick }: { faces: Faces | null; onPick: (level: 
   );
 }
 
-/** How far you got on a level, and when. `own` is what was entered before. */
 export function GdProgress({
   level,
   own,

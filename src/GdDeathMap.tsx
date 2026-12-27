@@ -2,14 +2,9 @@ import { useState, type CSSProperties, type KeyboardEvent, type PointerEvent } f
 import type { GdDeaths } from "./api";
 import { plural } from "./format";
 
-/** With fewer deaths than this at the worst percent, bars stay short of full
- *  height, so a single death doesn't look like a wall. */
 const FULL = 10;
-/** A spot stands out when this many die there, and this many times more than
- *  around it. */
 const SPOT = { deaths: 5, over: 2, reach: 6, most: 3 };
 
-/** The percents where far more die than around them. */
 function worstSpots(counts: number[]): Set<number> {
   const scored = counts.flatMap((count, at) => {
     if (count < SPOT.deaths) return [];
@@ -23,13 +18,10 @@ function worstSpots(counts: number[]): Set<number> {
 
 const EVERY_KEY = "gd-deaths-every";
 
-/** Whether there is anything to draw. */
 export function hasDeaths(deaths: GdDeaths): boolean {
   return [...deaths.all, ...deaths.other].some((n) => n > 0);
 }
 
-/** A level's deaths along its 0 to 100, beside the History chart. Runs from 0,
- *  or with start positions and copies added in. */
 export function GdDeathMap({ deaths }: { deaths: GdDeaths }) {
   const [every, setEvery] = useState(() => localStorage.getItem(EVERY_KEY) === "1");
   const [hover, setHover] = useState<number | null>(null);

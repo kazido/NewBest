@@ -12,7 +12,6 @@ pub struct ToolStatus {
     version: String,
 }
 
-/// Report whether FFmpeg and FFprobe can be found and run.
 #[tauri::command]
 pub async fn check_tools(app: AppHandle, state: State<'_, AppState>) -> CommandResult<ToolStatus> {
     let tools = state.tools(&app).map_err(|e| e.to_string())?;

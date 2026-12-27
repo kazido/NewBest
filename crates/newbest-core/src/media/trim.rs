@@ -1,12 +1,9 @@
-//! Cutting a piece out of a clip into a new file. The original is never touched.
 
 use std::path::Path;
 
 use super::tools::{command, run, Tools};
 use crate::Result;
 
-/// Times (in seconds) of the video's keyframes, in order. A lossless cut can
-/// only start on one of these.
 pub fn keyframes(tools: &Tools, input: &Path) -> Result<Vec<f64>> {
     let out = run(
         "ffprobe",
@@ -28,12 +25,6 @@ pub fn keyframes(tools: &Tools, input: &Path) -> Result<Vec<f64>> {
     Ok(times)
 }
 
-/// Write `start..end` (seconds) of `input` to `output`.
-///
-/// Lossless (`precise == false`) copies the streams without re-encoding: it is
-/// instant and loses no quality, but the cut really begins at the keyframe
-/// at or before `start`. Precise re-encodes the video so the cut is exact.
-/// Every audio track is kept either way.
 pub fn cut(tools: &Tools, input: &Path, output: &Path, start: f64, end: f64, precise: bool) -> Result<()> {
     let length = (end - start).max(0.01);
     let mut cmd = command(&tools.ffmpeg);
@@ -69,7 +60,6 @@ pub fn cut(tools: &Tools, input: &Path, output: &Path, start: f64, end: f64, pre
     Ok(())
 }
 
-/// `<name> (trim).<ext>` next to the original, or `(trim 2)`, `(trim 3)` ... if taken.
 pub fn unique_trim_path(original: &Path) -> std::path::PathBuf {
     let stem = original.file_stem().unwrap_or_default().to_string_lossy();
     let extension = original

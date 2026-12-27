@@ -1,6 +1,3 @@
-//! Streaming beside New Best. Only one OBS can Game Capture a game, so while
-//! another OBS is open, New Best's OBS switches its own Game Capture off (its
-//! Screen capture underneath keeps recording) and back on afterwards.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -8,15 +5,12 @@ use serde_json::{json, Value};
 use crate::obs::{open_socket, ObsConfig};
 use crate::obs_setup::request;
 
-/// The sources to keep off during a stream, so exactly these come back on.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Hidden {
     pub scene_uuid: String,
     pub items: Vec<u64>,
 }
 
-/// The Game Capture items to switch off in a `GetSceneItemList` answer: none
-/// unless a Screen capture is on, or clips would be black.
 fn game_captures_to_hide(list: &Value) -> Vec<u64> {
     let items = list["sceneItems"].as_array().map(Vec::as_slice).unwrap_or_default();
     let on = |kind: &'static str| items.iter().filter(move |i| i["inputKind"] == kind && i["sceneItemEnabled"] == true);
@@ -26,8 +20,6 @@ fn game_captures_to_hide(list: &Value) -> Vec<u64> {
     on("game_capture").filter_map(|i| i["sceneItemId"].as_u64()).collect()
 }
 
-/// Which sources of the scene on air should go off. Changes nothing, so the
-/// answer can be saved before anything is switched.
 pub fn plan(config: &ObsConfig) -> Result<Hidden, String> {
     let mut socket = open_socket(config, 0)?;
     let current = request(&mut socket, "GetCurrentProgramScene", json!({}))?;
@@ -36,8 +28,6 @@ pub fn plan(config: &ObsConfig) -> Result<Hidden, String> {
     Ok(Hidden { items: game_captures_to_hide(&list), scene_uuid })
 }
 
-/// Switch those sources on or off. A source or scene the person has removed
-/// meanwhile is skipped; any other failure is returned, to be tried again.
 pub fn set_shown(config: &ObsConfig, hidden: &Hidden, on: bool) -> Result<(), String> {
     let mut socket = open_socket(config, 0)?;
     let scenes = request(&mut socket, "GetSceneList", json!({}))?;

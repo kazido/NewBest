@@ -13,23 +13,16 @@ import { gdOverview, getClip, listFolders } from "./api";
 
 export type View = "gd" | "library" | "settings" | "cleanup" | "storage" | "guide" | "setup";
 
-/** In the Geometry Dash section: a level's ID, "none" for GD clips without a
- *  level, or "import" for linking those clips to levels. */
 export type GdPage = number | "none" | "import";
 
 export interface Place {
   view: View;
-  /** Subfolder being browsed in the library. Null is the top of the clips folder. */
   folder: string | null;
-  /** The clip that is open, if any. */
   clipId: number | null;
-  /** The level page open in the Geometry Dash section. Unset is its front page. */
   level?: GdPage | null;
 }
 
-/** The top of the general clips library. */
 export const HOME: Place = { view: "library", folder: null, clipId: null };
-/** The front page of the Geometry Dash section. */
 export const GD_HOME: Place = { view: "gd", folder: null, clipId: null, level: null };
 
 // ----- The page New Best opens on (Settings > App) -----
@@ -57,7 +50,6 @@ export const startPlace = (): Place => (storedStartPage() === "library" ? HOME :
 const same = (a: Place, b: Place) =>
   a.view === b.view && a.folder === b.folder && a.clipId === b.clipId && (a.level ?? null) === (b.level ?? null);
 
-/** The place one level up from `place`, or null at home. */
 export function parentOf(place: Place, rootDir: string | null, home: Place): Place | null {
   if (place.clipId !== null) return { ...place, clipId: null };
   if (place.view === "gd" && (place.level ?? null) !== null) return { ...place, level: null };
@@ -75,7 +67,6 @@ function folderAbove(folder: string): string | null {
   return cut > 0 ? folder.slice(0, cut) : null;
 }
 
-/** Whether there is still something to show at `place`: not a deleted clip, or an emptied level or folder. */
 async function stillThere(place: Place): Promise<boolean> {
   if (place.clipId !== null) return getClip(place.clipId).then((c) => c.status !== "missing", () => false);
   try {
@@ -93,7 +84,6 @@ async function stillThere(place: Place): Promise<boolean> {
 
 // ----- Scroll positions, so back and forward return to where you were -----
 const SCROLLERS = ".content :is(.grid-scroll, .gd, .settings, .guide, .storage)";
-/** The level list and the cards, which scroll inside their page. */
 const INNER = [".content .gd-rows", ".content .gd-side"];
 const scrolled = new Map<string, number[]>();
 const pageKey = (p: Place) => JSON.stringify([p.view, p.folder, p.level ?? null]);
@@ -118,16 +108,10 @@ function restoreScroll(place: Place) {
 // one slides out as the other slides in (see motion.css). If the new place is
 // still loading (a folder's clips), the old picture waits for it, briefly.
 
-/** Longest the old screen waits for the new place to finish loading. */
 const MAX_WAIT_MS = 600;
 let holds = 0;
-/** Transitions waiting for the holds to end. */
 const waiters = new Set<() => void>();
 
-/**
- * Call when the page starts loading what a place shows; call the returned
- * function when it is on screen. A transition in progress waits for it.
- */
 export function holdTransition(): () => void {
   holds += 1;
   let done = false;
@@ -139,7 +123,6 @@ export function holdTransition(): () => void {
   };
 }
 
-/** Once everything has loaded, and a moment more for it to be drawn. */
 async function settled() {
   await waitForHolds();
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -163,7 +146,6 @@ function waitForHolds(): Promise<void> {
 
 type Direction = "forward" | "back";
 
-/** Whether `next` is above `current`: closing a clip, or a parent folder. */
 function isUp(current: Place, next: Place): boolean {
   if (current.clipId !== null && next.clipId === null) return current.view === next.view && current.folder === next.folder;
   if (current.view === "gd" && next.view === "gd") {
@@ -175,7 +157,6 @@ function isUp(current: Place, next: Place): boolean {
 
 let latestTransition = 0;
 
-/** Puts a new place on screen. `arrived` runs once it has loaded. */
 function transition(update: () => void, direction: Direction, arrived?: () => void) {
   const root = document.documentElement;
   if (!("startViewTransition" in document) || root.dataset.motion === "off") {
@@ -197,7 +178,6 @@ function transition(update: () => void, direction: Direction, arrived?: () => vo
   });
 }
 
-/** The back button is Escape, so it also closes menus and dialogs first, and Cleanup can ask before leaving. */
 function pressBack() {
   // A browser dialog only closes itself for a real Escape.
   const dialog = document.querySelector<HTMLDialogElement>("dialog[open]");
@@ -224,7 +204,6 @@ export function useNavigation() {
     transition(() => setPlace(next), direction, returning ? () => restoreScroll(next) : undefined);
   }, []);
 
-  /** Go somewhere new. */
   const go = useCallback(
     (next: Place) => {
       const current = here.current;
@@ -236,7 +215,6 @@ export function useNavigation() {
     [show],
   );
 
-  /** Go up one level. Does nothing at home. */
   const back = useCallback(
     (rootDir: string | null) => {
       queue.current = queue.current.then(async () => {
@@ -295,7 +273,6 @@ export function useNavigation() {
     };
   }, [forward]);
 
-  /** Forget where you have been and start again at `next` (e.g. after changing the clips folder). */
   const reset = useCallback((next: Place) => {
     ahead.current = [];
     scrolled.clear();

@@ -1,4 +1,3 @@
-//! The clip library: what is indexed, and how to query it.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -21,24 +20,17 @@ const STREAM_SHARE_KEY: &str = "stream_share";
 const STREAM_HIDDEN_KEY: &str = "stream_hidden";
 const POPUP_OPTIONS_KEY: &str = "popup_options";
 
-/// How the on-screen popups look and sound.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PopupOptions {
-    /// How long a popup stays on screen.
     pub duration_ms: u32,
     pub size: PopupSize,
-    /// File name of the sound for a saved clip. Empty means silent.
     pub sound: String,
-    /// Sound for "ready to clip" (the replay buffer started).
     pub sound_ready: String,
-    /// Sound for "not recording" (the replay buffer stopped or OBS closed).
     pub sound_stopped: String,
-    /// Loudness of the sound, 0 to 100 percent.
     pub volume: u8,
 }
 
-/// Shortest and longest time a popup may stay up.
 pub const POPUP_DURATION_RANGE_MS: (u32, u32) = (500, 15_000);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,12 +39,10 @@ pub enum PopupSize {
     Small,
     Medium,
     Large,
-    /// The biggest popup.
     Xlarge,
 }
 
 impl PopupSize {
-    /// Width and height of the popup window, in logical pixels.
     pub fn dimensions(self) -> (f64, f64) {
         match self {
             Self::Small => (280.0, 64.0),
@@ -77,41 +67,29 @@ impl Default for PopupOptions {
 }
 const OBS_PORT_KEY: &str = "obs_port";
 
-/// The show/hide hotkey until the user picks another.
 pub const DEFAULT_HOTKEY: &str = "Alt+Z";
 const OBS_PASSWORD_KEY: &str = "obs_password";
 const OBS_AUTOSTART_KEY: &str = "obs_autostart";
 const OBS_OWN_KEY: &str = "obs_own";
 
-/// How New Best reaches and manages OBS.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ObsSettings {
     pub port: u16,
-    /// OBS's WebSocket password. Empty when OBS has authentication off.
     pub password: String,
-    /// Start OBS (if needed) and its replay buffer whenever New Best starts.
     pub autostart: bool,
-    /// Use New Best's own OBS (see `own_obs`) instead of an installed one.
-    /// Port and password then come from that OBS.
     #[serde(default)]
     pub own: bool,
 }
 
-/// Owns the database connection. Safe to share between threads.
 pub struct Library {
     conn: Mutex<Connection>,
     thumbs_dir: PathBuf,
-    /// Folders made in New Best since it started. Shown even while empty; other empty
-    /// folders on the drive are not, as programs keep their own folders in Videos.
     new_folders: Mutex<Vec<PathBuf>>,
-    /// Taken while clip files are worked on or moved; see `hold_files`.
     files: RwLock<()>,
-    /// Videos being copied in right now, which the watcher leaves alone.
     importing: Mutex<Vec<PathBuf>>,
 }
 
-/// One indexed clip, as sent to the UI.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Clip {
@@ -119,8 +97,6 @@ pub struct Clip {
     pub path: String,
     pub file_name: String,
     pub title: String,
-    /// Whether the title is the player's own, not one made from the file name
-    /// or a Geometry Dash run.
     pub titled: bool,
     pub size_bytes: u64,
     pub created_at_ms: i64,
@@ -135,26 +111,16 @@ pub struct Clip {
     pub audio_tracks: u32,
     pub thumb_path: Option<String>,
     pub status: ClipStatus,
-    /// The game this clip is from, when known.
     pub game: Option<String>,
-    /// Starred by the user; favourites are shown first.
     pub favorite: bool,
-    /// Worked out from the run; see `auto_tags`.
     pub tags: Vec<String>,
-    /// Already looked at in a cleanup round (and kept).
     pub reviewed: bool,
-    /// A free-text note.
     pub notes: String,
-    /// The Geometry Dash run this clip shows, if it is linked to a level.
     pub run: Option<GdRun>,
 }
 
-/// Setting: when the demon list was last saved.
 const AREDL_FETCHED_MS: &str = "aredl_fetched_ms";
 
-/// SQL for a `clips` row that cleanup may offer as far as tags go. Tags added
-/// by hand before tags became automatic are hidden but still protect a clip
-/// ("Run" and "Completion" on a run were New Best's own).
 macro_rules! untouched_sql {
     () => {
         "NOT EXISTS (SELECT 1 FROM clip_tags ct JOIN tags t ON t.id = ct.tag_id
@@ -165,15 +131,12 @@ macro_rules! untouched_sql {
     };
 }
 
-/// SQL for a level's demon-list rank. The list can hold a solo and a two-player
-/// entry for one level ID; clips don't say which, so solo wins.
 macro_rules! aredl_rank_of {
     ($level_id:literal) => {
         concat!("(SELECT a.rank FROM aredl_ranks a WHERE a.level_id = ", $level_id, " ORDER BY a.two_player LIMIT 1)")
     };
 }
 
-/// SQL for a run as a capture words it in a title: "49%", "34-87%".
 macro_rules! run_label_sql {
     () => {
         "CASE WHEN gd_runs.start_percent > 0 THEN gd_runs.start_percent || '-' ELSE '' END \
@@ -181,7 +144,6 @@ macro_rules! run_label_sql {
     };
 }
 
-/// A Geometry Dash level, known by its ID (names are not unique).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdLevel {
@@ -189,77 +151,48 @@ pub struct GdLevel {
     pub name: String,
     pub creator: String,
     pub stars: i64,
-    /// GD's length class (0 tiny .. 4 XL, 5 platformer); not returned with clips.
     #[serde(default)]
     pub length: i64,
-    /// As the game shows it: "Insane", "Extreme Demon", "Unrated Hard". Empty if unknown.
     #[serde(default)]
     pub difficulty: String,
-    /// Marked by the player, e.g. an unrated wave challenge.
     #[serde(default)]
     pub challenge: bool,
-    /// Place on the All Rated Extreme Demons List; None if unranked or unknown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aredl_rank: Option<i64>,
 }
 
-/// A level and what the library holds of it.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdLevelSummary {
     pub level: GdLevel,
     pub clips: i64,
-    /// Best % among normal-mode runs (100 when completed) and the one entered
-    /// by hand. None if neither says.
     pub best_percent: Option<i64>,
-    /// Progress entered by hand, and the day it was reached if given.
     pub own_best: Option<i64>,
     pub own_ms: Option<i64>,
-    /// When the level was first beaten, as "2025", "2025-03" or "2025-03-14".
-    /// None if it isn't beaten or the day isn't known.
     pub beaten_date: Option<String>,
-    /// The date (or having none) was set by hand.
     pub beaten_by_hand: bool,
     pub completions: i64,
-    /// Being worked on, rather than played for fun: what the player chose,
-    /// else whether there is a best % (a normal run from 0, or one entered).
     pub working: bool,
-    /// The same as chosen by hand; None while it goes by the runs.
     pub working_chosen: Option<bool>,
-    /// When the newest clip of the level was recorded; without clips, the
-    /// day entered by hand, or 0.
     pub latest_ms: i64,
-    /// When it was last played, going only by dates that can be trusted: the
-    /// newest such clip, else the day entered by hand.
     pub played_ms: Option<i64>,
-    /// Thumbnail of the newest clip.
     pub cover: Option<String>,
-    /// Your enjoyment rating, 1 to 10.
     pub rating: Option<i64>,
-    /// Your video of it; empty if none.
     pub youtube: String,
-    /// What you wrote about it; empty if nothing.
     pub thoughts: String,
     pub favorite: bool,
 }
 
-/// The Geometry Dash section's front page.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdOverview {
     pub levels: Vec<GdLevelSummary>,
-    /// Levels to beat next, in your order. A beaten one is left out.
     pub todo: Vec<GdLevelSummary>,
-    /// Levels with a page but no progress: only listed to beat, rated or
-    /// given a video.
     pub others: Vec<GdLevelSummary>,
-    /// GD clips not linked to a level (older clips, one-off clips).
     pub unlinked: i64,
     pub unlinked_cover: Option<String>,
 }
 
-/// The run a clip shows. A clip saved with Alt+S while in a level knows only
-/// the level, so the run details are optional.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdRun {
@@ -269,13 +202,10 @@ pub struct GdRun {
     pub end_percent: Option<i64>,
     pub practice: bool,
     pub start_pos: bool,
-    /// "died", "completed", "in_progress", ... None when only the level is known.
     pub result: Option<String>,
     pub new_best: bool,
-    /// Marked by the player: made with noclip, so never a best or a completion.
     #[serde(default)]
     pub noclip: bool,
-    /// The percentages were set by the player, not read automatically.
     #[serde(default)]
     pub by_hand: bool,
 }
@@ -283,10 +213,8 @@ pub struct GdRun {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ClipStatus {
-    /// Indexed, thumbnail not made yet.
     Pending,
     Ready,
-    /// The file was not on disk at the last scan.
     Missing,
 }
 
@@ -327,50 +255,38 @@ pub struct ClipQuery {
     pub ascending: bool,
     #[serde(default)]
     pub search: Option<String>,
-    /// Only clips inside this folder. None means the whole library.
     #[serde(default)]
     pub folder: Option<String>,
-    /// With `folder`: also include clips in its subfolders.
     #[serde(default)]
     pub recursive: bool,
-    /// Leave out clips linked to a Geometry Dash level: they have their own tab.
     #[serde(default)]
     pub outside_levels: bool,
 }
 
 const MAX_FOLDER_THUMBS: usize = 4;
 
-/// A subfolder that contains clips, as shown in the library.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Folder {
     pub path: String,
     pub name: String,
-    /// Clips inside, counting deeper subfolders too.
     pub clip_count: usize,
-    /// Thumbnails of up to four newest clips inside, newest first.
     pub thumbs: Vec<String>,
 }
 
-/// The longest a clip's note may be, in characters.
 pub const MAX_NOTE_CHARS: usize = 500;
 
-/// A program that is tied to a game.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameProgram {
     pub game: String,
-    /// The program's file name in lower case, e.g. "rocketleague.exe".
     pub exe: String,
-    /// Full path, when known.
     pub path: Option<String>,
 }
 
-/// A named share of the library's space.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Usage {
-    /// A game name or a month like "2026-11". Empty for clips without a game.
     pub name: Option<String>,
     pub clips: i64,
     pub bytes: i64,
@@ -384,7 +300,6 @@ pub struct AgeBucket {
     pub bytes: i64,
 }
 
-/// Where the space goes.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Storage {
@@ -393,33 +308,27 @@ pub struct Storage {
     pub by_game: Vec<Usage>,
     pub by_month: Vec<Usage>,
     pub largest: Vec<Clip>,
-    /// Clips (not starred) older than each number of days.
     pub aged: Vec<AgeBucket>,
 }
 
-/// Clips that could be given the same game, and why.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameSuggestion {
     pub game: String,
-    /// "folder" or "name".
     pub reason: String,
     pub clip_ids: Vec<i64>,
 }
 
-/// The time `days` days ago, in the same units as `created_at_ms`.
 fn cutoff_ms(days: u32) -> i64 {
     now_ms() - i64::from(days) * 24 * 3600 * 1000
 }
 
-/// What the scanner needs to know about a file it has seen before.
 #[derive(Debug, Clone)]
 pub struct KnownFile {
     pub id: i64,
     pub size_bytes: u64,
     pub file_mtime_ms: i64,
     pub status: ClipStatus,
-    /// Whether a thumbnail was made for it.
     pub has_thumb: bool,
 }
 
@@ -435,13 +344,10 @@ impl Library {
         })
     }
 
-    /// Held while working with clips' files (a trim, a join, a delete), so that
-    /// none of them is moved to its level's folder meanwhile.
     pub fn hold_files(&self) -> RwLockReadGuard<'_, ()> {
         self.files.read().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// The other side: None while anyone holds the files.
     pub(crate) fn try_move_files(&self) -> Option<RwLockWriteGuard<'_, ()>> {
         match self.files.try_write() {
             Ok(files) => Some(files),
@@ -454,20 +360,16 @@ impl Library {
         &self.thumbs_dir
     }
 
-    /// Delete a thumbnail that was replaced, unless it is outside this library's
-    /// folder: a copied database still points at the original's pictures.
     pub(crate) fn remove_thumbnail(&self, thumb: &Path) {
         if thumb.starts_with(&self.thumbs_dir) {
             let _ = std::fs::remove_file(thumb);
         }
     }
 
-    /// Where a clip's thumbnail is stored.
     pub fn thumb_path(&self, clip_id: i64) -> PathBuf {
         self.thumbs_dir.join(format!("{clip_id}.jpg"))
     }
 
-    /// A level's place on the demon list, if it is on it.
     pub(crate) fn aredl_rank(&self, level_id: i64) -> Option<i64> {
         self.conn()
             .query_row(concat!("SELECT ", aredl_rank_of!("?1")), params![level_id], |row| row.get(0))
@@ -475,7 +377,6 @@ impl Library {
             .flatten()
     }
 
-    /// A level's name by its ID, from the levels kept here, else the demon list.
     pub(crate) fn gd_level_name(&self, level_id: i64) -> Option<String> {
         self.conn()
             .query_row(
@@ -523,7 +424,6 @@ impl Library {
         self.set_setting(SOURCE_DIR_KEY, &dir.to_string_lossy())
     }
 
-    /// Whether new clips are moved into a folder named after the game. On by default.
     pub fn sort_by_game(&self) -> Result<bool> {
         Ok(self.setting(SORT_BY_GAME_KEY)?.as_deref() != Some("false"))
     }
@@ -532,7 +432,6 @@ impl Library {
         self.set_setting(SORT_BY_GAME_KEY, if enabled { "true" } else { "false" })
     }
 
-    /// The system-wide hotkey that shows or hides the window. Empty means none.
     pub fn hotkey(&self) -> Result<String> {
         Ok(self.setting(HOTKEY_KEY)?.unwrap_or_else(|| DEFAULT_HOTKEY.to_string()))
     }
@@ -541,8 +440,6 @@ impl Library {
         self.set_setting(HOTKEY_KEY, hotkey.trim())
     }
 
-    /// Whether on-screen popups ("Clip saved" and so on) are shown. On by default.
-    /// Whether a sound plays when New Best opens. On by default.
     pub fn startup_sound(&self) -> Result<bool> {
         Ok(self.setting(STARTUP_SOUND_KEY)?.as_deref() != Some("false"))
     }
@@ -551,7 +448,6 @@ impl Library {
         self.set_setting(STARTUP_SOUND_KEY, if enabled { "true" } else { "false" })
     }
 
-    /// Whether a streaming OBS gets the Game Capture while it is open. On unless turned off.
     pub fn stream_share(&self) -> Result<bool> {
         Ok(self.setting(STREAM_SHARE_KEY)?.as_deref() != Some("false"))
     }
@@ -560,7 +456,6 @@ impl Library {
         self.set_setting(STREAM_SHARE_KEY, if enabled { "true" } else { "false" })
     }
 
-    /// The sources switched off for a stream, still to be switched back on.
     pub fn stream_hidden(&self) -> Result<Option<crate::stream_share::Hidden>> {
         Ok(self.setting(STREAM_HIDDEN_KEY)?.and_then(|text| serde_json::from_str(&text).ok()))
     }
@@ -585,8 +480,6 @@ impl Library {
             .unwrap_or_default())
     }
 
-    /// Save the popup options, keeping duration and volume within their limits.
-    /// Returns what was stored.
     pub fn set_popup_options(&self, options: &PopupOptions) -> Result<PopupOptions> {
         let mut clean = options.clone();
         let (shortest, longest) = POPUP_DURATION_RANGE_MS;
@@ -609,7 +502,6 @@ impl Library {
         })
     }
 
-    /// Whether how to record has ever been chosen.
     pub fn obs_chosen(&self) -> Result<bool> {
         Ok(self.setting(OBS_OWN_KEY)?.is_some())
     }
@@ -623,7 +515,6 @@ impl Library {
 
     // --- queries ------------------------------------------------------------
 
-    /// Clips matching `query`. Missing files are left out.
     pub fn list(&self, query: &ClipQuery) -> Result<Vec<Clip>> {
         let column = match query.sort {
             SortKey::Date => "created_at_ms",
@@ -669,9 +560,6 @@ impl Library {
         Ok(clips)
     }
 
-    /// SQL that is true for the clips of the included folders that belong to
-    /// a listing of `folder`: all of them at the top when `recursive`, else
-    /// only the loose ones.
     fn extra_clips(&self, folder: Option<&str>, recursive: bool) -> Result<String> {
         if folder.is_none() || folder.map(PathBuf::from) != self.source_dir()? {
             return Ok("0".into());
@@ -693,9 +581,6 @@ impl Library {
         Ok(if parts.is_empty() { "0".into() } else { format!("({})", parts.join(" OR ")) })
     }
 
-    /// The subfolders directly inside `parent` that contain clips (at any
-    /// depth), sorted by name. `outside_levels` is as in `ClipQuery`: a folder
-    /// holding only level clips is then left out.
     pub fn folders(&self, parent: &str, outside_levels: bool) -> Result<Vec<Folder>> {
         let prefix = dir_prefix(parent);
         let conn = self.conn();
@@ -771,9 +656,6 @@ impl Library {
 
     // --- Geometry Dash ---------------------------------------------------------
 
-    /// Fill in the difficulty of levels saved without one, by level ID (so not
-    /// the name-only levels, whose IDs are negative). `known`
-    /// is only asked for when there is something to fill in.
     pub fn fill_gd_difficulties(&self, known: impl FnOnce() -> Vec<GdLevel>) -> Result<()> {
         let blank = |conn: &Connection| {
             conn.query_row("SELECT EXISTS(SELECT 1 FROM gd_levels WHERE difficulty = '' AND level_id > 0)", [], |row| row.get::<_, bool>(0))
@@ -792,8 +674,6 @@ impl Library {
         Ok(())
     }
 
-    /// Whether the demon list should be fetched: there is a level it could rank,
-    /// and the saved list is older than `max_age_ms` (or there is none).
     pub(crate) fn aredl_is_stale(&self, now_ms: i64, max_age_ms: i64) -> Result<bool> {
         let has_levels: bool =
             self.conn().query_row("SELECT EXISTS(SELECT 1 FROM gd_levels WHERE level_id > 0)", [], |row| row.get(0))?;
@@ -805,7 +685,6 @@ impl Library {
         Ok(fetched_ms.is_none_or(|at| !(0..max_age_ms).contains(&(now_ms - at))))
     }
 
-    /// Replace the saved demon list.
     pub(crate) fn set_aredl_ranks(&self, entries: &[crate::aredl::Entry], now_ms: i64) -> Result<()> {
         {
             let mut conn = self.conn();
@@ -822,13 +701,10 @@ impl Library {
         self.set_setting(AREDL_FETCHED_MS, &now_ms.to_string())
     }
 
-    /// Every level with clips or progress entered by hand, newest played first, plus the GD clips that are
-    /// not linked to a level yet.
     pub fn gd_overview(&self) -> Result<GdOverview> {
         self.overview(true)
     }
 
-    /// The same as the clips and entries alone have it, without recorded runs.
     pub(crate) fn gd_overview_clips(&self) -> Result<GdOverview> {
         self.overview(false)
     }
@@ -959,8 +835,6 @@ impl Library {
         Ok(GdOverview { levels, todo, others, unlinked, unlinked_cover })
     }
 
-    /// The clips of one level, or with None the GD clips not linked to a level.
-    /// Newest first.
     pub fn gd_level_clips(&self, level_id: Option<i64>) -> Result<Vec<Clip>> {
         let (filter, value): (&str, rusqlite::types::Value) = match level_id {
             Some(id) => ("gd_runs.level_id = ?1", id.into()),
@@ -982,7 +856,6 @@ impl Library {
         Ok(clips)
     }
 
-    /// Clips with no game and no level: some may be Geometry Dash's.
     pub(crate) fn clips_without_game(&self) -> Result<Vec<Clip>> {
         let sql = format!(
             "SELECT {CLIP_COLUMNS} FROM {CLIP_FROM}
@@ -995,7 +868,6 @@ impl Library {
         Ok(clips)
     }
 
-    /// Every level in the library (name-only levels from the importer included).
     pub fn gd_levels(&self) -> Result<Vec<GdLevel>> {
         let conn = self.conn();
         let mut stmt = conn.prepare(
@@ -1022,11 +894,6 @@ impl Library {
         Ok(levels)
     }
 
-    /// Link clips chosen in the importer, all at once. A level with an ID of 0
-    /// or less is unconfirmed and linked by name only (never guessed to be one
-    /// of the real levels of that name): to the library's name-only level, else to a new name-only level (negative ID) that becomes
-    /// the real level once it is played with the mod. Clips that are gone or
-    /// already linked are skipped.
     pub fn link_gd_clips(&self, links: &[crate::gd_import::GdLink]) -> Result<usize> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -1071,7 +938,6 @@ impl Library {
         Ok(linked)
     }
 
-    /// Turn a name-only level into the real level the player picked for it.
     pub fn confirm_gd_level(&self, name_only_id: i64, level: &GdLevel) -> Result<()> {
         if name_only_id >= 0 || level.level_id <= 0 {
             return Ok(());
@@ -1091,9 +957,6 @@ impl Library {
         Ok(())
     }
 
-    /// Put clips under another level, whatever they were linked to. With
-    /// `remember`, the level they come from is a copy of it: all its clips move,
-    /// now and whenever the mod sees it again.
     pub fn set_gd_level(&self, clip_ids: &[i64], level: &GdLevel, remember: bool) -> Result<i64> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -1104,13 +967,11 @@ impl Library {
         Ok(target.level_id)
     }
 
-    /// Keep the game's own best from before a captured run; see `auto_tags`.
     pub fn set_gd_best_before(&self, clip_id: i64, best: Option<i64>) -> Result<()> {
         self.conn().execute("UPDATE gd_runs SET best_before = ?2 WHERE clip_id = ?1", params![clip_id, best])?;
         Ok(())
     }
 
-    /// Mark or unmark runs as made with noclip.
     pub fn set_gd_noclip(&self, clip_ids: &[i64], on: bool) -> Result<()> {
         self.mark_gd_runs(
             &[
@@ -1122,8 +983,6 @@ impl Library {
         )
     }
 
-    /// A mark is made on the clip and on its recorded run, so it holds after the
-    /// clip is deleted.
     fn mark_gd_runs(&self, updates: &[&str], clip_ids: &[i64], on: bool) -> Result<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -1136,9 +995,6 @@ impl Library {
         Ok(())
     }
 
-    /// Set the part of its level a run shows by hand, or with None go back to
-    /// what was read automatically. Renames a clip still named
-    /// after its run.
     pub fn set_gd_percent(&self, clip_id: i64, percent: Option<(i64, i64)>) -> Result<()> {
         if percent.is_some_and(|(start, end)| start < 0 || end > 100 || start >= end) {
             return Err(crate::Error::GdProgress("Percentages go from 0 to 100, and \"To\" is after \"From\".".into()));
@@ -1173,9 +1029,6 @@ impl Library {
         Ok(())
     }
 
-    /// Put a copy's clips back where they were before it was linked to a
-    /// level. Clips given another level, percentages or a noclip mark since
-    /// stay as they are now.
     pub(crate) fn restore_gd_copy(&self, level_id: i64, source_id: i64, name: &str) -> Result<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -1208,8 +1061,6 @@ impl Library {
         Ok(())
     }
 
-    /// Enter progress on a level by hand (100 is beaten), adding the level if
-    /// needed. Only real levels: one known by name could be any of that name.
     pub fn set_gd_progress(&self, level: &GdLevel, best: i64, date_ms: Option<i64>) -> Result<()> {
         if level.level_id <= 0 || !(1..=100).contains(&best) {
             return Err(crate::Error::GdProgress("Progress is 1 to 100% on a confirmed level.".into()));
@@ -1227,8 +1078,6 @@ impl Library {
         Ok(())
     }
 
-    /// Set the day a level was beaten by hand: a year, month or day, "" for no
-    /// date, or None to go by the clips or the entry again.
     pub fn set_gd_beaten_date(&self, level_id: i64, date: Option<&str>) -> Result<()> {
         if date.is_some_and(|d| !d.is_empty() && !is_rough_date(d)) {
             return Err(crate::Error::GdProgress("That isn't a date.".into()));
@@ -1238,8 +1087,6 @@ impl Library {
         Ok(())
     }
 
-    /// Of `beaten` (from the game), those the library doesn't show as beaten,
-    /// with names it knows filled in.
     pub fn gd_beaten_elsewhere(&self, mut beaten: Vec<GdLevel>) -> Result<Vec<GdLevel>> {
         let done: std::collections::HashSet<i64> = self
             .gd_overview()?
@@ -1255,8 +1102,6 @@ impl Library {
         Ok(beaten)
     }
 
-    /// Take back what was entered by hand. Clips keep the level listed; a level
-    /// that was only ever entered by hand is forgotten.
     pub fn clear_gd_progress(&self, level_id: i64) -> Result<()> {
         let conn = self.conn();
         conn.execute("UPDATE gd_levels SET own_best = NULL, own_ms = NULL, beaten_date = NULL WHERE level_id = ?1", [level_id])?;
@@ -1268,14 +1113,10 @@ impl Library {
         Ok(())
     }
 
-    /// Take a level off the list, or put it back. Only the list: its runs,
-    /// clips, deaths and everything chosen for it stay.
     pub fn set_gd_removed(&self, level_id: i64, removed: bool) -> Result<()> {
         set_removed(&self.conn(), level_id, removed)
     }
 
-    /// Choose "Working on" or "For fun" for a level, or with None go back to
-    /// going by its runs.
     pub fn set_gd_working(&self, level_id: i64, on: Option<bool>) -> Result<()> {
         let conn = self.conn();
         conn.execute("UPDATE gd_levels SET working = ?2 WHERE level_id = ?1", params![level_id, on])?;
@@ -1286,8 +1127,6 @@ impl Library {
         Ok(())
     }
 
-    /// Mark a level as in progress or not from inside the game, adding it to
-    /// the library if it has no page yet.
     pub fn mark_gd_working(&self, level: &GdLevel, on: bool) -> Result<()> {
         if level.level_id <= 0 {
             return Ok(());
@@ -1311,9 +1150,6 @@ impl Library {
         Ok(())
     }
 
-    /// Link a clip to a level (adding or updating the level) and record a run
-    /// the mod saw. A copy the player pointed elsewhere goes to that level.
-    /// Returns the level it was filed under.
     pub fn set_gd_run(&self, clip_id: i64, run: &GdRun, played_ms: i64) -> Result<GdLevel> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -1344,20 +1180,16 @@ impl Library {
         Ok(run.level)
     }
 
-    /// Remember a folder made in New Best, so it shows while it is empty.
     pub fn add_new_folder(&self, path: &Path) {
         self.new_folders.lock().unwrap_or_else(|e| e.into_inner()).push(path.to_path_buf());
     }
 
     // --- games ---------------------------------------------------------------
 
-    /// The game name for a program, or None if it is not a game. The first
-    /// answer for each program is remembered, so a later rename sticks.
     pub fn game_for_exe(&self, exe: &str) -> Result<Option<String>> {
         self.game_for_app(exe, None)
     }
 
-    /// Like `game_for_exe`, and also remembers where the program lives (so its icon can be shown).
     pub fn game_for_app(&self, exe: &str, path: Option<&str>) -> Result<Option<String>> {
         let key = exe.to_lowercase();
         let conn = self.conn();
@@ -1380,7 +1212,6 @@ impl Library {
         Ok(Some(name))
     }
 
-    /// Every program New Best knows a game for, with where it lives when known.
     pub fn game_programs(&self) -> Result<Vec<GameProgram>> {
         let conn = self.conn();
         let mut stmt = conn.prepare("SELECT name, exe, exe_path FROM games ORDER BY name COLLATE NOCASE")?;
@@ -1390,8 +1221,6 @@ impl Library {
         Ok(rows)
     }
 
-    /// Tell New Best that a program belongs to a game: new clips made while it is in
-    /// front are sorted into that game, and its icon can be shown.
     pub fn link_program(&self, game: &str, path: &str) -> Result<()> {
         let exe = Path::new(path)
             .file_name()
@@ -1414,8 +1243,6 @@ impl Library {
         Ok(())
     }
 
-    /// Give a copy of a clip what its run doesn't carry: the hidden hand-added
-    /// tags, the game's previous best and which recorded run it shows. Call once the copy has its run.
     pub(crate) fn copy_hidden(&self, from: i64, to: i64) -> Result<()> {
         let conn = self.conn();
         conn.execute(
@@ -1436,19 +1263,15 @@ impl Library {
         Ok(())
     }
 
-    /// Mark every clip as not yet reviewed, so cleanup rounds can pick them again.
     pub fn reset_reviewed(&self) -> Result<()> {
         self.conn().execute("UPDATE clips SET reviewed = 0", [])?;
         Ok(())
     }
 
-    /// How many clips a cleanup round can still pick from: not starred, not reviewed, not a
-    /// completion, and no tag from before tags were automatic.
     pub fn cleanup_remaining(&self) -> Result<usize> {
         self.cleanup_remaining_older(None)
     }
 
-    /// Like `cleanup_remaining`, but only clips recorded more than `days` days ago.
     pub fn cleanup_remaining_older(&self, days: Option<u32>) -> Result<usize> {
         let n: i64 = self.conn().query_row(
             concat!("SELECT COUNT(*) FROM clips
@@ -1461,7 +1284,6 @@ impl Library {
         Ok(n as usize)
     }
 
-    /// How many clips a cleanup round can pick from, and how many bytes they take up.
     pub fn cleanup_pool(&self, days: Option<u32>) -> Result<(usize, i64)> {
         let (n, bytes): (i64, i64) = self.conn().query_row(
             concat!("SELECT COUNT(*), COALESCE(SUM(size_bytes), 0) FROM clips
@@ -1474,12 +1296,10 @@ impl Library {
         Ok((n as usize, bytes))
     }
 
-    /// Up to `count` random clips for a cleanup round: not starred, not reviewed.
     pub fn cleanup_batch(&self, count: usize) -> Result<Vec<Clip>> {
         self.cleanup_batch_older(count, None)
     }
 
-    /// Like `cleanup_batch`, but only clips recorded more than `days` days ago.
     pub fn cleanup_batch_older(&self, count: usize, days: Option<u32>) -> Result<Vec<Clip>> {
         let sql = format!(
             "SELECT {CLIP_COLUMNS} FROM {CLIP_FROM}
@@ -1505,7 +1325,6 @@ impl Library {
         Ok(())
     }
 
-    /// How much space the library takes, broken down several ways.
     pub fn storage_overview(&self) -> Result<Storage> {
         let conn = self.conn();
         let live = "status != 'missing' AND pending_delete = 0";
@@ -1548,8 +1367,6 @@ impl Library {
         Ok(Storage { total_clips, total_bytes, by_game, by_month, largest, aged })
     }
 
-    /// Clips without a game that can be given one: their file name starts with a known
-    /// game, or (failing that) the folder they sit in under `root` is a game folder.
     pub fn suggest_games(&self, root: &Path) -> Result<Vec<GameSuggestion>> {
         let known = self.games()?;
         let rows: Vec<(i64, String, String)> = {
@@ -1599,9 +1416,6 @@ impl Library {
         Ok(groups)
     }
 
-    /// Clips in a folder called Geometry Dash (in the clips folder, or being it)
-    /// are that game's, unless they have one or the player chose none. With
-    /// `only`, just that clip.
     pub(crate) fn adopt_gd_folder(&self, only: Option<i64>) -> Result<()> {
         let Some(root) = self.source_dir()? else { return Ok(()) };
         let extra: Vec<PathBuf> = self.include_folders()?.into_iter().map(|i| PathBuf::from(i.path)).collect();
@@ -1623,7 +1437,6 @@ impl Library {
         Ok(())
     }
 
-    /// Give every clip in `ids` the same game (or none).
     pub fn set_games(&self, ids: &[i64], game: Option<&str>) -> Result<usize> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -1635,19 +1448,16 @@ impl Library {
         Ok(changed)
     }
 
-    /// Hide a clip because it is waiting to be deleted (or bring it back).
     pub fn set_pending_delete(&self, id: i64, pending: bool) -> Result<()> {
         self.conn()
             .execute("UPDATE clips SET pending_delete = ?2 WHERE id = ?1", params![id, pending as i64])?;
         Ok(())
     }
 
-    /// Bring back every clip waiting to be deleted (a cleanup round left unfinished).
     pub fn clear_pending_deletes(&self) -> Result<usize> {
         Ok(self.conn().execute("UPDATE clips SET pending_delete = 0 WHERE pending_delete = 1", [])?)
     }
 
-    /// Clips waiting to be deleted.
     pub fn pending_deletes(&self) -> Result<Vec<Clip>> {
         let sql = format!("SELECT {CLIP_COLUMNS} FROM {CLIP_FROM} WHERE pending_delete = 1");
         let conn = self.conn();
@@ -1656,7 +1466,6 @@ impl Library {
         Ok(clips)
     }
 
-    /// Change a clip's display name. The file on disk is never touched.
     pub fn set_title(&self, id: i64, title: &str) -> Result<()> {
         // Clearing a run's name gives it back the one a capture would give.
         self.conn().execute(
@@ -1672,7 +1481,6 @@ impl Library {
         Ok(())
     }
 
-    /// Whether any clip, including a missing one, is stored at this path.
     pub(crate) fn set_importing(&self, path: &Path, on: bool) {
         let mut importing = self.importing.lock().unwrap();
         importing.retain(|p| p != path);
@@ -1699,7 +1507,6 @@ impl Library {
         Ok(count > 0)
     }
 
-    /// Record that a clip's file now lives at `path` (the file itself was moved elsewhere).
     pub fn set_path(&self, id: i64, path: &str, file_name: &str) -> Result<()> {
         self.conn()
             .execute("UPDATE clips SET path = ?2, file_name = ?3 WHERE id = ?1", params![id, path, file_name])?;
@@ -1712,7 +1519,6 @@ impl Library {
         Ok(())
     }
 
-    /// Every game name used by at least one clip, sorted.
     pub fn games(&self) -> Result<Vec<String>> {
         let conn = self.conn();
         let mut stmt = conn.prepare(
@@ -1722,8 +1528,6 @@ impl Library {
         Ok(games)
     }
 
-    /// Rename a game on all its clips, and for future clips from its programs.
-    /// Returns how many clips changed.
     pub fn rename_game(&self, old: &str, new: &str) -> Result<usize> {
         // Level linking and the Geometry Dash pages find their clips by this name.
         if old == crate::gd::GAME_NAME && new != old {
@@ -1738,8 +1542,6 @@ impl Library {
         Ok(changed)
     }
 
-    /// True if this exact file (same path, size and modified time) is already
-    /// fully indexed.
     pub fn is_indexed(&self, path: &str, size_bytes: u64, file_mtime_ms: i64) -> Result<bool> {
         let found: Option<i64> = self
             .conn()
@@ -1755,10 +1557,6 @@ impl Library {
 
     // --- used by the scanner ------------------------------------------------
 
-    /// Follow a file renamed or moved outside New Best. If `path` is new to the
-    /// library and exactly one clip with this size and modified time has lost its
-    /// file, that clip now lives here, keeping everything stored with it.
-    /// Returns its id.
     pub fn relink_moved(&self, path: &Path, size_bytes: u64, file_mtime_ms: i64) -> Result<Option<i64>> {
         let new_path = path.to_string_lossy();
         if self.has_path(&new_path)? {
@@ -1800,8 +1598,6 @@ impl Library {
         Ok(Some(*id))
     }
 
-    /// Clips whose thumbnail is missing or was made an earlier way: id, file,
-    /// length, thumbnail.
     pub(crate) fn old_thumbnails(&self) -> Result<Vec<(i64, PathBuf, u64, PathBuf)>> {
         let conn = self.conn();
         let mut stmt = conn.prepare(
@@ -1818,7 +1614,6 @@ impl Library {
         Ok(all)
     }
 
-    /// Every indexed file, keyed by path.
     pub fn known_files(&self) -> Result<HashMap<String, KnownFile>> {
         let conn = self.conn();
         let mut stmt =
@@ -1838,8 +1633,6 @@ impl Library {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Insert a newly probed clip, or refresh one whose file changed.
-    /// An existing title is kept. Returns the clip's id.
     pub fn upsert(&self, info: &ClipInfo, file_mtime_ms: i64, created_at_ms: i64) -> Result<i64> {
         let title = Path::new(&info.file_name)
             .file_stem()
@@ -1902,7 +1695,6 @@ impl Library {
         Ok(id)
     }
 
-    /// Mark a clip as fully processed. `thumb` is None if the thumbnail failed.
     pub fn mark_ready(&self, id: i64, thumb: Option<&Path>) -> Result<()> {
         self.conn().execute(
             "UPDATE clips SET status = 'ready', thumb_path = ?2 WHERE id = ?1",
@@ -1911,7 +1703,6 @@ impl Library {
         Ok(())
     }
 
-    /// A clip whose file is missing isn't listed, so its run is kept without it.
     pub fn set_status(&self, id: i64, status: ClipStatus) -> Result<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -1927,9 +1718,6 @@ impl Library {
     }
 }
 
-/// Whether a clip is in a folder called Geometry Dash, in the clips folder or
-/// being it. `games` are the games in use: in a clips folder that is itself
-/// Geometry Dash's, their folders are theirs.
 pub(crate) fn in_gd_folder(root: &Path, path: &Path, games: &[String]) -> bool {
     let is_gd = |name: &std::ffi::OsStr| {
         name.to_string_lossy().to_lowercase().replace([' ', '-', '_'], "") == "geometrydash"
@@ -1966,7 +1754,6 @@ pub(crate) const CLIP_COLUMNS: &str = concat!("id, path, file_name, title, size_
     ", COALESCE(gd_runs.by_hand, 0)"
 );
 
-/// Clips with their Geometry Dash run, if they have one.
 pub(crate) const CLIP_FROM: &str = "clips \
      LEFT JOIN gd_shown AS gd_runs ON gd_runs.clip_id = clips.id \
      LEFT JOIN gd_levels ON gd_levels.level_id = gd_runs.level_id";
@@ -2028,12 +1815,10 @@ pub(crate) fn clip_from_row(row: &Row<'_>) -> rusqlite::Result<Clip> {
 
 const SEPARATOR: char = std::path::MAIN_SEPARATOR;
 
-/// A folder path that ends in exactly one separator, for prefix matching.
 fn dir_prefix(dir: &str) -> String {
     format!("{}{SEPARATOR}", dir.trim_end_matches(SEPARATOR))
 }
 
-/// Turn user text into a "contains" LIKE pattern, treating % and _ literally.
 fn like_pattern(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('%');
@@ -2057,7 +1842,6 @@ pub(crate) fn system_time_ms(t: SystemTime) -> i64 {
         .unwrap_or(0)
 }
 
-/// Add or update the run's level, then store the run (one transaction is the caller's).
 const LEVEL_COLUMNS: &str = "level_id, level_name, creator, stars, level_length, difficulty, challenge";
 
 fn level_from_row(row: &rusqlite::Row) -> rusqlite::Result<GdLevel> {
@@ -2083,8 +1867,6 @@ fn next_name_only_id(tx: &rusqlite::Transaction) -> Result<i64> {
     Ok(tx.query_row("SELECT MIN(COALESCE(MIN(level_id), 0), 0) - 1 FROM gd_levels", [], |row| row.get(0))?)
 }
 
-/// The level row a player's choice means, adding it if needed. A bare name
-/// (ID 0) is never taken to mean one of the real levels of that name.
 fn resolve_level(tx: &rusqlite::Transaction, level: &GdLevel) -> Result<GdLevel> {
     if level.level_id > 0 {
         upsert_gd_level(tx, level, 0)?;
@@ -2106,7 +1888,6 @@ fn resolve_level(tx: &rusqlite::Transaction, level: &GdLevel) -> Result<GdLevel>
     Ok(new)
 }
 
-/// The name-only row of one local copy (name and creator).
 fn local_copy(tx: &rusqlite::Transaction, level: &GdLevel) -> Result<GdLevel> {
     // Without a creator it would pass for an importer's bare name.
     let creator = if level.creator.is_empty() { "you".to_string() } else { level.creator.clone() };
@@ -2125,7 +1906,6 @@ fn local_copy(tx: &rusqlite::Transaction, level: &GdLevel) -> Result<GdLevel> {
     Ok(GdLevel { level_id, creator, ..level.clone() })
 }
 
-/// What a copy is remembered by: its own ID, or name and creator for a local one.
 fn alias_key(level: &GdLevel) -> (i64, &str, &str) {
     if level.level_id > 0 { (level.level_id, "", "") } else { (0, &level.name, &level.creator) }
 }
@@ -2146,7 +1926,6 @@ pub(crate) fn alias_of(tx: &rusqlite::Transaction, level: &GdLevel) -> Result<Op
     }
 }
 
-/// Drop a level added by hand that nothing refers to any more.
 pub(crate) fn forget_unused_level(conn: &rusqlite::Connection, level_id: i64) -> Result<()> {
     conn.execute(
         "DELETE FROM gd_levels WHERE level_id = ?1 AND last_played_ms = 0
@@ -2171,9 +1950,6 @@ fn set_challenge(tx: &rusqlite::Transaction, level_id: i64, on: bool) -> Result<
     Ok(())
 }
 
-/// A level whose clips all moved hands what was chosen for it ("Working on",
-/// the beaten date, rating, video, its place to beat) to where they went,
-/// unless that one has its own.
 fn carry_choices(tx: &rusqlite::Transaction, from: i64, to: i64) -> Result<()> {
     tx.execute(
         "UPDATE gd_levels SET working = COALESCE(working, (SELECT working FROM gd_levels WHERE level_id = ?1)),
@@ -2318,8 +2094,6 @@ pub(crate) fn upsert_gd_level(tx: &rusqlite::Transaction, l: &GdLevel, played_ms
     Ok(())
 }
 
-/// A level played with the mod takes over the clips linked to its name only.
-/// Never done for the importer, where several levels can share a name.
 pub(crate) fn absorb_name_only(tx: &rusqlite::Transaction, l: &GdLevel) -> Result<()> {
     if l.level_id <= 0 {
         return Ok(());
@@ -2352,7 +2126,6 @@ pub(crate) fn absorb_name_only(tx: &rusqlite::Transaction, l: &GdLevel) -> Resul
     Ok(())
 }
 
-/// "2025", "2025-03" or "2025-03-14".
 fn is_rough_date(date: &str) -> bool {
     let parts: Vec<&str> = date.split('-').collect();
     let number = |i: usize, len: usize, max: u32| {

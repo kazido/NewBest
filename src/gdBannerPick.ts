@@ -6,7 +6,6 @@ import { levelPicture } from "./gdLevelPictures";
 import { bestFirst } from "./gdRunGroups";
 
 const MIN_BIT_RATE = 20_000_000;
-/** Clips looked at before giving up on a level having a clear colour. */
 const COLOR_TRIES = 3;
 
 export type Color = [number, number, number];
@@ -35,10 +34,8 @@ const listen = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 
-/** Renders again whenever a level's colour becomes known or changes. */
 export const useLevelColorChanges = () => useSyncExternalStore(listen, () => changes);
 
-/** A level's colour: that of the first of `clips` (best first) with a clear one. */
 async function workOutColor(clips: Clip[]): Promise<Color | null> {
   for (const clip of clips.slice(0, COLOR_TRIES)) {
     const color = await colorOf(clip);
@@ -47,8 +44,6 @@ async function workOutColor(clips: Clip[]): Promise<Color | null> {
   return null;
 }
 
-/** Works out the colours of the levels in `clips` ahead of time, one after
- *  another in the background. A clip already looked at costs nothing. */
 export async function prepareLevelColors(clips: Clip[]) {
   const levels = new Map<number, Clip[]>();
   for (const clip of clips) {
@@ -68,11 +63,8 @@ export async function prepareLevelColors(clips: Clip[]) {
   }
 }
 
-/** The level's colour if it is ready; null for none, or not worked out yet. */
 export const knownLevelColor = (levelId: number) => levelColors.get(levelId) ?? null;
 
-/** Gives the app a level's colour as --level-accent and --level-accent-rgb, in
- *  the same frame as the page it belongs to. Without one the theme's stays. */
 export function useLevelAccent(color: Color | null) {
   useLayoutEffect(() => {
     if (!color) return;
@@ -88,7 +80,6 @@ export function useLevelAccent(color: Color | null) {
   }, [color]);
 }
 
-/** Clips that will not look soft stretched across the page: 1440p, else 1080p, else any. */
 function sharpest(clips: Clip[]): Clip[] {
   for (const height of [1440, 1080]) {
     const sharp = clips.filter((c) => c.height >= height && (c.bitRate ?? 0) >= MIN_BIT_RATE);
@@ -109,9 +100,6 @@ const last = new Map<string, { level: number; clip: number }>();
 
 const levelOf = (clip: Clip) => clip.run?.level.levelId ?? 0;
 
-/** A random level, then its picture: one the player picked from a clip, else the
- *  level's own, else a random clip's frame. Every level is as likely as any
- *  other, and none shows twice in a row. Null if nothing gives a picture. */
 async function draw(clips: Clip[], levelIds: number[], key: string): Promise<BannerPick | null> {
   const before = last.get(key);
   const linked = [...new Set([...levelIds, ...clips.filter((c) => c.run).map(levelOf)])];
@@ -145,8 +133,6 @@ async function draw(clips: Clip[], levelIds: number[], key: string): Promise<Ban
   return null;
 }
 
-/** A different picture on every visit to the page `key`, from its levels and
- *  their clips. Null until one is ready. */
 export function useBannerPick(clips: Clip[], levelIds: number[], key: string): BannerPick | null {
   const [shown, setShown] = useState<{ key: string; pick: BannerPick } | null>(null);
   const held = shown?.key === key ? shown.pick : null;

@@ -10,14 +10,12 @@ use tauri::{AppHandle, Emitter, State};
 use super::{blocking, CommandResult};
 use crate::state::AppState;
 
-/// The cancel switch of the join that is running. One at a time.
 static RUNNING: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
 
 fn running() -> std::sync::MutexGuard<'static, Option<Arc<AtomicBool>>> {
     RUNNING.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Which percent of its level a clip shows at each moment.
 #[tauri::command]
 pub async fn clip_percent(app: AppHandle, state: State<'_, AppState>, id: i64) -> CommandResult<Curve> {
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
@@ -25,7 +23,6 @@ pub async fn clip_percent(app: AppHandle, state: State<'_, AppState>, id: i64) -
     blocking(move || gd_curve::curve_for(&library, &tools, id, newbest_core::gd::log_path().as_deref())).await
 }
 
-/// Join clips into one new clip, sending "join-progress" (0 to 1) on the way.
 #[tauri::command]
 pub async fn join_clips(
     app: AppHandle,
@@ -56,8 +53,6 @@ pub async fn join_clips(
     result
 }
 
-/// Called as the app closes: stop FFmpeg and give the job a moment to remove
-/// its half-made files.
 pub fn stop_for_exit() {
     cancel_join();
     for _ in 0..30 {

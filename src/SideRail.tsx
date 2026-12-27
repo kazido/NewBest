@@ -53,7 +53,6 @@ const ITEMS: { view: View; label: string; icon: ReactNode }[] = [
   },
 ];
 
-/** The slim bar down the left: the tracker first, then everything else. */
 export function SideRail({ view, theme, onThemeChange, onProgress, onClips, onOpen }: {
   view: View;
   theme: ThemeName;

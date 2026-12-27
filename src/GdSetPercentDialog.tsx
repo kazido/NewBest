@@ -2,7 +2,6 @@ import { useState } from "react";
 import { errorMessage, gdSetPercent, type Clip } from "./api";
 import { useDialog } from "./useDialog";
 
-/** Say by hand which part of its level a clip shows. */
 export function GdSetPercentDialog({ clip, onClose, onDone }: { clip: Clip; onClose: () => void; onDone: () => void }) {
   useDialog(onClose);
   const run = clip.run;

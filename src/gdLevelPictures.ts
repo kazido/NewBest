@@ -6,7 +6,6 @@ import { fileUrl, gdLevelPicture } from "./api";
 const asked = new Map<number, Promise<string | null>>();
 const known = new Map<number, string | null>();
 
-/** The address of a level's picture, or null if there is none. */
 export function levelPicture(levelId: number): Promise<string | null> {
   let found = asked.get(levelId);
   if (!found) {
@@ -28,7 +27,6 @@ export function levelPicture(levelId: number): Promise<string | null> {
   return found;
 }
 
-/** Undefined while it is being looked up. */
 export function useLevelPicture(levelId: number): string | null | undefined {
   const [, setTick] = useState(0);
   useEffect(() => {

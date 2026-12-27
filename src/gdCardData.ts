@@ -6,8 +6,6 @@ import type { Faces } from "./GdDifficulty";
 import { levelPicture } from "./gdLevelPictures";
 import type { CardRequest } from "./api";
 
-/** A picture ready to draw, or null if it can't be had. Fetched rather than put
- *  in an <img>, so the canvas can still be read back. */
 async function bitmap(url: string | null | undefined): Promise<ImageBitmap | null> {
   if (!url) return null;
   try {
@@ -26,7 +24,6 @@ const faceOf = (faces: Faces | null, name: string) => bitmap(faces?.[name] && fi
 const iconsOf = async (profile: GdProfile | null) =>
   (await Promise.all((profile?.iconPaths ?? []).map((path) => bitmap(`${fileUrl(path)}?v=${profile?.updatedMs}`)))).filter((i) => i !== null);
 
-/** The player cards' data. */
 export async function loadCardData(faces: Faces | null, profile: GdProfile | null, typedName: string): Promise<CardData> {
   const stats = await gdCard();
   const [art, favoriteArt, starIcon, moonIcon, tierIcons, icons] = await Promise.all([
@@ -52,7 +49,6 @@ export async function loadCardData(faces: Faces | null, profile: GdProfile | nul
   };
 }
 
-/** The card for a level just beaten, from what the game says about it. */
 export async function loadBeatenData(level: CardRequest, profile: GdProfile | null, typedName: string): Promise<BeatenData> {
   const [wholeTime, art, icons] = await Promise.all([
     gdTimeIsWhole(level.levelId, level.attempts).catch(() => false),

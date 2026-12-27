@@ -1,9 +1,3 @@
-//! "Join runs": several clips of the library become one new video.
-//!
-//! The result goes into the folder most of its clips are in, and is an ordinary
-//! clip with no game and no Geometry Dash run, so level pages, bests and
-//! timelines never count it. The originals are only read. It is put together in
-//! `<clips folder>\Joined\.joining` first.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -18,10 +12,7 @@ use crate::scan::{index_one, FileStamp};
 use crate::{games, Error, Result};
 
 pub(crate) const FOLDER: &str = "Joined";
-/// Longer names are cut, well inside what Windows allows for a path.
 const MAX_NAME: usize = 100;
-/// Temporary files live in here. Nothing in it has a video extension, so the
-/// folder watcher and scans pass over it.
 const WORK: &str = ".joining";
 
 fn as_recorded() -> f64 {
@@ -32,13 +23,10 @@ fn card_seconds() -> f64 {
     1.5
 }
 
-/// What the new video is made of, in order.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Item {
-    /// A whole clip.
     Whole { id: i64 },
-    /// Some seconds of a clip, maybe with text, maybe fading from or to black.
     Stretch {
         id: i64,
         from: f64,
@@ -52,7 +40,6 @@ pub enum Item {
         #[serde(default = "as_recorded")]
         volume: f64,
     },
-    /// A black card with text, such as what is missing.
     Gap {
         texts: Vec<Text>,
         #[serde(default = "card_seconds")]
@@ -62,7 +49,6 @@ pub enum Item {
     },
 }
 
-/// Remove what a join that was cut off (a crash, a power cut) left behind.
 pub fn clean_up(library: &Library) -> Result<()> {
     if let Some(root) = library.source_dir()? {
         let folder = root.join(FOLDER);
@@ -72,7 +58,6 @@ pub fn clean_up(library: &Library) -> Result<()> {
     Ok(())
 }
 
-/// Make a new clip called `name` out of `items`. Returns its id.
 pub fn join_runs(
     library: &Library,
     tools: &Tools,
@@ -165,15 +150,10 @@ pub fn join_runs(
     Ok(id)
 }
 
-/// The folder named most often; of equals, the one named last, which is where
-/// the furthest run lives.
 fn most_common(folders: &[PathBuf]) -> Option<&Path> {
     folders.iter().max_by_key(|f| folders.iter().filter(|other| other == f).count()).map(PathBuf::as_path)
 }
 
-/// `<name>.mp4`, or `<name> (2).mp4` and so on: never an existing file, and
-/// never the path of a clip that has gone missing, whose tags, favourite and
-/// run the new video would take over.
 fn unused_path(library: &Library, folder: &Path, name: &str) -> Result<PathBuf> {
     let mut path = folder.join(format!("{name}.mp4"));
     let mut n = 2;

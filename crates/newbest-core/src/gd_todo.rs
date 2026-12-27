@@ -1,4 +1,3 @@
-//! What you want to beat next, and your own rating and video of a level.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -16,8 +15,6 @@ impl GdLevelSummary {
 }
 
 impl GdOverview {
-    /// Beaten in the game counts too, even with no clip or entry of it.
-    /// `read` gives the levels the game's save shows as beaten.
     pub fn leave_out_beaten(&mut self, read: impl FnOnce() -> Arc<HashSet<i64>>) {
         if !self.todo.is_empty() {
             let beaten = read();
@@ -30,10 +27,8 @@ fn refuse(why: &str) -> Error {
     Error::GdProgress(why.into())
 }
 
-/// The most that is kept of a level's thoughts: what fits a video description.
 const MAX_THOUGHTS_CHARS: usize = 5000;
 
-/// The address if it is an https YouTube one, the only kind ever opened.
 pub fn youtube_url(text: &str) -> Option<&str> {
     let text = text.trim();
     let rest = text.strip_prefix("https://")?;
@@ -46,8 +41,6 @@ pub fn youtube_url(text: &str) -> Option<&str> {
 }
 
 impl Library {
-    /// The levels to offer for the to-beat list: known, not beaten, not listed.
-    /// On the levels side only rated ones; challenges are mostly unrated.
     pub fn gd_todo_choices(&self, saved: Vec<GdLevel>, beaten_in_game: &HashSet<i64>, challenges: bool) -> Result<Vec<GdLevel>> {
         let overview = self.gd_overview()?;
         let mut taken: HashSet<i64> = beaten_in_game.clone();
@@ -66,8 +59,6 @@ impl Library {
         Ok(choices)
     }
 
-    /// The saved extreme demon list, hardest first, ones without a rank last.
-    /// A level also ranked for two players is listed once, as played alone.
     fn demon_list(&self) -> Result<Vec<GdLevel>> {
         let conn = self.conn();
         let mut stmt = conn.prepare("SELECT level_id, name, rank FROM aredl_ranks WHERE name <> '' ORDER BY two_player")?;
@@ -91,8 +82,6 @@ impl Library {
         Ok(levels)
     }
 
-    /// Drop unrated levels nothing is kept about any more, such as one whose
-    /// clips were all deleted. Rated ones stay, to be offered by name.
     pub fn forget_unrated_leftovers(&self) -> Result<()> {
         self.conn().execute(
             "DELETE FROM gd_levels WHERE stars = 0 AND difficulty LIKE 'Unrated%'
@@ -110,7 +99,6 @@ impl Library {
         Ok(())
     }
 
-    /// Put a level at the end of the to-beat list, adding the level if needed.
     pub fn add_gd_todo(&self, level: &GdLevel, beaten_in_game: &HashSet<i64>) -> Result<()> {
         if level.level_id <= 0 {
             return Err(refuse("Only a confirmed level can be listed."));
@@ -141,7 +129,6 @@ impl Library {
         forget_unused_level(&conn, level_id)
     }
 
-    /// Save the order the list was dragged into.
     pub fn order_gd_todo(&self, level_ids: &[i64]) -> Result<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -152,7 +139,6 @@ impl Library {
         Ok(())
     }
 
-    /// Rate how much you enjoyed a level, 1 to 10; None clears it.
     pub fn set_gd_rating(&self, level_id: i64, rating: Option<i64>) -> Result<()> {
         if rating.is_some_and(|r| !(1..=10).contains(&r)) {
             return Err(refuse("A rating is 1 to 10."));
@@ -162,7 +148,6 @@ impl Library {
         forget_unused_level(&conn, level_id)
     }
 
-    /// Keep what you wrote about a level, as typed; only blank space is nothing.
     pub fn set_gd_thoughts(&self, level_id: i64, text: &str) -> Result<()> {
         let text: String = if text.trim().is_empty() { String::new() } else { text.chars().take(MAX_THOUGHTS_CHARS).collect() };
         let conn = self.conn();
@@ -170,7 +155,6 @@ impl Library {
         forget_unused_level(&conn, level_id)
     }
 
-    /// Link your video of a level; empty takes the link away.
     pub fn set_gd_youtube(&self, level_id: i64, url: &str) -> Result<()> {
         let url = match url.trim() {
             "" => "",
@@ -181,7 +165,6 @@ impl Library {
         forget_unused_level(&conn, level_id)
     }
 
-    /// The video linked to a level, checked again before it is opened.
     pub fn gd_youtube(&self, level_id: i64) -> Result<String> {
         let url: String =
             self.conn().query_row("SELECT youtube FROM gd_levels WHERE level_id = ?1", [level_id], |r| r.get(0))?;

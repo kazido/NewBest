@@ -7,10 +7,8 @@ import { useDialog } from "./useDialog";
 
 const SHOWN = 40;
 
-/** The video picked: a clip already in New Best, or a file from elsewhere. */
 type Picked = { clip: Clip } | { file: string };
 
-/** Put a video on a level: first pick it, then say what it shows. */
 export function GdAddVideo({
   level: { level, bestPercent },
   onDone,

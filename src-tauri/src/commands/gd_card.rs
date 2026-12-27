@@ -7,7 +7,6 @@ use tauri::State;
 use super::{blocking, CommandResult};
 use crate::state::AppState;
 
-/// The numbers for the shareable profile card.
 #[tauri::command]
 pub async fn gd_card(state: State<'_, AppState>) -> CommandResult<GdCard> {
     let library = state.library.clone();
@@ -22,7 +21,6 @@ pub async fn gd_card(state: State<'_, AppState>) -> CommandResult<GdCard> {
     .await
 }
 
-/// Whether the time the mod has logged for a level covers all its attempts.
 #[tauri::command]
 pub async fn gd_time_is_whole(state: State<'_, AppState>, level_id: i64, attempts: i64) -> CommandResult<bool> {
     let library = state.library.clone();
@@ -36,14 +34,12 @@ pub async fn gd_time_is_whole(state: State<'_, AppState>, level_id: i64, attempt
     .await
 }
 
-/// Pick the all-time favorite level shown on the card, or none.
 #[tauri::command]
 pub async fn gd_card_favorite(state: State<'_, AppState>, level: Option<GdLevel>) -> CommandResult<()> {
     let library = state.library.clone();
     blocking(move || library.set_gd_card_favorite(level.as_ref())).await
 }
 
-/// Write a card's picture where the player chose to save it.
 #[tauri::command]
 pub async fn gd_card_save(path: PathBuf, png: Vec<u8>) -> CommandResult<()> {
     let is_png = png.starts_with(b"\x89PNG") && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("png"));
@@ -53,7 +49,6 @@ pub async fn gd_card_save(path: PathBuf, png: Vec<u8>) -> CommandResult<()> {
     blocking(move || Ok(std::fs::write(path, png)?)).await
 }
 
-/// Write a level's thumbnail where the player chose to save it.
 #[tauri::command]
 pub async fn gd_thumb_save(path: PathBuf, jpg: Vec<u8>) -> CommandResult<()> {
     let is_jpg = jpg.starts_with(&[0xFF, 0xD8, 0xFF]) && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"));

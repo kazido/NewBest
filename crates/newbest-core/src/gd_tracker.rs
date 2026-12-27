@@ -1,10 +1,3 @@
-//! Importing the history of Death Tracker, another Geode mod.
-//!
-//! Its files are only read. A level is a folder: `general.dt` holds every death
-//! it has ever counted, and `sessions/` says when most of them happened. So the
-//! totals come from `general.dt` alone and the sessions only date them, which
-//! can't count anything twice. What is imported is kept in one table of its
-//! own, so taking it out again touches nothing else.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -16,54 +9,38 @@ use serde_json::Value;
 use crate::library::Library;
 use crate::Result;
 
-/// Before this day the game did not count where you die (update 2.209), so a
-/// death dated earlier can't also be in the save's counts.
 pub(crate) const SAVE_COUNTS_FROM_MS: i64 = 1_792_022_400_000; // 2026-10-15
 
-/// Death Tracker writes percentages as millionths.
 const UNITS: i64 = 1_000_000;
 
-/// Deaths alike in everything: how far, from where and when.
 #[derive(Debug, Clone, PartialEq)]
 struct Row {
-    /// None for a run from 0 in normal mode. Otherwise it began further in, at
-    /// a start position or a practice checkpoint (Death Tracker mixes them).
     start: Option<i64>,
-    /// 100 is a completion.
     end: i64,
     deaths: i64,
-    /// Between which times they happened, if it says.
     when: Option<(i64, i64)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 struct Level {
-    /// Death Tracker's folder name, which an import replaces as a whole.
     key: String,
-    /// 0 for a level of your own, told apart by `name`.
     id: i64,
     name: String,
     rows: Vec<Row>,
 }
 
-/// What Death Tracker has on this PC.
 #[derive(Debug, Clone, Default)]
 pub struct TrackerData {
     levels: Vec<Level>,
-    /// Levels whose files could not be read.
     pub unreadable: usize,
-    /// Levels still in Death Tracker 2's format, which it converts when asked.
     pub old_format: usize,
 }
 
-/// How much history, found or imported.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdTrackerCount {
     pub levels: i64,
-    /// Deaths on runs from 0.
     pub from_zero: i64,
-    /// Deaths on runs that began further in.
     pub other: i64,
 }
 
@@ -80,13 +57,11 @@ impl TrackerData {
     }
 }
 
-/// Death Tracker's folder among the mods' saved data.
 pub fn mod_dir() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA")
         .map(|d| PathBuf::from(d).join("GeometryDash").join("geode").join("mods").join("elohmrow.death_tracker"))
 }
 
-/// Where its levels are: it can be told to keep them somewhere else.
 fn levels_dir(mod_dir: &Path) -> PathBuf {
     read_json(&mod_dir.join("settings.json"))
         .and_then(|s| s["save-path-new"].as_str().filter(|p| !p.is_empty()).map(PathBuf::from))
@@ -98,7 +73,6 @@ fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
 
-/// Read everything Death Tracker has kept. None if it isn't there.
 pub fn read(mod_dir: &Path) -> Option<TrackerData> {
     let mut data = TrackerData::default();
     for entry in std::fs::read_dir(levels_dir(mod_dir)).ok()?.flatten() {
@@ -138,11 +112,8 @@ struct Occurrence {
     cheated: bool,
 }
 
-/// A run's stretch: where it began (None in the list of runs from 0) and ended.
 type Stretch = (Option<i64>, i64);
 
-/// The deaths at each stretch, in either of the two ways they are written:
-/// a list of entries, or the older `"57": 3` and `"30-57": 3`.
 fn death_map(value: &Value, runs: bool) -> Option<BTreeMap<Stretch, (i64, Vec<i64>)>> {
     let mut map: BTreeMap<Stretch, (i64, Vec<i64>)> = BTreeMap::new();
     if value.is_null() {
@@ -176,8 +147,6 @@ struct Session {
     deaths: BTreeMap<Stretch, (i64, Vec<i64>)>,
 }
 
-/// The sessions that carry their own counts, newest first. Newer ones carry
-/// none: their deaths are dated one by one. A broken one only loses its dates.
 fn sessions(dir: &Path) -> Vec<Session> {
     let mut all: Vec<Session> = std::fs::read_dir(dir)
         .into_iter()
@@ -199,7 +168,6 @@ fn sessions(dir: &Path) -> Vec<Session> {
     all
 }
 
-/// Which level a folder is for. A level of your own has no lasting ID, only its name.
 fn identify(dir: &Path, key: &str) -> Option<(i64, String)> {
     let name = read_json(&dir.join("metadata"))
         .and_then(|m| m["levelName"].as_str().map(str::to_owned))
@@ -211,7 +179,6 @@ fn identify(dir: &Path, key: &str) -> Option<(i64, String)> {
     Some((id, name))
 }
 
-/// None if the level can't be read, Some(None) if there is nothing in it.
 fn read_level(dir: &Path, key: String) -> Option<Option<Level>> {
     let general = dir.join("general.dt");
     if !general.exists() {
@@ -254,8 +221,6 @@ fn read_level(dir: &Path, key: String) -> Option<Option<Level>> {
 }
 
 impl Library {
-    /// Keep what Death Tracker has. A level imported before is replaced, so
-    /// importing again adds only what is new.
     pub fn import_gd_tracker(&self, data: &TrackerData) -> Result<GdTrackerCount> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -278,7 +243,6 @@ impl Library {
         self.gd_tracker_imported()
     }
 
-    /// What has been imported.
     pub fn gd_tracker_imported(&self) -> Result<GdTrackerCount> {
         Ok(self.conn().query_row(
             "SELECT COUNT(DISTINCT level_key),
@@ -290,7 +254,6 @@ impl Library {
         )?)
     }
 
-    /// Take out everything that was imported.
     pub fn remove_gd_tracker(&self) -> Result<()> {
         self.conn().execute("DELETE FROM gd_tracker_deaths", [])?;
         Ok(())

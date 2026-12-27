@@ -4,10 +4,8 @@
 import { useSyncExternalStore } from "react";
 import type { GdOverview, GdWin } from "./api";
 
-/** `tab` is where the list is made to look; unset, the tab the level is leaving. */
 export type WinStage = { levelId: number; tab?: "working" | "beaten" };
 
-/** Levels still shown as they were, with the best they had. */
 type Held = ReadonlyMap<number, number>;
 
 let held: Held = new Map();
@@ -29,7 +27,6 @@ export function setStage(next: WinStage | null, stillHeld: Held = held) {
   changed();
 }
 
-/** The overview with held levels not yet beaten. Only what is shown changes. */
 export function holdWins(overview: GdOverview, waiting: Held): GdOverview {
   if (waiting.size === 0) return overview;
   return {
@@ -74,7 +71,6 @@ export const replayWin = (levelId: number, again = false) => replay?.({ levelId,
 // ----- No input while it plays -----
 
 let skip: (() => void) | null = null;
-/** Block input until given null. Escape calls `onSkip`. */
 export const blockInput = (onSkip: (() => void) | null) => void (skip = onSkip);
 
 // Listening from the start puts these ahead of every other shortcut.

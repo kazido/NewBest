@@ -1,9 +1,5 @@
 import { useMenu, type MenuItem, type MenuSwitch } from "./ContextMenu";
 
-/**
- * A level page's settings button, top right. It opens the same menu as a
- * right-click on a clip: switches first, then the actions.
- */
 export function GdLevelMenu({ switches, items, dot }: { switches: MenuSwitch[]; items: MenuItem[]; dot: boolean }) {
   const menu = useMenu();
   return (

@@ -4,15 +4,11 @@
 import type { Clip, JoinItem, PercentCurve } from "./api";
 import { cover, TOUCH } from "./gdCoverage";
 
-/** A run that can lend a stretch to the splice. */
 export interface SpliceRun {
   clip: Clip;
-  /** The percentages it shows. */
   from: number;
   to: number;
-  /** [seconds, percent] through the clip. */
   points: [number, number][];
-  /** The times are a guess from where the run began and ended. */
   estimated: boolean;
 }
 
@@ -20,21 +16,14 @@ export type Piece =
   | { kind: "run"; run: SpliceRun; from: number; to: number }
   | { kind: "gap"; from: number; to: number };
 
-/** Gaps smaller than this are not worth a card. */
 const SMALLEST_GAP = 1;
-/** Kept either side of the video's first and last moments, in seconds. */
 const LEAD_IN = 0.2;
 const TAIL = 1.5;
-/** How long before a run's death the video leaves it, in seconds. */
 const BEFORE_DEATH = 0.7;
-/** A run that only fills in is shown at least this long, in seconds, even if
- *  that repeats a little of the level. */
 const SHORTEST_FILL = 3;
 
-/** How far a curve may be from percentages set by hand and still be used. */
 const BY_HAND_SLACK = 5;
 
-/** A run with its percentages, or null when the clip says nothing about them. */
 export function spliceRun(clip: Clip, curve: PercentCurve): SpliceRun | null {
   const run = clip.run;
   const start = run?.startPercent ?? (run?.startPos ? null : 0);
@@ -73,7 +62,6 @@ export function spliceRun(clip: Clip, curve: PercentCurve): SpliceRun | null {
   return { clip, from: start, to: end, points: guess, estimated: true };
 }
 
-/** When the clip shows `percent`, in seconds. */
 export function timeAt(run: SpliceRun, percent: number): number {
   const points = run.points;
   const after = points.findIndex(([, p]) => p >= percent);
@@ -84,7 +72,6 @@ export function timeAt(run: SpliceRun, percent: number): number {
   return t0 + ((t1 - t0) * (percent - p0)) / (p1 - p0);
 }
 
-/** The percentage the clip shows `seconds` in. */
 function percentAt(run: SpliceRun, seconds: number): number {
   const points = run.points;
   const after = points.findIndex(([t]) => t >= seconds);
@@ -95,13 +82,11 @@ function percentAt(run: SpliceRun, seconds: number): number {
   return p0 + ((p1 - p0) * (seconds - t0)) / (t1 - t0);
 }
 
-/** Furthest first; then a run whose times are known, the newest. */
 const better = (a: SpliceRun, b: SpliceRun) =>
   b.to - a.to ||
   Number(a.estimated) - Number(b.estimated) ||
   b.clip.createdAtMs - a.clip.createdAtMs;
 
-/** The runs to show, each with the percentages it is shown for, and the gaps. */
 export function planSplice(runs: SpliceRun[]): Piece[] {
   const shown = cover(runs, better).map(({ run, from, to }) => ({ kind: "run" as const, run, from, to }));
 
@@ -125,11 +110,9 @@ export function planSplice(runs: SpliceRun[]): Piece[] {
   return [...shown, ...gaps].sort((a, b) => a.from - b.from);
 }
 
-/** The shortest piece, in percent, that leaving before a death can leave. */
 const SHORTEST_PERCENT = 1;
 const SHORTEST_SECONDS = 0.5;
 
-/** The seconds of its clip a run piece takes. */
 function seconds({ run, from: start, to: end }: Piece & { kind: "run" }, first: boolean, last: boolean) {
   const length = run.clip.durationMs / 1000;
   const clamp = (t: number, low: number, high: number) => Math.min(high, Math.max(low, t));
@@ -144,12 +127,10 @@ function seconds({ run, from: start, to: end }: Piece & { kind: "run" }, first: 
   return { from, to };
 }
 
-/** A percentage as the game shows it: rounded down, so 99.9 is not 100. */
 export const whole = (percent: number) => Math.floor(percent + 1e-6);
 
 const gapText = (from: number, to: number) => `${whole(from)} to ${whole(to)}% missing`;
 
-/** What the video is made of. */
 export function spliceItems(pieces: Piece[]): JoinItem[] {
   const runs = pieces.filter((p) => p.kind === "run");
   return pieces.map((piece) => {

@@ -1,4 +1,3 @@
-/** Tags are worked out from each run (`auto_tags.rs`), so their colors are fixed. */
 const COLORS: Record<string, string> = {
   Completion: "#7bd88f",
   Fluke: "#ffd166",
@@ -10,7 +9,6 @@ const COLORS: Record<string, string> = {
 
 export const tagColor = (name: string): string | undefined => COLORS[name];
 
-/** CSS for a tag label in its color. */
 export function tagStyle(name: string): React.CSSProperties | undefined {
   const color = tagColor(name);
   // --tag lets a pale theme deepen the text (light.css).

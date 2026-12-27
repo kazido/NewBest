@@ -2,10 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { localFont } from "./api";
 import { premium } from "./premiumThemes";
 
-/** Premium themes add their own names (see premiumThemes.ts). */
 export type ThemeName = string;
 
-/** Themes that were taken out, and the closest one that stayed. */
 const REPLACED: Record<string, ThemeName> = {
   midnight: "slate", dash: "slate", dracula: "slate", storm: "black", ...premium?.replaced,
 };
@@ -16,7 +14,6 @@ export interface ThemeEntry {
   key: ThemeName;
   label: string;
   group: (typeof THEME_GROUPS)[number];
-  /** Colors the theme's name in the lists. Keep it light; pale themes darken it. */
   tint: string;
 }
 
@@ -29,7 +26,6 @@ export const THEMES: ThemeEntry[] = [
   ...(premium?.themes ?? []),
 ];
 
-/** The themes as choices for a list. */
 export const THEME_OPTIONS = THEME_GROUPS.flatMap((group) =>
   THEMES.filter((t) => t.group === group).map((t) => ({ value: t.key, label: t.label, group, tint: t.tint })),
 );
@@ -48,7 +44,6 @@ export function applyTheme(theme: ThemeName) {
   document.documentElement.dataset.theme = theme;
 }
 
-/** The color theme, remembered between runs. */
 export function useTheme(): [ThemeName, (theme: ThemeName) => void] {
   const [theme, setState] = useState<ThemeName>(storedTheme);
   const set = useCallback((next: ThemeName) => {
@@ -63,7 +58,6 @@ export function useTheme(): [ThemeName, (theme: ThemeName) => void] {
   return [theme, set];
 }
 
-/** Animations on or off, remembered between runs. */
 export function storedMotion(): boolean {
   try {
     return localStorage.getItem("motion") !== "off";
@@ -90,7 +84,6 @@ export function useMotion(): [boolean, (on: boolean) => void] {
   return [on, set];
 }
 
-/** How much work the premium theme effects do: High is sharpest, Balanced is lighter on the graphics card, Light is lightest. */
 export type FxQuality = "high" | "balanced" | "light";
 
 export function storedFxQuality(): FxQuality {
@@ -119,18 +112,14 @@ interface Font {
   key: string;
   label: string;
   stack: string;
-  /** Headings, level names and big percentages only: too heavy for small text. */
   headings?: boolean;
   gold?: boolean;
-  /** Only offered when the file is on this PC. */
   local?: boolean;
 }
 
 const GD = { stack: "Pusab, Geist, sans-serif", headings: true };
 const BRY = { stack: '"Bry Local", Geist, sans-serif', headings: true, local: true };
 
-/** Fonts the person can choose in place of each theme's own. Pusab comes with
- *  New Best and Bry is a local file; the rest come with Windows. */
 export const FONTS: Font[] = [
   { key: "theme", label: "Each theme's own", stack: "" },
   { key: "gd", label: "Geometry Dash (headings)", ...GD },
@@ -176,7 +165,6 @@ export function applyFont(key: string) {
 
 let localFontLoad: Promise<boolean> | null = null;
 
-/** Make the local font usable, once per window. False when there is none. */
 export function loadLocalFont(): Promise<boolean> {
   localFontLoad ??= localFont()
     .then(async (bytes) => {
@@ -188,7 +176,6 @@ export function loadLocalFont(): Promise<boolean> {
   return localFontLoad;
 }
 
-/** The fonts that can be chosen on this PC. */
 export function useFontChoices(): Font[] {
   const [hasLocal, setHasLocal] = useState(false);
   useEffect(() => {
@@ -197,7 +184,6 @@ export function useFontChoices(): Font[] {
   return FONTS.filter((f) => !f.local || hasLocal || f.key === storedFont());
 }
 
-/** The font used everywhere, or "theme" to let each theme pick its own. */
 export function useFont(): [string, (key: string) => void] {
   const [font, setState] = useState<string>(storedFont);
   const set = useCallback((next: string) => {

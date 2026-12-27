@@ -5,37 +5,29 @@ import { formatPlaytime } from "./format";
 import { ACCENT, glyphs, LETTER, LOGO_WIDTH, MARK_N, MARK_SCALE, MARK_TIP, PEN, WORD_AT } from "./logoShapes";
 import type { CardLevel, GdCard } from "./api";
 
-/** Everything a card shows. Pictures that could not be had are null or left out. */
 export interface CardData {
   name: string;
-  /** The player's icons from their game, the cube first. */
   icons: CanvasImageSource[];
   stars: number | null;
   moons: number | null;
   starIcon: CanvasImageSource | null;
   moonIcon: CanvasImageSource | null;
-  /** The game's demon faces, in the order of `stats.tiers`. */
   tierIcons: (CanvasImageSource | null)[];
-  /** The hardest level's picture, and the favorite's. */
   art: CanvasImageSource | null;
   favoriteArt: CanvasImageSource | null;
   stats: GdCard;
 }
 
-/** What the card for a beaten level shows. */
 export interface BeatenData {
-  /** The player's name; empty if not known. */
   name: string;
   levelName: string;
   creator: string;
   attempts: number;
-  /** 0 unless it covers all the attempts. */
   playedMs: number;
   art: CanvasImageSource | null;
   icons: CanvasImageSource[];
 }
 
-/** Where on a card the favorite level is, in the picture's own pixels. */
 export interface Spot {
   x: number;
   y: number;
@@ -54,7 +46,6 @@ export const CARDS = [
 const FAMILY = '"Card Heros"';
 const font = (size: number) => `italic 700 ${size}px ${FAMILY}, Arial, sans-serif`;
 
-/** Waits for the card's font, which a canvas will not load by itself. */
 export async function loadCardFont() {
   await Promise.all([document.fonts.load(font(40)), document.fonts.load("400 40px Pusab")]);
 }
@@ -74,13 +65,10 @@ type Ctx = CanvasRenderingContext2D;
 interface TextStyle {
   color?: string;
   align?: "left" | "center" | "right";
-  /** The widest it may be; it shrinks, then is cut short. */
   max?: number;
-  /** Without the soft dark edge that lifts it off a picture. */
   flat?: boolean;
 }
 
-/** Writes one line and says how wide it came out. */
 function text(ctx: Ctx, value: string, x: number, y: number, size: number, style: TextStyle = {}): number {
   const { color = TEXT, align = "left", max = Infinity, flat = false } = style;
   const smallest = Math.max(18, size * 0.55);
@@ -131,7 +119,6 @@ const sizeOf = (image: CanvasImageSource) => {
   return { width, height };
 };
 
-/** Fills the area with the picture, cropping what does not fit. */
 function cover(ctx: Ctx, image: CanvasImageSource, x: number, y: number, w: number, h: number) {
   const from = sizeOf(image);
   const scale = Math.max(w / from.width, h / from.height);
@@ -140,7 +127,6 @@ function cover(ctx: Ctx, image: CanvasImageSource, x: number, y: number, w: numb
   ctx.drawImage(image, (from.width - sw) / 2, (from.height - sh) / 2, sw, sh, x, y, w, h);
 }
 
-/** The whole picture inside a square around a point. */
 function fit(ctx: Ctx, image: CanvasImageSource | null, cx: number, cy: number, box: number) {
   if (!image) return;
   const { width, height } = sizeOf(image);
@@ -148,7 +134,6 @@ function fit(ctx: Ctx, image: CanvasImageSource | null, cx: number, cy: number, 
   ctx.drawImage(image, cx - (width * scale) / 2, cy - (height * scale) / 2, width * scale, height * scale);
 }
 
-/** A shade running from one point to another, over an area. */
 function fade(ctx: Ctx, [x, y, w, h]: number[], [x0, y0, x1, y1]: number[], stops: [number, string][]) {
   const shade = ctx.createLinearGradient(x0, y0, x1, y1);
   for (const [at, color] of stops) shade.addColorStop(at, color);
@@ -159,7 +144,6 @@ function fade(ctx: Ctx, [x, y, w, h]: number[], [x0, y0, x1, y1]: number[], stop
 const CLEAR = "rgba(14,15,19,0)";
 const shaded = (alpha: number) => `rgba(14,15,19,${alpha})`;
 
-/** The game cuts each icon to what is drawn, so they share the cube's scale. */
 function iconRow(ctx: Ctx, icons: CanvasImageSource[], x: number, cy: number, cube: number, max: number, gap = 12) {
   if (icons.length === 0) return;
   const unit = cube / Math.max(sizeOf(icons[0]).width, 1);
@@ -174,7 +158,6 @@ function iconRow(ctx: Ctx, icons: CanvasImageSource[], x: number, cy: number, cu
   }
 }
 
-/** The logo, `height` high, centered on a point. */
 function logo(ctx: Ctx, cx: number, cy: number, height: number) {
   const k = height / 40;
   ctx.save();
@@ -206,7 +189,6 @@ const number = (n: number) => n.toLocaleString("en-US");
 const demonTotal = (stats: GdCard) => stats.tiers.reduce((sum, t) => sum + t.count, 0);
 const NOWHERE: Spot = { x: 0, y: 0, w: 0, h: 0 };
 
-/** The hardest level is the picture; the game's totals sit under it. */
 function drawHardest(ctx: Ctx, data: CardData, _inviting: boolean): Spot {
   const { stats } = data;
   const level = stats.hardest;
@@ -257,7 +239,6 @@ function drawHardest(ctx: Ctx, data: CardData, _inviting: boolean): Spot {
 
 const INVITE = "Pick your favorite level";
 
-/** The empty favorite's place, shown in the app only and never shared. */
 function invite(ctx: Ctx, { x, y, w, h }: Spot) {
   panel(ctx, x, y, w, h);
   ctx.save();
@@ -270,7 +251,6 @@ function invite(ctx: Ctx, { x, y, w, h }: Spot) {
   text(ctx, `★  ${INVITE}`, x + w / 2, y + h / 2 + 10, 28, { color: GOLD, align: "center", max: w - 32 });
 }
 
-/** A level with its picture behind it. */
 function tile(ctx: Ctx, spot: Spot, label: string, color: string, level: CardLevel, art: CanvasImageSource | null) {
   const { x, y, w, h } = spot;
   ctx.save();
@@ -294,7 +274,6 @@ function tile(ctx: Ctx, spot: Spot, label: string, color: string, level: CardLev
   if (level.creator) text(ctx, `by ${level.creator}`, x + 22, bottom - 17, 21, { color: SOFT, max: w - 44 - rank, flat: true });
 }
 
-/** Demons beaten by difficulty, over the hardest and the all-time favorite. */
 function drawDemons(ctx: Ctx, data: CardData, inviting: boolean): Spot {
   const { stats } = data;
   const { hardest, favorite } = stats;
@@ -334,14 +313,10 @@ function drawDemons(ctx: Ctx, data: CardData, inviting: boolean): Spot {
 
 export const BEATEN_CARD = { width: WIDTH, height: HEIGHT };
 
-/** The beaten card's lettering: the game's title font. */
 const gameFont = (size: number) => `400 ${size}px Pusab, ${FAMILY}, Arial, sans-serif`;
 const OFF_WHITE = "#f4f2ef";
 const BLACK = (alpha: number) => `rgba(10,10,11,${alpha})`;
 
-/** One line of the beaten card, shrunk to `max`, its ink starting exactly at x.
- *  `face` is its font, the game's unless given. `gold` shades it like the
- *  game's golden lettering. */
 function inkText(ctx: Ctx, value: string, x: number, y: number, size: number, { color = OFF_WHITE, max = Infinity, gold = false, face = gameFont } = {}) {
   ctx.save();
   ctx.textAlign = "left";
@@ -379,8 +354,6 @@ function inkText(ctx: Ctx, value: string, x: number, y: number, size: number, { 
   return { width: m.actualBoundingBoxLeft + m.actualBoundingBoxRight, size: at, ascent: m.actualBoundingBoxAscent };
 }
 
-/** A level just beaten: black on the left fading into its picture, its name and
- *  a golden "100%", and who did it. */
 export function drawBeaten(ctx: Ctx, data: BeatenData) {
   const left = 64;
   ctx.fillStyle = BLACK(1);
@@ -431,8 +404,6 @@ export function drawBeaten(ctx: Ctx, data: BeatenData) {
   cornerMark(ctx, WIDTH - left - 40, base - 40, 43);
 }
 
-/** The mark alone over the picture: black where all of it behind is bright,
- *  else white, with a faint soft shade if parts of it are bright. */
 function cornerMark(ctx: Ctx, x: number, y: number, size: number) {
   const pixels = ctx.getImageData(x, y, size, size).data;
   const light: number[] = [];

@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 
-/** Escape closes the dialog wherever focus is, and focus goes back to where it was on closing. */
 export function useDialog(onClose: () => void) {
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
   useEffect(() => () => opener?.focus(), [opener]);

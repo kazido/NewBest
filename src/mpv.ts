@@ -37,7 +37,6 @@ export interface PlayerState {
   duration: number;
   volume: number;
   muted: boolean;
-  /** Selected audio track id, or null when none or several are playing. */
   audioId: number | null;
   audioTracks: AudioTrack[];
   ended: boolean;
@@ -56,13 +55,6 @@ export const INITIAL_STATE: PlayerState = {
 
 let starting: Promise<void> | null = null;
 
-/**
- * Make sure mpv is running. Safe to call as often as needed: the plugin does
- * nothing if mpv is already there. This matters because the plugin destroys
- * mpv whenever the window's close button is pressed (New Best only hides the
- * window then), so mpv has to be started again the next time it is needed.
- * Rejects if the mpv libraries are missing or fail to load.
- */
 export function startMpv(): Promise<void> {
   starting ??= init({
     initialOptions: {
@@ -82,18 +74,10 @@ export function startMpv(): Promise<void> {
   return starting;
 }
 
-/** True when mpv is running but has no file open (for example, it was just restarted). */
 export async function isIdle(): Promise<boolean> {
   return (await getProperty("idle-active", "flag")) === true;
 }
 
-/**
- * Subscribe to player changes. Resolves, once listening, to a function that
- * unsubscribes.
- *
- * mpv only reports a value when it changes, and it sent the starting values
- * before anyone was listening, so the current ones are fetched here too.
- */
 export async function watchPlayer(
   onChange: (patch: Partial<PlayerState>) => void,
 ): Promise<() => void> {
@@ -159,7 +143,6 @@ function inTurn<T>(work: () => Promise<T>): Promise<T> {
   return next;
 }
 
-/** Files being deleted, moved or replaced, which nothing may open again meanwhile. */
 const released: string[] = [];
 
 export function loadFile(path: string): Promise<void> {
@@ -173,11 +156,6 @@ export function loadFile(path: string): Promise<void> {
 
 export const stop = () => inTurn(() => command("stop"));
 
-/**
- * Close the player's file and keep these ones closed while `work` changes them.
- * Without this, coming back to the window during a slow delete reopened the
- * clip, which then went on playing with its file held open.
- */
 export async function whileReleased<T>(paths: string[], work: () => Promise<T>): Promise<T> {
   released.push(...paths);
   try {
@@ -195,14 +173,8 @@ export const setPaused = (paused: boolean) => {
   pauseChain = next;
   return next;
 };
-/** Whether mpv itself (not our copy of the state) is paused right now. */
 export const isPausedNow = async () => (await getProperty("pause", "flag")) === true;
-/** Flip play/pause inside mpv itself, so it can never disagree with our copy of the state. */
 export const togglePause = () => command("cycle", ["pause"]);
-/**
- * Jump to a time. `fast` lands on the nearest keyframe instead of the exact
- * frame, which is much quicker and good enough while the pointer is moving.
- */
 export const seekTo = (seconds: number, fast = false) =>
   command("seek", [seconds, fast ? "absolute+keyframes" : "absolute+exact"]);
 export const seekBy = (seconds: number) => command("seek", [seconds, "relative"]);
@@ -216,29 +188,21 @@ export const setMuted = (muted: boolean) => setProperty("mute", muted);
 // setup ("error accessing property"), so both cases go through mpv's audio
 // filter graph instead, which names the tracks to play explicitly.
 
-/** Play a single audio track. */
 export function selectAudioTrack(id: number): Promise<void> {
   return setAudioGraph(`[aid${id}]anull[ao]`);
 }
 
-/** Play every audio track at once, mixed together. */
 export function mixAllAudioTracks(tracks: AudioTrack[]): Promise<void> {
   const inputs = tracks.map((t) => `[aid${t.id}]`).join("");
   return setAudioGraph(`${inputs}amix=inputs=${tracks.length}:normalize=0[ao]`);
 }
 
-/**
- * Replace the audio graph. Going straight from one graph to another that
- * reuses a track leaves mpv silent, so the old graph is always cleared first
- * and mpv is given a moment to release its tracks.
- */
 async function setAudioGraph(graph: string): Promise<void> {
   await setProperty("lavfi-complex", "");
   await new Promise((resolve) => setTimeout(resolve, 80));
   await setProperty("lavfi-complex", graph);
 }
 
-/** Tell mpv which part of the window the video may occupy. */
 export function setVideoArea(rect: DOMRect): Promise<void> {
   const w = window.innerWidth;
   const h = window.innerHeight;

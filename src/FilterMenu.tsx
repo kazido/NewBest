@@ -19,7 +19,6 @@ const GROUPS: { key: GroupBy; label: string }[] = [
   { key: "month", label: "Month" },
 ];
 
-/** A one-of choice as a row of buttons, the picked one lit. */
 export function Segmented<T extends string>({ label, options, value, onChange }: {
   label: string;
   options: { key: T; label: string }[];
@@ -37,7 +36,6 @@ export function Segmented<T extends string>({ label, options, value, onChange }:
   );
 }
 
-/** One button that opens a popup with the sort, filter and grouping choices. */
 export function FilterMenu({
   filters,
   onFiltersChange,
@@ -151,7 +149,6 @@ export function FilterMenu({
   );
 }
 
-/** Pick any number of games. A search box and a scrolling list keep it tidy with many games. */
 function GamePicker({
   games,
   selected,
@@ -161,7 +158,6 @@ function GamePicker({
   games: string[];
   selected: string[];
   onToggle: (game: string) => void;
-  /** The list holds tags rather than games, so dots use the tag colors. */
   isTags?: boolean;
 }) {
   const [search, setSearch] = useState("");

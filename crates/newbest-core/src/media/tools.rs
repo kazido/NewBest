@@ -1,11 +1,9 @@
-//! Finding and launching the FFmpeg and FFprobe executables.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use crate::{Error, Result};
 
-/// Resolved locations of the two executables we depend on.
 #[derive(Debug, Clone)]
 pub struct Tools {
     pub ffmpeg: PathBuf,
@@ -13,8 +11,6 @@ pub struct Tools {
 }
 
 impl Tools {
-    /// Look for the tools in `extra_dirs` first (for example a `bin` folder
-    /// shipped with the app), then fall back to whatever is on the PATH.
     pub fn locate(extra_dirs: &[PathBuf]) -> Result<Self> {
         Ok(Self {
             ffmpeg: locate_one("ffmpeg", extra_dirs)?,
@@ -22,7 +18,6 @@ impl Tools {
         })
     }
 
-    /// First line of `ffmpeg -version`, e.g. "ffmpeg version 7.1 ...".
     pub fn ffmpeg_version(&self) -> Result<String> {
         let out = run("ffmpeg", command(&self.ffmpeg).arg("-version"))?;
         Ok(String::from_utf8_lossy(&out.stdout)
@@ -51,9 +46,6 @@ fn locate_one(name: &'static str, extra_dirs: &[PathBuf]) -> Result<PathBuf> {
     }
 }
 
-/// Make text safe to place inside a single-quoted PowerShell string. PowerShell treats the
-/// curly quotes (as in "Don’t") like the plain one, so each of them must be doubled too, or a
-/// file name could end the string early and run as a command.
 pub fn ps_escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
@@ -65,7 +57,6 @@ pub fn ps_escape(text: &str) -> String {
     out
 }
 
-/// Build a `Command` that never pops up a console window on Windows.
 pub(crate) fn command(program: &Path) -> Command {
     let mut cmd = Command::new(program);
     cmd.stdin(Stdio::null());
@@ -78,8 +69,6 @@ pub(crate) fn command(program: &Path) -> Command {
     cmd
 }
 
-/// Run a command to completion and turn a non-zero exit into an error that
-/// carries the tool's own error text.
 pub(crate) fn run(tool: &'static str, cmd: &mut Command) -> Result<Output> {
     let out = cmd.output().map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
@@ -104,9 +93,6 @@ pub(crate) fn run(tool: &'static str, cmd: &mut Command) -> Result<Output> {
     }
 }
 
-/// Stop any FFmpeg or FFprobe process that is working on `path`, such as a
-/// preview strip still being made for a large clip. Returns after asking Windows
-/// to end them. Other programs are never touched.
 pub fn stop_helpers_using(path: &Path) {
     if !cfg!(windows) {
         return;

@@ -3,26 +3,16 @@ import { gdSearch, type Clip, type GdLevel } from "./api";
 
 export const isGdClip = (clip: Clip) => clip.run !== null || clip.game === "Geometry Dash";
 
-/** Level names compare without case, spaces or punctuation ("Cant Let Go" is "Can't let go"). */
 const plain = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "") || name.trim().toLowerCase();
 export const sameName = (level: GdLevel, name: string) => plain(level.name) === plain(name);
 
-/** What the online search says about a name. */
 type Check = { found: "one"; level: GdLevel } | { found: "several" | "none" | "failed" };
 
-/** How sure New Best is of the level a row names. Only "confirmed" has a real level. */
 export type Match = { state: "confirmed"; level: GdLevel } | { state: "checking" | "several" | "none" | "failed"; level: GdLevel };
 
-/** Long enough that a name still being typed isn't searched for. */
 const SETTLE_MS = 900;
-/** The most levels one search returns. A full answer may be hiding another of the same name. */
 const PAGE = 10;
 
-/**
- * Matches level names to real levels: one New Best already knows, else the only
- * level of that name the online search returns. Several of one name are never
- * chosen between. Names are searched one at a time, each only once.
- */
 export function useLevelMatch(levels: GdLevel[], names: string[]) {
   const [checks, setChecks] = useState<Record<string, Check>>({});
   const asked = useRef(new Set<string>());
@@ -59,7 +49,6 @@ export function useLevelMatch(levels: GdLevel[], names: string[]) {
     };
   }, [key]);
 
-  /** `picked` is the level chosen for this row by hand; it counts while the name still matches. */
   return (name: string, picked: GdLevel | null): Match => {
     const byName: GdLevel = { levelId: 0, name: name.trim(), creator: "", stars: 0, difficulty: "" };
     if (picked && sameName(picked, name)) return { state: "confirmed", level: picked };

@@ -13,12 +13,10 @@ import {
 
 interface Props {
   clip: Clip;
-  /** Why the full player is not being used. */
   reason: string;
   onClose: () => void;
 }
 
-/** Basic browser-based preview, used only when the mpv player can't start. */
 export function ClipPreview({ clip, reason, onClose }: Props) {
   const [failed, setFailed] = useState(false);
   const [details, setDetails] = useState<ClipInfo | null>(null);
@@ -83,7 +81,6 @@ export function ClipPreview({ clip, reason, onClose }: Props) {
   );
 }
 
-/** The standard list of facts about a clip. */
 export function ClipFacts({ clip, profile }: { clip: Clip; profile?: string | null }) {
   const run = clip.run;
   const runLabel = run && formatRun(run);

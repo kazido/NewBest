@@ -11,10 +11,8 @@ import {
 } from "./videoEdit";
 
 type FadeSide = "fadeIn" | "fadeOut";
-/** A black gap shorter than this on screen snaps shut. */
 const SNAP = 10;
 
-/** The scale is held still while dragging, so nothing shifts under the mouse. */
 type Drag = { before: Edit; scale: Scale } & (
   | { kind: "scrub" }
   | { kind: "move"; key: number; grab: number; startX: number; pointer: number; left: number | null }
@@ -27,7 +25,6 @@ type Drag = { before: Edit; scale: Scale } & (
 interface Props {
   edit: Edit | undefined;
   clips: Clip[];
-  /** Where the playhead is, in seconds. */
   time: number;
   playing: boolean;
   locked: boolean;
@@ -35,11 +32,8 @@ interface Props {
   selPiece: number | null;
   selText: number | null;
   onSeek: (time: number) => void;
-  /** Something was pressed: stop playing and select it. */
   onPick: (piece: number | null, text: number | null) => void;
-  /** Change the edit without an undo step, while something is being dragged. */
   onChange: (edit: Edit) => void;
-  /** One undo step back to `before`. */
   onRemember: (before: Edit) => void;
   onRemove: (piece: number) => void;
 }
@@ -133,8 +127,6 @@ export function VideoTimeline({ edit, clips, time, playing, locked, fit, selPiec
     }
   };
 
-  /** Worked out from where the drag began each time: past a neighbour's middle
-   *  the clips swap, short of it the black before this one grows or shrinks. */
   const moveTo = (d: Drag & { kind: "move" }, pointer: number) => {
     const x = contentX(pointer);
     if (d.left === null && Math.abs(x - d.startX) < 5) return;
@@ -322,7 +314,6 @@ export function VideoTimeline({ edit, clips, time, playing, locked, fit, selPiec
   );
 }
 
-/** Texts that are on screen together each get their own row of the track. */
 function lanes(texts: Txt[]) {
   const ends: number[] = [];
   const blocks = texts
@@ -337,7 +328,6 @@ function lanes(texts: Txt[]) {
   return { blocks, rows: Math.max(1, ends.length) };
 }
 
-/** A time above each clip, skipping those that would overlap. */
 function ticks(pieces: Piece[], boxes: { x: number }[]) {
   let last = -99;
   return boxes.flatMap((b, i) => {

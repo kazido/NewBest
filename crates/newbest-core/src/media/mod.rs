@@ -1,4 +1,3 @@
-//! Everything that talks to FFmpeg and FFprobe lives here.
 
 pub mod join;
 pub mod levels;

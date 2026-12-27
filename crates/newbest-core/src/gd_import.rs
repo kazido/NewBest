@@ -1,5 +1,3 @@
-//! Linking old Geometry Dash clips to levels: guesses the level and run from
-//! each clip's title, and knows the levels saved in GD's own save file.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
@@ -13,22 +11,16 @@ use serde::{Deserialize, Serialize};
 use crate::library::{in_gd_folder, Clip, GdLevel, Library};
 use crate::Result;
 
-/// Clips further apart than this are separate play sessions.
 const SESSION_GAP_MS: i64 = 2 * 60 * 60 * 1000;
 
-/// Words people add to clip names that are not part of the level's name.
 const FILLER: &[&str] = &["lol", "again", "idk", "fail", "raw", "footage", "me", "end", "clip", "w", "nb", "pb"];
 
-/// Words that say the level was beaten.
 const BEATEN: &[&str] = &["beat", "beating", "complete", "completed", "victory"];
 
-/// Words that say it wasn't, after all.
 const NOT_BEATEN: &[&str] = &["almost", "nearly", "cant", "can't", "cannot", "not", "never", "failed", "didnt", "didn't", "trying", "to"];
 
-/// What a number before or after these counts, instead of percent.
 const COUNTED: &[&str] = &["att", "attempt", "attempts", "fps", "hz"];
 
-/// What a clip's title says about its run.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TitleGuess {
@@ -36,11 +28,9 @@ pub struct TitleGuess {
     pub start_percent: Option<i64>,
     pub end_percent: Option<i64>,
     pub completed: bool,
-    /// The percentage may be part of the level's name ("Wave2"), so it is only suggested.
     pub unsure: bool,
 }
 
-/// A stretch of a title that is all digits, all letters, all spaces, or one other character.
 struct Token<'a> {
     text: &'a str,
     at: usize,
@@ -97,8 +87,6 @@ fn blank(text: &str, spans: &[(usize, usize)]) -> String {
     text.char_indices().map(|(at, c)| if spans.iter().any(|&(a, b)| at >= a && at < b) { ' ' } else { c }).collect()
 }
 
-/// The title without what a recorder or Windows added: the game's name, dates,
-/// times, copy numbers and attempt counts.
 fn tidy(title: &str) -> String {
     const MONTHS: [&str; 23] = [
         "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec", "january", "february", "march",
@@ -154,7 +142,6 @@ struct Run {
     start: Option<i64>,
     end: i64,
     span: (usize, usize),
-    /// 0 is a range, 1 has a "%", 2 stands alone, 3 is stuck to a word.
     kind: u8,
     unsure: bool,
 }
@@ -217,10 +204,6 @@ fn runs(text: &str) -> Vec<Run> {
     found
 }
 
-/// Reads titles like "aerial gleam 74-100", "56-100Shukketsu", "shukketsu_56to100",
-/// "Firewall 100%", "86 again" or "me beating Forsaken Neon". Default names
-/// ("Geometry Dash 2026.11.04 - 21.45.09.02", "Replay 2026-11-08 23-05-49") say
-/// nothing.
 pub fn parse_title(title: &str) -> TitleGuess {
     let lower = title.to_lowercase();
     if lower.starts_with("geometry dash 20") || lower.starts_with("replay 20") {
@@ -287,7 +270,6 @@ pub fn parse_title(title: &str) -> TitleGuess {
     guess
 }
 
-/// "aerial gleam" → "Aerial Gleam"; words with capitals are kept as typed.
 fn title_case(name: &str) -> String {
     name.split(' ')
         .map(|w| {
@@ -301,35 +283,23 @@ fn title_case(name: &str) -> String {
         .join(" ")
 }
 
-/// One unlinked clip with what the importer suggests for it.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportRow {
     pub clip: Clip,
-    /// The level to link it to: a known level (with its ID), or a name only
-    /// (level_id 0). None when nothing points to a level.
     pub level: Option<GdLevel>,
     pub start_percent: Option<i64>,
     pub end_percent: Option<i64>,
-    /// Clips with the same number were recorded in one sitting.
     pub session: usize,
-    /// The level comes from the session, not this clip's own title, so the
-    /// importer leaves it unticked until the player checks it.
     pub from_session: bool,
-    /// The level or percentage is a guess (a typo, a number that may be part of
-    /// the name, the folder's name), so it is left unticked too.
     pub unsure: bool,
 }
 
-/// Whether RobTop made the level. The game gives its own levels fixed numbers:
-/// 1-22 for the main ones, and the thousands for The Tower, The Challenge and the
-/// spin-off games. Very old online levels share the thousands, but name a creator.
 pub fn is_robtop_level(level_id: i64, creator: &str) -> bool {
     (1..=22).contains(&level_id)
         || (1000..6000).contains(&level_id) && (creator.is_empty() || creator.eq_ignore_ascii_case("RobTop"))
 }
 
-/// The levels that come with the game (IDs 1-22). The level servers don't list them.
 pub fn official_levels() -> Vec<GdLevel> {
     const LEVELS: [(&str, &str); 22] = [
         ("Stereo Madness", "Easy"),
@@ -370,9 +340,6 @@ pub fn official_levels() -> Vec<GdLevel> {
         .collect()
 }
 
-/// Suggestions for unlinked clips, oldest first. A title naming a known level
-/// gets that level; a clip with no level name gets the level of its session
-/// when the session names exactly one.
 pub fn suggest(mut clips: Vec<Clip>, known: &[GdLevel]) -> Vec<ImportRow> {
     clips.sort_by_key(|c| c.created_at_ms);
     let names = Names::new(known);
@@ -406,9 +373,6 @@ pub fn suggest(mut clips: Vec<Clip>, known: &[GdLevel]) -> Vec<ImportRow> {
     rows
 }
 
-/// The clips with no game that look like Geometry Dash's: any in its folder,
-/// else one whose name plainly gives a known level and a percent, outside the
-/// folders of other games.
 fn unmarked(library: &Library, names: &Names) -> Result<Vec<Clip>> {
     let Some(root) = library.source_dir()? else { return Ok(Vec::new()) };
     let games = library.games()?;
@@ -427,13 +391,10 @@ fn unmarked(library: &Library, names: &Names) -> Result<Vec<Clip>> {
     Ok(clips)
 }
 
-/// How many clips with no game the importer would offer.
 pub fn unmarked_count(library: &Library, known: &[GdLevel]) -> Result<usize> {
     Ok(unmarked(library, &Names::new(known))?.len())
 }
 
-/// What the importer lists: the unlinked Geometry Dash clips, and the clips with
-/// no game that look like it.
 pub fn rows(library: &Library, known: &[GdLevel]) -> Result<Vec<ImportRow>> {
     let mut clips = library.gd_level_clips(None)?;
     clips.extend(unmarked(library, &Names::new(known))?);
@@ -451,7 +412,6 @@ pub fn rows(library: &Library, known: &[GdLevel]) -> Result<Vec<ImportRow>> {
     Ok(rows)
 }
 
-/// The level and run a clip points to, and whether that is only a guess.
 fn read_clip(clip: &Clip, names: &Names) -> (Option<GdLevel>, TitleGuess, bool) {
     // A known level's name first, so "Level 2" or "The End" stay whole.
     if let Some((level, rest)) = names.find(&clip.title) {
@@ -484,7 +444,6 @@ fn read_clip(clip: &Clip, names: &Names) -> (Option<GdLevel>, TitleGuess, bool) 
     (level, guess, unsure)
 }
 
-/// A name without case, spaces or punctuation, with where each letter was.
 fn compact(text: &str) -> (Vec<char>, Vec<usize>) {
     text.char_indices()
         .filter(|(_, c)| c.is_alphanumeric())
@@ -492,7 +451,6 @@ fn compact(text: &str) -> (Vec<char>, Vec<usize>) {
         .unzip()
 }
 
-/// Whether a word can end between these two neighbouring characters.
 fn breaks(left: Option<char>, right: Option<char>) -> bool {
     let (Some(l), Some(r)) = (left, right) else { return true };
     !l.is_alphanumeric()
@@ -501,7 +459,6 @@ fn breaks(left: Option<char>, right: Option<char>) -> bool {
         || l.is_lowercase() && r.is_uppercase()
 }
 
-/// The known levels, ready to be looked for in many titles.
 struct Names<'a>(Vec<(Vec<char>, &'a GdLevel)>);
 
 impl<'a> Names<'a> {
@@ -517,8 +474,6 @@ impl<'a> Names<'a> {
         Names(known.iter().filter_map(usable).collect())
     }
 
-    /// The known level whose whole name appears in the title (the longest, if
-    /// several), however it is spaced, and the title without it.
     fn find(&self, title: &str) -> Option<(&'a GdLevel, String)> {
         let title = tidy(title);
         let (letters, at) = compact(&title);
@@ -542,7 +497,6 @@ impl<'a> Names<'a> {
         best.map(|(level, _, span)| (level, blank(&title, &[span])))
     }
 
-    /// The one known level a small typo away from `name`.
     fn near(&self, name: &str) -> Option<&'a GdLevel> {
         let (name, _) = compact(name);
         let allowed = match name.len() {
@@ -569,7 +523,6 @@ impl<'a> Names<'a> {
     }
 }
 
-/// Letters added, dropped, changed or swapped to get from one name to the other.
 fn distance(a: &[char], b: &[char]) -> usize {
     let mut rows = vec![vec![0usize; b.len() + 1]; a.len() + 1];
     for (i, row) in rows.iter_mut().enumerate() {
@@ -588,12 +541,10 @@ fn distance(a: &[char], b: &[char]) -> usize {
     rows[a.len()][b.len()]
 }
 
-/// A clip the player chose to link, from the importer.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdLink {
     pub clip_id: i64,
-    /// level_id 0 links by name: to a known level of that name, or a new one.
     pub level: GdLevel,
     pub start_percent: Option<i64>,
     pub end_percent: Option<i64>,
@@ -601,9 +552,6 @@ pub struct GdLink {
     pub noclip: bool,
 }
 
-/// The levels New Best offers by name: its own, the rated ones GD's save names,
-/// and the game's own. An unrated level from the save is offered only to give
-/// one of its own the real ID.
 pub fn known_levels(own: Vec<GdLevel>, saved: Vec<GdLevel>) -> Vec<GdLevel> {
     let mut levels = own;
     for level in saved {
@@ -625,19 +573,14 @@ pub fn known_levels(own: Vec<GdLevel>, saved: Vec<GdLevel>) -> Vec<GdLevel> {
 
 // ----- GD's save file -----
 
-/// Where Geometry Dash keeps its save.
 pub fn save_path() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("GeometryDash").join("CCGameManager.dat"))
 }
 
-/// The levels saved in GD that have a name (most entries are only an ID and
-/// progress). Empty if the save can't be read: these are only suggestions.
 pub fn saved_levels(path: &Path) -> Vec<GdLevel> {
     std::fs::read(path).ok().and_then(|bytes| decode_save(&bytes)).map(|xml| levels_in_save(&xml)).unwrap_or_default()
 }
 
-/// Every level in GD's save that has attempts or a name, from the played lists
-/// and the levels made on this PC. Only reads. Empty if unreadable.
 pub fn save_levels(game_manager: &Path) -> Vec<crate::gd_stats::SaveLevel> {
     type Stamp = [Option<(std::time::SystemTime, u64)>; 2];
     static LAST: std::sync::Mutex<Option<(PathBuf, Stamp, Vec<crate::gd_stats::SaveLevel>)>> = std::sync::Mutex::new(None);
@@ -688,13 +631,11 @@ fn levels_with_attempts(played: &str, made: &str) -> Vec<crate::gd_stats::SaveLe
         .collect()
 }
 
-/// A save list of "number,number,..." as pairs.
 fn pairs(list: &str) -> Vec<(i64, i64)> {
     let mut numbers = list.split(',').map(|n| n.parse().ok());
     std::iter::from_fn(|| Some((numbers.next()??, numbers.next()??))).collect()
 }
 
-/// GD saves are XOR 11, then URL-safe base64, then gzip.
 fn decode_save(bytes: &[u8]) -> Option<String> {
     use base64::engine::{general_purpose::GeneralPurpose, DecodePaddingMode, GeneralPurposeConfig};
     let text: Vec<u8> = bytes.iter().map(|b| b ^ 11).take_while(|&b| b != 0).collect();
@@ -708,18 +649,14 @@ fn decode_save(bytes: &[u8]) -> Option<String> {
     Some(String::from_utf8_lossy(&xml).into_owned())
 }
 
-/// The named levels in the save's "saved online levels" list (GLM_03).
 fn levels_in_save(xml: &str) -> Vec<GdLevel> {
     entries(xml, "GLM_03").filter_map(read_level).filter(|l| !l.name.is_empty()).collect()
 }
 
-/// Every demon the save shows as beaten in normal mode. Most have no name in
-/// the save (it is then empty); the game's own levels get theirs.
 pub fn beaten_demons(path: &Path) -> Vec<GdLevel> {
     std::fs::read(path).ok().and_then(|bytes| decode_save(&bytes)).map(|xml| demons_in_save(&xml)).unwrap_or_default()
 }
 
-/// The save's lists of played levels: the game's own, online, daily, gauntlet.
 const PLAYED_LISTS: [&str; 4] = ["GLM_01", "GLM_03", "GLM_10", "GLM_16"];
 
 fn demons_in_save(xml: &str) -> Vec<GdLevel> {
@@ -739,8 +676,6 @@ fn demons_in_save(xml: &str) -> Vec<GdLevel> {
     found
 }
 
-/// Every level played in normal mode as the save has it: (level, best %,
-/// attempts). The game's own levels get their names.
 pub fn progress_in_save(path: &Path) -> Vec<(GdLevel, i64, i64)> {
     let Some(xml) = std::fs::read(path).ok().and_then(|bytes| decode_save(&bytes)) else { return Vec::new() };
     let official = official_levels();
@@ -756,8 +691,6 @@ pub fn progress_in_save(path: &Path) -> Vec<(GdLevel, i64, i64)> {
         .collect()
 }
 
-/// Every level the save shows as beaten in normal mode, demon or not.
-/// Kept until the save changes: it is asked for on every page, and is big.
 pub fn beaten_levels(path: &Path) -> Arc<HashSet<i64>> {
     type Kept = (PathBuf, SystemTime, Arc<HashSet<i64>>);
     static KEPT: Mutex<Option<Kept>> = Mutex::new(None);
@@ -785,7 +718,6 @@ fn levels_beaten_in(xml: &str) -> HashSet<i64> {
         .collect()
 }
 
-/// The levels of one top-level list of the save.
 fn entries<'a>(xml: &'a str, list: &str) -> impl Iterator<Item = &'a str> {
     let body = xml.find(&format!("<k>{list}</k>")).map_or("", |start| {
         // The list ends at the next top-level key.
@@ -795,7 +727,6 @@ fn entries<'a>(xml: &'a str, list: &str) -> impl Iterator<Item = &'a str> {
     body.split("<k>kCEK</k>").skip(1)
 }
 
-/// One level of the save. Its name and creator are empty if not saved.
 fn read_level(level: &str) -> Option<GdLevel> {
     let number = |key: &str| value(level, key).and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
     let text = |key: &str| value(level, key).map(|v| unescape(&v)).unwrap_or_default();
@@ -812,7 +743,6 @@ fn read_level(level: &str) -> Option<GdLevel> {
     })
 }
 
-/// The text of `<k>key</k><s>..</s>` or `<k>key</k><i>..</i>` in one level.
 fn value(level: &str, key: &str) -> Option<String> {
     let at = level.find(&format!("<k>{key}</k><"))? + key.len() + 7;
     let rest = level.get(at..)?;
@@ -828,8 +758,6 @@ fn unescape(s: &str) -> String {
     s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
 }
 
-/// The same names the mod logs. Unrated levels in the save carry no vote, so
-/// they have no difficulty here.
 fn difficulty(demon: bool, demon_difficulty: i64, stars: i64) -> String {
     let name = if demon {
         match demon_difficulty {
@@ -953,7 +881,6 @@ mod tests {
     }
 }
 
-/// Reads this machine's real GD save: `cargo test real_save -- --ignored --nocapture`.
 #[cfg(test)]
 #[test]
 #[ignore]

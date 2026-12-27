@@ -1,10 +1,3 @@
-//! Attempts and playtime per level. A level's totals add up the level itself and
-//! its copies (start position copies and the like), which the game counts
-//! separately.
-//!
-//! Attempts come from GD's save, which is only ever read. The game writes it when
-//! it closes, so the mod also reports each level's total as it is played.
-//! Playtime is only what the mod has counted.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom};
@@ -20,24 +13,18 @@ use crate::Result;
 const LOG_OFFSET: &str = "gd_log_offset";
 const PLAYED_UNTIL_MS: &str = "gd_played_until_ms";
 
-/// One level of GD's save. `id` is 0 for a level that only exists on this PC.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SaveLevel {
     pub id: i64,
     pub name: String,
     pub creator: String,
     pub attempts: i64,
-    /// The level the game says this was copied from, 0 if it doesn't say.
     pub original: i64,
-    /// The game's own count of deaths from 0, as (percent, deaths). It has
-    /// no dates, and starts where the game began keeping it.
     pub deaths: Vec<(i64, i64)>,
-    /// The game's length class and song, where the save has them.
     pub length: Option<i64>,
     pub song: Option<i64>,
 }
 
-/// What a copy is told apart by: its ID, or its name for a local one.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) enum Key {
     Online(i64),
@@ -54,55 +41,42 @@ impl Key {
     }
 }
 
-/// A level as it is played, whose recorded runs count for some level.
 pub(crate) struct Source {
-    /// 0 for a level that only exists on this PC, told apart by `name`.
     pub id: i64,
     pub name: String,
-    /// Not the level itself but a copy of it.
     pub copy: bool,
 }
 
-/// A copy of a level, or one that might be.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GdCopy {
-    /// 0 for a level that only exists on this PC.
     pub source_id: i64,
     pub name: String,
     pub creator: String,
     pub attempts: i64,
     pub played_ms: i64,
-    /// Linked because the game records what it was copied from.
     pub by_game: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdLevelStats {
-    /// None when neither the game nor the mod says anything about the level.
     pub attempts: Option<i64>,
-    /// False for a level known by name only: nothing can be said about it.
     pub known: bool,
-    /// The total was corrected by hand.
     pub corrected: bool,
     pub played_ms: i64,
-    /// The game adds the copies' start positions to the level.
     pub merge_starts: bool,
     pub copies: Vec<GdCopy>,
     pub suggestions: Vec<GdCopy>,
-    /// Every other level with attempts that could be linked by hand.
     pub others: Vec<GdCopy>,
 }
 
-/// A level's totals across its copies.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GdTotal {
     pub attempts: Option<i64>,
     pub played_ms: i64,
 }
 
-/// A "beaten" line of the mod's log: the kit a level was just beaten with.
 #[derive(Deserialize)]
 struct BeatenLine {
     level_id: i64,
@@ -110,7 +84,6 @@ struct BeatenLine {
     at_ms: i64,
 }
 
-/// A "mark" line: a level put on or taken off a list from inside the game.
 #[derive(Deserialize)]
 struct MarkLine {
     list: String,
@@ -120,7 +93,6 @@ struct MarkLine {
     level: crate::gd::LevelLine,
 }
 
-/// A "played" line of the mod's log.
 #[derive(Deserialize)]
 struct PlayedLine {
     #[serde(rename = "type")]
@@ -130,21 +102,15 @@ struct PlayedLine {
     level_name: String,
     #[serde(default)]
     creator: String,
-    /// Time in the level since the last such line, pauses left out.
     ms: i64,
-    /// The game's total for the level.
     #[serde(default)]
     attempts: i64,
     at_ms: i64,
 }
 
-/// Everything known about levels and which count as copies of which.
 pub(crate) struct Copies {
-    /// Each level with the one the game says it copies (0 for none).
     pub(crate) known: BTreeMap<Key, (GdCopy, i64)>,
-    /// Copies linked, or unlinked, by hand.
     pub(crate) links: HashMap<Key, i64>,
-    /// The levels the game names as copies of each online level.
     by_original: HashMap<i64, Vec<Key>>,
 }
 
@@ -211,8 +177,6 @@ impl Copies {
     }
 }
 
-/// The levels counted as one with `level_id`, itself included, and whether the
-/// game (rather than a link by hand) said so.
 fn members(
     level_id: i64,
     own: &Key,
@@ -238,9 +202,6 @@ fn members(
 }
 
 impl Library {
-    /// Take in what the mod has logged since the last time: playtime, the kits
-    /// levels were beaten with, and lists changed in the game. True if a kit
-    /// or a list changed.
     pub fn read_gd_log(&self, log: &Path) -> Result<bool> {
         let Ok(mut file) = std::fs::File::open(log) else { return Ok(false) };
         let len = file.metadata().map(|m| m.len()).unwrap_or(0);
@@ -343,14 +304,10 @@ impl Library {
         Ok(changed)
     }
 
-    /// Every level's total attempts, counted as on its own page. Levels
-    /// with none known are left out.
     pub fn gd_attempts(&self, save: &[SaveLevel]) -> Result<HashMap<i64, i64>> {
         Ok(self.gd_totals(save)?.into_iter().filter_map(|(id, t)| Some((id, t.attempts?))).collect())
     }
 
-    /// Every level's attempts and playtime with its copies. Levels with
-    /// neither known are left out.
     pub fn gd_totals(&self, save: &[SaveLevel]) -> Result<HashMap<i64, GdTotal>> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -390,8 +347,6 @@ impl Library {
         Ok(totals)
     }
 
-    /// Attempts of online levels that need not be in the library, each with its
-    /// copies. Levels with none known are left out.
     pub(crate) fn gd_attempts_of(&self, level_ids: &[i64], save: &[SaveLevel]) -> Result<HashMap<i64, i64>> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -407,8 +362,6 @@ impl Library {
             .collect())
     }
 
-    /// For each of these levels, what counts as playing it: itself and the
-    /// copies its page shows as linked.
     pub(crate) fn gd_sources(&self, level_ids: &[i64], save: &[SaveLevel]) -> Result<Vec<(i64, Vec<Source>)>> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -442,8 +395,6 @@ impl Library {
         Ok(all)
     }
 
-    /// A level's attempts and playtime with its copies, and likely copies not
-    /// linked yet. `save` is what GD's save holds.
     pub fn gd_level_stats(&self, level_id: i64, save: &[SaveLevel]) -> Result<GdLevelStats> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -500,15 +451,11 @@ impl Library {
         })
     }
 
-    /// Whether the game adds the copies' start positions to a level. The copies
-    /// stay linked either way.
     pub fn set_gd_merge_starts(&self, level_id: i64, on: bool) -> Result<()> {
         self.conn().execute("UPDATE gd_levels SET merge_starts = ?2 WHERE level_id = ?1", params![level_id, on])?;
         Ok(())
     }
 
-    /// Say that `copy` is, or is not, a copy of a level. Its clips move to the
-    /// level when linked, and go back when unlinked.
     pub fn set_gd_copy(&self, level_id: i64, copy: &GdCopy, linked: bool) -> Result<()> {
         let source = copy.source_id.max(0);
         let (name, creator) = if source > 0 { ("", "") } else { (copy.name.as_str(), copy.creator.as_str()) };
@@ -565,8 +512,6 @@ impl Library {
         Ok(())
     }
 
-    /// Correct a level's total attempts, or with None go back to what was
-    /// counted. Kept as a difference, so later attempts still add to it.
     pub fn set_gd_attempts(&self, level_id: i64, total: Option<i64>, save: &[SaveLevel]) -> Result<()> {
         // Against an unreadable save the difference would be the whole total.
         if total.is_some() && save.is_empty() {
@@ -584,7 +529,6 @@ impl Library {
     }
 }
 
-/// Known by name only, so it could be any level of that name.
 fn unconfirmed(level: &GdLevel) -> bool {
     level.level_id < 0 && level.creator.is_empty()
 }
@@ -599,9 +543,6 @@ fn fill(copy: &mut GdCopy, id: i64, name: &str, creator: &str) {
     }
 }
 
-/// The level's name as whole words with more text around it ("Rust startpos",
-/// "SP Rust"), or a level on this PC with the very same name, as made to add
-/// start positions. Only ever a suggestion: many different levels share names.
 pub(crate) fn looks_like_copy(level_name: &str, copy_id: i64, copy_name: &str) -> bool {
     let words = |name: &str| -> Vec<String> {
         name.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_string).collect()

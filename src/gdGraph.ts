@@ -1,5 +1,3 @@
-/** Pushes ascending positions at least `gap` apart, staying between `min` and
- *  `max`; the gap shrinks when they could not all fit. */
 export function spreadOut(positions: number[], gap: number, min: number, max: number): number[] {
   const space = Math.min(gap, (max - min) / Math.max(1, positions.length - 1));
   const out = [...positions];

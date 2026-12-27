@@ -1,5 +1,3 @@
-//! Geometry Dash's difficulty faces, cut out of the player's own copy of the
-//! game. They are the game's artwork, so New Best does not ship them.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -11,11 +9,8 @@ use crate::{Error, Result};
 
 const SHEET: &str = "GJ_GameSheet03-uhd";
 
-/// Every face is centred on a canvas of the largest one's size (Extreme Demon,
-/// with its horns), so all of them show at the same scale.
 const CANVAS: (i32, i32) = (160, 144);
 
-/// A difficulty as New Best stores it, and its picture in the sheet.
 const FACES: &[(&str, &str)] = &[
     ("Unrated", "diffIcon_00_btn_001.png"),
     ("Auto", "diffIcon_auto_btn_001.png"),
@@ -36,12 +31,8 @@ const FACES: &[(&str, &str)] = &[
     ("Big Moon", "GJ_bigMoon_001.png"),
 ];
 
-/// The big star and moon don't fit a face's canvas.
 const BIG_CANVAS: (i32, i32) = (200, 200);
 
-/// The faces by difficulty, made in `dir` on first use and again after the
-/// game's artwork changes. `exe` is the game's program. Faces made before are
-/// still used when the game is gone or its artwork can't be read.
 pub fn faces(tools: &Tools, exe: &Path, dir: &Path) -> Result<HashMap<&'static str, PathBuf>> {
     // Two pages asking at once must not write the same files.
     static MAKING: Mutex<()> = Mutex::new(());
@@ -56,9 +47,6 @@ pub fn faces(tools: &Tools, exe: &Path, dir: &Path) -> Result<HashMap<&'static s
     Ok(made)
 }
 
-/// The game's own spike, cut from the player's copy into `file` on first use
-/// and again after the game's artwork changes. None if it can't be had. A cut
-/// made before is still used when the game is gone.
 pub fn spike(tools: &Tools, exe: &Path, file: &Path) -> Option<PathBuf> {
     static MAKING: Mutex<()> = Mutex::new(());
     let _making = MAKING.lock().unwrap_or_else(|e| e.into_inner());
@@ -93,7 +81,6 @@ fn cut_spike(tools: &Tools, resources: &Path, file: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Cut the faces again if any is missing or older than the game's files.
 fn refresh(tools: &Tools, resources: &Path, dir: &Path) -> Result<()> {
     let sheet = resources.join(format!("{SHEET}.png"));
     let list = resources.join(format!("{SHEET}.plist"));
@@ -113,8 +100,6 @@ fn file_name(difficulty: &str) -> String {
     format!("{}.png", difficulty.to_lowercase().replace(' ', "-"))
 }
 
-/// Cut every face in one FFmpeg run. They are written aside first, so a run
-/// that is interrupted never leaves half a picture behind.
 fn cut(tools: &Tools, sheet: &Path, list: &str, dir: &Path) -> Result<()> {
     let aside = dir.join("making");
     std::fs::create_dir_all(&aside)?;
@@ -144,17 +129,13 @@ fn cut(tools: &Tools, sheet: &Path, list: &str, dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Where a picture sits in the sheet, as the sheet's .plist describes it.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Sprite {
     x: i32,
     y: i32,
-    /// Size when upright.
     width: i32,
     height: i32,
-    /// Stored turned a quarter clockwise.
     rotated: bool,
-    /// How far the picture's centre was from its original's (up is positive).
     offset: (i32, i32),
 }
 
@@ -171,12 +152,10 @@ impl Sprite {
         Some(Self { x, y, width, height, rotated: field("textureRotated")?.starts_with("<true"), offset: (right, up) })
     }
 
-    /// The canvas side that holds it whole when centred, offset included.
     pub(crate) fn reach(&self) -> i32 {
         (self.width + 2 * self.offset.0.abs()).max(self.height + 2 * self.offset.1.abs())
     }
 
-    /// The FFmpeg filter that cuts it out, upright and centred on the canvas.
     pub(crate) fn filter(&self, canvas: (i32, i32)) -> String {
         let Self { x, y, width, height, .. } = self;
         let cut = if self.rotated {
@@ -208,8 +187,6 @@ mod tests {
         assert_eq!(Sprite::find(list, "c.png"), None);
     }
 
-    /// Cuts the faces from this machine's game:
-    /// `GD_EXE=... FACES_DIR=... cargo test real_faces -- --ignored`.
     #[test]
     #[ignore]
     fn real_faces() {

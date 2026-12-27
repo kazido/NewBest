@@ -6,10 +6,8 @@ export type UiSound = "share" | "favorite" | "rating" | "hover" | "win";
 export type UiSoundChoice = { on: boolean; volume: number; version: number };
 
 type Note = {
-  /** Start and length in seconds. */
   at?: number;
   length: number;
-  /** Pitch in Hz, gliding to `to` if given. */
   pitch: number;
   to?: number;
   level?: number;
@@ -142,7 +140,6 @@ function play(notes: Note[], loudest: number, volume: number) {
   void audio.resume().then(() => performance.now() - asked < 200 && sound());
 }
 
-/** Play one version at a volume (0-100), whether or not the sound is switched on. */
 export function previewUiSound(sound: UiSound, { volume, version }: UiSoundChoice) {
   if (sound === "win" || sound === "rating") return playFile(sound === "win" ? "win" : "rate", volume);
   const { loudest, versions } = UI_SOUNDS[sound];
@@ -160,10 +157,8 @@ const WIN_FILES = import.meta.glob<string>("./assets/sounds/win/*.wav", { eager:
 
 export type WinPart = "rise" | "tick" | "win" | "fall" | "sparkle" | "confused";
 
-/** The sounds a build without the recordings has nothing to play for. */
 export const hasSound = (sound: UiSound) => (sound === "win" || sound === "rating" ? Object.keys(WIN_FILES).length > 0 : true);
 
-/** A pop as a level is rated, a little higher the more stars it gets. */
 export function playRatingSound(stars: number) {
   const { on, volume } = uiSoundChoice("rating");
   if (on) playFile("rate", volume, 0.85 + stars * 0.04);
@@ -179,7 +174,6 @@ function playFile(part: WinPart | "rate", volume: number, rate = 1) {
   void audio.play().catch(() => {});
 }
 
-/** `rise` (0 to 1) lifts the ticks as the percentage climbs. */
 export function playWinPart(part: WinPart, rise = 0) {
   const { on, volume } = uiSoundChoice("win");
   if (on) playFile(part, volume, 1 + rise * 0.5);

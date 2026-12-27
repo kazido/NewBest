@@ -1,4 +1,3 @@
-//! Runs the level folders pass from `newbest-core` while the app is open.
 
 use std::time::Duration;
 
@@ -9,18 +8,13 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::state::AppState;
 
-/// How often clips are checked. A pass with nothing to move costs one query.
 const EVERY: Duration = Duration::from_secs(3);
-/// A test copy may hold a copy of the real library, which points at the real
-/// clips, so it only moves files when asked to with this.
 const TEST_COPY_MAY_MOVE: &str = "NEWBEST_LEVEL_FOLDERS";
 
 fn may_move(app: &AppHandle) -> bool {
     !crate::is_test_copy(app) || std::env::var_os(TEST_COPY_MAY_MOVE).is_some()
 }
 
-/// Finish a move the last run was cut off in. Before the first scan, which would
-/// take a half-moved clip for a new one.
 pub fn finish_cut_off(app: &AppHandle, library: &Library) {
     if may_move(app) {
         if let Err(e) = recover(library) {
@@ -29,7 +23,6 @@ pub fn finish_cut_off(app: &AppHandle, library: &Library) {
     }
 }
 
-/// Keep clips filed by level for as long as the app runs.
 pub fn start(app: &AppHandle) {
     if !may_move(app) {
         return;

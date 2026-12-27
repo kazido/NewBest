@@ -1,5 +1,3 @@
-//! Live ingest: notice new clips the moment they are saved, wait until they
-//! are completely written, sort them by game, and add them to the library.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -19,28 +17,20 @@ use crate::media::Tools;
 use crate::scan::{follow_moves, index_one, is_video, FileStamp};
 use crate::{Error, Result};
 
-/// How often files that are still being written are re-checked.
 const POLL: Duration = Duration::from_millis(400);
-/// A file must stay the same size this long before it counts as finished.
 const SETTLE: Duration = Duration::from_secs(2);
-/// Stop retrying a file that still cannot be read after this long.
 const GIVE_UP: Duration = Duration::from_secs(120);
 
-/// Reports which program has focus. Swappable so tests can fake it.
 pub type Detector = Arc<dyn Fn() -> Option<ForegroundApp> + Send + Sync>;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum LiveEvent {
-    /// A new clip was added to the library.
     Added { id: i64, path: String, game: Option<String> },
-    /// A clip already in the library was renamed or moved outside New Best.
     Moved { id: i64, path: String },
-    /// A new file never became readable.
     Failed { path: String, reason: String },
 }
 
-/// Keeps watching for as long as it is alive. Drop it to stop.
 pub struct LiveIngest {
     stop: Arc<AtomicBool>,
     worker: Option<JoinHandle<()>>,
@@ -113,14 +103,11 @@ fn watch_error(e: notify::Error) -> Error {
     Error::Io(std::io::Error::other(e.to_string()))
 }
 
-/// A file we have seen appear and are waiting on.
 struct Pending {
-    /// What had focus when the file first appeared.
     app: Option<ForegroundApp>,
     first_seen: Instant,
     size: Option<u64>,
     unchanged_since: Instant,
-    /// When reading the finished file first failed.
     failed_since: Option<Instant>,
 }
 
@@ -182,7 +169,6 @@ impl Ingest {
         }
     }
 
-    /// Look at one waiting file. Returns false once it is dealt with.
     fn check(&self, path: &Path, file: &mut Pending, on_event: &dyn Fn(LiveEvent)) -> bool {
         let Ok(meta) = std::fs::metadata(path) else {
             // Gone again (renamed, deleted, or a temporary file).
@@ -219,7 +205,6 @@ impl Ingest {
         false
     }
 
-    /// Sort (if wanted) and index a finished file. None if it was already indexed.
     fn add(&self, path: &Path, app: Option<&ForegroundApp>) -> Result<Option<LiveEvent>> {
         let _files = self.library.hold_files();
         let stamp = FileStamp::of(&std::fs::metadata(path)?);
@@ -259,8 +244,6 @@ impl Ingest {
     }
 }
 
-/// Move a clip to `<clips folder>/<game>/<game> <rest of name>`, never
-/// overwriting an existing file. Returns the new path.
 fn move_into_game_folder(root: &Path, clip: &Path, game: &str) -> std::io::Result<PathBuf> {
     let folder = root.join(games::safe_file_name(game));
     std::fs::create_dir_all(&folder)?;
@@ -281,7 +264,6 @@ fn move_into_game_folder(root: &Path, clip: &Path, game: &str) -> std::io::Resul
     Ok(target)
 }
 
-/// True once no other program still has the file open for writing.
 #[cfg(windows)]
 pub(crate) fn writer_has_finished(path: &Path) -> bool {
     use std::os::windows::fs::OpenOptionsExt;

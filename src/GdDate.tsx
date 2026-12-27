@@ -11,8 +11,6 @@ const PRECISIONS = [
 ];
 const LENGTHS: Record<string, number> = { day: 10, month: 7, year: 4 };
 
-/** A date as exact as you remember it. `value` is "2025", "2025-03",
- *  "2025-03-14" or "" for none. */
 export function GdDateInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const [precision, setPrecision] = useState(value.length === 4 ? "year" : value.length === 7 ? "month" : "day");
   const today = toDateInput(Date.now());
@@ -46,7 +44,6 @@ export function GdDateInput({ value, onChange }: { value: string; onChange: (val
   );
 }
 
-/** Change, add or remove the day a level was beaten. */
 export function GdBeatenDate({
   level: { level, beatenDate, beatenByHand, completions, ownBest },
   onDone,

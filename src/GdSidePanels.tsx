@@ -19,17 +19,14 @@ export const CARD_TITLES: Record<CardId, string> = {
 
 export interface SidePanel {
   id: CardId;
-  /** Buttons beside the title. */
   tools?: ReactNode;
   body: ReactNode;
 }
 
 const ORDER = "gdSideOrder";
 const HIDDEN = "gdSideHidden";
-/** Between cards, as between the columns. */
 const GAP = 14;
 
-/** Each card spans as many one-pixel rows as it is tall, plus the gap. */
 const fit = (el: HTMLElement) => (el.style.gridRowEnd = `span ${el.offsetHeight ? el.offsetHeight + GAP : 1}`);
 
 function stored(key: string): string {
@@ -58,10 +55,6 @@ function storedOrder(): CardId[] {
   return saved.includes("activity") ? all : ["activity", ...all.filter((id) => id !== "activity")];
 }
 
-/** The cards beside the level list. Drag one by its dots (or press the arrow
- *  keys on its handle) to choose their order, and pick which are shown under
- *  "Cards"; both are remembered. A click on a card with more than it shows opens
- *  it out, one card at a time. */
 export function GdSidePanels({ panels }: { panels: SidePanel[] }) {
   const [order, setOrder] = useState(storedOrder);
   const [hidden, setHidden] = useState(() => known(stored(HIDDEN)));
@@ -83,7 +76,6 @@ export function GdSidePanels({ panels }: { panels: SidePanel[] }) {
     return () => watch.disconnect();
   }, [present]);
 
-  /** Move a card to a place among those shown; the others keep their places. */
   const move = (id: CardId, to: number) => {
     setOrder((current) => {
       const next = moveIn(current, shown, id, to);
@@ -107,7 +99,6 @@ export function GdSidePanels({ panels }: { panels: SidePanel[] }) {
   };
 
   const flip = (id: CardId) => setOpened((now) => (now === id ? null : id));
-  /** Its heading or empty space; what is in it still does its own thing. */
   const clicked = (e: ReactMouseEvent<HTMLElement>, id: CardId) => {
     if ((e.target as Element).closest("button, a, input, label, .gd-ticket")) return;
     if (e.currentTarget.querySelector(".gd-three-more")) flip(id);
@@ -168,8 +159,6 @@ export function Grip() {
   );
 }
 
-/** Which cards are shown, from a button in the side rail. A card with nothing to
- *  show can't be ticked into view. */
 function CardsMenu({
   open,
   setOpen,

@@ -1,10 +1,3 @@
-//! Every run the mod records, clip or not.
-//!
-//! The mod's log has a line for each finished attempt, written whether or not
-//! New Best is open. They are kept here as they are, by the level that was
-//! played, so copies linked or unlinked later take their runs with them. A
-//! clip names the run it shows by its start (`gd_runs.play_ms`), and that run
-//! is then told by the clip alone, so nothing is counted twice.
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Seek, SeekFrom};
@@ -19,35 +12,26 @@ use crate::library::Library;
 use crate::Result;
 
 const OFFSET: &str = "gd_plays_offset";
-/// The game's length number for a platformer level, where percentages mean nothing.
 pub(crate) const PLATFORMER: i64 = 5;
 
-/// A run that can be listed: it has a stretch of the level.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdPlay {
     pub from: i64,
     pub to: i64,
-    /// Not a run from 0: a start position, or a copy of the level.
     pub start_pos: bool,
     pub at_ms: i64,
-    /// The game's own count of the attempt, where the log gave one.
     pub attempt: Option<i64>,
-    /// Far enough from 0 to be listed as progress (see gd_tiny.rs).
     pub progress: bool,
 }
 
-/// What a level's recorded runs add to its clips.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdPlays {
-    /// The furthest run without a clip from each start.
     pub best: Vec<GdPlay>,
-    /// Runs without a clip that were a new best from 0, oldest first.
     pub new_bests: Vec<GdPlay>,
 }
 
-/// An "attempt" line of the mod's log.
 #[derive(Deserialize)]
 struct AttemptLine {
     start_ms: i64,
@@ -70,7 +54,6 @@ struct AttemptLine {
     practice: bool,
     #[serde(default)]
     start_pos: bool,
-    /// Missing from a mod too old to tell.
     noclip: Option<bool>,
     #[serde(default)]
     result: String,
@@ -83,18 +66,13 @@ struct AttemptLine {
 enum Line {
     Attempt(AttemptLine),
     Capture(crate::gd::Capture),
-    /// Time in a level since the last such line, pauses left out.
     Played { at_ms: i64, ms: i64 },
     #[serde(other)]
     Other,
 }
 
-/// A clip captured before runs were recorded here is told apart from another
-/// session's by when it was made.
 const CAPTURE_WITHIN_MS: i64 = 10 * 60 * 1000;
 
-/// The clips that show all of a run `p`. One captured from the pause menu
-/// stops short of a run that was played on, so it doesn't stand for it.
 pub(crate) const CLIPS_OF_RUN: &str = "SELECT r.clip_id FROM gd_runs r JOIN clips c ON c.id = r.clip_id
     WHERE r.play_ms = p.start_ms AND max(COALESCE(r.end_percent, 100), COALESCE(r.hand_end, 0)) >= p.end_percent
       AND c.status != 'missing' AND c.pending_delete = 0";
@@ -110,8 +88,6 @@ struct Row {
 }
 
 impl Library {
-    /// Keep the runs the mod has logged since the last time, whenever that was.
-    /// True if there were any.
     pub fn read_gd_plays(&self, log: &Path) -> Result<bool> {
         let Ok(mut file) = std::fs::File::open(log) else { return Ok(false) };
         let len = file.metadata().map(|m| m.len()).unwrap_or(0);
@@ -202,15 +178,11 @@ impl Library {
         Ok(added + linked > 0)
     }
 
-    /// Note which recorded run a clip shows.
     pub fn set_gd_play(&self, clip_id: i64, start_ms: i64) -> Result<()> {
         self.conn().execute("UPDATE gd_runs SET play_ms = ?2 WHERE clip_id = ?1", params![clip_id, start_ms])?;
         Ok(())
     }
 
-    /// Whether the mod saw (nearly) all of a level's `attempts`, so that the time
-    /// it logged is the whole time and not only what came after it was installed.
-    /// A few attempts never get a line, hence not all of them.
     pub fn gd_time_is_whole(&self, level_id: i64, attempts: i64, save: &[SaveLevel]) -> Result<bool> {
         // A level not listed has no linked copies to add.
         let sources = self.gd_sources(&[level_id], save)?.pop().map(|(_, s)| s);
@@ -227,12 +199,10 @@ impl Library {
         Ok(attempts > 0 && seen * 5 >= attempts * 4)
     }
 
-    /// The recorded runs of one level and its linked copies.
     pub fn gd_level_plays(&self, level_id: i64, save: &[SaveLevel]) -> Result<GdPlays> {
         Ok(self.gd_plays_of(&[level_id], save)?.remove(&level_id).unwrap_or_default())
     }
 
-    /// The same for many levels at once. Levels with no runs are left out.
     pub(crate) fn gd_plays_of(&self, level_ids: &[i64], save: &[SaveLevel]) -> Result<HashMap<i64, GdPlays>> {
         let sources = self.gd_sources(level_ids, save)?;
         let conn = self.conn();
@@ -250,7 +220,6 @@ impl Library {
     }
 }
 
-/// Keep what the mod says about a level. The number of rows that changed.
 fn note_level(conn: &Connection, a: &AttemptLine) -> Result<usize> {
     let mut stmt = conn.prepare_cached(
         "INSERT INTO gd_seen (level_id, level_name, creator, stars, level_length, difficulty)
@@ -263,8 +232,6 @@ fn note_level(conn: &Connection, a: &AttemptLine) -> Result<usize> {
     Ok(stmt.execute(params![a.level_id, a.level_name, a.creator, a.stars, a.length, a.difficulty])?)
 }
 
-/// A clip filed under another level (a copy the game names keeps its own)
-/// isn't on this level's page, so its run still shows here.
 fn read_rows(conn: &Connection, level_id: i64, source: &Source, rows: &mut Vec<Row>) -> Result<()> {
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT start_percent, end_percent, start_pos OR practice, end_ms, best_before,
@@ -336,16 +303,11 @@ fn gather(mut rows: Vec<Row>) -> GdPlays {
     }
 }
 
-/// What a level's runs from 0 say when they go further than its clips.
 pub(crate) struct OwnBest {
     pub percent: i64,
-    /// When it was first beaten, if it was.
     pub beaten_ms: Option<i64>,
 }
 
-/// The best from 0 of each level as played, without clips: by ID, or by name
-/// for a local one. Copies counted as another level are left out, as a copy
-/// never counts from 0.
 pub(crate) fn own_bests(conn: &Connection) -> Result<HashMap<(i64, String), OwnBest>> {
     let mut stmt = conn.prepare(&format!(
         "SELECT source_id, CASE WHEN source_id > 0 THEN '' ELSE lower(name) END AS local, MAX(end_percent),
@@ -362,7 +324,6 @@ pub(crate) fn own_bests(conn: &Connection) -> Result<HashMap<(i64, String), OwnB
     Ok(bests)
 }
 
-/// The local day of a time, as beaten dates are written.
 pub(crate) fn local_day(conn: &Connection, ms: i64) -> Result<Option<String>> {
     Ok(conn
         .query_row("SELECT strftime('%Y-%m-%d', ?1 / 1000, 'unixepoch', 'localtime')", [ms], |r| r.get(0))

@@ -5,8 +5,6 @@ import { plural } from "./format";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { useNotice } from "./Notice";
 
-/** Levels played enough to be worth listing, asked about together on the front
- *  page. `version` changes when the game has told something new. */
 export function GdOffers({ version, faces, onAdded }: { version: number; faces: Faces | null; onAdded: () => void }) {
   const [offers, setOffers] = useState<GdOffer[]>([]);
   const notify = useNotice();

@@ -12,7 +12,6 @@ import { GdSpike, upToSpike } from "./GdSpike";
 import type { SidePanel } from "./GdSidePanels";
 import { ThreeRows } from "./GdThreeRows";
 
-/** Left alone this long, a level is one to pick back up. */
 const IDLE_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -21,7 +20,6 @@ export interface Completion {
   clip?: Clip;
 }
 
-/** The level's own colour, as on its page; green if it has none. */
 function laneColor(levelId: number) {
   const color = knownLevelColor(levelId);
   return color ? `rgb(${color.join(" ")})` : "var(--good)";
@@ -54,7 +52,6 @@ export function closestCard(levels: GdLevelSummary[], faces: Faces | null, onOpe
   };
 }
 
-/** A date as a ledger's margin: the day over its month, or as much as is known. */
 function DateBlock({ date }: { date: string }) {
   const [year, month, day] = date.split("-");
   const when = new Date(roughDateMs(date));
@@ -94,7 +91,6 @@ export function completionsCard(
   };
 }
 
-/** A climb as steps, one for each new best. */
 function Steps({ values, width, height, area }: { values: number[]; width: number; height: number; area?: boolean }) {
   const low = Math.max(0, Math.min(...values) - 6);
   const high = Math.max(...values) + 3;

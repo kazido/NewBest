@@ -55,7 +55,6 @@ import { GdCelebration } from "./GdCelebration";
 import { GdOpenFromGame } from "./GdOpenFromGame";
 import { GdImport } from "./GdImport";
 
-/** How often the grid refreshes while a scan is adding clips. */
 const REFRESH_DURING_SCAN_MS = 800;
 
 export default function App() {

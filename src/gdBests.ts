@@ -4,29 +4,18 @@
 import type { Clip, PercentCurve } from "./api";
 import { spliceRun } from "./gdSplice";
 
-/** Seconds shown before a death. */
 const LEAD = 1;
-/** A percentage read off the video has stopped, so the run is dead, once it has held this long. */
 const HELD = 0.5;
-/** The video is read every quarter second, so it stopped up to that long before
- *  the reading that first shows it: take the middle. */
 const READ_LAG = 0.125;
-/** Kept before the first moment of a run played in full. */
 const LEAD_IN = 0.2;
-/** A record this far from the run's known percentages is of another attempt. */
 const SAME_RUN = 2;
-/** Where the picture for setting a death by hand starts, counted from the end. */
 const GUESS = 3;
 
-/** A real run from 0 to 100. */
 export function isCompletion(clip: Clip): boolean {
   const run = clip.run;
   return !!run && run.result === "completed" && !run.startPercent && !run.startPos && !run.practice && !run.noclip;
 }
 
-/** When the clip shows its run dying, or null when nothing says so for sure:
- *  the mod records the moment itself, and a percentage with decimals read off
- *  the video stops changing at it. Whole percentages stay up too long to tell. */
 export function deathAt(clip: Clip, curve: PercentCurve): number | null {
   const run = clip.run;
   const last = curve.points[curve.points.length - 1];
@@ -42,12 +31,9 @@ export function deathAt(clip: Clip, curve: PercentCurve): number | null {
 export interface BestPiece {
   clip: Clip;
   full: boolean;
-  /** The seconds of the clip it takes. */
   from: number;
   to: number;
-  /** The run beat the level. */
   completed: boolean;
-  /** When it dies, and whether that is known. Without it the clip isn't trimmed. */
   death: number;
   found: boolean;
 }

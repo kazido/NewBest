@@ -9,7 +9,6 @@ import {
 import { clipName, formatBytes, plural } from "./format";
 import { holdTransition } from "./navigation";
 
-/** Where the space goes: by game, by month, the biggest clips, and old clips worth reviewing. */
 export function StorageView({
   onOpenClip,
   onReview,
@@ -143,7 +142,6 @@ function Bars({
   rows: Usage[];
   total: number;
   label: (u: Usage) => string;
-  /** Rows drawn grey instead of in the accent, such as clips with no game. */
   muted?: (u: Usage) => boolean;
 }) {
   if (rows.length === 0) return <p className="muted small">No clips yet.</p>;

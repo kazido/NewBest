@@ -1,8 +1,3 @@
-//! Makes New Best's own OBS recognisable beside an installed one: its windows
-//! (taskbar, Alt+Tab, title bar) get New Best's icon with a record dot, and its
-//! tray icon is removed (New Best's opens it). Its close button is greyed out,
-//! because closing OBS stops clipping; minimizing hides it. All done from
-//! outside while it runs; OBS's files are not touched.
 
 #[cfg(not(windows))]
 use std::path::Path;
@@ -23,7 +18,6 @@ mod windows {
     static SMALL: &[u8] = include_bytes!("../assets/obs-mark-32.png");
     static BIG: &[u8] = include_bytes!("../assets/obs-mark-64.png");
 
-    /// The two icons, made once and kept for as long as New Best runs.
     fn icons() -> (HICON, HICON) {
         static ICONS: OnceLock<(usize, usize)> = OnceLock::new();
         let load = |png: &[u8], size: i32| {
@@ -38,7 +32,6 @@ mod windows {
         (small as HICON, big as HICON)
     }
 
-    /// Send a message to another program's window without ever hanging on it.
     fn send(window: HWND, message: u32, wparam: usize, lparam: isize) -> Option<usize> {
         let mut result = 0usize;
         // SAFETY: icon messages carry only handles, no pointers.
@@ -62,9 +55,6 @@ mod windows {
         }
     }
 
-    /// The title bar's X (with Alt+F4 and the taskbar's Close). OBS has no way
-    /// to hide on close, and it can't be made to from outside, so it is greyed.
-    /// New Best can still close OBS: that asks the window directly.
     fn set_close_button(window: HWND, enabled: bool) {
         let state = if enabled { MF_ENABLED } else { MF_GRAYED };
         // SAFETY: the window's own menu handle; a stale window just fails.
@@ -76,10 +66,6 @@ mod windows {
         }
     }
 
-    /// Remove Qt's tray icon (it belongs to Qt's hidden message window, with
-    /// ID 0), leaving New Best's as the only one. Done from outside because
-    /// with OBS's own tray setting off, its window shows at every start. OBS
-    /// still thinks it has the icon, so it starts and minimizes hidden.
     fn remove_tray_icon(window: HWND) -> bool {
         // SAFETY: an all-zero NOTIFYICONDATAW is valid; the fields used are set below.
         let mut data: NOTIFYICONDATAW = unsafe { std::mem::zeroed() };
@@ -89,23 +75,18 @@ mod windows {
         unsafe { Shell_NotifyIconW(NIM_DELETE, &data) != 0 }
     }
 
-    /// What was marked, for checking.
     #[derive(Debug, Default)]
     pub struct Marked {
         pub windows: usize,
         pub tray_removed: bool,
     }
 
-    /// True once New Best is quitting. Held while marking, so a round already
-    /// under way cannot put icons back after they were removed.
     static QUITTING: Mutex<bool> = Mutex::new(false);
 
     fn quitting() -> std::sync::MutexGuard<'static, bool> {
         QUITTING.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Call regularly: OBS can put its tray icon back, e.g. after Explorer
-    /// restarts.
     pub fn mark(root: &Path) -> Marked {
         let done = quitting();
         if *done {
@@ -114,8 +95,6 @@ mod windows {
         apply(root, false)
     }
 
-    /// Call when New Best quits. Its icons vanish with it, so any OBS window
-    /// still open goes back to OBS's own.
     pub fn unmark(root: &Path) {
         let mut done = quitting();
         *done = true;

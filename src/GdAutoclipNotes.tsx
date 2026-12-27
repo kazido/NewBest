@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { onGdAutoclipNote, takeGdAutoclipNote } from "./api";
 import { useNotice } from "./Notice";
 
-/** Says what went wrong with an autoclip once the window is being looked at, never over the game. */
 export function GdAutoclipNotes() {
   const notify = useNotice();
   useEffect(() => {

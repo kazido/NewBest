@@ -1,4 +1,3 @@
-//! Scan a real folder of generated clips and check the index.
 
 use std::path::Path;
 use std::process::Command;

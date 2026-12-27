@@ -9,13 +9,9 @@ import { hardestBeaten, isBeaten } from "./gdLevelSort";
 import { sameName } from "./gdLevelMatch";
 import { useGdProfile, useTypedName } from "./gdProfile";
 
-/** The bar over the level list and side panels: the player as the game shows
- *  them. */
 export function GdPlayerBar({ levels, others, faces, onOpen }: {
   levels: GdLevelSummary[];
-  /** Levels with a page but no progress. */
   others: GdLevelSummary[];
-  /** The game's pictures, for the totals. */
   faces: Faces | null;
   onOpen: (levelId: number) => void;
 }) {
@@ -92,7 +88,6 @@ export function GdPlayerBar({ levels, others, faces, onOpen }: {
   );
 }
 
-/** A count with the game's picture for it, or its name without the game. */
 function Total({ name, count, picture }: { name: string; count: number | null; picture?: string }) {
   if (count == null) return null; // also an app not yet restarted
   return (
@@ -103,8 +98,6 @@ function Total({ name, count, picture }: { name: string; count: number | null; p
   );
 }
 
-/** A typed name, for when the game has told none: clicking it opens the player
- *  card, and the pencil beside it changes it. */
 function PlayerName({ onOpen }: { onOpen: () => void }) {
   const [name, rename] = useTypedName();
   const [editing, setEditing] = useState(false);

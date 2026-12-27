@@ -8,8 +8,6 @@ import { GdSetPercentDialog } from "./GdSetPercentDialog";
 import { isGdClip } from "./gdLevelMatch";
 import type { useClipSelection } from "./useClipSelection";
 
-/** What appears around a page of clips while selecting: the bar, its dialogs, the
- *  delete confirmation and the drag label. */
 export function SelectionTools({
   tools,
   onClipChange,
@@ -18,9 +16,7 @@ export function SelectionTools({
 }: {
   tools: ReturnType<typeof useClipSelection>;
   onClipChange: (clip: Clip) => void;
-  /** Reload the lists after clips were removed. */
   onRefresh: () => void;
-  /** Clips were moved to a level. */
   onLevelSet?: (clips: Clip[], levelId: number) => void;
 }) {
   const { selected, setSelected, chosen, drag, chooseAndMove, toDelete, setToDelete, toLevel, setToLevel, toPercent, setToPercent, favoriteSelected, markNoclip } = tools;

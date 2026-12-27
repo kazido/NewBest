@@ -1,11 +1,3 @@
-//! Which percent of its level a clip shows at each moment, for splicing runs.
-//!
-//! Two sources. The game mod records the percentage as the attempt is played,
-//! which is exact but has to be lined up with the video: where the video sits in
-//! time is only known to within a moment. The percentage can also be read off
-//! the video itself ([`crate::media::percent`]), which is used on its own for
-//! older clips and to line the mod's record up. What is found is kept beside the
-//! library, as the mod's log may not last.
 
 use std::path::{Path, PathBuf};
 
@@ -28,23 +20,16 @@ pub enum Source {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Curve {
     pub source: Source,
-    /// (seconds into the clip, percent).
     pub points: Vec<(f64, f64)>,
-    /// The video shows the level being completed. None until looked for.
     #[serde(default)]
     pub completed: Option<bool>,
-    /// A mod record not yet lined up with the picture.
     #[serde(default)]
     unaligned: bool,
 }
 
-/// A completion can stop the on-screen percentage this far short of 100.
 const NEAR_END: f64 = 90.0;
-/// An attempt has to be in a clip at least this long to count as its own.
 const MIN_OVERLAP_MS: i64 = 3_000;
-/// The mod's record is never off by more than this.
 const MAX_SHIFT: f64 = 3.0;
-/// Old enough that the mod has long written the attempt.
 const LOG_FINAL_MS: u128 = 24 * 60 * 60 * 1000;
 
 fn cache_path(library: &Library, clip: &Clip) -> PathBuf {
@@ -61,7 +46,6 @@ fn store(path: &Path, curve: &Curve) -> Result<()> {
     Ok(())
 }
 
-/// The mod's samples as points of a video that began at `video_start_ms`.
 fn on_video(samples: &[(i64, f64)], attempt_start_ms: i64, video_start_ms: i64, seconds: f64) -> Vec<(f64, f64)> {
     samples
         .iter()
@@ -70,7 +54,6 @@ fn on_video(samples: &[(i64, f64)], attempt_start_ms: i64, video_start_ms: i64, 
         .collect()
 }
 
-/// Keep the record that came with a captured attempt, for the clip cut from it.
 pub fn keep_capture(library: &Library, clip: &Clip, capture: &Capture, video_start_ms: i64) -> Result<()> {
     let seconds = clip.duration_ms as f64 / 1000.0;
     let points = on_video(&capture.samples, capture.start_ms, video_start_ms, seconds);
@@ -80,8 +63,6 @@ pub fn keep_capture(library: &Library, clip: &Clip, capture: &Capture, video_sta
     store(&cache_path(library, clip), &Curve { source: Source::Mod, points, completed: None, unaligned: true })
 }
 
-/// The mod's record of the attempt a replay shows, found by time: the one that
-/// overlaps the video most. `created_ms` is when the replay was saved.
 fn from_log(log: &Path, created_ms: i64, duration_ms: u64) -> Vec<(f64, f64)> {
     #[derive(Deserialize)]
     struct Line {
@@ -106,7 +87,6 @@ fn from_log(log: &Path, created_ms: i64, duration_ms: u64) -> Vec<(f64, f64)> {
         })
 }
 
-/// The first moment `points` reach `percent`.
 fn time_of(points: &[(f64, f64)], percent: f64) -> Option<f64> {
     let after = points.iter().position(|&(_, p)| p >= percent)?;
     let (t1, p1) = points[after];
@@ -114,7 +94,6 @@ fn time_of(points: &[(f64, f64)], percent: f64) -> Option<f64> {
     Some(t0 + (t1 - t0) * (percent - p0) / (p1 - p0))
 }
 
-/// How many seconds the record has to move to match the picture.
 fn shift(record: &[(f64, f64)], screen: &[(f64, f64)]) -> Option<f64> {
     // Only where the number on screen changes: a whole-number percentage stays
     // up for seconds, and only its first moment says when it was reached.
@@ -124,7 +103,6 @@ fn shift(record: &[(f64, f64)], screen: &[(f64, f64)]) -> Option<f64> {
     differences.get(differences.len() / 2).copied().filter(|d| d.abs() <= MAX_SHIFT)
 }
 
-/// The percentage curve of clip `id`, worked out once and then kept.
 pub fn curve_for(library: &Library, tools: &Tools, id: i64, log: Option<&Path>) -> Result<Curve> {
     let clip = library.get(id)?.ok_or_else(|| Error::Join("This clip is no longer in the library.".into()))?;
     let cache = cache_path(library, &clip);
@@ -165,9 +143,6 @@ fn percent_of(tools: &Tools, clip: &Clip, cache: &Path, log: Option<&Path>) -> R
     Ok(curve)
 }
 
-/// The mod's record moved to match the picture, or what was read off the
-/// picture when there is no record, or the two disagree too much to be of one
-/// attempt.
 fn choose(record: Vec<(f64, f64)>, screen: Vec<(f64, f64)>) -> Curve {
     let by = if screen.is_empty() { Some(0.0) } else { shift(&record, &screen) };
     match by.filter(|_| !record.is_empty()) {

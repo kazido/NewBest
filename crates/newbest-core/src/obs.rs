@@ -1,8 +1,3 @@
-//! Talking to OBS Studio: is the replay buffer running, turn it on or off,
-//! hear about saved replays, and launch OBS itself.
-//!
-//! Uses OBS's built-in WebSocket server (protocol version 5), which the user
-//! switches on once in OBS under Tools > WebSocket Server Settings.
 
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
@@ -18,16 +13,11 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tungstenite::{Message, WebSocket};
 
-/// OBS's default WebSocket port.
 pub const DEFAULT_PORT: u16 = 4455;
 
-/// Pause between attempts to reach OBS while it is not answering.
 const RETRY_EVERY: Duration = Duration::from_secs(3);
-/// How long one read waits before we look for commands to send.
 const READ_SLICE: Duration = Duration::from_millis(200);
-/// Subscribe to "Outputs" events only (replay buffer state and saves).
 const EVENT_SUBSCRIPTION_OUTPUTS: u32 = 1 << 6;
-/// The close code OBS uses for a wrong or missing password.
 const CLOSE_AUTH_FAILED: u16 = 4009;
 
 #[derive(Debug, Clone)]
@@ -35,14 +25,12 @@ pub struct ObsConfig {
     pub host: String,
     pub port: u16,
     pub password: Option<String>,
-    /// Turn the replay buffer on whenever we connect and find it off.
     pub ensure_replay_buffer: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "state")]
 pub enum ObsStatus {
-    /// Not connected. `reason` is a short explanation for the user.
     Disconnected { reason: String },
     #[serde(rename_all = "camelCase")]
     Connected { replay_buffer_active: bool },
@@ -51,9 +39,7 @@ pub enum ObsStatus {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ObsEvent {
     Status(ObsStatus),
-    /// OBS finished writing a replay to this path.
     ReplaySaved { path: String },
-    /// OBS refused something we asked for.
     Problem { message: String },
 }
 
@@ -62,7 +48,6 @@ enum Command {
     SaveReplay,
 }
 
-/// A background connection to OBS that reconnects by itself. Drop it to stop.
 pub struct ObsClient {
     commands: Sender<Command>,
     status: Arc<Mutex<ObsStatus>>,
@@ -90,7 +75,6 @@ impl ObsClient {
         Self { commands, status, stop, worker: Some(worker) }
     }
 
-    /// Stop listening without waiting for the worker (used while quitting).
     pub fn stop(&self) {
         self.stop.store(true, Ordering::SeqCst);
     }
@@ -99,13 +83,10 @@ impl ObsClient {
         self.status.lock().unwrap().clone()
     }
 
-    /// Ask OBS to start or stop the replay buffer. The result arrives as a
-    /// status event (or a `Problem` if OBS refuses).
     pub fn set_replay_buffer(&self, on: bool) {
         let _ = self.commands.send(Command::SetReplayBuffer(on));
     }
 
-    /// Ask OBS to save the replay buffer now. The file arrives as `ReplaySaved`.
     pub fn save_replay(&self) {
         let _ = self.commands.send(Command::SaveReplay);
     }
@@ -170,8 +151,6 @@ impl Connection {
         }
     }
 
-    /// One connection, from handshake until it ends. Ok means we were asked
-    /// to stop; Err carries the reason to show the user.
     fn session(&self, commands: &Receiver<Command>) -> Result<(), String> {
         let mut socket = open_socket(&self.config, EVENT_SUBSCRIPTION_OUTPUTS)?;
 
@@ -287,8 +266,6 @@ impl Connection {
     }
 }
 
-/// Connect to OBS, log in and return the open socket. `subscriptions` picks which events
-/// OBS will send (0 for none).
 pub(crate) fn open_socket(config: &ObsConfig, subscriptions: u32) -> Result<WebSocket<TcpStream>, String> {
         const NOT_REACHABLE: &str =
             "OBS is not running, or its WebSocket server is turned off";
@@ -331,7 +308,6 @@ pub(crate) fn open_socket(config: &ObsConfig, subscriptions: u32) -> Result<WebS
     Ok(socket)
 }
 
-/// The reply OBS expects to its password challenge.
 fn auth_response(password: &str, salt: &str, challenge: &str) -> String {
     let b64 = base64::engine::general_purpose::STANDARD;
     let secret = b64.encode(Sha256::digest(format!("{password}{salt}")));
@@ -348,8 +324,6 @@ fn send_json(socket: &mut WebSocket<TcpStream>, value: &Value) -> Result<(), Str
         .map_err(|_| "Lost the connection to OBS".to_string())
 }
 
-/// Read one JSON message. Ok(None) means nothing arrived before the read
-/// timeout. A closed connection is an error with the reason.
 fn read_json(socket: &mut WebSocket<TcpStream>) -> Result<Option<Value>, String> {
     use std::io::ErrorKind::{TimedOut, WouldBlock};
     match socket.read() {
@@ -368,7 +342,6 @@ fn read_json(socket: &mut WebSocket<TcpStream>) -> Result<Option<Value>, String>
 
 // --- Launching OBS -----------------------------------------------------------
 
-/// Where OBS is installed, checking `preferred` first and then the usual places.
 pub fn find_obs(preferred: Option<&Path>) -> Option<PathBuf> {
     let mut candidates: Vec<PathBuf> = preferred.map(Path::to_path_buf).into_iter().collect();
     for variable in ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"] {
@@ -379,15 +352,6 @@ pub fn find_obs(preferred: Option<&Path>) -> Option<PathBuf> {
     candidates.into_iter().find(|path| path.is_file())
 }
 
-/// Start OBS hidden in the system tray, with the replay buffer running.
-///
-/// `--minimize-to-tray` keeps OBS off the taskbar entirely; `show_obs_window`
-/// (or OBS's own tray icon) brings it back when its settings are needed.
-/// (Floating OBS docks stay on the desktop when hidden this way, so keep docks
-/// attached to OBS's main window.)
-/// `--disable-shutdown-check` stops the "OBS crashed, start in safe mode?"
-/// question from blocking an unattended start after a crash.
-/// `extra` are more options, e.g. New Best's own OBS's (`own_obs::OwnObs::launch_args`).
 pub fn launch_obs(exe: &Path, extra: &[&str]) -> std::io::Result<()> {
     // OBS only finds its own files when started from its folder.
     let folder = exe.parent().unwrap_or(Path::new("."));
@@ -403,9 +367,6 @@ pub fn launch_obs(exe: &Path, extra: &[&str]) -> std::io::Result<()> {
     crate::media::tools::command(exe).current_dir(folder).args(args).spawn().map(|_| ())
 }
 
-/// Under `tauri dev`, `cargo run` ends everything New Best started when a code
-/// change restarts it, which would take OBS and its replay buffer along. So a
-/// development build asks Windows' management service to start OBS instead.
 #[cfg(windows)]
 fn launch_outside_dev_job(exe: &Path, folder: &Path, args: &[&str]) -> std::io::Result<()> {
     // The values go in through the environment, so no path needs quoting
@@ -426,7 +387,6 @@ fn launch_outside_dev_job(exe: &Path, folder: &Path, args: &[&str]) -> std::io::
     }
 }
 
-/// If `window` is an OBS main window: the path of its obs64.exe, lowercase.
 // SAFETY: valid buffers with their true lengths; handles are closed.
 #[cfg(windows)]
 pub(crate) unsafe fn obs_main_window_exe(window: windows_sys::Win32::Foundation::HWND) -> Option<String> {
@@ -440,7 +400,6 @@ pub(crate) unsafe fn obs_main_window_exe(window: windows_sys::Win32::Foundation:
     window_exe(window).filter(|exe| exe.ends_with("obs64.exe"))
 }
 
-/// The path of the program that owns `window`, lowercase.
 #[cfg(windows)]
 pub(crate) fn window_exe(window: windows_sys::Win32::Foundation::HWND) -> Option<String> {
     use windows_sys::Win32::Foundation::CloseHandle;
@@ -464,16 +423,12 @@ pub(crate) fn window_exe(window: windows_sys::Win32::Foundation::HWND) -> Option
     }
 }
 
-/// The OBS programs that are open (found by their main window, hidden or not).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct OpenObs {
-    /// Process ID of New Best's own OBS.
     pub own: Option<u32>,
-    /// Another OBS is open too, e.g. the one the person streams with.
     pub other: bool,
 }
 
-/// `own` is the folder of New Best's OBS.
 #[cfg(windows)]
 pub fn open_obs(own: &Path) -> OpenObs {
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
@@ -508,18 +463,6 @@ pub fn open_obs(_own: &Path) -> OpenObs {
     OpenObs::default()
 }
 
-/// Bring OBS's main window to the front, even when it is hidden in the tray.
-/// With `only_in`, only an OBS run from that folder (New Best's own OBS).
-/// Returns false when no OBS window was found or it stayed hidden.
-///
-/// A hidden OBS has to show itself: a window shown from outside stays blank,
-/// because OBS still believes it is hidden and never draws it. So this acts as
-/// a click on OBS's tray icon, which works even with the icon removed
-/// (`obs_mark`).
-///
-/// With `only_in` the window's close button is also greyed out: closing quits
-/// OBS and stops the replay buffer. Minimize hides it again (File > Exit still
-/// quits).
 #[cfg(windows)]
 pub fn show_obs_window(only_in: Option<&Path>) -> bool {
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
@@ -578,9 +521,6 @@ pub fn show_obs_window(only_in: Option<&Path>) -> bool {
     }
 }
 
-/// Send Qt's "tray icon was clicked" message to the OBS with this process ID.
-/// False when it has no tray icon window (OBS's tray setting is off, so it
-/// never started hidden).
 #[cfg(windows)]
 fn click_tray_icon(process_id: u32) -> bool {
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
@@ -589,7 +529,6 @@ fn click_tray_icon(process_id: u32) -> bool {
         AllowSetForegroundWindow, EnumWindows, GetClassNameW, GetWindowThreadProcessId, PostMessageW,
         WM_APP,
     };
-    /// The message Qt asks Windows to send for its tray icons.
     const QT_TRAY_MESSAGE: u32 = WM_APP + 101;
 
     struct Search {
@@ -623,8 +562,6 @@ fn click_tray_icon(process_id: u32) -> bool {
     }
 }
 
-/// Ask the OBS run from `folder` to quit (like closing its window). False when
-/// it has no main window (yet).
 #[cfg(windows)]
 pub fn close_obs_window(folder: &Path) -> bool {
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
@@ -662,17 +599,9 @@ pub fn show_obs_window(_only_in: Option<&Path>) -> bool {
     false
 }
 
-/// Floating OBS docks we hid, so they can be shown again with OBS.
 #[cfg(windows)]
 static HIDDEN_DOCKS: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
 
-/// Keep floating OBS docks in step with OBS's main window.
-///
-/// When OBS sits in the tray its main window is hidden, but Qt leaves floating
-/// docks (Stats, browser docks, …) on the desktop. They are windows owned by the
-/// main window, so: while it is hidden, hide the ones that are showing; once it is
-/// shown again (our button or OBS's own tray icon), bring back the ones we hid.
-/// Call this regularly; it is cheap.
 #[cfg(windows)]
 pub fn tidy_obs_docks() {
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
@@ -747,7 +676,6 @@ pub fn tidy_obs_docks() {
 #[cfg(not(windows))]
 pub fn tidy_obs_docks() {}
 
-/// Whether an OBS process exists right now. Always false off Windows.
 pub fn obs_is_running() -> bool {
     crate::games::process_running("obs64.exe")
 }

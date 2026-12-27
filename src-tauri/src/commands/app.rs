@@ -1,4 +1,3 @@
-//! App-level preferences: hotkey, popups, start with Windows.
 
 use newbest_core::library::PopupOptions;
 use newbest_core::sounds;
@@ -15,34 +14,26 @@ use crate::toast;
 #[serde(rename_all = "camelCase")]
 pub struct AppPrefs {
     hotkey: String,
-    /// Another program has the hotkey, so pressing it does nothing here.
     hotkey_taken: bool,
     popups: bool,
     popup_options: PopupOptions,
-    /// File names of the sounds that can be chosen.
     sounds: Vec<String>,
-    /// The sounds New Best uses until a person picks others.
     default_sounds: PopupOptions,
     start_with_windows: bool,
-    /// A sound plays when New Best opens.
     startup_sound: bool,
 }
 
-/// A font kept on this PC only, for a typeface New Best must not ship:
-/// `fonts\bry.ttf` in the app's data folder. Empty when there is none.
 #[tauri::command]
 pub fn local_font(app: AppHandle) -> CommandResult<tauri::ipc::Response> {
     let file = app.path().app_data_dir().map_err(|e| e.to_string())?.join("fonts").join("bry.ttf");
     Ok(tauri::ipc::Response::new(std::fs::read(file).unwrap_or_default()))
 }
 
-/// The main window's page has drawn its first frame.
 #[tauri::command]
 pub fn main_window_ready(app: AppHandle) {
     crate::tray::page_ready(&app);
 }
 
-/// The main window is visible and its page has reached the screen.
 #[tauri::command]
 pub fn main_window_painted(app: AppHandle) {
     crate::tray::page_painted(&app);
@@ -63,7 +54,6 @@ pub fn get_app_prefs(app: AppHandle, state: State<'_, AppState>) -> CommandResul
     })
 }
 
-/// Change the show/hide hotkey. Nothing is saved if the new one can't be registered.
 #[tauri::command]
 pub fn set_hotkey(app: AppHandle, state: State<'_, AppState>, hotkey: String) -> CommandResult<()> {
     if let Err(problem) = crate::hotkey::apply(&app, &hotkey) {
@@ -76,8 +66,6 @@ pub fn set_hotkey(app: AppHandle, state: State<'_, AppState>, hotkey: String) ->
     state.library.set_hotkey(&hotkey).map_err(|e| e.to_string())
 }
 
-/// Switch the hotkey off while the user is choosing a new one (so pressing
-/// the current combination doesn't hide the window), then back on.
 #[tauri::command]
 pub fn pause_hotkey(app: AppHandle, state: State<'_, AppState>, paused: bool) -> CommandResult<()> {
     let hotkey = if paused {
@@ -96,7 +84,6 @@ pub fn set_popups(state: State<'_, AppState>, enabled: bool) -> CommandResult<()
         .map_err(|e| e.to_string())
 }
 
-/// Save how popups look and sound. Returns what was stored.
 #[tauri::command]
 pub fn set_popup_options(
     state: State<'_, AppState>,
@@ -108,7 +95,6 @@ pub fn set_popup_options(
         .map_err(|e| e.to_string())
 }
 
-/// Open the sounds folder in Explorer, so .wav files can be added.
 #[tauri::command]
 pub fn open_sounds_folder(app: AppHandle, state: State<'_, AppState>) -> CommandResult<()> {
     app.opener()
@@ -116,7 +102,6 @@ pub fn open_sounds_folder(app: AppHandle, state: State<'_, AppState>) -> Command
         .map_err(|e| e.to_string())
 }
 
-/// The creator's other mod, opened from Settings > About. Only this page can be opened.
 #[tauri::command]
 pub fn open_mod_page(app: AppHandle) -> CommandResult<()> {
     app.opener()
@@ -124,13 +109,11 @@ pub fn open_mod_page(app: AppHandle) -> CommandResult<()> {
         .map_err(|e| e.to_string())
 }
 
-/// Show a file selected in Explorer.
 #[tauri::command]
 pub fn reveal_in_folder(app: AppHandle, path: String) -> CommandResult<()> {
     app.opener().reveal_item_in_dir(path).map_err(|e| e.to_string())
 }
 
-/// Show a sample popup, with the sound for `event` ("saved", "ready" or "stopped").
 #[tauri::command]
 pub fn test_popup(app: AppHandle, event: String) {
     use toast::{Kind, SoundEvent};
@@ -141,8 +124,6 @@ pub fn test_popup(app: AppHandle, event: String) {
     }
 }
 
-/// Add a sound from any audio file (MP3 and others): it is converted to .wav
-/// in the sounds folder. Returns the new sound's file name.
 #[tauri::command]
 pub async fn import_sound(app: AppHandle, state: State<'_, AppState>, path: String) -> CommandResult<String> {
     let tools = state.tools(&app).map_err(|e| e.to_string())?;

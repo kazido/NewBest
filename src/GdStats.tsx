@@ -4,7 +4,6 @@ import { formatPlaytime, plural } from "./format";
 import { useDialog } from "./useDialog";
 import { useNotice } from "./Notice";
 
-/** A level's attempts, playtime and copies. Null until read, or if nothing is known of it. */
 export function useLevelStats(levelId: number | null, clips: number) {
   const [read, setRead] = useState<{ levelId: number; stats: GdLevelStats } | null>(null);
   const notify = useNotice();
@@ -20,10 +19,6 @@ export function useLevelStats(levelId: number | null, clips: number) {
   return { stats, load };
 }
 
-/**
- * The attempts on a level page. With a History chart (`open` is not null), a
- * click on them shows or hides it. Copies are linked in the level's settings.
- */
 export function GdAttempts({ stats, open, onToggle }: { stats: GdLevelStats | null; open: boolean | null; onToggle: () => void }) {
   const attempts = stats?.attempts ?? null;
   const parts = [

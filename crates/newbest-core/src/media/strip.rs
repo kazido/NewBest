@@ -1,6 +1,3 @@
-//! A "filmstrip": many tiny frames of a clip packed into a few pictures
-//! ("pages"), so the player can show what is at any moment while you drag,
-//! without decoding any video.
 
 use std::path::{Path, PathBuf};
 
@@ -12,28 +9,20 @@ use crate::Result;
 pub const FRAME_WIDTH: u32 = 256;
 pub const FRAME_HEIGHT: u32 = 144;
 const COLUMNS: u32 = 12;
-/// Rows per page, so a page holds `COLUMNS * ROWS` frames.
 const ROWS: u32 = 10;
 const PER_PAGE: u32 = COLUMNS * ROWS;
-/// A frame every twelfth of a second, which is enough to catch quick events,
-/// but never more than this many frames in total (long clips get wider gaps).
 const MIN_INTERVAL: f64 = 1.0 / 12.0;
 const MAX_FRAMES: f64 = 1200.0;
-/// The cache folder is trimmed to this size, oldest files first.
 const MAX_CACHE_BYTES: u64 = 300 * 1024 * 1024;
-/// Marks files of the current layout; anything else in the folder is leftover.
 const MARK: &str = "-v3-p";
 
-/// Where the frames are inside the pages.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Layout {
     pub columns: u32,
-    /// Rows in each page.
     pub rows: u32,
     pub frame_width: u32,
     pub frame_height: u32,
-    /// Seconds between frames. Frame `n` shows the clip at `n * interval`.
     pub interval: f64,
     pub frames: u32,
     pub frames_per_page: u32,
@@ -55,7 +44,6 @@ pub fn layout(duration_secs: f64) -> Layout {
     }
 }
 
-/// `<name>-v3-p000.jpg`, `<name>-v3-p001.jpg`, ... next to `base`.
 pub fn page_path(base: &Path, page: u32) -> PathBuf {
     let stem = base.file_stem().unwrap_or_default().to_string_lossy();
     base.with_file_name(format!("{stem}{MARK}{page:03}.jpg"))
@@ -69,8 +57,6 @@ fn existing_pages(base: &Path) -> u32 {
     n
 }
 
-/// Make the filmstrip pages of `input` (named after `base`), unless they exist.
-/// Returns the layout, whose `pages` is how many pages really exist.
 pub fn ensure(tools: &Tools, input: &Path, base: &Path, duration_secs: f64) -> Result<Layout> {
     let mut layout = layout(duration_secs);
     let have = existing_pages(base);
@@ -124,7 +110,6 @@ pub fn ensure(tools: &Tools, input: &Path, base: &Path, duration_secs: f64) -> R
     Ok(layout)
 }
 
-/// Delete leftovers of older layouts, then the oldest files while the folder is over the size limit.
 fn prune(folder: &Path) {
     let Ok(entries) = std::fs::read_dir(folder) else { return };
     let mut files: Vec<(std::time::SystemTime, u64, PathBuf)> = Vec::new();

@@ -3,7 +3,6 @@ import { ACCENT, glyphs, LETTER, LOGO_WIDTH, MARK_N, MARK_SCALE, MARK_TIP, PEN, 
 // Pale themes set a darker green.
 const GREEN = `var(--logo, ${ACCENT})`;
 
-/** The logo, with its N and first word in the theme's text color. */
 export function Logo() {
   return (
     <svg className="logo" viewBox={`0 0 ${LOGO_WIDTH} 32`} role="img" aria-label="New Best">

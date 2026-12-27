@@ -12,9 +12,7 @@ export interface Section {
   title?: string;
   count?: number;
   items: Item[];
-  /** Folder cards, side by side (a section has either folders or clips). */
   folders?: Folder[];
-  /** The game this section is named after, so its clips leave out the game icon. */
   hideGame?: string;
 }
 type Row =
@@ -23,7 +21,6 @@ type Row =
   | { kind: "folders"; folders: Folder[] };
 const HEADER_HEIGHT = 56;
 
-/** A grid that only renders the rows currently on screen. */
 export function Grid({
   sections,
   onOpen,

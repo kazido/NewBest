@@ -5,29 +5,21 @@ export interface MenuItem {
   label: string;
   icon?: IconName;
   onClick: () => void;
-  /** Draw a thin line above this item. */
   divider?: boolean;
-  /** Shown in red, for things that delete. */
   danger?: boolean;
-  /** The keyboard shortcut that does the same, shown faintly on the right. */
   hint?: string;
-  /** A small dot after the label: something there wants a look. */
   dot?: boolean;
-  /** There, but not yet or not now. */
   disabled?: boolean;
 }
 
-/** A button in a row of icons along the top. Its label is its tooltip and accessible name. */
 export interface MenuIcon {
   label: string;
   icon?: IconName;
-  /** A dot of this colour in place of an icon. */
   swatch?: string;
   onClick: () => void;
   on?: boolean;
 }
 
-/** A small switch. Flipping it leaves the menu open. */
 export interface MenuSwitch {
   label: string;
   hint: string;
@@ -37,7 +29,6 @@ export interface MenuSwitch {
 
 export interface MenuSpec {
   icons?: MenuIcon[];
-  /** Further rows of icons, each a choice of one. */
   choices?: MenuIcon[][];
   switches?: MenuSwitch[];
   items: MenuItem[];
@@ -68,7 +59,6 @@ function Switch({ item }: { item: MenuSwitch }) {
   );
 }
 
-/** Arrows move between the menu's buttons; other keys stay in the menu. */
 function menuKeys(e: React.KeyboardEvent<HTMLDivElement>) {
   if (e.key === "Escape") return;
   e.stopPropagation();
@@ -87,17 +77,14 @@ function menuKeys(e: React.KeyboardEvent<HTMLDivElement>) {
   buttons[next ?? (from + step + buttons.length) % buttons.length]?.focus();
 }
 
-/** Where to open it: a right-click, or a point picked by a button. */
 type MenuPoint = Pick<React.MouseEvent, "preventDefault" | "stopPropagation" | "clientX" | "clientY">;
 type ShowMenu = (e: MenuPoint, menu: MenuItem[] | MenuSpec) => void;
 const MenuContext = createContext<ShowMenu>(() => {});
 export const useMenu = () => useContext(MenuContext);
 
-/** New Best's own right-click menu. The browser menu is switched off everywhere except text boxes. */
 export function MenuProvider({ children }: { children: React.ReactNode }) {
   const [menu, setMenu] = useState<(MenuSpec & { x: number; y: number; id: number }) | null>(null);
   const opened = useRef(0);
-  /** What had the keyboard before the menu took it. */
   const before = useRef<HTMLElement | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const openRef = useRef(false);

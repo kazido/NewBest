@@ -2,8 +2,6 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { GdPlay } from "./api";
 import { formatDate } from "./format";
 
-/** Recorded runs without a clip: nothing to play, so just named, on one line
- *  that opens to the rest. */
 export function GdPlayList({ plays }: { plays: GdPlay[] }) {
   const list = useRef<HTMLUListElement>(null);
   const [columns, setColumns] = useState(plays.length);

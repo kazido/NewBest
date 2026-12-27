@@ -1,5 +1,3 @@
-//! What the front page's cards show of the past: when each level was played,
-//! and when its best from 0 went up. Read only.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -13,35 +11,27 @@ use crate::Result;
 
 const HOUR_MS: i64 = 60 * 60 * 1000;
 
-/// A level played within one hour. The page makes days of these in local time.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdMark {
     pub at_ms: i64,
-    /// The listed level it counts for, if it is listed.
     pub level_id: Option<i64>,
-    /// Empty when only the playtime is known.
     pub name: String,
-    /// Runs the mod logged; 0 where only a clip or an imported record says so.
     pub attempts: i64,
 }
 
-/// A best from 0 that beat the one before it, far enough in to be worth naming.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdRise {
     pub level_id: i64,
     pub at_ms: i64,
     pub percent: i64,
-    /// False for the game's own best from before the runs were recorded, whose
-    /// time is only just before the first of them.
     pub dated: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct GdHistory {
     pub marks: Vec<GdMark>,
-    /// By level, then in time.
     pub rises: Vec<GdRise>,
 }
 

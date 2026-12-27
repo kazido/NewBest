@@ -1,8 +1,3 @@
-//! Notification sounds.
-//!
-//! Sounds are plain .wav files in one folder. A few are generated the first
-//! time the app runs; any .wav the user drops into the folder can be chosen
-//! too.
 
 use std::f32::consts::TAU;
 use std::path::{Path, PathBuf};
@@ -11,26 +6,19 @@ use crate::Result;
 
 const SAMPLE_RATE: u32 = 44_100;
 
-/// The sound used until the user picks another.
 pub const DEFAULT_SOUND: &str = "Chime.wav";
-/// The sound for "ready to clip" until the user picks another.
 pub const DEFAULT_READY_SOUND: &str = "Rise.wav";
-/// The sound for "not recording" until the user picks another.
 pub const DEFAULT_STOPPED_SOUND: &str = "Pop.wav";
 
 // The sounds that ship with New Best: every .wav in `assets/sounds` (see build.rs).
 include!(concat!(env!("OUT_DIR"), "/shipped_sounds.rs"));
 
-/// File names of the sounds that ship with the app.
 pub fn shipped_names() -> Vec<&'static str> {
     SHIPPED.iter().map(|(name, _)| *name).collect()
 }
 
-/// Names of the sounds already put in a person's sounds folder, kept so that one they
-/// deleted or renamed is never put back.
 const INSTALLED_MARKER: &str = ".installed";
 
-/// Where the startup sound is kept on disk (it is not one of the choosable sounds).
 pub fn startup_sound_path(cache: &Path) -> Option<PathBuf> {
     std::fs::create_dir_all(cache).ok()?;
     let path = cache.join("startup.wav");
@@ -41,10 +29,6 @@ pub fn startup_sound_path(cache: &Path) -> Option<PathBuf> {
     Some(path)
 }
 
-/// Create the folder and write any built-in sound that is missing.
-/// A file the user has replaced with their own is left alone; only an
-/// untouched first-version built-in (recognised by its exact size) is
-/// upgraded to the current, smoother version.
 pub fn ensure_builtin(folder: &Path) -> Result<()> {
     std::fs::create_dir_all(folder)?;
     let marker_path = folder.join(INSTALLED_MARKER);
@@ -92,7 +76,6 @@ pub fn ensure_builtin(folder: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Names of the .wav files in the folder, sorted.
 pub fn list(folder: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(folder)
         .into_iter()
@@ -106,11 +89,8 @@ pub fn list(folder: &Path) -> Vec<String> {
     names
 }
 
-/// Longest sound kept when importing, so a whole song can't end up as a popup sound.
 const MAX_IMPORT_SECONDS: &str = "8";
 
-/// Convert any audio file (MP3, OGG, M4A, FLAC, ...) into a .wav in the sounds
-/// folder and return its file name. Only the first few seconds are kept.
 pub fn import(tools: &crate::media::Tools, source: &Path, folder: &Path) -> Result<String> {
     std::fs::create_dir_all(folder)?;
     let stem = source.file_stem().unwrap_or_default().to_string_lossy();
@@ -142,8 +122,6 @@ pub fn import(tools: &crate::media::Tools, source: &Path, folder: &Path) -> Resu
     Ok(name)
 }
 
-/// The full path of a sound chosen by name. None for "no sound", for a file
-/// that no longer exists, and for anything that is not a plain file name.
 pub fn resolve(folder: &Path, name: &str) -> Option<PathBuf> {
     if name.is_empty() || name.contains(['/', '\\']) || name.contains("..") {
         return None;
@@ -152,11 +130,9 @@ pub fn resolve(folder: &Path, name: &str) -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
-/// Start playing a .wav file and return straight away. Does nothing off Windows.
 #[cfg(not(windows))]
 pub fn play(_path: &Path) {}
 
-/// Start playing a .wav file and return straight away.
 #[cfg(windows)]
 pub fn play(path: &Path) {
     use std::os::windows::ffi::OsStrExt;
@@ -171,11 +147,8 @@ pub fn play(path: &Path) {
     }
 }
 
-/// Until when a sound that must not be interrupted is still playing.
 static BUSY_UNTIL: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 
-/// Play a sound that others should wait for (the one when the app opens). Windows can only
-/// play one sound at a time, and a new one cuts the old one off.
 pub fn play_tracked(path: &Path, length: std::time::Duration) {
     play(path);
     if let Ok(mut busy) = BUSY_UNTIL.lock() {
@@ -183,7 +156,6 @@ pub fn play_tracked(path: &Path, length: std::time::Duration) {
     }
 }
 
-/// Play a sound, but if a tracked one is still going, wait for it to finish first.
 pub fn play_when_free(path: &Path) {
     let wait = BUSY_UNTIL
         .lock()
@@ -202,15 +174,12 @@ pub fn play_when_free(path: &Path) {
     }
 }
 
-/// How long the startup sound lasts.
 pub fn startup_sound_length() -> std::time::Duration {
     std::time::Duration::from_secs_f32(startup().len() as f32 / SAMPLE_RATE as f32)
 }
 
 // --- Built-in sounds, made from sine waves ------------------------------------
 
-/// A sine tone that swells in gently and dies away, ending in silence.
-/// `decay` is how fast it fades.
 fn tone(frequency: f32, seconds: f32, decay: f32, volume: f32) -> Vec<f32> {
     let count = (seconds * SAMPLE_RATE as f32) as usize;
     (0..count)
@@ -221,8 +190,6 @@ fn tone(frequency: f32, seconds: f32, decay: f32, volume: f32) -> Vec<f32> {
         .collect()
 }
 
-/// 0 to 1 over the first 8 ms and back to 0 over the last 30 ms, as smooth
-/// curves. Starting or stopping a wave abruptly is heard as a click.
 fn edges(t: f32, seconds: f32) -> f32 {
     let smooth = |x: f32| {
         let x = x.clamp(0.0, 1.0);
@@ -231,7 +198,6 @@ fn edges(t: f32, seconds: f32) -> f32 {
     smooth(t / 0.008) * smooth((seconds - t) / 0.03)
 }
 
-/// Add `sound` into `into`, starting `at_seconds` in.
 fn mix(into: &mut Vec<f32>, sound: &[f32], at_seconds: f32) {
     let start = (at_seconds * SAMPLE_RATE as f32) as usize;
     if into.len() < start + sound.len() {
@@ -242,7 +208,6 @@ fn mix(into: &mut Vec<f32>, sound: &[f32], at_seconds: f32) {
     }
 }
 
-/// Two soft rising notes.
 fn chime() -> Vec<f32> {
     let mut out = Vec::new();
     mix(&mut out, &tone(784.0, 0.5, 8.0, 0.3), 0.0);
@@ -250,7 +215,6 @@ fn chime() -> Vec<f32> {
     out
 }
 
-/// A short, soft, falling blip.
 fn pop() -> Vec<f32> {
     let seconds = 0.16;
     let count = (seconds * SAMPLE_RATE as f32) as usize;
@@ -265,7 +229,6 @@ fn pop() -> Vec<f32> {
         .collect()
 }
 
-/// Three soft rising notes.
 fn rise() -> Vec<f32> {
     let mut out = Vec::new();
     mix(&mut out, &tone(523.3, 0.35, 9.0, 0.28), 0.0);
@@ -274,7 +237,6 @@ fn rise() -> Vec<f32> {
     out
 }
 
-/// The sound as New Best opens: a low chord that fills in note by note.
 fn startup() -> Vec<f32> {
     let mut out = Vec::new();
     for (i, frequency) in [261.6, 392.0, 523.3, 659.3].into_iter().enumerate() {
@@ -285,11 +247,6 @@ fn startup() -> Vec<f32> {
 
 // --- Volume --------------------------------------------------------------------
 
-/// The file to play for `sound` at `volume` percent (0-100).
-///
-/// Windows' simple sound player has no volume control, so a quieter copy is
-/// made in `cache` and reused until the original changes. At 100%, or when
-/// the file is not a kind of WAV we can rewrite, the original is returned.
 pub fn at_volume(sound: &Path, volume: u8, cache: &Path) -> PathBuf {
     if volume >= 100 {
         return sound.to_path_buf();
@@ -310,9 +267,6 @@ pub fn at_volume(sound: &Path, volume: u8, cache: &Path) -> PathBuf {
     }
 }
 
-/// A copy of a WAV file with every sample multiplied by `gain`. Handles
-/// 16-bit, 24-bit and 32-bit whole-number samples and 32-bit decimals, which
-/// covers what audio editors normally export. None for anything else.
 fn scale_wav(bytes: &[u8], gain: f32) -> Option<Vec<u8>> {
     if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return None;
@@ -377,7 +331,6 @@ fn scale_wav(bytes: &[u8], gain: f32) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// Wrap samples (-1.0 to 1.0) as a 16-bit mono WAV file.
 fn wav_bytes(samples: &[f32]) -> Vec<u8> {
     let data_len = (samples.len() * 2) as u32;
     let mut out = Vec::with_capacity(44 + data_len as usize);

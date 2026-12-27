@@ -1,16 +1,13 @@
 import type { CSSProperties } from "react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-/** A choice's own color, as --tint so a theme can adjust it (light.css). */
 const tinted = (tint?: string) => (tint ? ({ "--tint": tint, color: "var(--tint-shown, var(--tint))" } as CSSProperties) : undefined);
 
 export interface SelectOption<T extends string> {
   value: T;
   label: string;
-  /** Options with the same group are listed under a small heading. */
   group?: string;
   disabled?: boolean;
-  /** Color of the label. */
   tint?: string;
 }
 
@@ -21,12 +18,10 @@ interface Props<T extends string> {
   disabled?: boolean;
   title?: string;
   className?: string;
-  /** Shown instead of the chosen label, as a plain button. The list then opens beside it. */
   icon?: ReactNode;
   "aria-label"?: string;
 }
 
-/** A dropdown drawn by New Best (themed), instead of the plain Windows list a `<select>` opens. */
 export function Select<T extends string>({ value, options, onChange, disabled, title, className, icon, ...rest }: Props<T>) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);

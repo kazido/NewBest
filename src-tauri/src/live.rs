@@ -1,4 +1,3 @@
-//! Starts and restarts the folder watcher from `newbest-core`.
 
 use std::sync::Arc;
 
@@ -8,8 +7,6 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::state::AppState;
 
-/// (Re)start watching the clips folder. Every new clip, or failure, is sent
-/// to the UI as a `live-event`.
 pub fn start(app: &AppHandle) {
     let state = app.state::<AppState>();
     let mut slot = state.live.lock().unwrap();

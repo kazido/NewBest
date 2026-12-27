@@ -22,7 +22,6 @@ function save(key: string, value: unknown) {
   }
 }
 
-/** Make a small copy of the clip and put it on the clipboard, ready to paste into Discord. */
 export function SharePanel({
   clip,
   range,
@@ -30,9 +29,7 @@ export function SharePanel({
   onClose,
 }: {
   clip: Clip;
-  /** The part to share, or null for the whole clip. */
   range: { start: number; end: number } | null;
-  /** Names of the clip's audio tracks, in order. */
   trackNames: string[];
   onClose: () => void;
 }) {

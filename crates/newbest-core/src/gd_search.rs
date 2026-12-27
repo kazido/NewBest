@@ -1,9 +1,3 @@
-//! Looks up any Geometry Dash level online, by name or ID, for the importer.
-//!
-//! Asks the game's own level server first, and the GDHistory archive when that
-//! fails or finds nothing. Neither is a promised API, so anything unexpected is
-//! an error or an empty result, never a guess. Only the search text is sent (or,
-//! to name beaten levels, their IDs).
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -15,23 +9,19 @@ use crate::library::GdLevel;
 use crate::{Error, Result};
 
 const OFFICIAL_URL: &str = "https://www.boomlings.com/database/getGJLevels21.php";
-/// The key every GD client sends to read level lists. It is public.
 const OFFICIAL_SECRET: &str = "Wmfd2893gb7";
 const ARCHIVE_URL: &str = "https://history.geometrydash.eu/api/v1/search/level/advanced/";
 
 const TIMEOUT: Duration = Duration::from_secs(8);
-/// Least time between two searches, to stay well under the servers' limits.
 const MIN_GAP: Duration = Duration::from_millis(600);
 const MAX_QUERY_CHARS: usize = 64;
 
 #[derive(Debug, Serialize)]
 pub struct Found {
     pub levels: Vec<GdLevel>,
-    /// The levels came from the archive, which can be out of date.
     pub archive: bool,
 }
 
-/// Levels matching a name or an ID, best match first.
 pub fn search(query: &str) -> Result<Found> {
     let query: String = query.trim().chars().take(MAX_QUERY_CHARS).collect();
     if query.is_empty() {
@@ -49,9 +39,6 @@ pub fn search(query: &str) -> Result<Found> {
     found
 }
 
-/// The levels with these IDs, for their names. Ones the game's server doesn't
-/// know are left out; a failed request fails the whole lookup, so a missing one
-/// always means unknown.
 pub fn lookup(ids: &[i64]) -> Result<Vec<GdLevel>> {
     let agent = agent();
     let mut levels = Vec::new();
@@ -71,7 +58,6 @@ fn agent() -> Agent {
     Agent::config_builder().timeout_global(Some(TIMEOUT)).user_agent("").build().into()
 }
 
-/// The game's own levels matching a name; the servers don't have them.
 fn builtin(query: &str) -> Vec<GdLevel> {
     let plain = |s: &str| s.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_lowercase();
     let query = plain(query);
@@ -108,7 +94,6 @@ fn wait_turn() {
     *last = Some(Instant::now());
 }
 
-/// `None` when the server has no match (it answers "-1").
 fn official(agent: &Agent, query: &str, kind: &str) -> std::result::Result<Option<Vec<GdLevel>>, ureq::Error> {
     let body = agent
         .post(OFFICIAL_URL)
@@ -126,8 +111,6 @@ fn official(agent: &Agent, query: &str, kind: &str) -> std::result::Result<Optio
     Ok(Some(levels))
 }
 
-/// The answer is `levels#creators#songs#page#hash`: levels and creators are
-/// separated by `|`, and a level is `key:value:key:value...`.
 fn parse_official(body: &str) -> Vec<GdLevel> {
     let mut parts = body.split('#');
     let levels = parts.next().unwrap_or_default();
@@ -185,7 +168,6 @@ fn parse_official(body: &str) -> Vec<GdLevel> {
         .collect()
 }
 
-/// The names the game and the mod use: a level with a face but no stars is "Unrated".
 fn difficulty(face: &str, stars: i64) -> String {
     if stars == 0 && !face.is_empty() {
         format!("Unrated {face}")
@@ -293,7 +275,6 @@ mod tests {
         assert!(builtin("da").is_empty());
     }
 
-    /// Goes online: `cargo test real_search -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn real_search() {

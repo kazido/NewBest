@@ -1,6 +1,3 @@
-//! Pictures of Geometry Dash levels from the Level Thumbnails service
-//! (levelthumbs.prevter.me), the one behind the Geode mod of that name. Only
-//! the level's ID is sent. Each picture is fetched once and kept.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -12,15 +9,11 @@ use crate::Result;
 
 const URL: &str = "https://levelthumbs.prevter.me/thumbnail";
 const TIMEOUT: Duration = Duration::from_secs(8);
-/// How long a level without a picture is left before asking again.
 const RETRY_MISSING: Duration = Duration::from_secs(7 * 24 * 60 * 60);
-/// How long nothing is asked after the service could not be reached.
 const PAUSE: Duration = Duration::from_secs(5 * 60);
 
-/// One request at a time, and when the last one failed.
 static FETCHING: Mutex<Option<Instant>> = Mutex::new(None);
 
-/// The saved picture or the known lack of one; None when it has to be asked for.
 fn saved(dir: &Path, level_id: i64) -> Option<Option<PathBuf>> {
     let picture = dir.join(format!("{level_id}.webp"));
     if picture.is_file() {
@@ -31,8 +24,6 @@ fn saved(dir: &Path, level_id: i64) -> Option<Option<PathBuf>> {
     fresh.then_some(None)
 }
 
-/// The picture of a level, kept in `dir`. None if it has none, or for now if the
-/// service can't be reached.
 pub fn level_picture(dir: &Path, level_id: i64) -> Result<Option<PathBuf>> {
     // Levels only known by name have negative IDs.
     if level_id <= 0 {

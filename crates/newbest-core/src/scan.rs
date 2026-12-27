@@ -1,4 +1,3 @@
-//! Bringing the index in line with what is actually in the source folder.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -11,10 +10,8 @@ use crate::library::{system_time_ms, ClipStatus, Library};
 use crate::media::{probe, thumbnail, Tools};
 use crate::{Error, Result};
 
-/// File extensions treated as video clips.
 pub const VIDEO_EXTENSIONS: &[&str] = &["mp4", "mkv", "mov", "webm", "flv", "ts", "m4v", "avi"];
 
-/// How many clips are probed and thumbnailed at once.
 const WORKERS: usize = 4;
 
 #[derive(Debug, Clone, Serialize)]
@@ -27,11 +24,8 @@ pub struct ScanProgress {
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanSummary {
-    /// Video files found in the folder.
     pub found: usize,
-    /// Files that were new or had changed, and were (re)indexed.
     pub indexed: usize,
-    /// Indexed clips whose file is gone.
     pub missing: usize,
     pub failed: Vec<ScanFailure>,
 }
@@ -43,10 +37,6 @@ pub struct ScanFailure {
     pub reason: String,
 }
 
-/// Scan `dir` (including subfolders), index new or changed clips, make
-/// thumbnails, and flag clips whose files have disappeared.
-///
-/// `on_progress` is called from worker threads after each clip is processed.
 pub fn scan(
     library: &Library,
     tools: &Tools,
@@ -155,8 +145,6 @@ pub fn scan(
     Ok(summary)
 }
 
-/// Make missing thumbnails again and replace ones made an earlier way. One
-/// that can't be made now stays as it is.
 fn remake_thumbnails(library: &Library, tools: &Tools) -> Result<()> {
     for (id, path, duration_ms, old) in library.old_thumbnails()? {
         // A missing frame the player picked is taken from the same moment.
@@ -176,8 +164,6 @@ fn remake_thumbnails(library: &Library, tools: &Tools) -> Result<()> {
     Ok(())
 }
 
-/// Reconnect clips whose files were renamed or moved inside `dir` while New Best
-/// wasn't watching. Indexes nothing new. Returns each one's id and new path.
 pub(crate) fn follow_moves(library: &Library, dir: &Path) -> Result<Vec<(i64, PathBuf)>> {
     let _files = library.hold_files();
     let mut files = Vec::new();
@@ -193,8 +179,6 @@ pub(crate) fn follow_moves(library: &Library, dir: &Path) -> Result<Vec<(i64, Pa
     Ok(moved)
 }
 
-/// Use the frame at `at_secs` as a clip's thumbnail, or with None go back to
-/// the automatic one.
 pub fn set_thumbnail(library: &Library, tools: &Tools, id: i64, at_secs: Option<f64>) -> Result<()> {
     let clip = library.get(id)?.ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
     // The very end of a file has no frame to take.
@@ -217,7 +201,6 @@ pub fn set_thumbnail(library: &Library, tools: &Tools, id: i64, at_secs: Option<
     Ok(())
 }
 
-/// Probe one file, store it, and make its thumbnail. Returns the clip's id.
 pub(crate) fn index_one(
     library: &Library,
     tools: &Tools,
@@ -288,14 +271,6 @@ pub fn is_video(path: &Path) -> bool {
         .is_some_and(|e| VIDEO_EXTENSIONS.iter().any(|v| v.eq_ignore_ascii_case(e)))
 }
 
-/// Cut `start..end` seconds out of a clip and add the result to the library.
-///
-/// With `replace` set, the cut becomes the clip itself: the callback is asked
-/// to get rid of the original file (the app sends it to the Recycle Bin), the
-/// cut takes its place, and the clip keeps its id, name, game, tags and
-/// favourite. Without it, the cut is saved as a separate clip next to the
-/// original. Either way the result keeps the original recording date.
-/// Returns the id of the resulting clip.
 pub fn export_trim(
     library: &Library,
     tools: &Tools,

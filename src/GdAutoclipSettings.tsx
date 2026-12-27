@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { errorMessage, getGdAutoclip, setGdAutoclip, type GdAutoclip } from "./api";
 import { Heading, Line, Toggle } from "./SettingsParts";
 
-/** Saved when you leave the box or press Enter, so half-typed numbers don't count. */
 function Percent({ label, value, min, onCommit }: { label: string; value: number; min: number; onCommit: (value: number) => void }) {
   const [text, setText] = useState(String(value));
   useEffect(() => setText(String(value)), [value]);
@@ -31,7 +30,6 @@ function Percent({ label, value, min, onCommit }: { label: string; value: number
   );
 }
 
-/** Clipping Geometry Dash runs without pressing anything. Shows nothing without the mod. */
 export function GdAutoclipSettings() {
   const [choices, setChoices] = useState<GdAutoclip | null>(null);
   const [problem, setProblem] = useState<string | null>(null);

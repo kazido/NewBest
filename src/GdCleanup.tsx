@@ -7,19 +7,13 @@ import { tagStyle } from "./tags";
 import { useDialog } from "./useDialog";
 import { storageKey } from "./videoEdit";
 
-/** The cleanup left open, with the ticks changed by hand. Watching a clip from
- *  it leaves the page, and coming back finds it as it was. */
 let remembered: { levelId: number; ticks: Map<number, boolean> } | null = null;
 export const rememberedCleanup = () => remembered?.levelId ?? null;
-/** Once back on the front page, it is not opened again by itself. */
 export const forgetCleanup = () => void (remembered = null);
 
-/** The completion is never offered up. */
 const locked = (c: Clip) => !!c.run && isCompletion(c.run);
-/** Ticked unless it is the worst fail, starred to keep, or has a name of its own. */
 const offered = (c: Clip) => !c.favorite && !c.titled && !c.tags.includes("Worst fail");
 
-/** A beaten level's clips, to move the ones not worth keeping to the Recycle Bin. */
 export function GdCleanup({
   levelId,
   clips,
@@ -31,7 +25,6 @@ export function GdCleanup({
 }: {
   levelId: number;
   clips: Clip[];
-  /** The level has its finished video linked. */
   hasVideo: boolean;
   onOpen: (clip: Clip) => void;
   onChange: (clip: Clip) => void;

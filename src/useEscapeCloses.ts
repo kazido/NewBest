@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 
-/** While `open`, Escape closes the popup and goes no further. */
 export function useEscapeCloses(open: boolean, close: () => void) {
   const latest = useRef(close);
   latest.current = close;

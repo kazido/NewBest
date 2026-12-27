@@ -1,4 +1,3 @@
-//! Opening the SQLite database and keeping its schema up to date.
 
 use std::path::Path;
 
@@ -6,11 +5,8 @@ use rusqlite::Connection;
 
 use crate::Result;
 
-/// The library's file in the app's data folder.
 pub const FILE: &str = "newbest.db";
 
-/// Schema changes, oldest first. Never edit an entry that has shipped;
-/// append a new one instead. `PRAGMA user_version` records how many ran.
 const MIGRATIONS: &[&str] = &[
     // 1: clip index and key/value settings
     "CREATE TABLE clips (
@@ -378,7 +374,6 @@ pub fn open(path: &Path) -> Result<Connection> {
     Ok(conn)
 }
 
-/// Keeps a copy of an existing library as it was before a schema change.
 fn backup_before_migrating(conn: &Connection, path: &Path) -> Result<()> {
     let done: usize = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
     if done == 0 || done >= MIGRATIONS.len() {

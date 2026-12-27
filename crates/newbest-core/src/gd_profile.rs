@@ -1,5 +1,3 @@
-//! The player as the mod last saw them: name, icons as pictures the game drew,
-//! and the hardest demons beaten (`gd-player.json` beside the mod's log).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -44,27 +42,21 @@ struct Level {
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
     pub name: String,
-    /// The equipped icons' pictures, in the game's order.
     pub icon_paths: Vec<PathBuf>,
     pub hardest: Option<String>,
-    /// The in-game totals; an older mod does not send them.
     pub stars: Option<i64>,
     pub moons: Option<i64>,
-    /// Changes when the game rewrites the pictures.
     pub updated_ms: i64,
 }
 
-/// The folder the icon pictures are in, under the mod's folder.
 pub const ICON_DIR: &str = "gd-player";
 
-/// The icons and colors equipped now; None until a mod that sends them has run.
 pub fn current_kit(dir: &Path) -> Option<Kit> {
     let text = std::fs::read_to_string(dir.join("gd-player.json")).ok()?;
     let file: File = serde_json::from_str(&text).ok()?;
     file.kit.filter(Kit::is_sound)
 }
 
-/// None until the game has written the file, or if it cannot be understood.
 pub fn read(dir: &Path, library: &Library) -> Option<Profile> {
     let text = std::fs::read_to_string(dir.join("gd-player.json")).ok()?;
     let file: File = serde_json::from_str(&text).ok()?;

@@ -1,5 +1,3 @@
-//! What the shareable profile cards show. Only what is really known: a stat
-//! without data is None, and the card leaves it out. Challenges never count.
 
 use std::collections::{HashMap, HashSet};
 
@@ -14,10 +12,8 @@ use crate::Result;
 pub struct CardLevel {
     pub level_id: i64,
     pub name: String,
-    /// Empty if unknown.
     pub creator: String,
     pub rank: Option<i64>,
-    /// A clip's thumbnail, for a level without a picture of its own.
     pub cover: Option<String>,
 }
 
@@ -31,27 +27,21 @@ pub struct Tier {
 #[serde(rename_all = "camelCase")]
 pub struct GdCard {
     pub hardest: Option<CardLevel>,
-    /// Attempts on the hardest.
     pub attempts: Option<i64>,
-    /// Beaten demons, easiest tier first.
     pub tiers: Vec<Tier>,
-    /// The one level the player picked as their all-time favorite.
     pub favorite: Option<CardLevel>,
 }
 
-/// The setting holding the picked level, whole: it may be one not in the library.
 const FAVORITE: &str = "gd_card_favorite";
 
 const TIERS: [&str; 5] = ["Easy", "Medium", "Hard", "Insane", "Extreme"];
 
-/// 0 for Easy Demon up to 4; None for anything that isn't a rated demon.
 fn tier_of(difficulty: &str) -> Option<usize> {
     let tier = difficulty.strip_suffix(" Demon")?;
     TIERS.iter().position(|t| *t == tier)
 }
 
 impl Library {
-    /// Pick the all-time favorite level, or with None have none.
     pub fn set_gd_card_favorite(&self, level: Option<&GdLevel>) -> Result<()> {
         // The level search can offer one, and the card would then drop it.
         if let Some(level) = level {
@@ -63,8 +53,6 @@ impl Library {
         self.set_setting(FAVORITE, &value)
     }
 
-    /// `demons` are those the game's save shows as beaten, `save` its attempts,
-    /// and `hardest` the name the game gave for the hardest.
     pub fn gd_card(&self, demons: &[GdLevel], save: &[SaveLevel], hardest: Option<&str>) -> Result<GdCard> {
         let overview = self.gd_overview()?;
         let listed: HashMap<i64, &GdLevelSummary> =

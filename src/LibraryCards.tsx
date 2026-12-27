@@ -16,7 +16,6 @@ export function ClipCard({
   onOpen: (clip: Clip) => void;
   onChange: (clip: Clip) => void;
   selection: Selection;
-  /** The game the surrounding folder or group is already named after: its icon would only repeat. */
   hideGame?: string;
 }) {
   const gameIcons = useGameIcons();
@@ -105,8 +104,6 @@ export function ClipCard({
   );
 }
 
-/** A folder as one tile, drawn as a real folder: its newest clips only peek out
- *  of the top, so it never reads as a clip, at rest or on hover. */
 export function FolderCard({ folder, onOpen }: { folder: Folder; onOpen: (path: string) => void }) {
   return (
     <button className="card folder" data-drop-dir={folder.path} onClick={() => onOpen(folder.path)} title={folder.path}>

@@ -1,6 +1,3 @@
-//! Levels played with the mod that aren't in the list, offered to be added once
-//! they have been worked on enough. A level turned down is not offered again,
-//! and RobTop's own levels are never offered.
 
 use std::collections::HashSet;
 
@@ -13,16 +10,13 @@ use crate::gd_stats::{looks_like_copy, SaveLevel};
 use crate::library::{absorb_name_only, set_removed, upsert_gd_level, GdLevel, Library};
 use crate::Result;
 
-/// A run from 0 past this is worth asking about.
 const PASSED: i64 = 30;
-/// As are more attempts than this.
 const ATTEMPTS: i64 = 1000;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdOffer {
     pub level: GdLevel,
-    /// The furthest run from 0, if any.
     pub best: Option<i64>,
     pub attempts: Option<i64>,
 }
@@ -30,12 +24,10 @@ pub struct GdOffer {
 struct Seen {
     level: GdLevel,
     best: Option<i64>,
-    /// Most of its runs began at a start position, which rated levels don't have.
     from_start_positions: bool,
 }
 
 impl Library {
-    /// The levels to ask about, last played first. `save` is what GD's save holds.
     pub fn gd_offers(&self, save: &[SaveLevel]) -> Result<Vec<GdOffer>> {
         let listed: HashSet<i64> = self.gd_overview()?.levels.iter().map(|l| l.level.level_id).collect();
         let seen = self.seen_unlisted(&listed)?;
@@ -73,8 +65,6 @@ impl Library {
             .collect())
     }
 
-    /// Levels with recorded runs that are not listed, turned down or counted as
-    /// another level, last played first.
     fn seen_unlisted(&self, listed: &HashSet<i64>) -> Result<Vec<Seen>> {
         let conn = self.conn();
         let mut stmt = conn.prepare(&format!(
@@ -109,7 +99,6 @@ impl Library {
         Ok(all.into_iter().filter(|s| !listed.contains(&s.level.level_id)).collect())
     }
 
-    /// Yes adds the level to the list, with every run it has. No is remembered.
     pub fn answer_gd_offer(&self, level: &GdLevel, add: bool) -> Result<()> {
         if level.level_id <= 0 {
             return Ok(());

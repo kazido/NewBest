@@ -1,4 +1,3 @@
-//! State shared between commands for the lifetime of the app.
 
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -13,17 +12,11 @@ use tauri::{AppHandle, Manager};
 
 pub struct AppState {
     pub library: Arc<Library>,
-    /// Folder holding the notification sounds (.wav files).
     pub sounds_dir: PathBuf,
-    /// Where quieter copies of sounds are kept (see `sounds::at_volume`).
     pub sound_cache_dir: PathBuf,
-    /// True while a folder scan is running, so only one runs at a time.
     pub scanning: AtomicBool,
-    /// The running folder watcher. Replaced when the clips folder changes.
     pub live: Mutex<Option<LiveIngest>>,
-    /// The connection to OBS. Replaced when its settings change.
     pub obs: Mutex<Option<ObsClient>>,
-    /// New Best's own OBS (installed or not).
     pub own_obs: OwnObs,
     tools: Mutex<Option<Tools>>,
 }
@@ -42,8 +35,6 @@ impl AppState {
         }
     }
 
-    /// Find FFmpeg once and remember where it is. A failed lookup is not
-    /// cached, so installing FFmpeg and retrying works without a restart.
     pub fn tools(&self, app: &AppHandle) -> newbest_core::Result<Tools> {
         let mut cached = self.tools.lock().unwrap();
         if let Some(tools) = cached.as_ref() {
@@ -55,7 +46,6 @@ impl AppState {
     }
 }
 
-/// Places a copy of FFmpeg shipped with the app could live. Checked before PATH.
 fn bundled_tool_dirs(app: &AppHandle) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if let Ok(resources) = app.path().resource_dir() {

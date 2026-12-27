@@ -19,7 +19,6 @@ const along = (p, d, t) => [p[0] + d[0] * t, p[1] + d[1] * t];
 const fmt = (p) => p.map((n) => +n.toFixed(2)).join(" ");
 const turns = (pts) => Math.sign(pts.reduce((sum, p, i) => sum + cross(p, pts[(i + 1) % pts.length]), 0));
 
-/** A closed path with the outward corners rounded; inward ones stay sharp. */
 function rounded(pts) {
   const way = turns(pts);
   return pts.map((p, i) => {
@@ -32,7 +31,6 @@ function rounded(pts) {
   }).join("") + "Z";
 }
 
-/** The same polygon with every edge moved `by` inwards. */
 function inset(pts, by) {
   const way = turns(pts);
   const edges = pts.map((p, i) => {

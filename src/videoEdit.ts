@@ -8,14 +8,12 @@ import { progressTimeline } from "./gdRunGroups";
 import { planSplice, spliceItems, spliceRun } from "./gdSplice";
 
 export type Template = "progress" | "runs";
-/** A block on the text track. */
 export interface Txt {
   key: number;
   value: string;
   x: number;
   y: number;
   size: number;
-  /** When it is on screen, in seconds of the finished video. */
   start: number;
   end: number;
 }
@@ -23,28 +21,20 @@ type Styled = Omit<Txt, "start" | "end">;
 export interface Piece {
   key: number;
   id: number;
-  /** Seconds of black, silent picture before it. */
   gap: number;
-  /** The seconds of the clip it takes. */
   from: number;
   to: number;
-  /** The progress template couldn't find this run's death. */
   untrimmed?: boolean;
-  /** Seconds. */
   fadeIn: number;
   fadeOut: number;
-  /** 0 to 1. */
   volume: number;
-  /** Only on a removed clip saved before there was a text track: its text, added when it is put back. */
   texts?: Styled[];
 }
 export interface Edit {
   name: string;
   pieces: Piece[];
   texts: Txt[];
-  /** Seconds over which the whole video fades out at its end. */
   endFade: number;
-  /** Taken out of the video by hand, with where each was. The saved clips are untouched. */
   removed?: { piece: Piece; at: number }[];
 }
 
@@ -54,25 +44,19 @@ export const FADE = 0.4;
 export const MAX_FADE = 3;
 export const MAX_END_FADE = 5;
 export const TEXT_SECONDS = 3;
-/** Black left by the level in runs template where no run covers the level. */
 const MISSING_SECONDS = 1.5;
-/** How far past the last clip text can be taken. */
 export const MAX_OUTRO = 60;
 
 let lastKey = Date.now();
 export const newKey = () => ++lastKey;
 
 export const length = (p: Piece) => p.to - p.from;
-/** Where the clips end, black before each included. */
 export const clipsEnd = (pieces: Piece[]) => pieces.reduce((n, p) => n + p.gap + length(p), 0);
 export const startOf = (pieces: Piece[], i: number) => clipsEnd(pieces.slice(0, i)) + pieces[i].gap;
-/** The whole video: text past the last clip carries it on in black. */
 export const durationOf = ({ pieces, texts }: Edit) => (pieces.length ? Math.max(clipsEnd(pieces), ...texts.map((t) => t.end)) : 0);
 
-/** A stretch of the video: a clip, or black. */
 export interface Segment {
   piece: Piece | null;
-  /** The clip shown, or the next one while it is black. */
   i: number;
   start: number;
   length: number;
@@ -91,19 +75,15 @@ export function segments(edit: Edit): Segment[] {
   add(null, edit.pieces.length, durationOf(edit) - start);
   return list;
 }
-/** What is on screen at `time`, and how far into it. */
 export function locate(list: Segment[], time: number) {
   const segment = list.find((s) => time < s.start + s.length) ?? list[list.length - 1];
   return { segment, at: segment ? Math.max(0, Math.min(time - segment.start, segment.length)) : 0 };
 }
 
-/** The end fade fits inside the last stretch of the video. */
 export const endFadeOf = (edit: Edit) => {
   const last = segments(edit).pop();
   return last ? Math.min(edit.endFade, last.length) : 0;
 };
-/** A stretch's fades as the render makes them. A clip's own take at most half of
- *  it, and where the video ends the end fade stands in for its fade out. */
 export function fadesOf(edit: Edit, s: Segment) {
   const half = s.length / 2;
   const last = s.start + s.length >= durationOf(edit) - 0.001;
@@ -113,12 +93,10 @@ export function fadesOf(edit: Edit, s: Segment) {
   };
 }
 export const fadeOf = (p: Piece, side: "fadeIn" | "fadeOut") => Math.min(p[side], length(p) / 2);
-/** When a text shows. */
 export function shownAt(t: Txt) {
   const start = Math.max(0, t.start);
   return { start, end: Math.max(t.end, start + MIN_SECONDS) };
 }
-/** The quick switch: a short fade at every cut, or none anywhere. */
 export const withFades = (pieces: Piece[], on: boolean): Piece[] =>
   pieces.map((p, i) => ({
     ...p,
@@ -126,7 +104,6 @@ export const withFades = (pieces: Piece[], on: boolean): Piece[] =>
     fadeOut: on ? FADE : 0,
   }));
 
-/** The clips whose percentages a template needs read before it can be laid out. */
 export function templateClips(tpl: Template, clips: Clip[]): Clip[] {
   // Practice footage has checkpoint markers and often other music.
   if (tpl === "runs") return clips.filter((c) => c.run && !c.run.noclip && !c.run.practice);
@@ -163,7 +140,6 @@ export function build(tpl: Template, clips: Clip[], curves: ReadonlyMap<number, 
   return { name: `${levelName} in runs`, pieces: withFades(pieces, true), texts: pieces.length ? texts : [], endFade: 0 };
 }
 
-/** Text that covered whole clips, as blocks on the text track. */
 function onTrack(pieces: Piece[], texts: Styled[][]): Txt[] {
   return pieces.flatMap((p, i) => texts[i].map((t) => ({ ...t, start: startOf(pieces, i), end: startOf(pieces, i) + length(p) })));
 }
@@ -187,12 +163,9 @@ export function toItems(edit: Edit): JoinItem[] {
 
 export const storageKey = (level: number, tpl: Template) => `video-edit:${level}:${tpl}`;
 
-/** Progress edits saved before the template lost its run tags still hold them.
- *  A bare "Run 2" counts only where the tag sat, so typed text stays. */
 const isOldTag = (t: Styled) =>
   /^Run \d+: [\d.]+-[\d.]+%$/.test(t.value) || (/^Run \d+$/.test(t.value) && t.x === 0.14 && t.y === 0.92);
 
-/** An edit saved before the text track: text belonged to clips, and fades were one switch. */
 function upgradeTexts(old: Edit & { fades?: boolean }): Edit {
   if (old.texts) return old;
   const { fades = true, ...edit } = old;
@@ -206,7 +179,6 @@ function upgradeTexts(old: Edit & { fades?: boolean }): Edit {
   };
 }
 
-/** An edit saved before there were gaps: black cards were clips of their own. */
 function upgradeCards(edit: Edit): Edit {
   const pieces: Piece[] = [];
   let black = 0;
@@ -221,7 +193,6 @@ function upgradeCards(edit: Edit): Edit {
   return { ...edit, pieces, removed, endFade: edit.endFade ?? 0 };
 }
 
-/** A saved edit, unless one of its clips has gone. */
 export function load(key: string, clips: Clip[]): Edit | null {
   try {
     const edit = JSON.parse(localStorage.getItem(key) ?? "null") as Edit | null;
@@ -248,13 +219,11 @@ export interface Box {
 export const EDGE = 6;
 const SPACE = 2;
 
-/** How wide things are drawn. A clip is `base` plus its length, at least `least`. */
 export interface Scale {
   perSecond: number;
   base: number;
   least: number;
 }
-/** "Fit all" gives each clip a floor and shares the rest by length. */
 export function scaleFor(edit: Edit, room: number, fit: boolean): Scale {
   const all = durationOf(edit) || 1;
   if (!fit) return { perSecond: Math.max(14, Math.min(60, room / all)), base: 0, least: 44 };
@@ -263,8 +232,6 @@ export function scaleFor(edit: Edit, room: number, fit: boolean): Scale {
   return { perSecond: spare / all, base: floor, least: floor };
 }
 
-/** Where the clips are drawn, and how time runs along the timeline: clips have a
- *  least width, so it isn't one scale throughout. */
 export function layout(edit: Edit, { perSecond, base, least }: Scale) {
   const boxes: Box[] = [];
   const spans: { t0: number; t1: number; x0: number; x1: number }[] = [];
@@ -296,14 +263,11 @@ export function moved<T>(list: T[], from: number, to: number): T[] {
   next.splice(to, 0, ...next.splice(from, 1));
   return next;
 }
-/** Swap clips about. The black stays where it was, so an intro stays an intro. */
 export const reorder = (pieces: Piece[], from: number, to: number) =>
   moved(pieces, from, to).map((p, i) => ({ ...p, gap: pieces[i].gap }));
 
-/** Its own black is kept before whatever follows. */
 export const without = (pieces: Piece[], i: number) =>
   pieces.flatMap((p, j) => (j === i ? [] : [j === i + 1 ? { ...p, gap: p.gap + pieces[i].gap } : p]));
-/** Where it was, taking back the black it left behind. */
 export const withBack = (pieces: Piece[], piece: Piece, at: number) => {
   const next = pieces.map((p, i) => (i === at ? { ...p, gap: Math.max(0, p.gap - piece.gap) } : p));
   next.splice(at, 0, piece);

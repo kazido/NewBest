@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fileUrl, type Filmstrip } from "./api";
 
-/** Which page a frame is on, and where in it. */
 function locate(strip: Filmstrip, time: number) {
   const frame = Math.min(Math.max(Math.round(time / strip.interval), 0), strip.frames - 1);
   const page = Math.min(Math.floor(frame / strip.framesPerPage), strip.pages - 1);
@@ -9,7 +8,6 @@ function locate(strip: Filmstrip, time: number) {
   return { page, col: local % strip.columns, row: Math.floor(local / strip.columns) };
 }
 
-/** Background style that shows the strip's frame nearest `time`, filling the element. */
 function frameStyle(strip: Filmstrip, time: number): React.CSSProperties {
   const { page, col, row } = locate(strip, time);
   return {
@@ -21,7 +19,6 @@ function frameStyle(strip: Filmstrip, time: number): React.CSSProperties {
   };
 }
 
-/** A row of evenly spaced frames filling its box, so the trim bar shows what is being cut. */
 export function StripFrames({ strip, duration }: { strip: Filmstrip; duration: number }) {
   const box = useRef<HTMLDivElement>(null);
   const [tiles, setTiles] = useState({ count: 0, width: 0, total: 0 });
@@ -49,7 +46,6 @@ export function StripFrames({ strip, duration }: { strip: Filmstrip; duration: n
   );
 }
 
-/** The clip's frame nearest `time`, large, standing in for the video while the playhead is being dragged. */
 export function BigFrame({ strip, time }: { strip: Filmstrip; time: number }) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });

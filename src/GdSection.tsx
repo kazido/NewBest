@@ -5,8 +5,6 @@ const EASE = "cubic-bezier(0.2, 0.7, 0.2, 1)";
 
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
 
-/** A level page's section. With `onToggle`, its heading opens and closes it, and
- *  the cards marked `data-extra` are laid out or put away. */
 export function GdSection({
   title,
   count,
@@ -19,7 +17,6 @@ export function GdSection({
   count?: number;
   open: boolean;
   onToggle?: () => void;
-  /** Shown beside the heading. */
   bar?: ReactNode;
   children: ReactNode;
 }) {

@@ -1,4 +1,3 @@
-//! Run the OBS client against a pretend OBS that speaks the same protocol.
 
 use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc;
@@ -12,7 +11,6 @@ use tungstenite::{Message, WebSocket};
 
 const SALT: &str = "lM1GncleQOaCu9lT1yeUZhFYnqhsLLP1G5lAGo3ixaI=";
 const CHALLENGE: &str = "+IxH4CnCiqpX1rM9scsNynZzbOe4KhDeYcTNS3PDaeY=";
-/// Correct reply for the password "supersecretpassword" (from the protocol docs).
 const GOOD_AUTH: &str = "1Ct943GAT+6YQUUX47Ia/ncufilbe6+oD6lY+5kaCu4=";
 
 fn send(ws: &mut WebSocket<TcpStream>, value: Value) {
@@ -27,8 +25,6 @@ fn receive(ws: &mut WebSocket<TcpStream>) -> Value {
     }
 }
 
-/// Accept one client and do the Hello/Identify exchange. Returns None if the
-/// password was wrong (after closing the way OBS does).
 fn accept(listener: &TcpListener) -> Option<WebSocket<TcpStream>> {
     let (stream, _) = listener.accept().unwrap();
     let mut ws = tungstenite::accept(stream).unwrap();

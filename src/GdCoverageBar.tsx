@@ -4,7 +4,6 @@ import { gaps, partName, type Part } from "./gdCoverage";
 import { GdSpike, upToSpike } from "./GdSpike";
 import { plural } from "./format";
 
-/** The track, with a spike where one is asked for. */
 function Groove({ spikeAt = null, children }: { spikeAt?: number | null; children: ReactNode }) {
   return (
     <div className="gd-cover-groove">
@@ -14,7 +13,6 @@ function Groove({ spikeAt = null, children }: { spikeAt?: number | null; childre
   );
 }
 
-/** How far you have got from 0. */
 export function GdProgressBar({ percent, labelled }: { percent: number; labelled: boolean }) {
   const spiked = !labelled && percent > 0 && percent < 100;
   return (
@@ -28,8 +26,6 @@ export function GdProgressBar({ percent, labelled }: { percent: number; labelled
   );
 }
 
-/** The stretches only runs without a clip reach, neighbours joined so each gets
- *  one outline. */
 function hollows(parts: Part[]) {
   const out: { from: number; to: number }[] = [];
   for (const { from, to, clips } of parts) {
@@ -41,11 +37,6 @@ function hollows(parts: Part[]) {
   return out;
 }
 
-/** A level page's runs bar, after the game's own: solid where a clip shows the
- *  level, a small gap between runs, dashed and hollow where only a run without
- *  one has been (`unclipped`). A part with a clip, clicked, plays it; the rest
- *  only says what is missing. The number counts every run in `runs`, drawn or
- *  not. */
 export function GdCoverageBar({ parts, runs, unclipped, onOpen }: { parts: Part[]; runs: Part[]; unclipped: boolean; onOpen: (clip: Clip) => void }) {
   const covered = runs.reduce((sum, p) => sum + p.to - p.from, 0);
   // What is under the pointer or focus. It is kept while the note fades out.

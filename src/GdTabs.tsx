@@ -1,7 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-/** Small text tabs. Nothing changes size when one is chosen: a line
- *  slides under it. */
 export function GdTabs<T extends string>({ tabs, value, onChange }: {
   tabs: { key: T; label: string }[];
   value: T;

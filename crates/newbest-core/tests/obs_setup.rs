@@ -1,4 +1,3 @@
-//! Apply the recommended OBS settings against a pretend OBS.
 
 use std::net::{TcpListener, TcpStream};
 
@@ -21,7 +20,6 @@ fn receive(ws: &mut WebSocket<TcpStream>) -> Option<Value> {
     }
 }
 
-/// An OBS with no password, a 1440p 30 fps picture, and nothing recording.
 fn pretend_obs(listener: TcpListener) -> Vec<(String, Value)> {
     let (stream, _) = listener.accept().unwrap();
     let mut ws = tungstenite::accept(stream).unwrap();

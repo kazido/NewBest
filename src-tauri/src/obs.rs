@@ -1,4 +1,3 @@
-//! Keeps a connection to OBS open and exposes it to the UI.
 
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
@@ -24,13 +23,10 @@ struct ReplaySaved {
     path: String,
 }
 
-/// Which OBS New Best uses, how to reach it and how to start it.
 struct Target {
     port: u16,
     password: String,
-    /// Its obs64.exe, if it can be found.
     exe: Option<PathBuf>,
-    /// New Best's own OBS: its folder and start options.
     own: Option<(PathBuf, &'static [&'static str])>,
 }
 
@@ -66,8 +62,6 @@ fn target(app: &AppHandle) -> Option<Target> {
     state.library.obs_settings().ok().map(|s| Target::of(&state.own_obs, &s))
 }
 
-/// (Re)connect to OBS using the saved settings. Changes are sent to the UI as
-/// `obs-status`, `replay-saved` and `obs-problem` events.
 pub fn connect(app: &AppHandle) {
     let state = app.state::<AppState>();
     // A new install's own OBS is left alone until it is chosen.
@@ -138,8 +132,6 @@ pub fn connect(app: &AppHandle) {
     }));
 }
 
-/// On a new install, nothing is started until there is a recorder to use: one
-/// has to be chosen, and New Best's own has to be downloaded.
 pub fn held(state: &AppState) -> bool {
     let library = &state.library;
     library.obs_held().unwrap_or(false)
@@ -148,13 +140,10 @@ pub fn held(state: &AppState) -> bool {
             && !state.own_obs.installed())
 }
 
-/// Whether a new install is still going through setup.
 fn in_setup(state: &AppState) -> bool {
     state.library.setup().is_ok_and(|s| s.fresh && !s.finished && !s.skipped)
 }
 
-/// Have New Best's own OBS save its clips in `folder`, now that it is the
-/// clips folder.
 pub fn point_own_obs(app: &AppHandle, folder: PathBuf) {
     let app = app.clone();
     std::thread::spawn(move || {
@@ -179,7 +168,6 @@ pub fn point_own_obs(app: &AppHandle, folder: PathBuf) {
     });
 }
 
-/// The next replay saved before this time gets no popup.
 static QUIET_UNTIL_MS: AtomicU64 = AtomicU64::new(0);
 static LAST_SAVED: Mutex<Option<PathBuf>> = Mutex::new(None);
 
@@ -187,7 +175,6 @@ fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
-/// Save a clip without a popup or sound, and wait for it.
 pub fn save_quietly(app: &AppHandle, wait: Duration) -> Option<PathBuf> {
     if !replay_ready(app) {
         return None;
@@ -207,7 +194,6 @@ pub fn save_quietly(app: &AppHandle, wait: Duration) -> Option<PathBuf> {
     None
 }
 
-/// Start OBS if it isn't running, and its replay buffer.
 pub fn start_recording(app: &AppHandle) -> CommandResult<()> {
     if held(&app.state::<AppState>()) {
         return Err("The recorder isn't ready yet. Finish the Recording step first.".into());
@@ -240,8 +226,6 @@ fn is_up(status: &ObsStatus) -> bool {
     matches!(status, ObsStatus::Connected { .. })
 }
 
-/// At startup: if the user wants OBS managed for them and it is not open,
-/// start it in the background with the replay buffer on.
 pub fn autostart(app: &AppHandle) {
     let state = app.state::<AppState>();
     // A download that setup started and New Best was closed during carries on.
@@ -278,7 +262,6 @@ pub fn autostart(app: &AppHandle) {
     });
 }
 
-/// New Best is quitting: close its own OBS too. An installed OBS is left alone.
 pub fn quit(app: &AppHandle) {
     let state = app.state::<AppState>();
     // Stop listening first, so closing OBS doesn't announce "Not recording".
@@ -290,14 +273,12 @@ pub fn quit(app: &AppHandle) {
     obs_mark::unmark(state.own_obs.root());
 }
 
-/// True when New Best is connected to OBS (and so hears about saves directly).
 pub fn is_connected(app: &AppHandle) -> bool {
     let state = app.state::<AppState>();
     let client = state.obs.lock().unwrap();
     matches!(client.as_ref().map(ObsClient::status), Some(ObsStatus::Connected { .. }))
 }
 
-/// True when OBS's replay buffer is running, so a save would make a clip.
 pub fn replay_ready(app: &AppHandle) -> bool {
     let state = app.state::<AppState>();
     let client = state.obs.lock().unwrap();
@@ -326,7 +307,6 @@ pub fn get_obs_settings(state: State<'_, AppState>) -> CommandResult<ObsSettings
     state.library.obs_settings().map_err(|e| e.to_string())
 }
 
-/// Save the OBS settings and reconnect with them.
 #[tauri::command]
 pub fn set_obs_settings(
     app: AppHandle,
@@ -348,7 +328,6 @@ pub fn set_obs_settings(
     Ok(())
 }
 
-/// Start OBS in the background with the replay buffer running.
 #[tauri::command]
 pub fn launch_obs(app: AppHandle) -> CommandResult<()> {
     let target = target(&app).ok_or("Could not read the OBS settings")?;
@@ -361,7 +340,6 @@ pub fn launch_obs(app: AppHandle) -> CommandResult<()> {
     target.launch()
 }
 
-/// Show OBS's window (it normally runs hidden in the tray), starting OBS first if needed.
 #[tauri::command]
 pub fn show_obs(app: AppHandle) -> CommandResult<()> {
     // A start under way will show the window itself.
@@ -386,10 +364,8 @@ pub fn show_obs(app: AppHandle) -> CommandResult<()> {
     Ok(())
 }
 
-/// Set while a just-started OBS is waiting to be shown.
 static OPENING: AtomicBool = AtomicBool::new(false);
 
-/// OBS starts hidden: show it once it has loaded, so one click is enough.
 fn show_when_started(port: u16, folder: Option<&Path>) {
     let second = Duration::from_secs(1);
     // Its WebSocket answers when it has about finished loading; clicks sent
@@ -414,7 +390,6 @@ fn show_when_started(port: u16, folder: Option<&Path>) {
     }
 }
 
-/// Whether New Best's own OBS is set up, and the version it sets up.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OwnObsStatus {
@@ -428,9 +403,6 @@ pub fn own_obs_status(state: State<'_, AppState>) -> OwnObsStatus {
     OwnObsStatus { installed: state.own_obs.installed(), version: own_obs::VERSION, download_bytes: own_obs::DOWNLOAD_BYTES }
 }
 
-/// Download and set up New Best's own OBS, then switch to it and start it.
-/// Progress goes to the UI as `own-obs-progress` (bytes downloaded).
-/// A download under way or failed, so a page opened again can show it.
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Download {
@@ -446,7 +418,6 @@ pub fn own_obs_download() -> Download {
     DOWNLOAD.lock().unwrap().clone()
 }
 
-/// `monitor` is the screen the game is on; the main one if not said.
 #[tauri::command]
 pub async fn install_own_obs(app: AppHandle, monitor: Option<String>) -> CommandResult<()> {
     {
@@ -536,7 +507,6 @@ fn setup_config(state: &AppState) -> Result<ObsConfig, String> {
     Ok(ObsConfig { host: "127.0.0.1".into(), port: target.port, password: Some(target.password), ensure_replay_buffer: false })
 }
 
-/// What OBS is set to right now (picture size, frame rate, replay buffer, save folder).
 #[tauri::command]
 pub async fn read_obs_setup(state: State<'_, AppState>) -> CommandResult<newbest_core::obs_setup::Current> {
     let config = setup_config(&state)?;
@@ -545,7 +515,6 @@ pub async fn read_obs_setup(state: State<'_, AppState>) -> CommandResult<newbest
         .map_err(|e| e.to_string())?
 }
 
-/// Give OBS good settings for clipping. `replay_seconds` is how long the replay buffer keeps.
 #[tauri::command]
 pub async fn apply_obs_setup(state: State<'_, AppState>, replay_seconds: u32, keep_settings: Option<bool>) -> CommandResult<newbest_core::obs_setup::Report> {
     let settings = state.library.obs_settings().map_err(|e| e.to_string())?;
@@ -572,11 +541,9 @@ pub async fn apply_obs_setup(state: State<'_, AppState>, replay_seconds: u32, ke
         .map_err(|e| e.to_string())?
 }
 
-/// The Recording page: New Best's OBS's settings, this PC, and what suits it.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecordingInfo {
-    /// None when New Best's OBS isn't set up.
     current: Option<Recording>,
     hardware: Hardware,
     balanced: Recording,
@@ -584,8 +551,6 @@ pub struct RecordingInfo {
     sharp: Recording,
 }
 
-/// Roughly how many MB a minute takes at each quality, recording `height` at
-/// `fps` from a screen of `screen_width` x `screen_height`.
 #[tauri::command]
 pub fn recording_sizes(screen_width: u32, screen_height: u32, height: u32, fps: u32) -> Vec<(Quality, u32)> {
     let width = recording::width_for(height, screen_width, screen_height);
@@ -608,7 +573,6 @@ pub async fn recording_info(app: AppHandle) -> CommandResult<RecordingInfo> {
     .map_err(|e| e.to_string())
 }
 
-/// Change New Best's OBS's recording settings: closes it, writes them, starts it again.
 #[tauri::command]
 pub async fn set_recording(app: AppHandle, recording: Recording) -> CommandResult<()> {
     tauri::async_runtime::spawn_blocking(move || {

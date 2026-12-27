@@ -1,4 +1,3 @@
-//! The to-beat list, and your rating and video of a level.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -10,13 +9,11 @@ use tauri_plugin_opener::OpenerExt;
 use super::{blocking, CommandResult};
 use crate::state::AppState;
 
-/// The levels the game's save shows as beaten.
 pub(super) fn beaten_in_game() -> Arc<HashSet<i64>> {
     use newbest_core::gd_import::{beaten_levels, save_path};
     save_path().map(|p| beaten_levels(&p)).unwrap_or_default()
 }
 
-/// The levels to offer when adding to the list. Asks no server.
 #[tauri::command]
 pub async fn gd_todo_choices(state: State<'_, AppState>, challenges: bool) -> CommandResult<Vec<GdLevel>> {
     use newbest_core::gd_import::{save_path, saved_levels};
@@ -64,8 +61,6 @@ pub async fn gd_set_youtube(state: State<'_, AppState>, level_id: i64, url: Stri
     blocking(move || library.set_gd_youtube(level_id, &url)).await
 }
 
-/// Opens in the default browser. Takes the level, not an address, so the page
-/// can only ever open a link that was checked when saved.
 #[tauri::command]
 pub async fn gd_open_youtube(app: AppHandle, state: State<'_, AppState>, level_id: i64) -> CommandResult<()> {
     let library = state.library.clone();

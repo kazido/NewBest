@@ -15,17 +15,14 @@ export interface TrimState {
   precise: boolean;
 }
 
-/** 1:23.450 */
 export function clock(seconds: number): string {
   const safe = Math.round(Math.max(seconds, 0) * 1000) / 1000;
   const m = Math.floor(safe / 60);
   return `${m}:${(safe - m * 60).toFixed(3).padStart(6, "0")}`;
 }
 
-/** Whether the clip's keyframes (needed for a lossless cut) have arrived. */
 export type KeyframeStatus = "loading" | "ready" | "failed";
 
-/** The start a lossless cut will really use: the keyframe at or before it. */
 export function effectiveStart(trim: TrimState, keyframes: number[]): number {
   if (trim.precise || keyframes.length === 0) return trim.start;
   let best = keyframes[0];
@@ -36,7 +33,6 @@ export function effectiveStart(trim: TrimState, keyframes: number[]): number {
   return Math.min(best, trim.start);
 }
 
-/** The trimming controls: a range bar with two handles, and the save button. */
 export function TrimPanel({
   clip,
   duration,
@@ -58,16 +54,13 @@ export function TrimPanel({
   time: number;
   keyframes: number[];
   keyframeStatus: KeyframeStatus;
-  /** Tiny frames along the clip, drawn under the range once they have been made. */
   strip: Filmstrip | null;
   trim: TrimState;
   onTrim: (trim: TrimState) => void;
-  /** `final` is true for the last seek of a drag, which should be exact. */
   scrubTrim: (seconds: number, final: boolean, fine: boolean) => void;
   onClose: () => void;
   onExported: (clip: Clip) => void;
   onOpenClip: (clip: Clip) => void;
-  /** The clip now is the trimmed version. */
   onReplaced: (clip: Clip) => void;
   onReplaceFailed: () => void;
 }) {

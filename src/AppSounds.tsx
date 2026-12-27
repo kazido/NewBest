@@ -3,7 +3,6 @@ import { Select } from "./Select";
 import { IconButton, Line, Toggle, VolumeSlider } from "./SettingsParts";
 import { hasSound, previewUiSound, saveUiSoundChoice, UI_SOUNDS, uiSoundChoice, type UiSound, type UiSoundChoice } from "./uiSounds";
 
-/** Switch, version and volume for each of New Best's own sounds. */
 export function AppSounds() {
   return (
     <>
@@ -18,7 +17,6 @@ function SoundLine({ sound }: { sound: UiSound }) {
   const [choice, setChoice] = useState(() => uiSoundChoice(sound));
   const { label, hint, versions } = UI_SOUNDS[sound];
 
-  /** Save a change and, if the sound is on, let it be heard. */
   function change(patch: Partial<UiSoundChoice>) {
     const next = { ...choice, ...patch };
     setChoice(next);

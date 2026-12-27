@@ -1,6 +1,3 @@
-//! What linking copies by name would do:
-//! `cargo run --example gd_name_links -- <folder with a COPY of newbest.db>`
-//! It links in that copy and lists the links. No clip file is touched.
 
 use newbest_core::gd_import::{save_levels, save_path};
 use newbest_core::library::Library;

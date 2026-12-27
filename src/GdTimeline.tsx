@@ -5,16 +5,13 @@ import { spreadOut } from "./gdGraph";
 
 const HEIGHT = 200;
 const PAD = { left: 40, right: 24, top: 24, bottom: 26 };
-/** Closest two dots sit, so bests minutes apart stay separate. */
 const DOT_GAP = 32;
-/** Room a date under the axis needs, alone and with its time. */
 const DAY_GAP = 96;
 const TIME_GAP = 150;
 
 const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 const dayAndTime = (ms: number) => new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-/** A level's new bests as a graph: date across, percent up. A dot plays its clip. */
 export function GdTimeline({ steps, onOpen }: { steps: ProgressStep[]; onOpen: (clip: Clip) => void }) {
   const plot = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);

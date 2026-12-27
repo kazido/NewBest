@@ -1,19 +1,3 @@
-//! Where a level is died on: deaths from 0 at each percent, and the runs from
-//! 0 that got to the end, so how often a part is passed can be told.
-//!
-//! Three records say this. The runs the mod logs are dated; the game's save only
-//! counts, from further back, and is written when the game closes; Death
-//! Tracker's imported history (`gd_tracker.rs`) goes further back still. They
-//! overlap, so they are never added up whole. All time is the most that any of
-//! these says, none of which can count a death twice:
-//! - the runs logged;
-//! - the save's count and the runs logged after it was written;
-//! - Death Tracker's history;
-//! - its deaths from before the save could count, the save's count and the runs
-//!   logged after that. Newer versions of Death Tracker write their whole
-//!   history into the save, so this is only used for a save that is visibly
-//!   short of that history somewhere;
-//! - its deaths from before anything was logged, and the runs logged.
 
 use std::time::SystemTime;
 
@@ -26,30 +10,21 @@ use crate::gd_tracker::SAVE_COUNTS_FROM_MS;
 use crate::library::Library;
 use crate::Result;
 
-/// How far back "recent" goes.
 const RECENT_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
-/// Deaths at each percent, 0 to 99.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdDeaths {
     pub all: Vec<i64>,
-    /// Only the dated deaths of the last week.
     pub week: Vec<i64>,
-    /// Runs from 0 that completed the level.
     pub cleared: i64,
     pub cleared_week: i64,
-    /// Deaths that weren't from 0 of the level, at the percent they happened:
-    /// start positions, and every run on a copy.
     pub other: Vec<i64>,
     pub other_week: Vec<i64>,
 }
 
-/// Where completions are counted, after the percents.
 const CLEARED: usize = 100;
 
-/// Imported deaths at one percent: all of them, those the save and the log
-/// can't have, and those of the last week.
 #[derive(Debug, Clone, Copy, Default)]
 struct Tracked {
     total: i64,
@@ -63,8 +38,6 @@ fn time_ms(time: SystemTime) -> i64 {
 }
 
 impl Library {
-    /// The level's deaths, from 0 and otherwise. Practice deaths are never from
-    /// 0, and noclip runs count as neither. `saved_at` is when the save was written.
     pub fn gd_level_deaths(
         &self,
         level_id: i64,

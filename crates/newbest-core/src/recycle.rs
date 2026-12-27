@@ -1,8 +1,3 @@
-//! Whether the Recycle Bin can take a file.
-//!
-//! When it can't (too big for it, switched off, or a drive without one),
-//! Windows deletes the file for good without a word, so this is asked first
-//! and such a file is left where it is.
 
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
@@ -15,14 +10,10 @@ use windows_sys::Win32::UI::Shell::{SHQueryRecycleBinW, SHQUERYRBINFO};
 
 const FIXED_DRIVE: u32 = 3;
 
-/// An error says why the bin would not keep `path`.
 pub fn check(path: &Path) -> Result<(), String> {
     fits(path, false)
 }
 
-/// The same, and also refused if it would not fit beside what is in the bin
-/// already: a full bin drops its oldest files for good, which for many clips
-/// moved at once can be the first of them.
 pub fn check_room(path: &Path) -> Result<(), String> {
     fits(path, true)
 }
