@@ -610,7 +610,7 @@ impl Library {
     }
 
     /// Whether how to record has ever been chosen.
-    pub(crate) fn obs_chosen(&self) -> Result<bool> {
+    pub fn obs_chosen(&self) -> Result<bool> {
         Ok(self.setting(OBS_OWN_KEY)?.is_some())
     }
 

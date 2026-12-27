@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { errorMessage, onScanFinished, pickFolder, setSourceDir, setupState, type SetupState } from "./api";
+import { errorMessage, installOwnObs, onScanFinished, ownObsDownload, pickFolder, setSourceDir, setupState, type SetupState } from "./api";
 import { stepsLeft } from "./SetupView";
 
 /** Ask the app to open setup, from anywhere. `step` starts it there. */
@@ -15,6 +15,14 @@ export function SetupNotice() {
     const unlisten = onScanFinished(look);
     return () => void unlisten.then((off) => off());
   }, [look]);
+
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    const ask = () => void ownObsDownload().then((d) => setFailed(d.busy ? null : d.error)).catch(() => {});
+    ask();
+    const timer = setInterval(ask, 3000);
+    return () => clearInterval(timer);
+  }, []);
 
   async function find() {
     const dir = await pickFolder();
@@ -34,6 +42,23 @@ export function SetupNotice() {
           </div>
           <button className="primary" onClick={find}>
             Find it
+          </button>
+        </div>
+      )}
+      {failed && (
+        <div className="setup-card err">
+          <div>
+            Recorder download failed
+            <small>{failed}</small>
+          </div>
+          <button
+            className="primary"
+            onClick={() => {
+              setFailed(null);
+              void installOwnObs().catch((e) => setFailed(errorMessage(e)));
+            }}
+          >
+            Retry
           </button>
         </div>
       )}

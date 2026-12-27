@@ -63,7 +63,8 @@ export function parentOf(place: Place, rootDir: string | null, home: Place): Pla
   if (place.view === "gd" && (place.level ?? null) !== null) return { ...place, level: null };
   if (place.view === "library" && place.folder !== null) {
     const parent = folderAbove(place.folder);
-    const insideRoot = parent !== null && rootDir !== null && parent.length > rootDir.length;
+    // A folder read besides the clips folder goes back to the start of the library.
+    const insideRoot = parent !== null && rootDir !== null && parent.toLowerCase().startsWith(`${rootDir.toLowerCase()}\\`);
     return { ...place, folder: insideRoot ? parent : null };
   }
   return same(place, home) ? null : home;

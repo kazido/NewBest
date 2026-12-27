@@ -152,6 +152,7 @@ export function SetupView({ obsStatus, onClose }: Props) {
           {step !== "done" && (
             <button
               className="setup-quiet"
+              disabled={busy}
               onClick={() => {
                 keep({ ...state, skipped: true });
                 onClose(false);
@@ -413,12 +414,14 @@ function Clips({ onLeave }: StepProps) {
         <Pick key={a.path} title={a.path} checked={ticked.has(a.path)} onChange={(on) => tick(a.path, on)} />
       ))}
       <button onClick={addAnother}>Add another folder</button>
+      <p className="muted small">Videos stay where they are. New ones in these folders show up the next time the library is scanned.</p>
     </>
   );
 }
 
 function Recording({ obsStatus, onLeave }: StepProps & { obsStatus: ObsStatus | null }) {
   const [choice, setChoice] = useState<"own" | "mine">("own");
+  const [ready, setReady] = useState(false);
   const [installed, setInstalled] = useState(false);
   const [pc, setPc] = useState<{ monitors: Monitor[]; softwareEncoder: boolean } | null>(null);
   const [screen, setScreen] = useState<string | undefined>();
@@ -430,8 +433,11 @@ function Recording({ obsStatus, onLeave }: StepProps & { obsStatus: ObsStatus | 
   const connected = obsStatus?.state === "connected";
 
   useEffect(() => {
-    Promise.all([getObsSettings(), ownObsStatus(), setupRecording()])
-      .then(([s, own, info]) => {
+    Promise.all([getObsSettings(), ownObsStatus(), setupRecording(), setupState()])
+      .then(([s, own, info, saved]) => {
+        // New Best's own recorder unless they already picked theirs.
+        setChoice(s.own || (saved.fresh && !saved.obsChosen) ? "own" : "mine");
+        setReady(true);
         setInstalled(own.installed);
         setPort(s.port);
         setPassword(s.password);
@@ -451,7 +457,9 @@ function Recording({ obsStatus, onLeave }: StepProps & { obsStatus: ObsStatus | 
     }
   }
   onLeave(async () => {
+    if (!ready) return;
     if (choice === "own") await useOwn();
+    else await setObsSettings({ ...(await getObsSettings()), own: false });
   });
 
   async function connect() {
@@ -504,7 +512,7 @@ function Recording({ obsStatus, onLeave }: StepProps & { obsStatus: ObsStatus | 
         </>
       ) : (
         <>
-          <Card title={`${APP_NAME} adds only what is missing`} sub="Replay buffer, Alt+S to save, game capture and desktop sound. Clips go to your clips folder. Nothing changes while you stream or record." />
+          <Card title={`${APP_NAME} adds only what is missing`} sub="Replay buffer, Alt+S to save, game capture and desktop sound. Clips and recordings save to your clips folder. Nothing changes while you stream or record." />
           <p className="muted small">In OBS: Tools → WebSocket Server Settings → Enable, then copy the password from Show Connect Info.</p>
           <div className="setup-buttons">
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="OBS password" aria-label="OBS WebSocket password" />
@@ -571,7 +579,7 @@ function Mod() {
         ))}
       {state === "installed" && <Card tone="ok" title="Mod installed" />}
       {state === "notBundled" && <Card tone="note" title="This build doesn't include the mod" />}
-      {problem && <p className="bad">{problem}</p>}
+      {(problem ?? game?.error) && <p className="bad">{problem ?? game?.error}</p>}
     </>
   );
 }

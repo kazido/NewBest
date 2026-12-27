@@ -881,6 +881,8 @@ export interface SetupState {
   trackOnly: boolean;
   /** The clips folder that was chosen but isn't there now. */
   missingFolder: string | null;
+  /** A recorder has been picked. */
+  obsChosen: boolean;
 }
 export interface Include {
   path: string;
@@ -916,7 +918,7 @@ export const setupUseFolder = (folder: string, include: Include[]) => invoke<voi
 export const setupLevels = () => invoke<SavedProgress[]>("setup_levels");
 export const setupImportLevels = (levels: SavedProgress[]) => retagging(invoke<void>("setup_import_levels", { levels }));
 export const setupRecording = () => invoke<{ monitors: Monitor[]; softwareEncoder: boolean }>("setup_recording");
-export const setupGame = () => invoke<{ path: string | null; mod: GdModState }>("setup_game");
+export const setupGame = () => invoke<{ path: string | null; mod: GdModState; error: string | null }>("setup_game");
 export const setupChooseGame = (exe: string) => invoke<void>("setup_choose_game", { exe });
 export const setupInstallWhenClosed = () => invoke<void>("setup_install_when_closed");
 export const setupSignals = () => invoke<{ heardMs: number | null; geodeMs: number | null; running: boolean }>("setup_signals");

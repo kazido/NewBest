@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::library::{GdLevel, Library};
+use crate::organize::inside;
 use crate::media::tools::{command, Tools};
 use crate::scan::is_video;
 use crate::Result;
@@ -29,6 +30,8 @@ pub struct Setup {
     pub done: Vec<String>,
     /// "Just track": no recording.
     pub track_only: bool,
+    /// The screen picked for New Best's recorder.
+    pub monitor: Option<String>,
 }
 
 /// A folder of videos read besides the clips folder. They stay where they are.
@@ -52,12 +55,24 @@ pub struct FolderFound {
     pub geometry_dash: bool,
 }
 
+/// An included folder that would read the clips folder's files a second time.
+pub fn overlaps(clips: &Path, include: &Include) -> bool {
+    let extra = Path::new(&include.path);
+    inside(clips, extra) || (!include.loose_only && inside(extra, clips))
+}
+
 impl Library {
     /// Look once, at startup, whether this is a new install. Anyone who already
     /// chose a clips folder is never taken through setup.
     pub fn begin_setup(&self) -> Result<()> {
         if self.setting(SETUP_KEY)?.is_none() {
-            let fresh = self.source_dir()?.is_none();
+            // Anything already kept means this isn't a new install.
+            let used: bool = self.conn().query_row(
+                "SELECT EXISTS(SELECT 1 FROM clips) OR EXISTS(SELECT 1 FROM gd_levels) OR EXISTS(SELECT 1 FROM gd_plays)",
+                [],
+                |r| r.get(0),
+            )?;
+            let fresh = !used && !self.obs_chosen()? && self.source_dir()?.is_none();
             self.save_setup(&Setup { fresh, finished: !fresh, ..Setup::default() })?;
         }
         Ok(())
@@ -86,6 +101,39 @@ impl Library {
 
     pub fn set_include_folders(&self, folders: &[Include]) -> Result<()> {
         self.set_setting(INCLUDE_KEY, &serde_json::to_string(folders).expect("plain data is valid JSON"))
+    }
+
+    /// The folder that moves into `path` are checked against: the included one
+    /// holding it, else the clips folder.
+    pub fn folder_root(&self, clips: &Path, path: &Path) -> Result<PathBuf> {
+        if inside(clips, path) {
+            return Ok(clips.to_path_buf());
+        }
+        let included = self.include_folders()?.into_iter().find(|i| !i.loose_only && inside(Path::new(&i.path), path));
+        Ok(included.map_or_else(|| clips.to_path_buf(), |i| PathBuf::from(i.path)))
+    }
+
+    /// Stop including folders that the clips folder is, holds or sits in.
+    pub fn drop_overlapping_includes(&self, clips: &Path) -> Result<()> {
+        let mut folders = self.include_folders()?;
+        let before = folders.len();
+        folders.retain(|i| !overlaps(clips, i));
+        if folders.len() != before {
+            self.set_include_folders(&folders)?;
+        }
+        Ok(())
+    }
+
+    /// The newest clip made since `since_ms`.
+    pub fn newest_clip_since(&self, since_ms: i64) -> Result<Option<PathBuf>> {
+        use rusqlite::OptionalExtension;
+        Ok(self
+            .conn()
+            .query_row("SELECT path FROM clips WHERE created_at_ms >= ?1 ORDER BY created_at_ms DESC LIMIT 1", [since_ms], |r| {
+                r.get::<_, String>(0)
+            })
+            .optional()?
+            .map(PathBuf::from))
     }
 
     /// The GeometryDash.exe the person picked, for a copy Steam doesn't list.

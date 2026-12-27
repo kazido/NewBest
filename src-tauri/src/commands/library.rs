@@ -55,6 +55,7 @@ pub fn set_source_dir(
     }
     let before = state.library.source_dir().map_err(|e| e.to_string())?;
     state.library.set_source_dir(&dir).map_err(|e| e.to_string())?;
+    state.library.drop_overlapping_includes(&dir).map_err(|e| e.to_string())?;
     // Only on a change: a folder set inside OBS since stays.
     if before.is_some_and(|b| b != dir) {
         crate::obs::point_own_obs(&app, dir.clone());
@@ -814,6 +815,7 @@ pub async fn create_folder(state: State<'_, AppState>, parent: String, name: Str
     let root = clips_root(&state)?;
     let library = state.library.clone();
     blocking(move || {
+        let root = library.folder_root(&root, Path::new(&parent))?;
         let path = newbest_core::organize::create_folder(&root, Path::new(&parent), &name)?;
         library.add_new_folder(&path);
         Ok(path.to_string_lossy().into_owned())
@@ -826,7 +828,11 @@ pub async fn create_folder(state: State<'_, AppState>, parent: String, name: Str
 pub async fn move_clips(state: State<'_, AppState>, ids: Vec<i64>, dest: String) -> CommandResult<Vec<i64>> {
     let root = clips_root(&state)?;
     let library = state.library.clone();
-    blocking(move || newbest_core::organize::move_clips(&library, &root, &ids, Path::new(&dest))).await
+    blocking(move || {
+        let root = library.folder_root(&root, Path::new(&dest))?;
+        newbest_core::organize::move_clips(&library, &root, &ids, Path::new(&dest))
+    })
+    .await
 }
 
 /// One clip as it is now (for example after it was moved).

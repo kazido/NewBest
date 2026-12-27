@@ -226,7 +226,12 @@ fn change(socket: &mut Socket, wanted: &Wanted, report: &mut Report) -> Result<(
         wants.push(("RecQuality", "HQ".into(), "Quality: high, medium file size"));
     }
     for (name, value, what) in wants {
-        if get_param(socket, category, name).as_deref() != Some(value.as_str()) {
+        let current = get_param(socket, category, name);
+        // Their own replay length and memory limit stay.
+        if wanted.keep_settings && name.starts_with("RecRB") && name != "RecRB" && current.as_deref().is_some_and(|v| !v.is_empty()) {
+            continue;
+        }
+        if current.as_deref() != Some(value.as_str()) {
             set_param(socket, category, name, &value)?;
             report.changes.push(if name == "RecRBTime" { format!("{what}: {} seconds", wanted.replay_seconds) } else { what.to_string() });
         }

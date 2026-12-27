@@ -71,7 +71,7 @@ fn target(app: &AppHandle) -> Option<Target> {
 pub fn connect(app: &AppHandle) {
     let state = app.state::<AppState>();
     // A new install's own OBS is left alone until it is chosen.
-    if state.library.obs_held().unwrap_or(false) {
+    if held(&state) {
         return;
     }
     let mut slot = state.obs.lock().unwrap();
@@ -109,7 +109,7 @@ pub fn connect(app: &AppHandle) {
                 match (before, ready) {
                     (Some(true), true) | (None | Some(false), false) => {}
                     // It never stopped if New Best only restarted around it.
-                    (_, true) if quiet => {}
+                    (_, true) if quiet || in_setup(&emitter.state::<AppState>()) => {}
                     (_, true) => toast::show(&emitter, Kind::Good, SoundEvent::Ready, "Ready to clip", "Replay buffer is running"),
                     (Some(true), false) => {
                         let why = match &status {
@@ -136,6 +136,16 @@ pub fn connect(app: &AppHandle) {
             ObsEvent::Problem { message } => emitter.emit("obs-problem", message),
         };
     }));
+}
+
+/// On a new install, nothing is started until there is a recorder to use: one
+/// has to be chosen, and New Best's own has to be downloaded.
+pub fn held(state: &AppState) -> bool {
+    let library = &state.library;
+    library.obs_held().unwrap_or(false)
+        || (library.setup().is_ok_and(|s| s.fresh)
+            && library.obs_settings().is_ok_and(|s| s.own)
+            && !state.own_obs.installed())
 }
 
 /// Whether a new install is still going through setup.
@@ -199,6 +209,9 @@ pub fn save_quietly(app: &AppHandle, wait: Duration) -> Option<PathBuf> {
 
 /// Start OBS if it isn't running, and its replay buffer.
 pub fn start_recording(app: &AppHandle) -> CommandResult<()> {
+    if held(&app.state::<AppState>()) {
+        return Err("The recorder isn't ready yet. Finish the Recording step first.".into());
+    }
     let target = target(app).ok_or("Could not read the OBS settings")?;
     if !target.running(&app.state::<AppState>().own_obs) {
         target.launch()?;
@@ -230,7 +243,20 @@ fn is_up(status: &ObsStatus) -> bool {
 /// At startup: if the user wants OBS managed for them and it is not open,
 /// start it in the background with the replay buffer on.
 pub fn autostart(app: &AppHandle) {
-    if app.state::<AppState>().library.obs_held().unwrap_or(false) {
+    let state = app.state::<AppState>();
+    // A download that setup started and New Best was closed during carries on.
+    let resume = state.library.setup().is_ok_and(|s| s.fresh)
+        && state.library.obs_settings().is_ok_and(|s| s.own)
+        && state.library.obs_chosen().unwrap_or(false)
+        && state.library.source_dir().is_ok_and(|d| d.is_some())
+        && !state.own_obs.installed();
+    if resume {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = install_own_obs(app, None).await;
+        });
+    }
+    if held(&state) {
         return;
     }
     let wanted = app
@@ -445,8 +471,21 @@ async fn set_up_own_obs(app: AppHandle, monitor: Option<String>) -> CommandResul
             .source_dir()
             .map_err(|e| e.to_string())?
             .ok_or("Choose a clips folder first (Settings > General).")?;
+        let mut chosen = state.library.setup().map_err(|e| e.to_string())?;
+        let fresh = chosen.fresh;
+        if monitor.is_some() {
+            chosen.monitor = monitor;
+            state.library.save_setup(&chosen).map_err(|e| e.to_string())?;
+        }
+        // On a new install the choice is kept from the start, so a download cut
+        // short carries on next time.
+        if fresh {
+            let mut settings = state.library.obs_settings().map_err(|e| e.to_string())?;
+            settings.own = true;
+            state.library.set_obs_settings(&settings).map_err(|e| e.to_string())?;
+        }
         let mut hardware = own_obs::detect_hardware();
-        let screen = own_obs::monitors().into_iter().find(|m| Some(&m.id) == monitor.as_ref());
+        let screen = own_obs::monitors().into_iter().find(|m| Some(&m.id) == chosen.monitor.as_ref());
         if let Some(screen) = &screen {
             (hardware.width, hardware.height) = (screen.width, screen.height);
         }
@@ -473,6 +512,10 @@ async fn set_up_own_obs(app: AppHandle, monitor: Option<String>) -> CommandResul
             state.own_obs.set_recording(&recording).map_err(|e| e.to_string())?;
         }
         let mut settings = state.library.obs_settings().map_err(|e| e.to_string())?;
+        // Changed to their own OBS while it downloaded: leave that as it is.
+        if fresh && !settings.own {
+            return Ok(());
+        }
         settings.own = true;
         state.library.set_obs_settings(&settings).map_err(|e| e.to_string())?;
         connect(&app);

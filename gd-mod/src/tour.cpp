@@ -50,7 +50,12 @@ class TourPopup : public Popup {
         m_body->addChild(label);
     }
 
-    void showPage() {
+    // Next frame: the button pressed is part of what gets replaced.
+    void turnPage() {
+        this->scheduleOnce(schedule_selector(TourPopup::showPage), 0.f);
+    }
+
+    void showPage(float = 0.f) {
         m_body->removeAllChildren();
         line(PAGES[m_page].title, "goldFont.fnt", 150.f, .8f);
         line(PAGES[m_page].text, "bigFont.fnt", 95.f, .4f);
@@ -69,7 +74,7 @@ class TourPopup : public Popup {
             return;
         }
         --m_page;
-        showPage();
+        turnPage();
     }
 
     void onNext(CCObject* sender) {
@@ -79,7 +84,7 @@ class TourPopup : public Popup {
             return;
         }
         ++m_page;
-        showPage();
+        turnPage();
     }
 
     bool init() {

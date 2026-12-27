@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
 use newbest_core::gd_launch::{self, GameState};
@@ -27,6 +28,8 @@ pub struct SetupState {
     setup: Setup,
     /// The clips folder is chosen but not there: a drive unplugged, or moved.
     missing_folder: Option<String>,
+    /// A recorder has been picked.
+    obs_chosen: bool,
 }
 
 #[tauri::command]
@@ -35,6 +38,7 @@ pub fn setup_state(state: State<'_, AppState>) -> CommandResult<SetupState> {
     Ok(SetupState {
         setup: state.library.setup().map_err(text)?,
         missing_folder: missing.map(|d| d.to_string_lossy().into_owned()),
+        obs_chosen: state.library.obs_chosen().map_err(text)?,
     })
 }
 
@@ -42,10 +46,10 @@ pub fn setup_state(state: State<'_, AppState>) -> CommandResult<SetupState> {
 pub fn save_setup(app: AppHandle, state: State<'_, AppState>, setup: Setup) -> CommandResult<()> {
     let before = state.library.setup().map_err(text)?;
     let closed = |s: &Setup| s.finished || s.skipped;
-    let setup = Setup { fresh: before.fresh, ..setup };
+    let setup = Setup { fresh: before.fresh, monitor: before.monitor.clone(), ..setup };
     state.library.save_setup(&setup).map_err(text)?;
     // Held back until now, an installed OBS may be managed again.
-    if !closed(&before) && closed(&setup) && !state.library.obs_held().map_err(text)? {
+    if !closed(&before) && closed(&setup) && !crate::obs::held(&state) {
         crate::obs::connect(&app);
     }
     Ok(())
@@ -100,12 +104,10 @@ pub async fn setup_folders(app: AppHandle, state: State<'_, AppState>, folder: O
 pub fn setup_use_folder(app: AppHandle, state: State<'_, AppState>, folder: String, include: Vec<Include>) -> CommandResult<()> {
     let dir = PathBuf::from(&folder);
     std::fs::create_dir_all(&dir).map_err(|e| format!("Couldn't make that folder: {e}"))?;
-    // A folder holding the clips folder is read for its other folders only
-    // through them.
-    let include: Vec<Include> = include
-        .into_iter()
-        .filter(|i| Path::new(&i.path).is_dir() && !Path::new(&i.path).starts_with(&dir))
-        .collect();
+    let include: Vec<Include> = include.into_iter().filter(|i| Path::new(&i.path).is_dir()).collect();
+    if let Some(bad) = include.iter().find(|i| setup::overlaps(&dir, i)) {
+        return Err(format!("Untick {}: it overlaps your clips folder.", bad.path));
+    }
     for extra in &include {
         app.asset_protocol_scope().allow_directory(&extra.path, !extra.loose_only).map_err(text)?;
     }
@@ -160,6 +162,8 @@ pub struct GameStep {
     path: Option<String>,
     #[serde(rename = "mod")]
     state: ModState,
+    /// Why installing after the game closed did not work.
+    error: Option<String>,
 }
 
 #[tauri::command]
@@ -169,6 +173,7 @@ pub async fn setup_game(app: AppHandle, state: State<'_, AppState>) -> CommandRe
         Ok(GameStep {
             state: gd_mod::state(game.as_deref(), &bundled),
             path: game.map(|g| g.to_string_lossy().into_owned()),
+            error: INSTALL_ERROR.lock().unwrap().clone(),
         })
     })
     .await
@@ -186,6 +191,7 @@ pub fn setup_choose_game(state: State<'_, AppState>, exe: String) -> CommandResu
 }
 
 static INSTALL_WAITING: AtomicBool = AtomicBool::new(false);
+static INSTALL_ERROR: Mutex<Option<String>> = Mutex::new(None);
 
 /// Install the mod as soon as the game is closed. The game is never closed for it.
 #[tauri::command]
@@ -193,13 +199,14 @@ pub fn setup_install_when_closed(app: AppHandle) {
     if INSTALL_WAITING.swap(true, Ordering::SeqCst) {
         return;
     }
+    *INSTALL_ERROR.lock().unwrap() = None;
     std::thread::spawn(move || {
         while newbest_core::games::process_running(crate::gd::GAME_EXE) {
             std::thread::sleep(Duration::from_secs(2));
         }
         if let Ok((bundled, game)) = mod_and_game(&app, &app.state::<AppState>()) {
             if let Err(e) = gd_mod::install(game.as_deref(), &bundled, false) {
-                eprintln!("could not install the mod: {e}");
+                *INSTALL_ERROR.lock().unwrap() = Some(format!("Couldn't install the mod: {e}"));
             }
         }
         INSTALL_WAITING.store(false, Ordering::SeqCst);
@@ -276,9 +283,21 @@ pub struct TestClip {
 #[tauri::command]
 pub async fn setup_test_clip(app: AppHandle) -> CommandResult<Option<TestClip>> {
     tauri::async_runtime::spawn_blocking(move || {
-        let Some(path) = crate::obs::save_quietly(&app, Duration::from_secs(20)) else { return Ok(None) };
-        let tools = app.state::<AppState>().tools(&app).map_err(text)?;
-        let black = setup::is_black(&tools, &path).unwrap_or(false);
+        let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+        let Some(mut path) = crate::obs::save_quietly(&app, Duration::from_secs(20)) else { return Ok(None) };
+        let state = app.state::<AppState>();
+        // A new clip may be moved into its game's folder right away.
+        for _ in 0..40 {
+            if path.is_file() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+            if let Some(moved) = state.library.newest_clip_since(since - 5_000).map_err(text)? {
+                path = moved;
+            }
+        }
+        let tools = state.tools(&app).map_err(text)?;
+        let black = setup::is_black(&tools, &path).ok_or("A clip was saved, but it couldn't be checked. Try again.")?;
         Ok(Some(TestClip { path: path.to_string_lossy().into_owned(), black }))
     })
     .await
