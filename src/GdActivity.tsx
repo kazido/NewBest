@@ -1,10 +1,10 @@
 // The calendar card: the days played in shades of green by attempts, a glow on
-// the days a level was beaten, a preview on hover, and a clicked day's view in
-// the calendar's place.
+// the days a level was beaten, the day pointed at in a strip under the month,
+// and a clicked day's view in the calendar's place.
 
 import { GdName } from "./GdName";
 import { useLevelPicture } from "./gdLevelPictures";
-import { useEffect, useState, type PointerEvent, type FocusEvent } from "react";
+import { useEffect, useState } from "react";
 import { errorMessage, gdSessions, type GdLevelSummary, type GdMark, type GdRecapRun, type GdSession } from "./api";
 import { formatDate, formatPlaytime, plural } from "./format";
 import type { SidePanel } from "./GdSidePanels";
@@ -17,11 +17,6 @@ const monthKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 /** The local day, written as a level's beaten date is. */
 const dayKey = (d: Date) => `${monthKey(d)}-${pad(d.getDate())}`;
 
-interface Tip {
-  day: string;
-  edge: number;
-  below: boolean;
-}
 /** One level on one day, its sessions put together. */
 interface DayLevel {
   levelId: number | null;
@@ -46,6 +41,7 @@ const dayLabel = (day: string) => {
   const [y, m, d] = day.split("-").map(Number);
   return formatDate(new Date(y, m - 1, d).getTime());
 };
+const NOTHING: DayFacts = { list: [], ms: 0, attempts: 0 };
 const shade = (attempts: number) => (attempts < 200 ? 1 : attempts < 900 ? 2 : 3);
 
 function factsOf(sessions: GdSession[], marks: GdMark[], beaten: GdLevelSummary[], ranks: Map<number, number | undefined>): DayFacts {
@@ -107,9 +103,8 @@ export function useActivityCard(
   // The day last open stays drawn while its view fades away.
   const [last, setLast] = useState(rememberedDay);
   const [turned, setTurned] = useState(0);
-  // The day pointed at. It stays filled while the preview fades out.
-  const [tip, setTip] = useState<Tip | null>(null);
-  const [tipShown, setTipShown] = useState(false);
+  // The day pointed at, which the strip shows until the pointer leaves the month.
+  const [pointed, setPointed] = useState<string | null>(null);
   // Today's square lights up after the Today button.
   const [flash, setFlash] = useState(false);
   const notify = useNotice();
@@ -139,8 +134,7 @@ export function useActivityCard(
   const [year, number] = month.split("-").map(Number);
   const lead = (new Date(year, number - 1, 1).getDay() + 6) % 7;
   const length = new Date(year, number, 0).getDate();
-  // Always six weeks, so the card never changes height between months.
-  const tail = 42 - lead - length;
+  const tail = (7 - ((lead + length) % 7)) % 7;
 
   const show = (next: string) => {
     setChosen(next === current ? null : next);
@@ -153,7 +147,7 @@ export function useActivityCard(
   };
   const open = (key: string | null) => {
     setDay((rememberedDay = key));
-    setTipShown(false);
+    setPointed(null);
     if (!key) return;
     setLast(key);
     // Going back lands on the month of the day that was being looked at.
@@ -166,7 +160,7 @@ export function useActivityCard(
     const next = monthKey(new Date(year, number - 1 + by, 1));
     show(next);
     setTurned(by);
-    setTipShown(false);
+    setPointed(null);
   };
   const ranks = new Map(levels.map((l) => [l.level.levelId, l.level.aredlRank]));
   const attempts = new Map<string, number>();
@@ -181,15 +175,8 @@ export function useActivityCard(
       beaten.get(key) ?? [],
       ranks,
     );
-  const point = (key: string) => (e: PointerEvent<HTMLButtonElement> | FocusEvent<HTMLButtonElement>) => {
-    const cell = e.currentTarget;
-    // Below the day in the top weeks and above it in the rest, so it stays on the card.
-    const below = cell.offsetTop < 70;
-    setTip({ day: key, below, edge: below ? cell.offsetTop + cell.offsetHeight + 6 : cell.parentElement!.clientHeight - cell.offsetTop + 6 });
-    setTipShown(true);
-  };
   const today = () => {
-    setTipShown(false);
+    setPointed(null);
     setTurned(month === current ? 0 : 1);
     show(current);
     setFlash(true);
@@ -209,6 +196,8 @@ export function useActivityCard(
   const playedDays = new Set([...played, ...beaten.keys()].filter(inMonth)).size;
   const wins = [...beaten.keys()].filter(inMonth).length;
   const rows = (lead + length + tail) / 7;
+  // At rest the strip shows the month's latest day with something in it.
+  const shown = pointed ?? days.filter(inMonth).pop();
 
   return {
     id: "activity",
@@ -221,14 +210,14 @@ export function useActivityCard(
     ),
     body: (
       <div className={day ? "gd-cal open" : "gd-cal"}>
-        <div className="gd-cal-month" inert={!!day}>
+        <div className="gd-cal-month" inert={!!day} onPointerLeave={() => setPointed(null)}>
           <div className="gd-week" aria-hidden="true">
             {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
               <span key={i}>{d}</span>
             ))}
           </div>
-          <div className="gd-cal-grid" onPointerLeave={() => setTipShown(false)} onBlur={() => setTipShown(false)}>
-            <div key={month} className="gd-days" style={{ "--from": `${turned * 14}px`, "--row": rows > 5 ? "28px" : "32px" } as React.CSSProperties}>
+          <div className="gd-cal-grid">
+            <div key={month} className="gd-days" style={{ "--from": `${turned * 14}px`, "--row": rows > 5 ? "26px" : "32px" } as React.CSSProperties}>
               {Array.from({ length: lead }, (_, i) => (
                 <i key={`lead${i}`} />
               ))}
@@ -252,8 +241,8 @@ export function useActivityCard(
                     aria-disabled={!active}
                     tabIndex={active ? 0 : -1}
                     aria-label={`${dayLabel(key)}${what}`}
-                    onPointerEnter={future ? () => setTipShown(false) : point(key)}
-                    onFocus={future ? undefined : point(key)}
+                    onPointerEnter={future ? undefined : () => setPointed(key)}
+                    onFocus={future ? undefined : () => setPointed(key)}
                     onClick={active ? () => open(key) : undefined}
                     onAnimationEnd={isToday ? () => setFlash(false) : undefined}
                   >
@@ -265,8 +254,8 @@ export function useActivityCard(
                 <i key={`tail${i}`} />
               ))}
             </div>
-            {tip && <Preview {...tip} {...of(tip.day)} shown={tipShown} />}
           </div>
+          <Strip day={shown} {...(shown ? of(shown) : NOTHING)} onOpen={shown && (played.has(shown) || beaten.has(shown)) ? () => open(shown) : undefined} />
           <div className="gd-month-foot">
             <span>
               {plural(playedDays, "day")} played{wins > 0 && ` \u00b7 ${wins} beaten`}
@@ -321,12 +310,15 @@ function change(l: DayLevel): { value: string; note: string; gain?: boolean } {
 
 const spent = (l: DayLevel) => [l.attempts > 0 && plural(l.attempts, "attempt"), l.ms >= 60_000 && formatPlaytime(l.ms)].filter(Boolean).join(" \u00b7 ");
 
-/** What a day pointed at holds. */
-function Preview({ day, edge, below, shown, list }: Tip & DayFacts & { shown: boolean }) {
+/** A day in two levels at most, the same height whatever it holds. */
+function Strip({ day, list, onOpen }: DayFacts & { day?: string; onOpen?: () => void }) {
   return (
-    <div className={shown ? "gd-tip shown" : "gd-tip"} style={{ [below ? "top" : "bottom"]: edge }} role="tooltip">
-      <strong>{dayLabel(day)}</strong>
-      {list.length === 0 && <span className="muted">No activity on this day</span>}
+    <button className="gd-strip" disabled={!onOpen} onClick={onOpen} title={onOpen ? "See the day" : undefined}>
+      <span className="gd-strip-head">
+        <strong>{day ? dayLabel(day) : "No activity this month"}</strong>
+        {list.length > 2 && <span className="muted">+{list.length - 2} more</span>}
+      </span>
+      {day && list.length === 0 && <span className="muted">No activity on this day</span>}
       {list.slice(0, 2).map((l) => {
         const { value, note, gain } = change(l);
         return (
@@ -342,18 +334,14 @@ function Preview({ day, edge, below, shown, list }: Tip & DayFacts & { shown: bo
           </span>
         );
       })}
-      {list.length > 2 && <span className="muted">and {plural(list.length - 2, "more level")}</span>}
-      {list.length > 0 && <span className="gd-tip-hint">Click to see the day</span>}
-    </div>
+    </button>
   );
 }
 
-/** Only what was recorded of the day, the rest of the levels behind a row. */
+/** Only what was recorded of the day, with every level of it. */
 function Day({ list, ms, attempts, onOpen }: DayFacts & { onOpen: (levelId: number) => void }) {
-  const [all, setAll] = useState(false);
   const won = list.filter((l) => l.beaten);
   const rest = list.filter((l) => !l.beaten);
-  const shown = all ? rest : rest.slice(0, Math.max(0, 3 - won.length));
   const open = (levelId: number | null) => (levelId === null ? undefined : () => onOpen(levelId));
   const totals = [ms >= 60_000 && formatPlaytime(ms), attempts > 0 && plural(attempts, "attempt"), list.length > 0 && plural(list.length, "level")];
   return (
@@ -371,7 +359,7 @@ function Day({ list, ms, attempts, onOpen }: DayFacts & { onOpen: (levelId: numb
             </span>
           </button>
         ))}
-        {shown.map((l) => {
+        {rest.map((l) => {
           const { value, note, gain } = change(l);
           return (
             <button key={`${l.levelId}-${l.name}`} className="gd-level" disabled={l.levelId === null} onClick={open(l.levelId)}>
@@ -387,11 +375,6 @@ function Day({ list, ms, attempts, onOpen }: DayFacts & { onOpen: (levelId: numb
             </button>
           );
         })}
-        {rest.length > shown.length && (
-          <button className="gd-day-more" onClick={() => setAll(true)}>
-            {plural(rest.length - shown.length, "more level")}
-          </button>
-        )}
       </div>
     </>
   );
