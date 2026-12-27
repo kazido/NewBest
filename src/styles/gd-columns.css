@@ -57,11 +57,13 @@
 .gd-card-box::before { content: ""; position: absolute; inset: 0; pointer-events: none; }
 .gd-card-box.closest::before { top: auto; height: 14px; background: repeating-conic-gradient(rgb(var(--ink, 255 255 255) / 0.07) 0 25%, transparent 0 50%) 0 0 / 14px 14px; }
 
-.gd-card-box header { display: flex; align-items: center; gap: 4px; height: 48px; cursor: grab; touch-action: none; user-select: none; }
-.lifted .gd-card-box header { cursor: grabbing; }
+.gd-card-box header { display: flex; align-items: center; gap: 4px; height: 48px; user-select: none; }
+/* One with more than it shows opens out on a click. */
+.gd-card-box:has(.gd-three-more) { cursor: pointer; }
+.lifted .gd-card-box, .lifted .gd-card-box * { cursor: grabbing; }
 .gd-side .gd-card-box h2 { flex: 1; min-width: 0; margin: 0; font-size: 16px; font-weight: 650; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gd-card-grip, .gd-card-step { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; color: var(--muted); background: transparent; border-color: transparent; }
-.gd-card-grip { cursor: inherit; margin-right: -6px; }
+.gd-card-grip { cursor: grab; touch-action: none; margin-right: -6px; }
 .gd-card-grip:hover:not(:disabled), .gd-card-step:hover:not(:disabled) { background: transparent; border-color: transparent; color: var(--text); }
 .gd-card-step:disabled { opacity: 0.25; }
 
@@ -211,17 +213,15 @@ i.gd-level-picture { border: 1px dashed var(--border); }
 /* Wishlist: tickets to drag into order, each with a remove button on hover. */
 .gd-ticket { isolation: isolate; overflow: hidden; position: relative; display: flex; align-items: center; margin-bottom: 6px; border: 1px dashed var(--border); border-radius: var(--radius); background: var(--panel); }
 .gd-ticket.lifted { z-index: 3; border-style: solid; box-shadow: 0 12px 24px rgb(0 0 0 / 0.65); }
-.gd-ticket-open { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 4px 8px; cursor: grab; touch-action: none; }
+.gd-ticket-open { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 4px 8px; touch-action: none; }
 .gd-ticket-open:hover:not(:disabled) { background: transparent; border-color: transparent; }
-.gd-ticket.lifted .gd-ticket-open { cursor: grabbing; }
+.gd-ticket.lifted :is(.gd-ticket-open, svg) { cursor: grabbing; }
 .gd-ticket-open b { flex: none; min-width: 20px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); text-align: center; }
-.gd-ticket-text { display: grid; flex: 1; justify-items: start; min-width: 0; line-height: 1.3; }
+.gd-ticket-text { display: grid; flex: 1; justify-items: start; min-width: 0; margin-right: 24px; line-height: 1.3; }
 .gd-ticket-sub { display: flex; gap: 8px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-.gd-ticket-open svg { flex: none; color: var(--muted); }
-.gd-todo-remove { position: absolute; right: 3px; top: calc(50% - 12px); display: grid; place-items: center; width: 24px; height: 24px; padding: 0; opacity: 0; color: var(--muted); background: transparent; border-color: transparent; }
-.gd-ticket-open > svg { transition: opacity 0.12s; }
+.gd-ticket-open svg { flex: none; color: var(--muted); cursor: grab; }
+.gd-todo-remove { position: absolute; right: 26px; top: calc(50% - 12px); display: grid; place-items: center; width: 24px; height: 24px; padding: 0; opacity: 0; color: var(--muted); background: transparent; border-color: transparent; }
 .gd-ticket:is(:hover, :focus-within) .gd-todo-remove { opacity: 1; }
-.gd-ticket:is(:hover, :focus-within) .gd-ticket-open > svg { opacity: 0; }
 .gd-todo-remove:hover:not(:disabled) { color: var(--text); }
 /* The level's picture fills its ticket, shaded so the words read over it. */
 .gd-ticket .gd-row-picture { width: 100%; opacity: 1; mask-image: none; filter: none; }

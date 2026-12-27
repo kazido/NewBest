@@ -1,8 +1,10 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 const SHOWN = 3;
 
-const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
+/** Whether the card around a list is opened out, and the switch for it
+ *  (GdSidePanels). */
+export const CardOpen = createContext({ open: false, toggle: () => {} });
 
 /** How many of a scrolling box's children are under its bottom edge; 0 at the end. */
 function under(box: HTMLElement): number {
@@ -47,26 +49,30 @@ function threeHigh(box: HTMLElement) {
   box.style.maxHeight = rows.length > SHOWN && third ? `${third.offsetTop + third.offsetHeight}px` : "";
 }
 
-/** A card's list: three rows at once, the rest by scrolling. */
+/** A card's list: three rows at once, the rest by scrolling, or all of them
+ *  with the card opened out. */
 export function ThreeRows({ boxRef, children }: { boxRef?: RefObject<HTMLDivElement | null>; children: ReactNode }) {
   const own = useRef<HTMLDivElement>(null);
   const box = boxRef ?? own;
-  const below = useMoreBelow(box, threeHigh);
-  const [long, setLong] = useState(false);
-  useLayoutEffect(() => setLong((box.current?.children.length ?? 0) > SHOWN));
+  const { open, toggle } = useContext(CardOpen);
+  const fit = useCallback((el: HTMLElement) => (open ? void (el.style.maxHeight = "") : threeHigh(el)), [open]);
+  const below = useMoreBelow(box, fit);
+  const [count, setCount] = useState(0);
+  useLayoutEffect(() => setCount(box.current?.children.length ?? 0));
+  // Closed again, it starts from the top.
+  useLayoutEffect(() => {
+    if (!open && box.current) box.current.scrollTop = 0;
+  }, [box, open]);
   return (
     <>
       <div ref={box} className={below ? "gd-three more" : "gd-three"}>
         {children}
       </div>
-      {long && (
-        <button
-          className="gd-three-more"
-          onClick={() => box.current?.scrollBy({ top: below ? box.current.clientHeight : -box.current.scrollHeight, behavior: still() ? "auto" : "smooth" })}
-        >
-          {below ? `${below} more` : "Back to top"}
+      {count > SHOWN && (
+        <button className="gd-three-more" aria-expanded={open} onClick={toggle}>
+          {open ? "Show less" : `${count - SHOWN} more`}
           <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d={below ? "m6 9 6 6 6-6" : "m6 15 6-6 6 6"} />
+            <path d={open ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6"} />
           </svg>
         </button>
       )}

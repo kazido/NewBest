@@ -1,8 +1,8 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { glide, moveIn, sortDrag } from "./gdCardDrag";
 import { useEscapeCloses } from "./useEscapeCloses";
-import { useMoreBelow } from "./GdThreeRows";
+import { CardOpen, useMoreBelow } from "./GdThreeRows";
 
 export const CARD_IDS = ["closest", "completions", "todo", "activity", "bests", "resume", "roulette"] as const;
 export type CardId = (typeof CARD_IDS)[number];
@@ -58,13 +58,15 @@ function storedOrder(): CardId[] {
   return saved.includes("activity") ? all : ["activity", ...all.filter((id) => id !== "activity")];
 }
 
-/** The cards beside the level list. Drag one by its heading (or press the arrow
+/** The cards beside the level list. Drag one by its dots (or press the arrow
  *  keys on its handle) to choose their order, and pick which are shown under
- *  "Cards"; both are remembered. */
+ *  "Cards"; both are remembered. A click on a card with more than it shows opens
+ *  it out, one card at a time. */
 export function GdSidePanels({ panels }: { panels: SidePanel[] }) {
   const [order, setOrder] = useState(storedOrder);
   const [hidden, setHidden] = useState(() => known(stored(HIDDEN)));
   const [menu, setMenu] = useState(false);
+  const [opened, setOpened] = useState<CardId | null>(null);
   const stack = useRef<HTMLDivElement>(null);
   const side = useRef<HTMLElement>(null);
   // In a window too short for every card, this column scrolls.
@@ -104,9 +106,14 @@ export function GdSidePanels({ panels }: { panels: SidePanel[] }) {
     keep(HIDDEN, next.join(","));
   };
 
+  const flip = (id: CardId) => setOpened((now) => (now === id ? null : id));
+  /** Its heading or empty space; what is in it still does its own thing. */
+  const clicked = (e: ReactMouseEvent<HTMLElement>, id: CardId) => {
+    if ((e.target as Element).closest("button, a, input, label, .gd-ticket")) return;
+    if (e.currentTarget.querySelector(".gd-three-more")) flip(id);
+  };
+
   const press = (e: ReactPointerEvent<HTMLElement>, id: CardId) => {
-    // The heading's own buttons are not handles; the dotted one is.
-    if ((e.target as Element).closest("button:not(.gd-card-grip)")) return;
     const slot = e.currentTarget.closest<HTMLElement>("[data-panel]");
     if (slot) sortDrag(e, slot, (to) => move(id, to));
   };
@@ -120,14 +127,15 @@ export function GdSidePanels({ panels }: { panels: SidePanel[] }) {
           return (
             <div key={p.id} data-sort data-panel={p.id} className={off ? "gd-slot off" : "gd-slot"} inert={off}>
               <div>
-                <section className={`gd-card-box ${p.id}`} data-tilt>
-                  <header onPointerDown={(e) => press(e, p.id)}>
+                <section className={`gd-card-box ${p.id}`} data-tilt onClick={(e) => clicked(e, p.id)}>
+                  <header>
                     <h2>{CARD_TITLES[p.id]}</h2>
                     {p.tools}
                     <button
                       className="gd-card-grip"
                       title="Drag to reorder"
                       aria-label={`Move ${CARD_TITLES[p.id]}`}
+                      onPointerDown={(e) => press(e, p.id)}
                       onKeyDown={(e) => {
                         const step = e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : 0;
                         if (!step) return;
@@ -141,7 +149,7 @@ export function GdSidePanels({ panels }: { panels: SidePanel[] }) {
                       <Grip />
                     </button>
                   </header>
-                  {p.body}
+                  <CardOpen.Provider value={{ open: opened === p.id, toggle: () => flip(p.id) }}>{p.body}</CardOpen.Provider>
                 </section>
               </div>
             </div>

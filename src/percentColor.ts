@@ -1,13 +1,14 @@
-// The level list's percent warms up as it nears 100 ("Heat", picked by Bryson).
+// The level list's percent brightens into pink as it nears 100 ("Violet",
+// picked by Bryson).
 // Level rows are dark on every theme, so one set of colors does for all. Green
 // is kept for completed levels.
 const STOPS: [number, number, number, number][] = [
   [0, 0xa9, 0xb0, 0xbd],
-  [35, 0xf1, 0xe7, 0xe4],
-  [60, 0xff, 0xc2, 0xb0],
-  [80, 0xff, 0x9a, 0x85],
-  [93, 0xff, 0x72, 0x80],
-  [100, 0xff, 0x64, 0x78],
+  [35, 0xe6, 0xe3, 0xf5],
+  [60, 0xc4, 0xb5, 0xff],
+  [80, 0xcf, 0x94, 0xff],
+  [93, 0xff, 0x82, 0xdd],
+  [100, 0xff, 0x6f, 0xd2],
 ];
 
 export function percentColor(percent: number): string {

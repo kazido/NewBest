@@ -3,6 +3,7 @@ import { fileUrl, type GdLevelSummary } from "./api";
 import { useGameIcons } from "./GameIcons";
 import { GdCardDialog } from "./GdCardDialog";
 import { GdPlayButton } from "./GdPlayButton";
+import { Icon } from "./Icon";
 import type { Faces } from "./GdDifficulty";
 import { hardestBeaten, isBeaten } from "./gdLevelSort";
 import { sameName } from "./gdLevelMatch";
@@ -41,7 +42,11 @@ export function GdPlayerBar({ levels, others, faces, onOpen, recap }: {
     <header className="player-bar">
       <div className="profile">
         <div className="profile-name">
-          {profile?.name ? <span className="gd-card-name">{profile.name}</span> : <PlayerName />}
+          {profile?.name ? (
+            <button className="gd-card-name" title="Player card to share" onClick={() => setSharing(true)}>{profile.name}</button>
+          ) : (
+            <PlayerName onOpen={() => setSharing(true)} />
+          )}
           {hardest && (
             <span className="profile-hardest">
               Hardest:{" "}
@@ -51,7 +56,6 @@ export function GdPlayerBar({ levels, others, faces, onOpen, recap }: {
                 ) : (
                   hardest
                 )}
-                {linked?.level.aredlRank != null && <span className="gd-row-rank"> #{linked.level.aredlRank}</span>}
               </strong>
             </span>
           )}
@@ -82,12 +86,9 @@ export function GdPlayerBar({ levels, others, faces, onOpen, recap }: {
           </span>
         )}
       </div>
+      <div className="player-recap">{recap}</div>
       <div className="player-bar-actions">
-        {recap}
         <GdPlayButton />
-        <button title="Player card to share" onClick={() => setSharing(true)}>
-          Card
-        </button>
       </div>
       {sharing && <GdCardDialog faces={faces} onClose={() => setSharing(false)} />}
     </header>
@@ -105,15 +106,28 @@ function Total({ name, count, picture }: { name: string; count: number | null; p
   );
 }
 
-/** Click to type or change it. */
-function PlayerName() {
+/** A typed name, for when the game has told none: clicking it opens the player
+ *  card, and the pencil beside it changes it. */
+function PlayerName({ onOpen }: { onOpen: () => void }) {
   const [name, rename] = useTypedName();
   const [editing, setEditing] = useState(false);
   if (!editing) {
+    if (!name) {
+      return (
+        <button className="gd-card-name" onClick={() => setEditing(true)}>
+          Add your name
+        </button>
+      );
+    }
     return (
-      <button className="gd-card-name" onClick={() => setEditing(true)} title="Change your name">
-        {name || "Add your name"}
-      </button>
+      <span className="profile-typed">
+        <button className="gd-card-name" title="Player card to share" onClick={onOpen}>
+          {name}
+        </button>
+        <button className="profile-rename" title="Change your name" aria-label="Change your name" onClick={() => setEditing(true)}>
+          <Icon name="pencil" />
+        </button>
+      </span>
     );
   }
   return (

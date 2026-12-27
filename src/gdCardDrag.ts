@@ -49,7 +49,7 @@ export function sortDrag(e: ReactPointerEvent, item: HTMLElement, move: (to: num
   let tilt = 0;
   let dragging = false;
   // A short list, or a column too short for its cards, scrolls with the held one.
-  const list = item.closest<HTMLElement>(".gd-three, .gd-side");
+  const list = [".gd-three", ".gd-side"].map((s) => item.closest<HTMLElement>(s)).find((el) => el && el.scrollHeight > el.clientHeight);
   // As far as it goes before the held one is moved, which would stretch it.
   let furthest = 0;
   // The one the pointer was last over: a place is taken once on reaching it, so
