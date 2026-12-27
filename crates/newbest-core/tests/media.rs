@@ -92,7 +92,7 @@ fn probe_and_thumbnail() {
         let part = dir.join(format!("{name}.trimming"));
         newbest_core::media::trim::cut(&tools, &clip, &part, 0.0, 1.0, false).unwrap();
         assert_eq!(probe(&tools, &part).unwrap().audio.len(), 1);
-        let again = newbest_core::media::trim::unique_trim_path(&clip);
+        let again = newbest_core::media::trim::unique_trim_path(&clip, |_| false);
         assert!(again.to_string_lossy().contains("(trim)"));
         assert_eq!(info.audio[0].codec, "aac");
         assert!(info.size_bytes > 0);
@@ -123,4 +123,36 @@ fn probe_and_thumbnail() {
     assert!(probe(&tools, &junk).is_err());
 
     std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_lossless_cut_starts_on_the_keyframe_shown() {
+    let Ok(tools) = Tools::locate(&[]) else {
+        eprintln!("ffmpeg not installed, skipping");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("newbest-cut-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // B-frames and a keyframe every 2 seconds, as OBS records.
+    for name in ["keys.mp4", "keys.mkv", "keys.ts"] {
+        let clip = dir.join(name);
+        let made = Command::new("ffmpeg")
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=60:duration=8"])
+            .args(["-c:v", "libx264", "-bf", "2", "-g", "120", "-keyint_min", "120", "-sc_threshold", "0"])
+            .arg(&clip)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let keys = newbest_core::media::trim::keyframes(&tools, &clip).unwrap();
+        assert!(keys[0] < 0.1 && (keys[2] - 4.0).abs() < 0.1, "{name} {keys:?}");
+        // On a keyframe, a hair before one, and between two.
+        // All three begin at 4 s.
+        for start in [keys[2], keys[2] - 0.0004, 5.0] {
+            let cut = dir.join(format!("cut-{name}"));
+            newbest_core::media::trim::cut(&tools, &clip, &cut, start, 6.0, false).unwrap();
+            let got = probe(&tools, &cut).unwrap().duration_ms as f64 / 1000.0;
+            assert!((1.9..2.4).contains(&got), "{name} from {start}: {got}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

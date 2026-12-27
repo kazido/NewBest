@@ -98,10 +98,35 @@ fn new_clips_are_sorted_and_indexed() {
     assert_eq!(game, None);
     assert_eq!(Path::new(&path), clips.join("Replay unsorted.mp4"));
 
+    // 6. A clip the library has, changed where it is, is not sorted as new.
+    library.set_sort_by_game(true).unwrap();
+    *focus.lock().unwrap() = Some("RocketLeague.exe");
+    let desktop = clips.join("Replay desktop.mp4");
+    let before = library.list(&ClipQuery::default()).unwrap();
+    let before = before.iter().find(|c| Path::new(&c.path) == desktop).unwrap().id;
+    library.set_title(before, "Kept").unwrap();
+    let mut changed = std::fs::OpenOptions::new().append(true).open(&desktop).unwrap();
+    std::io::Write::write_all(&mut changed, &[0; 16]).unwrap();
+    drop(changed);
+    let event = rx.recv_timeout(Duration::from_secs(20)).expect("the change is noticed");
+    let LiveEvent::Moved { id, path } = event else { panic!("{event:?}") };
+    assert_eq!((id, Path::new(&path)), (before, desktop.as_path()));
+    assert_eq!(library.get(id).unwrap().unwrap().title, "Kept");
+
+    // 7. An old video put back is indexed but not sorted.
+    let temp = staging.join("old.mp4");
+    make_clip(&temp);
+    let old = std::time::SystemTime::now() - Duration::from_secs(86_400);
+    std::fs::File::options().write(true).open(&temp).unwrap().set_modified(old).unwrap();
+    std::fs::rename(&temp, clips.join("old.mp4")).unwrap();
+    let event = rx.recv_timeout(Duration::from_secs(20)).expect("clip should be picked up");
+    let LiveEvent::Added { path, game, .. } = event else { panic!("{event:?}") };
+    assert_eq!((game, Path::new(&path)), (None, clips.join("old.mp4").as_path()));
+
     // Nothing was indexed twice (moving a file creates a second notification).
     std::thread::sleep(Duration::from_secs(4));
     assert!(rx.try_recv().is_err(), "unexpected extra event");
-    assert_eq!(library.list(&ClipQuery::default()).unwrap().len(), 5);
+    assert_eq!(library.list(&ClipQuery::default()).unwrap().len(), 6);
 
     drop(live);
     std::fs::remove_dir_all(&root).ok();

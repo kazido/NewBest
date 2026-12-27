@@ -238,6 +238,12 @@ fn when_free(path: &Path, attempt: impl Fn() -> Result<(), String>) -> newbest_c
     Err(Error::Io(std::io::Error::other(message)))
 }
 
+// A clip whose file is only out of reach (an unplugged drive) is not forgotten.
+fn out_of_reach(title: &str) -> newbest_core::Error {
+    let why = format!("{title}: its drive or folder isn't connected, so it was left in the library.");
+    newbest_core::Error::Io(std::io::Error::other(why))
+}
+
 pub fn move_to_bin(path: &Path) -> newbest_core::Result<()> {
     // Asked first: Windows would delete for good what its bin can't keep.
     #[cfg(windows)]
@@ -274,6 +280,9 @@ pub async fn delete_clips(
                     failed.push(e);
                     continue;
                 }
+            } else if !newbest_core::scan::is_gone(path) {
+                failed.push(out_of_reach(&clip.title));
+                continue;
             }
             if let Some(thumb) = &clip.thumb_path {
                 let _ = std::fs::remove_file(thumb);
@@ -603,6 +612,9 @@ pub fn apply_pending_deletes(library: &newbest_core::library::Library) -> newbes
                 done.failed.push(format!("{}: {e}", clip.title));
                 continue;
             }
+        } else if !newbest_core::scan::is_gone(path) {
+            done.failed.push(out_of_reach(&clip.title).to_string());
+            continue;
         }
         if let Some(thumb) = &clip.thumb_path {
             let _ = std::fs::remove_file(thumb);

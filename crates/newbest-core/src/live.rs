@@ -5,14 +5,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use notify::event::ModifyKind;
 use notify::{EventKind, RecursiveMode, Watcher};
 use serde::Serialize;
 
 use crate::games::{self, ForegroundApp};
-use crate::library::Library;
+use crate::library::{system_time_ms, Library};
 use crate::media::Tools;
 use crate::scan::{follow_moves, index_one, is_video, FileStamp};
 use crate::{Error, Result};
@@ -20,6 +20,8 @@ use crate::{Error, Result};
 const POLL: Duration = Duration::from_millis(400);
 const SETTLE: Duration = Duration::from_secs(2);
 const GIVE_UP: Duration = Duration::from_secs(120);
+// A clip just saved was written moments ago; an old video put back was not.
+const NEW_WITHIN_MS: i64 = 10 * 60 * 1000;
 
 pub type Detector = Arc<dyn Fn() -> Option<ForegroundApp> + Send + Sync>;
 
@@ -217,10 +219,17 @@ impl Ingest {
             return Ok(Some(LiveEvent::Moved { id, path: key.into_owned() }));
         }
 
-        // Only clips saved straight into the clips folder get sorted; anything
+        // A clip the library has, changed or back again, stays where it is.
+        if self.library.has_path(&key)? {
+            let id = index_one(&self.library, &self.tools, path, &stamp)?;
+            return Ok(Some(LiveEvent::Moved { id, path: key.into_owned() }));
+        }
+
+        // Only new clips saved straight into the clips folder get sorted; anything
         // already inside a subfolder was put there on purpose.
+        let new = system_time_ms(SystemTime::now()) - stamp.mtime_ms < NEW_WITHIN_MS;
         let game = match app {
-            Some(app) if path.parent() == Some(self.dir.as_path()) && self.library.sort_by_game()? => {
+            Some(app) if new && path.parent() == Some(self.dir.as_path()) && self.library.sort_by_game()? => {
                 self.library.game_for_app(&app.exe, Some(&app.path))?
             }
             _ => None,

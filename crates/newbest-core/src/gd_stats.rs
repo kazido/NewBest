@@ -12,6 +12,7 @@ use crate::Result;
 
 const LOG_OFFSET: &str = "gd_log_offset";
 const PLAYED_UNTIL_MS: &str = "gd_played_until_ms";
+const LOG_HEAD: &str = "gd_log_head";
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SaveLevel {
@@ -211,7 +212,11 @@ impl Library {
             Ok(value.and_then(|v| v.parse().ok()).unwrap_or(0))
         };
         let mut offset = number(LOG_OFFSET)? as u64;
-        if len < offset {
+        let head = crate::gd::log_head(&mut file);
+        let replaced = head.is_some() && self.setting(LOG_HEAD)?.is_some_and(|old| head.as_ref() != Some(&old));
+        // Set when lines counted before may be in front of us again.
+        let reread = offset > 0 && (len < offset || replaced);
+        if reread {
             offset = 0; // the log was cleared or replaced
         }
         let mut bytes = Vec::new();
@@ -221,35 +226,37 @@ impl Library {
         // An unfinished last line waits for next time.
         let Some(end) = bytes.iter().rposition(|&b| b == b'\n') else { return Ok(false) };
         let text = String::from_utf8_lossy(&bytes[..=end]).into_owned();
-        // Guards against counting a line twice if the log is rewritten.
+        // Guards against counting a line twice if the log is rewritten. Lines
+        // added to the same log are new whatever the PC's clock says.
         let counted_until = number(PLAYED_UNTIL_MS)?;
-        let mut until = counted_until;
+        let newer = |at_ms: i64| !reread || at_ms > counted_until;
+        let mut until = if reread { counted_until } else { 0 };
         let (mut played, mut beaten, mut marks) = (Vec::new(), Vec::new(), Vec::new());
         let mut wins = Vec::new();
         for line in text.lines() {
             if let Some(w) = crate::gd_wins::WinLine::parse(line) {
                 // Its "beaten" line may already be counted, at the same millisecond.
-                if w.end_ms >= counted_until {
+                if !reread || w.end_ms >= counted_until {
                     until = until.max(w.end_ms);
                     wins.push(w);
                 }
             } else if line.contains("\"type\":\"beaten\"") {
                 if let Ok(b) = serde_json::from_str::<BeatenLine>(line) {
-                    if b.at_ms > counted_until {
+                    if newer(b.at_ms) {
                         until = until.max(b.at_ms);
                         beaten.push(b);
                     }
                 }
             } else if line.contains("\"type\":\"mark\"") {
                 if let Ok(m) = serde_json::from_str::<MarkLine>(line) {
-                    if m.at_ms > counted_until {
+                    if newer(m.at_ms) {
                         until = until.max(m.at_ms);
                         marks.push(m);
                     }
                 }
             } else if line.contains("\"played\"") {
                 let Ok(p) = serde_json::from_str::<PlayedLine>(line) else { continue };
-                if p.kind == "played" && p.at_ms > counted_until && p.ms >= 0 {
+                if p.kind == "played" && newer(p.at_ms) && p.ms >= 0 {
                     until = until.max(p.at_ms);
                     played.push(p);
                 }
@@ -294,10 +301,16 @@ impl Library {
                 params![p.level_id.max(0), name, creator, p.ms, p.attempts],
             )?;
         }
-        for (key, value) in [(PLAYED_UNTIL_MS, until), (LOG_OFFSET, (offset + end as u64 + 1) as i64)] {
+        let saved = [
+            (PLAYED_UNTIL_MS, Some(until.to_string())),
+            (LOG_OFFSET, Some((offset + end as u64 + 1).to_string())),
+            (LOG_HEAD, head),
+        ];
+        for (key, value) in saved {
+            let Some(value) = value else { continue };
             tx.execute(
                 "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                params![key, value.to_string()],
+                params![key, value],
             )?;
         }
         tx.commit()?;

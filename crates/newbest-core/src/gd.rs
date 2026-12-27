@@ -215,6 +215,16 @@ enum LogLine {
     Other,
 }
 
+// The log's first line: a log that starts differently is another file, however
+// long it is.
+pub(crate) fn log_head(file: &mut File) -> Option<String> {
+    let mut start = Vec::new();
+    file.seek(SeekFrom::Start(0)).ok()?;
+    Read::by_ref(file).take(4096).read_to_end(&mut start).ok()?;
+    let end = start.iter().position(|&b| b == b'\n').or((start.len() == 4096).then_some(4096))?;
+    Some(String::from_utf8_lossy(&start[..end]).into_owned())
+}
+
 pub struct LogTail {
     path: PathBuf,
     offset: u64,

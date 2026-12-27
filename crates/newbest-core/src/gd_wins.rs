@@ -3,7 +3,7 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
-use crate::library::{GdLevel, Library};
+use crate::library::{alias_of, GdLevel, Library};
 use crate::Result;
 
 const WINS: &str = "gd_wins";
@@ -54,6 +54,14 @@ impl Library {
         let level = GdLevel::from(win.level);
         if level.level_id <= 0 {
             return Ok(());
+        }
+        // A linked copy never beats the real level (see `set_gd_run`).
+        {
+            let mut conn = self.conn();
+            let tx = conn.transaction()?;
+            if alias_of(&tx, &level)?.is_some() {
+                return Ok(());
+            }
         }
         // Not counting recorded runs: this very completion may already be one.
         let overview = self.gd_overview_clips()?;
@@ -141,6 +149,13 @@ mod tests {
         // Beaten again is told apart from the first time.
         library.note_gd_win(WinLine::parse(&line(1, 62, 0, 8)).unwrap()).unwrap();
         assert!(library.gd_wins(10).unwrap()[0].again);
+        // A linked start position copy beats nothing.
+        library.gd_win_seen(1).unwrap();
+        let copy = crate::gd_stats::GdCopy { source_id: 9, name: "L9".into(), ..Default::default() };
+        library.set_gd_copy(1, &copy, true).unwrap();
+        library.note_gd_win(WinLine::parse(&line(9, 0, 0, 9)).unwrap()).unwrap();
+        assert!(library.gd_wins(10).unwrap().is_empty());
+        assert!(!library.gd_overview().unwrap().levels.iter().any(|l| l.level.level_id == 9));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

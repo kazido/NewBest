@@ -12,6 +12,7 @@ use crate::library::Library;
 use crate::Result;
 
 const OFFSET: &str = "gd_plays_offset";
+const HEAD: &str = "gd_plays_head";
 pub(crate) const PLATFORMER: i64 = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -93,7 +94,9 @@ impl Library {
         let len = file.metadata().map(|m| m.len()).unwrap_or(0);
         let saved: Option<String> = self.setting(OFFSET)?;
         let mut offset: u64 = saved.and_then(|v| v.parse().ok()).unwrap_or(0);
-        if len < offset {
+        let head = crate::gd::log_head(&mut file);
+        let replaced = head.is_some() && self.setting(HEAD)?.is_some_and(|old| head.as_ref() != Some(&old));
+        if len < offset || replaced {
             offset = 0; // the log was cleared or replaced
         }
         let mut bytes = Vec::new();
@@ -169,10 +172,13 @@ impl Library {
         // Lines with nothing to keep are read again next time, rather than
         // changing the library (and redrawing everything) for them.
         if added + linked > 0 {
-            tx.execute(
-                "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                params![OFFSET, (offset + end as u64 + 1).to_string()],
-            )?;
+            for (key, value) in [(OFFSET, Some((offset + end as u64 + 1).to_string())), (HEAD, head)] {
+                let Some(value) = value else { continue };
+                tx.execute(
+                    "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    params![key, value],
+                )?;
+            }
         }
         tx.commit()?;
         Ok(added + linked > 0)

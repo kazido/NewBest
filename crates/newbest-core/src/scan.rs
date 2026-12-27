@@ -85,7 +85,11 @@ pub fn scan(
         };
         if let Some(id) = relinked {
             moved.insert(id);
-        } else if !unchanged && !crate::setup::is_online_only(&meta) {
+        } else if !unchanged
+            && !crate::setup::is_online_only(&meta)
+            // One still being recorded is the watcher's to announce once it is done.
+            && (known.contains_key(&key) || !is_being_written(&path))
+        {
             todo.push((path, stamp));
         }
         on_disk.insert(key);
@@ -162,6 +166,21 @@ fn remake_thumbnails(library: &Library, tools: &Tools) -> Result<()> {
         }
     }
     Ok(())
+}
+
+// Unlike the watcher's check, one that another program is only reading passes.
+#[cfg(windows)]
+fn is_being_written(path: &Path) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+    const SHARE_READ: u32 = 1;
+    const SHARING_VIOLATION: i32 = 32;
+    let opened = std::fs::OpenOptions::new().read(true).share_mode(SHARE_READ).open(path);
+    opened.is_err_and(|e| e.raw_os_error() == Some(SHARING_VIOLATION))
+}
+
+#[cfg(not(windows))]
+fn is_being_written(_: &Path) -> bool {
+    false
 }
 
 pub(crate) fn follow_moves(library: &Library, dir: &Path) -> Result<Vec<(i64, PathBuf)>> {
@@ -265,6 +284,13 @@ fn collect_videos(dir: &Path, out: &mut Vec<PathBuf>, deeper: bool) {
     }
 }
 
+// Whether a file that can't be found was really removed, so its clip may be
+// forgotten: not while its drive, or a folder link on the way, leads nowhere.
+pub fn is_gone(path: &Path) -> bool {
+    matches!(path.try_exists(), Ok(false))
+        && path.ancestors().find(|a| a.symlink_metadata().is_ok()).is_some_and(|a| a.metadata().is_ok())
+}
+
 pub fn is_video(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
@@ -293,7 +319,10 @@ pub fn export_trim(
             name.push(".trimming");
             PathBuf::from(name)
         }
-        None => crate::media::trim::unique_trim_path(input),
+        // A clip deleted outside New Best still owns its name, title and notes.
+        None => crate::media::trim::unique_trim_path(input, |path| {
+            library.has_path(&path.to_string_lossy()).unwrap_or(false)
+        }),
     };
     if let Err(e) = crate::media::trim::cut(tools, input, &output, start, end, precise) {
         let _ = std::fs::remove_file(&output);
@@ -348,4 +377,40 @@ pub fn export_trim(
         library.copy_level_video(original.id, new_id)?;
     }
     Ok(new_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_file_open_for_writing_is_still_being_recorded() {
+        let path = std::env::temp_dir().join(format!("newbest-writing-{}.mkv", std::process::id()));
+        let writer = std::fs::File::create(&path).unwrap();
+        assert!(is_being_written(&path));
+        drop(writer);
+        let reader = std::fs::File::open(&path).unwrap();
+        assert!(!is_being_written(&path));
+        drop(reader);
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_file_is_gone_only_where_its_folder_can_be_reached() {
+        let root = std::env::temp_dir().join(format!("newbest-gone-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        assert!(is_gone(&root.join("removed.mp4")));
+        assert!(is_gone(&root.join("removed folder").join("a.mp4")));
+        // No drive Q here: as good as unplugged.
+        assert!(!is_gone(Path::new(r"Q:\clips\a.mp4")));
+        // A folder link to a drive or folder that isn't there.
+        let (away, link) = (root.join("away"), root.join("link"));
+        std::fs::create_dir_all(&away).unwrap();
+        let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&link).arg(&away).output().unwrap();
+        assert!(made.status.success());
+        std::fs::remove_dir(&away).unwrap();
+        assert!(!is_gone(&link.join("a.mp4")));
+        std::fs::remove_dir(&link).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }

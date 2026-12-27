@@ -9,23 +9,47 @@ pub fn keyframes(tools: &Tools, input: &Path) -> Result<Vec<f64>> {
         "ffprobe",
         command(&tools.ffprobe)
             .args(["-v", "error", "-select_streams", "v:0"])
-            .args(["-show_entries", "packet=pts_time,flags"])
-            .args(["-of", "csv=print_section=0"])
+            .args(["-show_entries", "packet=pts_time,flags:format=start_time"])
+            .args(["-of", "csv"])
             .arg(input),
     )?;
-    let mut times: Vec<f64> = String::from_utf8_lossy(&out.stdout)
+    let text = String::from_utf8_lossy(&out.stdout);
+    // Players and `-ss` count from where the file starts, which isn't always 0.
+    let start: f64 = text
+        .lines()
+        .find_map(|line| line.strip_prefix("format,")?.trim().parse().ok())
+        .unwrap_or(0.0);
+    let mut times: Vec<f64> = text
         .lines()
         .filter_map(|line| {
-            let (time, flags) = line.split_once(',')?;
-            flags.contains('K').then(|| time.trim().parse().ok()).flatten()
+            let (time, flags) = line.strip_prefix("packet,")?.split_once(',')?;
+            flags.contains('K').then(|| time.trim().parse::<f64>().ok()).flatten()
         })
+        .map(|time| (time - start).max(0.0))
         .collect();
     times.sort_by(|a, b| a.total_cmp(b));
     times.dedup();
     Ok(times)
 }
 
+// A lossless cut begins on the keyframe at or before the time asked for. A time
+// a hair short of one goes back a whole keyframe, and in MKV FFmpeg looks 0.13 s
+// earlier than asked, so it is asked for a little after the keyframe wanted.
+// TS files are the other way round: they go on to the next one.
+const SEEK_MARGIN: f64 = 0.2;
+
+fn seek_point(input: &Path, keys: &[f64], start: f64, end: f64) -> f64 {
+    let Some(i) = keys.iter().rposition(|&key| key <= start + 0.001) else { return start };
+    let key = keys[i];
+    if input.extension().is_some_and(|e| e.eq_ignore_ascii_case("ts")) {
+        return (key - 0.01).max(0.0);
+    }
+    let next = keys.get(i + 1).copied().unwrap_or(f64::MAX).min(end);
+    key + SEEK_MARGIN.min((next - key).max(0.0) / 2.0)
+}
+
 pub fn cut(tools: &Tools, input: &Path, output: &Path, start: f64, end: f64, precise: bool) -> Result<()> {
+    let start = if precise { start } else { seek_point(input, &keyframes(tools, input)?, start, end) };
     let length = (end - start).max(0.01);
     let mut cmd = command(&tools.ffmpeg);
     cmd.args(["-v", "error", "-y"])
@@ -60,7 +84,7 @@ pub fn cut(tools: &Tools, input: &Path, output: &Path, start: f64, end: f64, pre
     Ok(())
 }
 
-pub fn unique_trim_path(original: &Path) -> std::path::PathBuf {
+pub fn unique_trim_path(original: &Path, taken: impl Fn(&Path) -> bool) -> std::path::PathBuf {
     let stem = original.file_stem().unwrap_or_default().to_string_lossy();
     let extension = original
         .extension()
@@ -69,7 +93,7 @@ pub fn unique_trim_path(original: &Path) -> std::path::PathBuf {
     let folder = original.parent().unwrap_or(Path::new("."));
     let mut target = folder.join(format!("{stem} (trim){extension}"));
     let mut n = 2;
-    while target.exists() {
+    while target.exists() || taken(&target) {
         target = folder.join(format!("{stem} (trim {n}){extension}"));
         n += 1;
     }
