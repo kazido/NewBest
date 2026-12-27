@@ -1,9 +1,8 @@
 import { useRef, type ReactNode } from "react";
 import { flushSync } from "react-dom";
+import { still } from "./motion";
 
 const EASE = "cubic-bezier(0.2, 0.7, 0.2, 1)";
-
-const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
 
 export function GdSection({
   title,

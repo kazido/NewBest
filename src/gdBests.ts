@@ -3,18 +3,14 @@
 
 import type { Clip, PercentCurve } from "./api";
 import { spliceRun } from "./gdSplice";
+import { isCompletion } from "./format";
 
 const LEAD = 1;
 const HELD = 0.5;
 const READ_LAG = 0.125;
-const LEAD_IN = 0.2;
+export const LEAD_IN = 0.2;
 const SAME_RUN = 2;
 const GUESS = 3;
-
-export function isCompletion(clip: Clip): boolean {
-  const run = clip.run;
-  return !!run && run.result === "completed" && !run.startPercent && !run.startPos && !run.practice && !run.noclip;
-}
 
 export function deathAt(clip: Clip, curve: PercentCurve): number | null {
   const run = clip.run;
@@ -44,7 +40,7 @@ export function planBests(clips: Clip[], curves: ReadonlyMap<number, PercentCurv
     const curve = curves.get(clip.id);
     const run = curve ? spliceRun(clip, curve) : null;
     // A clip that only knows its level can still show the finish.
-    const completed = isCompletion(clip) || (curve?.completed === true && !clip.run?.byHand && run?.from === 0 && !clip.run?.practice && !clip.run?.noclip);
+    const completed = (!!clip.run && isCompletion(clip.run)) || (curve?.completed === true && !clip.run?.byHand && run?.from === 0 && !clip.run?.practice && !clip.run?.noclip);
     const end = completed ? 100 : (clip.run?.endPercent ?? null);
     const read = !!run && !run.estimated && (end === null || Math.abs(run.to - end) <= SAME_RUN);
     const known = (completed || !curve ? null : deathAt(clip, curve));

@@ -8,7 +8,6 @@ use crate::state::AppState;
 #[serde(rename_all = "camelCase")]
 pub struct ToolStatus {
     ffmpeg_path: String,
-    ffprobe_path: String,
     version: String,
 }
 
@@ -19,7 +18,6 @@ pub async fn check_tools(app: AppHandle, state: State<'_, AppState>) -> CommandR
         Ok(ToolStatus {
             version: tools.ffmpeg_version()?,
             ffmpeg_path: tools.ffmpeg.to_string_lossy().into_owned(),
-            ffprobe_path: tools.ffprobe.to_string_lossy().into_owned(),
         })
     })
     .await

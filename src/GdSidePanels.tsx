@@ -3,6 +3,7 @@ import { createPortal, flushSync } from "react-dom";
 import { glide, moveIn, sortDrag } from "./gdCardDrag";
 import { useEscapeCloses } from "./useEscapeCloses";
 import { CardOpen, useMoreBelow } from "./GdThreeRows";
+import { keep, stored } from "./storage";
 
 export const CARD_IDS = ["closest", "completions", "todo", "activity", "bests", "resume", "roulette"] as const;
 export type CardId = (typeof CARD_IDS)[number];
@@ -29,27 +30,11 @@ const GAP = 14;
 
 const fit = (el: HTMLElement) => (el.style.gridRowEnd = `span ${el.offsetHeight ? el.offsetHeight + GAP : 1}`);
 
-function stored(key: string): string {
-  try {
-    return localStorage.getItem(key) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function keep(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Not saved: the usual choice next time.
-  }
-}
-
 const known = (list: string) => list.split(",").filter((id): id is CardId => (CARD_IDS as readonly string[]).includes(id));
 
 function storedOrder(): CardId[] {
   // "gdSideFirst" is from when there were only two cards.
-  const saved = known(stored(ORDER) || stored("gdSideFirst"));
+  const saved = known(stored(ORDER) || stored("gdSideFirst") || "");
   const all = [...saved, ...CARD_IDS.filter((id) => !saved.includes(id))];
   // The calendar starts first until it is moved.
   return saved.includes("activity") ? all : ["activity", ...all.filter((id) => id !== "activity")];
@@ -57,7 +42,7 @@ function storedOrder(): CardId[] {
 
 export function GdSidePanels({ panels }: { panels: SidePanel[] }) {
   const [order, setOrder] = useState(storedOrder);
-  const [hidden, setHidden] = useState(() => known(stored(HIDDEN)));
+  const [hidden, setHidden] = useState(() => known(stored(HIDDEN) ?? ""));
   const [menu, setMenu] = useState(false);
   const [opened, setOpened] = useState<CardId | null>(null);
   const stack = useRef<HTMLDivElement>(null);

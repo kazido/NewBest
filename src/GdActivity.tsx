@@ -11,6 +11,7 @@ import { formatDate, formatPlaytime, plural } from "./format";
 import type { SidePanel } from "./GdSidePanels";
 import { useNotice } from "./Notice";
 import { useDialog } from "./useDialog";
+import { keep, stored } from "./storage";
 
 const MONTH = "gdActivityMonth";
 const VIEW = "gdActivityView";
@@ -76,23 +77,6 @@ function factsOf(sessions: GdSession[], marks: GdMark[], beaten: GdLevelSummary[
     ms: sessions.reduce((sum, s) => sum + s.playedMs, 0),
     attempts: marks.reduce((sum, m) => sum + m.attempts, 0),
   };
-}
-
-function stored(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function keep(key: string, value: string | null) {
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, value);
-  } catch {
-    // Not saved: the usual choice next time.
-  }
 }
 
 type Shown = { day: string } | "last" | null;

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
+import { still } from "./motion";
 import {
   gdUnmarked,
   errorMessage,
@@ -565,8 +566,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const from = box?.offsetWidth ?? 0;
     flushSync(() => setNarrow(!narrow));
     localStorage.setItem(NARROW, narrow ? "off" : "on");
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
-    if (!box || still) return;
+    if (!box || still()) return;
     box.getAnimations().forEach((a) => a.cancel());
     box.animate({ width: [`${from}px`, `${box.offsetWidth}px`], maxWidth: ["none", "none"] }, { duration: 320, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" });
   }

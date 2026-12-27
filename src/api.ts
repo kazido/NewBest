@@ -19,7 +19,6 @@ async function invoke<T>(command: string, args?: Record<string, unknown>): Promi
 
 export interface ToolStatus {
   ffmpegPath: string;
-  ffprobePath: string;
   version: string;
 }
 
@@ -112,7 +111,6 @@ export interface GdOverview {
   todo: GdLevelSummary[];
   others: GdLevelSummary[];
   unlinked: number;
-  unlinkedCover: string | null;
 }
 
 export interface GdRun {
@@ -287,11 +285,8 @@ export interface GdPlays {
 
 export interface GdDeaths {
   cleared: number;
-  clearedWeek: number;
   other: number[];
-  otherWeek: number[];
   all: number[];
-  week: number[];
 }
 
 export const gdLevelDeaths = (levelId: number) => invoke<GdDeaths>("gd_level_deaths", { levelId });
@@ -578,7 +573,6 @@ export interface OwnObsStatus {
 }
 
 export const getObsStatus = () => invoke<ObsStatus>("get_obs_status");
-export const setReplayBuffer = (on: boolean) => invoke<void>("set_replay_buffer", { on });
 export const getObsSettings = () => invoke<ObsSettings>("get_obs_settings");
 export const setObsSettings = (settings: ObsSettings) =>
   invoke<void>("set_obs_settings", { settings });

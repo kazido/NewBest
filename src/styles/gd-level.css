@@ -60,9 +60,6 @@
 :root[data-motion="off"] :is(.gd-thoughts-field textarea, .gd-fold svg, .gd-fav svg) { animation: none; transition: none; }
 .gd-copy { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; opacity: 0; transition: opacity 0.12s; }
 .gd-thoughts-field:is(:hover, :focus-within) .gd-copy { opacity: 1; }
-.gd-aside-link { display: flex; gap: 8px; }
-.gd-aside-link input { flex: 1; min-width: 0; }
-.gd-aside textarea { display: block; width: 100%; min-height: 130px; resize: vertical; user-select: text; }
 
 .gd-stars { display: flex; justify-content: space-between; max-width: 310px; }
 .gd-star, .gd-star:hover:not(:disabled) { position: relative; width: 28px; height: 28px; padding: 0; border: 0; background: none; transition: scale 0.12s; }

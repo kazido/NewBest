@@ -8,7 +8,7 @@ import { FilterMenu } from "./FilterMenu";
 import { createFolder, listClips, type Clip, type ClipQuery, type Folder } from "./api";
 import { Grid, type Item, type Section } from "./LibraryGrid";
 import { useClipSelection } from "./useClipSelection";
-import { plural } from "./format";
+import { plural, lastPart } from "./format";
 
 interface Props {
   clips: Clip[];
@@ -47,10 +47,6 @@ function monthLabel(ms: number): string {
 }
 
 const GROUP_LABELS: Record<Exclude<GroupBy, "none">, string> = { game: "Grouped by game", month: "Grouped by month" };
-
-function lastPart(path: string): string {
-  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
-}
 
 function buildSections(folders: Folder[], clips: Clip[], filters: Filters, folderName?: string): Section[] {
   const { groupBy, games, favoritesOnly } = filters;

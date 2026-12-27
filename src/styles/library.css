@@ -77,7 +77,8 @@
 .card:hover .star, .card:focus-within .star, .star:focus-visible, .star.on { opacity: 1; }
 .star.on { color: var(--media-gold); }
 .star:hover:not(:disabled) { background: rgba(10, 12, 18, 0.85); }
-.section-title { display: flex; align-items: baseline; gap: 8px; padding: 16px 2px 8px; font-size: 15px; font-weight: 500; }
+.section-title { display: flex; align-items: baseline; gap: 8px; padding: 20px 2px 8px; font-family: var(--font-heading); font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.section-title .muted { font-family: var(--font-body); font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
 
 .filter-wrap { position: relative; }
 .filter-back { position: fixed; inset: 0; z-index: 60; }
@@ -175,11 +176,6 @@ body.dragging-clips, body.dragging-clips * { cursor: grabbing !important; user-s
 .card-thumb > span.muted { position: relative; z-index: 2; }
 .card > .clip-meta { margin-top: 8px; align-items: center; }
 .clip-meta .title-game img, .clip-meta .title-game i { width: 16px; height: 16px; border-radius: var(--radius); font-size: 10px; font-weight: 600; }
-
-/* Section titles. */
-.section-title { align-items: baseline; padding: 20px 2px 8px; }
-.section-title { font-family: var(--font-heading); font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
-.section-title .muted { font-family: var(--font-body); font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
 
 .filter-bar .rev-btn { width: auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; }
 

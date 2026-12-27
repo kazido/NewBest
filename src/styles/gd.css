@@ -146,8 +146,6 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 .gd-list-none { margin: 12px 8px; }
 
 /* Best % bar */
-.gd-best-track { flex: 1; height: 6px; border-radius: var(--radius); background: var(--panel-2); overflow: hidden; }
-.gd-best-fill { display: block; height: 100%; background: var(--page-accent); }
 .gd-best-label { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; }
 
 /* A level's runs */

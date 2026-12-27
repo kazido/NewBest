@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { GdLevelSummary } from "./api";
 import { isBeaten } from "./gdLevelSort";
+import { still } from "./motion";
 
 const ROW = 40;
 const SPINS = 24;
@@ -34,8 +35,7 @@ export function GdRoulette({ list, onOpen }: { list: Entry[]; onOpen: (levelId: 
 
   const go = () => {
     const winner = anyOf(list.length > 1 ? list.filter((e) => e.id !== found?.id) : list);
-    const still = document.documentElement.dataset.motion === "off" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (still) return land(winner.id);
+    if (still()) return land(winner.id);
     const strip = [found ?? anyOf(list), ...Array.from({ length: SPINS }, () => anyOf(list)), winner];
     flushSync(() => setSpin(strip));
     const run = reel.current!.animate([{ translate: "0 0" }, { translate: `0 ${-(strip.length - 1) * ROW}px` }], {

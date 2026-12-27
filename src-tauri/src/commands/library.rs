@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
+use newbest_core::media::{thumbnail, tools::Tools};
 use newbest_core::gd;
 use newbest_core::gd_tracker::{self, GdTrackerCount};
 use newbest_core::gd_profile::{self, Profile};
@@ -97,8 +98,7 @@ pub async fn clip_details(
     let library = state.library.clone();
     blocking(move || {
         let clip = library
-            .get(id)?
-            .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
+            .require(id)?;
         probe(&tools, Path::new(&clip.path))
     })
     .await
@@ -114,8 +114,7 @@ pub async fn clip_audio_levels(
     let library = state.library.clone();
     blocking(move || {
         let clip = library
-            .get(id)?
-            .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
+            .require(id)?;
         newbest_core::media::levels::analyze(&tools, Path::new(&clip.path), clip.audio_tracks as usize)
     })
     .await
@@ -345,19 +344,18 @@ pub async fn clean_up_clips(state: State<'_, AppState>, ids: Vec<i64>) -> Comman
     .await
 }
 
-#[tauri::command]
-pub async fn clip_banner(app: AppHandle, state: State<'_, AppState>, id: i64) -> CommandResult<String> {
+type Picture = fn(&Tools, &Path, u64, Option<u64>, &Path, i64, u64) -> Result<PathBuf, Error>;
+
+async fn clip_picture(app: AppHandle, state: State<'_, AppState>, id: i64, make: Picture) -> CommandResult<String> {
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
     let library = state.library.clone();
     blocking(move || {
-        let clip = library
-            .get(id)?
-            .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
-        let path = newbest_core::media::thumbnail::banner(
+        let clip = library.require(id)?;
+        let path = make(
             &tools,
             Path::new(&clip.path),
             clip.duration_ms,
-            clip.thumb_path.as_deref().and_then(|t| newbest_core::media::thumbnail::chosen_at_ms(Path::new(t))),
+            clip.thumb_path.as_deref().and_then(|t| thumbnail::chosen_at_ms(Path::new(t))),
             library.thumbs_dir(),
             clip.id,
             clip.size_bytes,
@@ -368,25 +366,13 @@ pub async fn clip_banner(app: AppHandle, state: State<'_, AppState>, id: i64) ->
 }
 
 #[tauri::command]
+pub async fn clip_banner(app: AppHandle, state: State<'_, AppState>, id: i64) -> CommandResult<String> {
+    clip_picture(app, state, id, thumbnail::banner).await
+}
+
+#[tauri::command]
 pub async fn clip_poster(app: AppHandle, state: State<'_, AppState>, id: i64) -> CommandResult<String> {
-    let tools = state.tools(&app).map_err(|e| e.to_string())?;
-    let library = state.library.clone();
-    blocking(move || {
-        let clip = library
-            .get(id)?
-            .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
-        let path = newbest_core::media::thumbnail::poster(
-            &tools,
-            Path::new(&clip.path),
-            clip.duration_ms,
-            clip.thumb_path.as_deref().and_then(|t| newbest_core::media::thumbnail::chosen_at_ms(Path::new(t))),
-            library.thumbs_dir(),
-            clip.id,
-            clip.size_bytes,
-        )?;
-        Ok(path.to_string_lossy().into_owned())
-    })
-    .await
+    clip_picture(app, state, id, thumbnail::poster).await
 }
 
 #[tauri::command]
@@ -395,7 +381,7 @@ pub async fn set_clip_thumbnail(app: AppHandle, state: State<'_, AppState>, id: 
     let library = state.library.clone();
     blocking(move || {
         newbest_core::scan::set_thumbnail(&library, &tools, id, at_secs)?;
-        library.get(id)?.ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))
+        library.require(id)
     })
     .await
 }
@@ -416,8 +402,7 @@ pub async fn clip_colour(app: AppHandle, state: State<'_, AppState>, id: i64) ->
     let library = state.library.clone();
     blocking(move || {
         let clip = library
-            .get(id)?
-            .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
+            .require(id)?;
         newbest_core::media::thumbnail::clip_colour(
             &tools,
             Path::new(&clip.path),
@@ -436,8 +421,7 @@ pub async fn clip_keyframes(app: AppHandle, state: State<'_, AppState>, id: i64)
     let library = state.library.clone();
     blocking(move || {
         let clip = library
-            .get(id)?
-            .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
+            .require(id)?;
         newbest_core::media::trim::keyframes(&tools, Path::new(&clip.path))
     })
     .await
@@ -464,8 +448,7 @@ pub async fn export_trim(
             if keep_original { None } else { Some(&to_bin) };
         let new_id = newbest_core::scan::export_trim(&library, &tools, id, start, end, precise, replace)?;
         library
-            .get(new_id)?
-            .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {new_id}"))))
+            .require(new_id)
     })
     .await
 }
@@ -484,8 +467,7 @@ pub async fn clip_filmstrip(app: AppHandle, state: State<'_, AppState>, id: i64)
     let library = state.library.clone();
     blocking(move || {
         let clip = library
-            .get(id)?
-            .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
+            .require(id)?;
         let folder = library
             .thumbs_dir()
             .parent()
@@ -528,8 +510,7 @@ pub async fn share_clip(
     let library = state.library.clone();
     blocking(move || {
         let clip = library
-            .get(id)?
-            .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
+            .require(id)?;
         let folder = library
             .thumbs_dir()
             .parent()
@@ -689,8 +670,7 @@ pub async fn copy_clip_files(state: State<'_, AppState>, ids: Vec<i64>) -> Comma
         let mut paths = Vec::new();
         for id in ids {
             let clip = library
-                .get(id)?
-                .ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
+                .require(id)?;
             paths.push(PathBuf::from(clip.path));
         }
         newbest_core::media::share::copy_files_to_clipboard(&paths)
@@ -922,7 +902,7 @@ pub async fn gd_level_deaths(state: State<'_, AppState>, level_id: i64) -> Comma
         // Read in this order: a save written in between is then counted short, not twice.
         let save = gd_save_levels();
         let saved_at = newbest_core::gd_import::save_path().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
-        library.gd_level_deaths(level_id, &save, saved_at, std::time::SystemTime::now())
+        library.gd_level_deaths(level_id, &save, saved_at)
     })
     .await
 }

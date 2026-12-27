@@ -12,6 +12,7 @@ import { percentColor } from "./percentColor";
 import { DEFAULT_VIEW, difficultyTiers, isBeaten, recentLabel, shownLevels, shownTab, TAB_NAMES, type LevelListView, type LevelTab } from "./gdLevelSort";
 import { playUiSound } from "./uiSounds";
 import { dropFreshWins, freshWins, replayWin, useWinStage } from "./gdWins";
+import { still } from "./motion";
 
 // Kept while the app runs, so opening a level or a clip does not reset the list.
 const remembered = { levels: DEFAULT_VIEW, challenges: DEFAULT_VIEW };
@@ -26,8 +27,6 @@ const linkSeen = () => {
 };
 
 const NO_CLIPS: Clip[] = [];
-
-const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
 
 const TABS = (["working", "fun", "beaten", "all"] satisfies LevelTab[]).map((key) => ({ key, label: TAB_NAMES[key] }));
 

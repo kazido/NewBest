@@ -46,7 +46,6 @@
 .obs { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 12px; }
 .obs-line { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .obs button { padding: 2px 8px; white-space: nowrap; }
-.obs-buttons { display: flex; gap: 6px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
 .dot.ready { background: var(--good); }
 .dot.idle { background: var(--warning); }

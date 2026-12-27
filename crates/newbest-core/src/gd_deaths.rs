@@ -7,20 +7,15 @@ use serde::Serialize;
 use crate::gd_plays::PLATFORMER;
 use crate::gd_stats::SaveLevel;
 use crate::gd_tracker::SAVE_COUNTS_FROM_MS;
-use crate::library::Library;
+use crate::library::{system_time_ms, Library};
 use crate::Result;
-
-const RECENT_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdDeaths {
     pub all: Vec<i64>,
-    pub week: Vec<i64>,
     pub cleared: i64,
-    pub cleared_week: i64,
     pub other: Vec<i64>,
-    pub other_week: Vec<i64>,
 }
 
 const CLEARED: usize = 100;
@@ -30,11 +25,6 @@ struct Tracked {
     total: i64,
     before_save: i64,
     before_log: i64,
-    recent: i64,
-}
-
-fn time_ms(time: SystemTime) -> i64 {
-    time.duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
 impl Library {
@@ -43,12 +33,10 @@ impl Library {
         level_id: i64,
         save: &[SaveLevel],
         saved_at: Option<SystemTime>,
-        now: SystemTime,
     ) -> Result<GdDeaths> {
-        let saved_at = saved_at.map_or(i64::MIN, time_ms);
-        let week_from = time_ms(now) - RECENT_MS;
-        let (mut all, mut week) = (vec![0; CLEARED + 1], vec![0; CLEARED + 1]);
-        let (mut other, mut other_week) = (vec![0; CLEARED], vec![0; CLEARED]);
+        let saved_at = saved_at.map_or(i64::MIN, system_time_ms);
+        let mut all = vec![0; CLEARED + 1];
+        let mut other = vec![0; CLEARED];
         let sources = self.gd_sources(&[level_id], save)?;
         let conn = self.conn();
         let logged_from: i64 = conn.query_row("SELECT COALESCE(MIN(start_ms), ?1) FROM gd_plays WHERE NOT kept", [i64::MAX], |r| r.get(0))?;
@@ -72,39 +60,39 @@ impl Library {
             // What was played from its own 0, then what started further in.
             let mut stmt = conn.prepare(&format!(
                 "SELECT IIF(result = 'completed', {CLEARED}, end_percent) AS at, start_pos = 0 AND start_percent = 0 AND practice = 0,
-                        COUNT(*), SUM(end_ms > ?3), SUM(end_ms > ?4)
+                        COUNT(*), SUM(end_ms > ?3)
                  FROM gd_plays
                  WHERE source_id = ?1 AND (?1 > 0 OR name = ?2) AND NOT kept
                    AND noclip IS 0 AND length != {PLATFORMER}
                    AND (result = 'completed' OR (result = 'died' AND end_percent BETWEEN 0 AND 99))
                  GROUP BY 1, 2"
             ))?;
-            let mut logged = [(0i64, 0i64, 0i64); CLEARED + 1];
-            let mut further = [(0i64, 0i64); CLEARED + 1];
-            let rows = stmt.query_map(params![source.id, source.name, saved_at, week_from], |r| {
-                Ok((r.get::<_, usize>(0)?, r.get::<_, bool>(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            let mut logged = [(0i64, 0i64); CLEARED + 1];
+            let mut further = [0i64; CLEARED + 1];
+            let rows = stmt.query_map(params![source.id, source.name, saved_at], |r| {
+                Ok((r.get::<_, usize>(0)?, r.get::<_, bool>(1)?, r.get(2)?, r.get(3)?))
             })?;
             for row in rows {
-                let (at, from_zero, total, unsaved, recent) = row?;
+                let (at, from_zero, total, unsaved) = row?;
                 if from_zero {
-                    logged[at] = (total, unsaved, recent);
+                    logged[at] = (total, unsaved);
                 } else {
-                    further[at] = (total, recent);
+                    further[at] = total;
                 }
             }
             // Imported runs from 0 and from further in, as above.
             let mut tracked = [[Tracked::default(); CLEARED + 1]; 2];
             let mut stmt = conn.prepare(
                 "SELECT end_percent, start_percent IS NULL, SUM(deaths), SUM(IIF(to_ms < ?3, deaths, 0)),
-                        SUM(IIF(to_ms < ?4, deaths, 0)), SUM(IIF(from_ms > ?5, deaths, 0))
+                        SUM(IIF(to_ms < ?4, deaths, 0))
                  FROM gd_tracker_deaths
-                 WHERE source_id = ?1 AND (?1 > 0 OR name = ?2) AND NOT ?6 AND end_percent BETWEEN 0 AND 100
+                 WHERE source_id = ?1 AND (?1 > 0 OR name = ?2) AND NOT ?5 AND end_percent BETWEEN 0 AND 100
                  GROUP BY 1, 2",
             )?;
             let rows = stmt.query_map(
-                params![source.id, source.name, SAVE_COUNTS_FROM_MS, logged_from, week_from, platformer],
+                params![source.id, source.name, SAVE_COUNTS_FROM_MS, logged_from, platformer],
                 |r| {
-                    let found = Tracked { total: r.get(2)?, before_save: r.get(3)?, before_log: r.get(4)?, recent: r.get(5)? };
+                    let found = Tracked { total: r.get(2)?, before_save: r.get(3)?, before_log: r.get(4)? };
                     Ok((r.get::<_, usize>(0)?, r.get::<_, bool>(1)?, found))
                 },
             )?;
@@ -122,33 +110,28 @@ impl Library {
                 |r| r.get(0),
             )?;
             let apart = folders == 1 && counted.iter().zip(&tracked[0]).any(|(&count, old)| count < old.before_save);
-            for (at, (total, unsaved, recent)) in logged.into_iter().enumerate() {
+            for (at, (total, unsaved)) in logged.into_iter().enumerate() {
                 let [old, old_further] = [tracked[0][at], tracked[1][at]];
                 let zero = total
                     .max(counted[at] + unsaved)
                     .max(old.total)
                     .max(if apart { old.before_save + counted[at] + unsaved } else { 0 })
                     .max(old.before_log + total);
-                let recent = recent.max(old.recent);
                 // A copy's 0 is not the level's, and finishing one is not either.
                 if !source.copy {
                     all[at] += zero;
-                    week[at] += recent;
                 } else if at < CLEARED {
                     other[at] += zero;
-                    other_week[at] += recent;
                 }
                 if at < CLEARED {
-                    let (total, recent) = further[at];
+                    let total = further[at];
                     other[at] += total.max(old_further.total).max(old_further.before_log + total);
-                    other_week[at] += recent.max(old_further.recent);
                 }
             }
         }
-        let (cleared, cleared_week) = (all[CLEARED], week[CLEARED]);
+        let cleared = all[CLEARED];
         all.truncate(CLEARED);
-        week.truncate(CLEARED);
-        Ok(GdDeaths { all, week, cleared, cleared_week, other, other_week })
+        Ok(GdDeaths { all, cleared, other })
     }
 }
 
@@ -183,15 +166,15 @@ mod tests {
         add(Some(30), 60, 3, Some(before));
         let save = [SaveLevel { id: 7, deaths: vec![(10, 5), (20, 2)], ..SaveLevel::default() }];
         let at = |ms: i64| SystemTime::UNIX_EPOCH + Duration::from_millis(ms as u64);
-        let deaths = library.gd_level_deaths(7, &save, Some(at(after)), at(after)).unwrap();
+        let deaths = library.gd_level_deaths(7, &save, Some(at(after))).unwrap();
         assert_eq!((deaths.all[10], deaths.all[20], deaths.cleared), (11, 9, 1));
-        assert_eq!((deaths.other[60], deaths.week[10]), (3, 10));
+        assert_eq!(deaths.other[60], 3);
         // Death Tracker wrote its history into this save: nothing to put in front of it.
         let synced = [SaveLevel { id: 7, deaths: vec![(10, 12), (20, 9), (100, 1)], ..SaveLevel::default() }];
-        let both = library.gd_level_deaths(7, &synced, Some(at(after)), at(after)).unwrap();
+        let both = library.gd_level_deaths(7, &synced, Some(at(after))).unwrap();
         assert_eq!((both.all[10], both.all[20], both.cleared), (12, 9, 1));
         library.remove_gd_tracker().unwrap();
-        let without = library.gd_level_deaths(7, &save, Some(at(after)), at(after)).unwrap();
+        let without = library.gd_level_deaths(7, &save, Some(at(after))).unwrap();
         assert_eq!((without.all[10], without.all[20], without.cleared, without.other[60]), (5, 2, 0, 0));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -227,17 +210,17 @@ mod tests {
         let copy = SaveLevel { id: 9, name: "L copy".into(), original: 7, deaths: vec![(20, 8)], ..SaveLevel::default() };
         let save = [entry.clone(), entry, copy];
         let at = |ms: i64| SystemTime::UNIX_EPOCH + Duration::from_millis(ms as u64);
-        let deaths = library.gd_level_deaths(7, &save, Some(at(now - 2 * day)), at(now)).unwrap();
+        let deaths = library.gd_level_deaths(7, &save, Some(at(now - 2 * day))).unwrap();
 
-        assert_eq!((deaths.all[10], deaths.week[10]), (6, 2));
+        assert_eq!(deaths.all[10], 6);
         assert_eq!((deaths.all[40], deaths.all[90], deaths.all[20]), (1, 1, 0));
         assert_eq!(deaths.all.iter().sum::<i64>(), 8);
         // The practice and start position runs, and the linked copy's counted deaths.
         assert_eq!((deaths.other[50], deaths.other[60], deaths.other[20], deaths.other.iter().sum::<i64>()), (1, 1, 8, 10));
         assert_eq!(deaths.all[50], 0);
-        assert_eq!((deaths.cleared, deaths.cleared_week), (2, 1));
+        assert_eq!(deaths.cleared, 2);
         // Without a save the log stands alone.
-        assert_eq!(library.gd_level_deaths(7, &[], None, at(now)).unwrap().all[10], 3);
+        assert_eq!(library.gd_level_deaths(7, &[], None).unwrap().all[10], 3);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

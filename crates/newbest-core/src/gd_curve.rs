@@ -136,8 +136,8 @@ fn percent_of(tools: &Tools, clip: &Clip, cache: &Path, log: Option<&Path>) -> R
     };
     let curve = choose(record, screen);
     // "Nothing found" is only kept once the mod can't still be about to write it.
-    let age = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
-    if curve.source != Source::None || age.saturating_sub(clip.created_at_ms.max(0) as u128) > LOG_FINAL_MS {
+    let age = crate::library::now_ms().saturating_sub(clip.created_at_ms).max(0) as u128;
+    if curve.source != Source::None || age > LOG_FINAL_MS {
         store(cache, &curve)?;
     }
     Ok(curve)

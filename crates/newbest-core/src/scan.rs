@@ -199,7 +199,7 @@ pub(crate) fn follow_moves(library: &Library, dir: &Path) -> Result<Vec<(i64, Pa
 }
 
 pub fn set_thumbnail(library: &Library, tools: &Tools, id: i64, at_secs: Option<f64>) -> Result<()> {
-    let clip = library.get(id)?.ok_or_else(|| Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
+    let clip = library.require(id)?;
     // The very end of a file has no frame to take.
     let last_ms = clip.duration_ms.saturating_sub(100);
     let chosen_ms = at_secs.map(|secs| ((secs.max(0.0) * 1000.0) as u64).min(last_ms));
@@ -308,8 +308,7 @@ pub fn export_trim(
 ) -> Result<i64> {
     let _files = library.hold_files();
     let original = library
-        .get(id)?
-        .ok_or_else(|| crate::Error::FileNotFound(PathBuf::from(format!("clip {id}"))))?;
+        .require(id)?;
     let input = Path::new(&original.path);
 
     // The cut is written under a name the folder watcher ignores, then moved into place.

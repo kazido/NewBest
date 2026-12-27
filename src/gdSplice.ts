@@ -3,6 +3,7 @@
 
 import type { Clip, JoinItem, PercentCurve } from "./api";
 import { cover, TOUCH } from "./gdCoverage";
+import { LEAD_IN } from "./gdBests";
 
 export interface SpliceRun {
   clip: Clip;
@@ -17,7 +18,6 @@ export type Piece =
   | { kind: "gap"; from: number; to: number };
 
 const SMALLEST_GAP = 1;
-const LEAD_IN = 0.2;
 const TAIL = 1.5;
 const BEFORE_DEATH = 0.7;
 const SHORTEST_FILL = 3;

@@ -190,7 +190,6 @@ pub struct GdOverview {
     pub todo: Vec<GdLevelSummary>,
     pub others: Vec<GdLevelSummary>,
     pub unlinked: i64,
-    pub unlinked_cover: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -649,6 +648,10 @@ impl Library {
         Ok(folders)
     }
 
+    pub fn require(&self, id: i64) -> Result<Clip> {
+        self.get(id)?.ok_or_else(|| crate::Error::FileNotFound(PathBuf::from(format!("clip {id}"))))
+    }
+
     pub fn get(&self, id: i64) -> Result<Option<Clip>> {
         let sql = format!("SELECT {CLIP_COLUMNS} FROM {CLIP_FROM} WHERE id = ?1");
         Ok(self.conn().query_row(&sql, [id], clip_from_row).optional()?)
@@ -820,19 +823,15 @@ impl Library {
             .map(|(_, added, removed, l)| (added, removed, l))
             .partition(|(added, removed, l)| !*removed && (*added || l.clips > 0 || l.own_best.is_some() || l.working_chosen == Some(true)));
         let (levels, others) = (levels.into_iter().map(|(.., l)| l).collect(), others.into_iter().map(|(.., l)| l).collect());
-        let (unlinked, unlinked_cover) = conn.query_row(
+        let unlinked = conn.query_row(
             &format!(
-                "SELECT COUNT(*),
-                        (SELECT c2.thumb_path FROM clips c2 LEFT JOIN gd_runs r2 ON r2.clip_id = c2.id
-                          WHERE r2.clip_id IS NULL AND c2.id NOT IN (SELECT clip_id FROM gd_level_videos) AND c2.game = ?1 AND c2.status != 'missing' AND c2.pending_delete = 0
-                          ORDER BY c2.created_at_ms DESC LIMIT 1)
-                 FROM clips c LEFT JOIN gd_runs r ON r.clip_id = c.id
+                "SELECT COUNT(*) FROM clips c LEFT JOIN gd_runs r ON r.clip_id = c.id
                  WHERE r.clip_id IS NULL AND c.id NOT IN (SELECT clip_id FROM gd_level_videos) AND c.game = ?1 AND {live}"
             ),
             [crate::gd::GAME_NAME],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| row.get(0),
         )?;
-        Ok(GdOverview { levels, todo, others, unlinked, unlinked_cover })
+        Ok(GdOverview { levels, todo, others, unlinked })
     }
 
     pub fn gd_level_clips(&self, level_id: Option<i64>) -> Result<Vec<Clip>> {

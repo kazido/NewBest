@@ -10,14 +10,13 @@ import { gdOverview, gdWins, gdWinSeen, onGdChanged, type GdWin } from "./api";
 import { isBeaten, TAB_NAMES } from "./gdLevelSort";
 import { addFreshWins, blockInput, onReplay, setStage } from "./gdWins";
 import { playWinPart } from "./uiSounds";
+import { still } from "./motion";
 
 const EASE = "cubic-bezier(0.22, 0.9, 0.24, 1)";
 const SWING = "cubic-bezier(0.55, 0, 0.18, 1)";
 const LIMIT_MS = 12_000;
 const SPARKS = 18;
 export const BUSY = "dialog[open], .trim-panel, .cleanup, [data-busy]";
-
-const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
 
 class Stopped extends Error {}
 

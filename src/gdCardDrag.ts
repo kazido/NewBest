@@ -3,13 +3,14 @@
 
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { flushSync } from "react-dom";
+import { still } from "./motion";
 
 const SLOP = 5;
 const EDGE = 24;
 const STEP = 8;
 
 const moving = () =>
-  document.documentElement.dataset.motion !== "off" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  !still();
 
 export function moveIn<T>(order: T[], shown: T[], id: T, to: number): T[] {
   const next = shown.filter((other) => other !== id);

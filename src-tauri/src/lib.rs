@@ -249,7 +249,6 @@ pub fn run() {
             commands::library::rename_game,
             commands::library::clip_details,
             obs::get_obs_status,
-            obs::set_replay_buffer,
             obs::get_obs_settings,
             obs::set_obs_settings,
             obs::launch_obs,

@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { errorMessage, fileUrl, listClips, type Clip } from "./api";
-import { clipName } from "./format";
+import { clipName, lastPart } from "./format";
 
-const lastPart = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 const sameDir = (a: string, b: string) => a.replace(/[\\/]+$/, "").toLowerCase() === b.replace(/[\\/]+$/, "").toLowerCase();
 
 const dirOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/")));

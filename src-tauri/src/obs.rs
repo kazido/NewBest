@@ -17,12 +17,6 @@ use crate::commands::CommandResult;
 use crate::state::AppState;
 use crate::toast::{self, Kind, SoundEvent};
 
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ReplaySaved {
-    path: String,
-}
-
 struct Target {
     port: u16,
     password: String,
@@ -125,7 +119,7 @@ pub fn connect(app: &AppHandle) {
                 if !quiet && !crate::gd::is_autoclip(std::path::Path::new(&path)) {
                     toast::show(&emitter, Kind::Good, SoundEvent::Saved, "Clip saved", &name);
                 }
-                emitter.emit("replay-saved", ReplaySaved { path })
+                Ok(())
             }
             ObsEvent::Problem { message } => emitter.emit("obs-problem", message),
         };
@@ -292,13 +286,6 @@ pub fn get_obs_status(state: State<'_, AppState>) -> ObsStatus {
         None => ObsStatus::Disconnected {
             reason: "Not connected".into(),
         },
-    }
-}
-
-#[tauri::command]
-pub fn set_replay_buffer(state: State<'_, AppState>, on: bool) {
-    if let Some(client) = state.obs.lock().unwrap().as_ref() {
-        client.set_replay_buffer(on);
     }
 }
 
