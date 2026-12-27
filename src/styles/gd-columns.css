@@ -70,26 +70,41 @@
 
 /* Activity */
 .gd-month { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.gd-week, .gd-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.gd-week, .gd-days { display: grid; grid-template-columns: repeat(7, 28px); gap: 4px; width: max-content; margin-inline: auto; }
 .gd-week { margin-bottom: 4px; color: var(--muted); font-size: 11px; text-align: center; }
-.gd-days { animation: gd-card-in 0.22s ease-out; }
-.gd-days > * { aspect-ratio: 5 / 4; }
-.gd-days button { display: grid; place-items: center; min-width: 0; padding: 0; font-size: 11px; font-weight: 500; color: var(--muted); background: var(--panel-2); border: 0; border-radius: var(--radius); }
-.gd-days button:disabled { opacity: 0.55; cursor: default; }
-.gd-days button.future:disabled { opacity: 0.28; }
-.gd-days button.played, .gd-days button.played:hover:not(:disabled) { background: #2c9d62; color: #fff; }
-.gd-days button.beaten, .gd-days button.beaten:hover:not(:disabled) { background: var(--media-gold); color: #231800; }
-.gd-days button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--text); }
-.gd-day { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.26s; }
-.gd-day.open { grid-template-rows: 1fr; }
-.gd-day > div { min-height: 0; overflow: hidden; }
-.gd-day-head { display: flex; justify-content: space-between; align-items: center; padding-top: 10px; }
+.gd-days { grid-auto-rows: 28px; animation: gd-card-in 0.22s ease-out; }
+.gd-days button { position: relative; display: block; min-width: 0; padding: 1px 3px; font-size: 10px; font-weight: 600; line-height: 1.3; text-align: left; font-variant-numeric: tabular-nums; color: var(--muted); background: var(--panel-2); border: 0; border-radius: var(--radius); opacity: 0.55; cursor: default; transition: translate 0.14s, box-shadow 0.14s; }
+.gd-days button:hover:not(:disabled) { background: var(--panel-2); }
+.gd-days button.future { opacity: 0.28; }
+.gd-days button.active, .gd-days button.active:hover:not(:disabled) { opacity: 1; background: #2c9d62; color: #fff; cursor: pointer; }
+.gd-days button.active:is(:hover, :focus-visible) { translate: 0 -2px; box-shadow: 0 0 0 2px var(--text), 0 4px 8px rgb(0 0 0 / 0.4); }
+.gd-spark { flex: none; width: 11px; height: 11px; fill: var(--media-gold); }
+.gd-days .gd-spark { position: absolute; right: 3px; bottom: 3px; width: 12px; height: 12px; fill: #fff; filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.5)); }
+
+/* The calendar and a day's view share one place, so the card keeps its height. */
+.gd-cal { position: relative; }
+.gd-cal-month, .gd-day { transition: opacity 0.2s, translate 0.2s, visibility 0.2s; }
+.gd-cal.open .gd-cal-month { opacity: 0; visibility: hidden; translate: -14px 0; }
+.gd-cal-grid { position: relative; width: max-content; margin-inline: auto; }
+.gd-tip { position: absolute; z-index: 4; display: grid; gap: 2px; padding: 8px 10px; font-size: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 20px rgb(0 0 0 / 0.45); pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.14s, visibility 0.14s; }
+.gd-tip.shown { opacity: 1; visibility: visible; }
+.gd-tip-line { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; }
+.gd-tip-line > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gd-tip-line > :last-child { flex: none; }
+.gd-tip-beaten { color: var(--media-gold); }
+.gd-tip-hint { margin-top: 4px; font-weight: 600; }
+.gd-day { position: absolute; inset: 0; display: flex; flex-direction: column; opacity: 0; visibility: hidden; translate: 14px 0; }
+.gd-cal.open .gd-day { opacity: 1; visibility: visible; translate: none; }
+.gd-day-head { display: flex; align-items: center; gap: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.gd-day-head strong { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gd-day-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; animation: gd-card-in 0.2s ease-out; }
 .gd-day ul { display: grid; gap: 2px; margin: 4px 0 0; padding: 0; list-style: none; }
 .gd-day li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-.gd-day li > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gd-day li > :not(svg, :last-child) { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gd-day li button { padding: 0; background: transparent; border: 0; }
 .gd-day li button:hover:not(:disabled) { text-decoration: underline; }
 .gd-day li > span:last-child { flex: none; }
+.gd-day li .gd-spark { align-self: center; }
 .gd-day-beaten li > span:last-child { color: var(--media-gold); }
 .gd-day-session { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
 .gd-day-session > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
