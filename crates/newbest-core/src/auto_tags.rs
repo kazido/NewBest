@@ -13,6 +13,9 @@ pub(crate) const VIEWS: &str = concat!(
             CASE WHEN r.result = 'completed' THEN 100 ELSE r.end_percent END AS reached,
             r.practice = 0 AND r.start_pos = 0 AND r.noclip = 0 AND COALESCE(r.start_percent, 0) = 0 AS from_zero,
             ", dated_sql!(), " AS dated,
+            -- Captured mid-run, and the run is not known to have ended there.
+            r.result IS 'in_progress' AND NOT EXISTS (SELECT 1 FROM gd_plays p
+              WHERE p.start_ms = g.play_ms AND p.end_percent <= r.end_percent) AS went_on,
             -- The game itself said this was no new best when the mod saw it.
             r.attempt IS NOT NULL AND NOT r.by_hand AND NOT r.new_best
               AND g.hand_practice IS NULL AS game_says_old,
@@ -48,7 +51,7 @@ pub(crate) const VIEWS: &str = concat!(
      CREATE TEMP VIEW failed_clips AS
      SELECT f.clip_id, f.level_id, f.reached, f.at_ms
      FROM run_facts f JOIN gd_levels l USING (level_id)
-     WHERE f.from_zero AND NOT f.gone AND f.reached BETWEEN 1 AND 99 AND COALESCE(f.best_before, 0) < 100
+     WHERE f.from_zero AND NOT f.gone AND NOT f.went_on AND f.reached BETWEEN 1 AND 99 AND COALESCE(f.best_before, 0) < 100
        AND NOT (f.dated AND (
              EXISTS (SELECT 1 FROM level_wins w WHERE w.level_id = f.level_id AND w.dated AND w.at_ms < f.at_ms)
              OR COALESCE(l.own_best = 100 AND date(l.own_ms / 1000, 'unixepoch', 'localtime') < f.day, 0)
@@ -82,7 +85,7 @@ pub(crate) const VIEWS: &str = concat!(
      WHERE NOT EXISTS (SELECT 1 FROM failed_clips o WHERE o.level_id = m.level_id
                          AND (o.reached > m.reached OR o.reached = m.reached AND (o.at_ms, o.clip_id) < (m.at_ms, m.clip_id)))
      UNION ALL
-     SELECT clip_id, 'Choke' FROM run_facts WHERE from_zero AND reached BETWEEN 90 AND 99
+     SELECT clip_id, 'Choke' FROM run_facts WHERE from_zero AND NOT went_on AND reached BETWEEN 90 AND 99
      UNION ALL
      SELECT clip_id, 'Start position' FROM run_facts
      WHERE practice = 1 OR start_percent > 0 OR (start_percent IS NULL AND start_pos);"

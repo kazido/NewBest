@@ -174,6 +174,18 @@ mod tests {
 
         assert!(library.read_gd_log(&log).unwrap());
         assert!(!library.read_gd_log(&log).unwrap());
+        // The PC's clock set back: new lines of the same log still count.
+        let early = format!(r#"{{"type":"mark","list":"wishlist","on":true,{},"at_ms":3}}"#, level(8));
+        let whole = std::fs::read_to_string(&log).unwrap() + &early + "\n";
+        std::fs::write(&log, &whole).unwrap();
+        assert!(library.read_gd_log(&log).unwrap());
+        assert!(library.gd_overview().unwrap().todo.iter().any(|l| l.level.level_id == 8));
+        // A larger log in its place is read from its first line.
+        let first = format!(r#"{{"type":"mark","list":"wishlist","on":true,{},"at_ms":20}}"#, level(9));
+        let padding = format!("{{\"type\":\"other\",\"pad\":\"{}\"}}\n", "x".repeat(whole.len()));
+        std::fs::write(&log, format!("{first}\n{padding}")).unwrap();
+        assert!(library.read_gd_log(&log).unwrap());
+        assert!(library.gd_overview().unwrap().todo.iter().any(|l| l.level.level_id == 9));
         assert_eq!(library.gd_kit(5).unwrap().unwrap().icons["cube"], 3);
         let info = library.gd_ingame_info(&[]).unwrap();
         assert!(info["levels"]["7"].is_object());
