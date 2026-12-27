@@ -61,7 +61,8 @@ std::vector<std::string> copyData(matjson::Value const& copies) {
 
 std::vector<StartPosData> startPositionsIn(std::vector<std::string> const& levels) {
     std::vector<StartPosData> found;
-    for (auto const& saved : levels) {
+    for (int copy = 0; copy < static_cast<int>(levels.size()); ++copy) {
+        auto const& saved = levels[copy];
         // Saved compressed, which never has a ';' in it.
         std::string text = saved.find(';') == std::string::npos
             ? std::string(ZipUtils::decompressString(saved, false, 0))
@@ -70,7 +71,7 @@ std::vector<StartPosData> startPositionsIn(std::vector<std::string> const& level
         while (!rest.empty()) {
             auto object = take(rest, ';');
             if (!object.starts_with(START_POS)) continue;
-            if (auto at = placeOf(object)) found.push_back({at->x, at->y, std::string(object)});
+            if (auto at = placeOf(object)) found.push_back({at->x, at->y, std::string(object), copy});
         }
     }
     return found;

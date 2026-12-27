@@ -87,6 +87,8 @@ pub struct GdLevelStats {
     /// The total was corrected by hand.
     pub corrected: bool,
     pub played_ms: i64,
+    /// The game adds the copies' start positions to the level.
+    pub merge_starts: bool,
     pub copies: Vec<GdCopy>,
     pub suggestions: Vec<GdCopy>,
     /// Every other level with attempts that could be linked by hand.
@@ -450,7 +452,11 @@ impl Library {
         if unconfirmed(&level) {
             return Ok(GdLevelStats::default());
         }
-        let fix: i64 = tx.query_row("SELECT attempts_fix FROM gd_levels WHERE level_id = ?1", [level_id], |r| r.get(0))?;
+        let (fix, merge_starts): (i64, bool) = tx.query_row(
+            "SELECT attempts_fix, merge_starts FROM gd_levels WHERE level_id = ?1",
+            [level_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
 
         let Copies { known, links, by_original } = Copies::load(&tx, save)?;
         let refused: HashSet<Key> = tx
@@ -487,10 +493,18 @@ impl Library {
             known: true,
             corrected: fix != 0,
             played_ms,
+            merge_starts,
             copies,
             suggestions,
             others,
         })
+    }
+
+    /// Whether the game adds the copies' start positions to a level. The copies
+    /// stay linked either way.
+    pub fn set_gd_merge_starts(&self, level_id: i64, on: bool) -> Result<()> {
+        self.conn().execute("UPDATE gd_levels SET merge_starts = ?2 WHERE level_id = ?1", params![level_id, on])?;
+        Ok(())
     }
 
     /// Say that `copy` is, or is not, a copy of a level. Its clips move to the

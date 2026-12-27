@@ -870,6 +870,12 @@ pub async fn gd_set_copy(
 }
 
 #[tauri::command]
+pub async fn gd_set_merge_starts(state: State<'_, AppState>, level_id: i64, on: bool) -> CommandResult<()> {
+    let library = state.library.clone();
+    blocking(move || library.set_gd_merge_starts(level_id, on)).await
+}
+
+#[tauri::command]
 pub async fn gd_set_attempts(state: State<'_, AppState>, level_id: i64, total: Option<i64>) -> CommandResult<()> {
     let library = state.library.clone();
     blocking(move || library.set_gd_attempts(level_id, total, &gd_save_levels())).await

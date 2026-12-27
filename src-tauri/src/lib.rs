@@ -228,6 +228,7 @@ pub fn run() {
             commands::library::gd_history,
             commands::library::gd_answer_offer,
             commands::library::gd_set_copy,
+            commands::library::gd_set_merge_starts,
             commands::library::gd_set_attempts,
             commands::library::clip_colour,
             commands::library::set_clip_notes,

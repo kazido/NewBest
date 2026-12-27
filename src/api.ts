@@ -330,6 +330,8 @@ export interface GdLevelStats {
   known: boolean;
   corrected: boolean;
   playedMs: number;
+  /** The game adds the copies' start positions to the level. */
+  mergeStarts: boolean;
   copies: GdCopy[];
   suggestions: GdCopy[];
   others: GdCopy[];
@@ -460,6 +462,7 @@ export interface GdOffer {
 
 export const gdOffers = () => invoke<GdOffer[]>("gd_offers");
 export const gdAnswerOffer = (level: GdLevel, add: boolean) => invoke<void>("gd_answer_offer", { level, add });
+export const gdSetMergeStarts = (levelId: number, on: boolean) => invoke<void>("gd_set_merge_starts", { levelId, on });
 export const gdSetCopy = (levelId: number, copy: GdCopy, linked: boolean) => retagging(invoke<void>("gd_set_copy", { levelId, copy, linked }));
 export const gdSetFavorite = (levelId: number, on: boolean) => invoke<void>("gd_set_favorite", { levelId, on });
 /** Each level's total attempts by level ID; levels with none known are left out. */

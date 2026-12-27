@@ -357,6 +357,8 @@ const MIGRATIONS: &[&str] = &[
     // Whether an older clip's game was cleared or never set can't be told apart,
     // so every one without a game is left alone (and only suggested).
     "UPDATE clips SET game_by_hand = 1 WHERE game IS NULL OR game = '';",
+    // Whether the game adds the linked copies' start positions to a level.
+    "ALTER TABLE gd_levels ADD COLUMN merge_starts INTEGER NOT NULL DEFAULT 1;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

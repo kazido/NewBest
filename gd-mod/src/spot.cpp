@@ -25,7 +25,8 @@ using namespace geode::prelude;
 
 namespace {
 
-// Start positions closer than this, in percent, are offered as one.
+// Start positions of different copies closer than this, in percent, are offered
+// as one.
 constexpr float APART = 5.f;
 
 // Whether a saved level is this one: by ID, or by name for one made on this PC.
@@ -71,8 +72,7 @@ std::optional<StartPosData> favoriteFor(GJGameLevel* level) {
     return found;
 }
 
-bool samePlace(StartPosObject* startPos, StartPosData const& data) {
-    auto at = startPos->getStartPos();
+bool samePlace(CCPoint at, StartPosData const& data) {
     return std::abs(at.x - data.x) < 1.f && std::abs(at.y - data.y) < 1.f;
 }
 
@@ -139,6 +139,8 @@ class $modify(SpotPlayLayer, PlayLayer) {
         if (id <= 0 || m_level->isPlatformer()) return;
         auto info = savedInfo(id);
         if (!info.contains("copies") || info["copies"].size() == 0) return;
+        // Merging switched off in New Best: the level is as if nothing were linked.
+        if (info["own_starts_only"].asBool().unwrapOr(false)) return;
         f->linked = true;
         static int readings = 0;
         int reading = f->reading = ++readings;
@@ -155,23 +157,41 @@ class $modify(SpotPlayLayer, PlayLayer) {
         auto f = m_fields.self();
         for (auto const& data : found) {
             // Past the end: from another version of the level.
-            if (data.x < m_levelLength) f->places.push_back({data, this->percentAt(data.x, data.y)});
+            if (data.x >= m_levelLength) continue;
+            // The very same one twice is one, or switching could never pass it.
+            if (std::ranges::any_of(f->places, [&](Place const& place) { return place.data.object == data.object; })) continue;
+            f->places.push_back({data, this->percentAt(data.x, data.y)});
         }
         std::ranges::stable_sort(f->places, {}, &Place::percent);
     }
 
-    // The ones to switch between, in order: far enough apart, keeping the
-    // favorite over its neighbors, and otherwise the earlier one.
+    // The ones to switch between, in order. All of one copy's are kept, however
+    // close; one near another copy's is left out, keeping the favorite over its
+    // neighbors, and otherwise the earlier one.
     std::vector<Place> offered() {
         std::vector<Place> kept;
-        if (auto favorite = favoriteFor(m_level)) kept.push_back({*favorite, this->percentAt(favorite->x, favorite->y)});
+        auto favorite = favoriteFor(m_level);
+        if (favorite) {
+            // It counts as its copy's, so that copy's others stay beside it. One
+            // that is no copy's is only an extra stop.
+            for (auto const& place : m_fields->places) {
+                if (samePlace({place.data.x, place.data.y}, *favorite)) {
+                    favorite->copy = place.data.copy;
+                    break;
+                }
+            }
+            kept.push_back({*favorite, this->percentAt(favorite->x, favorite->y)});
+        }
         for (auto const& place : m_fields->places) {
+            // The favorite's own spot is in already.
+            if (favorite && samePlace({place.data.x, place.data.y}, *favorite)) continue;
             bool clear = std::ranges::all_of(kept, [&](Place const& other) {
-                return std::abs(place.percent - other.percent) >= APART;
+                return other.data.copy < 0 || place.data.copy == other.data.copy
+                    || std::abs(place.percent - other.percent) >= APART;
             });
             if (clear) kept.push_back(place);
         }
-        std::ranges::sort(kept, {}, &Place::percent);
+        std::ranges::stable_sort(kept, {}, &Place::percent);
         return kept;
     }
 
@@ -236,7 +256,16 @@ class $modify(SpotPlayLayer, PlayLayer) {
         auto current = m_startPosObject;
         float now = current ? this->percentAt(current->getStartPos().x, current->getStartPos().y) : -1.f;
         Place const* to = nullptr;
-        if (step > 0) {
+        // By its place in the list when it is one of them, so that ones too close
+        // to tell apart by percent are all reached.
+        auto text = this->madeText();
+        auto here = !text ? places.end()
+            : std::ranges::find_if(places, [&](Place const& place) { return place.data.object == *text; });
+        if (step != 0 && here != places.end()) {
+            if (step > 0 && here + 1 != places.end()) to = &*(here + 1);
+            if (step < 0 && here != places.begin()) to = &*(here - 1);
+        }
+        else if (step > 0) {
             auto next = std::ranges::find_if(places, [&](Place const& place) { return place.percent > now + .01f; });
             if (next != places.end()) to = &*next;
         }
@@ -261,7 +290,7 @@ class $modify(SpotPlayLayer, PlayLayer) {
         if (m_isPracticeMode && this->getLastCheckpoint()) return;
         auto favorite = favoriteFor(m_level);
         if (!favorite) return;
-        if (this->madeText() && samePlace(m_startPosObject, *favorite)) {
+        if (this->madeText() && samePlace(m_startPosObject->getStartPos(), *favorite)) {
             this->restartFrom(f->linked ? nullptr : f->from.data());
             return;
         }

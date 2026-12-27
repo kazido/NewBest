@@ -69,6 +69,9 @@ struct LevelInfo {
     /// The levels counted as copies of this one, so the mod's practice spot set
     /// in a copy works in the level.
     copies: Vec<CopyInfo>,
+    /// The copies' start positions are not to be added to this level.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    own_starts_only: bool,
 }
 
 /// A copy as the game knows it: by ID, or by name for one made on this PC.
@@ -151,6 +154,16 @@ impl Library {
                     sources.into_iter().filter(|s| s.copy).map(|s| CopyInfo { id: s.id, name: s.name }).collect();
             }
         }
+        let unmerged: Vec<i64> = self
+            .conn()
+            .prepare("SELECT level_id FROM gd_levels WHERE merge_starts = 0")?
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        for id in unmerged {
+            if let Some(info) = levels.get_mut(&id) {
+                info.own_starts_only = true;
+            }
+        }
         Ok(serde_json::json!({ "version": 1, "levels": levels }))
     }
 }
@@ -199,6 +212,14 @@ mod tests {
         library.set_gd_copy(7, &copy, true).unwrap();
         let info = library.gd_ingame_info(&[]).unwrap();
         assert_eq!(info["levels"][level.level_id.to_string()]["copies"], serde_json::json!([{ "id": 0, "name": "sp seven" }]));
+        // Merging is on until switched off, which keeps the copy linked.
+        assert!(library.gd_level_stats(7, &[]).unwrap().merge_starts);
+        assert!(info["levels"]["7"]["own_starts_only"].is_null());
+        library.set_gd_merge_starts(7, false).unwrap();
+        let info = library.gd_ingame_info(&[]).unwrap();
+        assert_eq!(info["levels"]["7"]["own_starts_only"], true);
+        assert_eq!(info["levels"]["7"]["copies"].as_array().unwrap().len(), 1);
+        assert!(!library.gd_level_stats(7, &[]).unwrap().merge_starts);
         // In progress with no clip yet still has its page listed.
         library.forget_unrated_leftovers().unwrap();
         assert!(library.gd_overview().unwrap().levels.iter().any(|l| l.level.level_id == 7));

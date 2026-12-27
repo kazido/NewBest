@@ -43,6 +43,8 @@ struct StartPosData {
     float x;
     float y;
     std::string object;
+    // Which of the linked copies it was read from.
+    int copy = -1;
 };
 // The level data of each linked copy saved in the game. On the game thread.
 std::vector<std::string> copyData(matjson::Value const& copies);

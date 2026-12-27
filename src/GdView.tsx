@@ -13,6 +13,7 @@ import {
   type GdDeaths,
   gdOverview,
   gdSetChallenge,
+  gdSetMergeStarts,
   gdSetFavorite,
   gdAttempts,
   gdSetWorking,
@@ -535,6 +536,16 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           .then(reload)
           .catch((err) => setProblem(errorMessage(err))),
     });
+    if (stats.stats && stats.stats.copies.length > 0)
+      switches.push({
+        label: "Merge start positions",
+        hint: "Adds your linked copies' start positions to this level in the game. A change applies the next time you open the level there.",
+        on: stats.stats.mergeStarts,
+        onChange: (on) =>
+          gdSetMergeStarts(level.level.levelId, on)
+            .then(stats.load)
+            .catch((e) => notify(errorMessage(e), "bad")),
+      });
     if (known && !beaten)
       switches.push({
         label: "Wishlist",
