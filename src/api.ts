@@ -381,6 +381,8 @@ export interface GdRecapLevel {
   levelId: number | null;
   name: string;
   attempts: number;
+  /** The time its runs took. */
+  playedMs: number;
   /** The furthest run from 0. */
   best: GdRecapRun | null;
   /** The longest run from further in, a start position or a copy. */
