@@ -130,3 +130,11 @@ kbd { display: inline-block; min-width: 20px; padding: 0 6px; border: 1px solid 
 .text-btn:hover:not(:disabled) { background: transparent; border-color: transparent; color: var(--text); }
 .menu .menu-icons button.star-item[aria-pressed="true"] { color: var(--star); }
 .menu .menu-icons button[aria-pressed="true"]:not(.star-item) { background: var(--panel-2); border-color: var(--pop-border); }
+
+/* Preview round 1: fields and tracks stand out from the panel behind them. */
+:root:not([data-theme="mint"], [data-theme="rose"]) :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select) { border-color: color-mix(in srgb, var(--border) 45%, var(--muted)); }
+
+:root:not([data-theme="mint"], [data-theme="rose"]) :is(input[type="checkbox"], .modal-actions button, .settings-row button, .select-button, .player-head > button, .mock-end) { border-color: color-mix(in srgb, var(--border) 45%, var(--muted)); }
+.modal-actions { justify-content: flex-end; }
+
+:root:not([data-theme="mint"], [data-theme="rose"]) :is(.line-control button:not(.primary), button.select) { border-color: color-mix(in srgb, var(--border) 45%, var(--muted)); }

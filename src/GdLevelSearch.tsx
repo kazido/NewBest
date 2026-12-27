@@ -104,6 +104,7 @@ export function GdLevelSearch({
             Search
           </button>
         </form>
+        <p className="muted small">Search Geometry Dash's levels by name or ID. Only what you type is sent.</p>
         <div className="gd-search-results" aria-live="polite">
           {busy && <p className="muted small">Searching…</p>}
           {problem && <p className="bad">{problem}</p>}

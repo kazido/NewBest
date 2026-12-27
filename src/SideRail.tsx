@@ -74,13 +74,12 @@ export function SideRail({ view, theme, onThemeChange, onProgress, onClips, onOp
           {/* The theme, Guide and Settings sit at the bottom. */}
           {item.view === "guide" && (
             <>
-            {/* The front page puts its Cards button here (GdSidePanels). */}
-            <div id="rail-slot" className="low" />
+            <div className="low" />
             <Select
               className="rail-item"
               title="Theme"
               aria-label="Theme"
-              icon={<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1l11 11-11 11L1 12z" fill="var(--accent)" /></svg>}
+              icon={<><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1l11 11-11 11L1 12z" fill="var(--accent)" /></svg>Theme</>}
               value={theme}
               options={THEME_OPTIONS}
               onChange={onThemeChange}

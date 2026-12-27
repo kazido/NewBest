@@ -76,3 +76,8 @@
   background: var(--accent-text); animation: checking 1s ease-in-out infinite alternate;
 }
 @keyframes checking { from { opacity: 0.4; } to { opacity: 1; } }
+
+.settings-tabs button { border-bottom: 2px solid transparent; border-radius: 0; }
+.settings-tabs button.active, .settings-tabs button.active:hover:not(:disabled) { border-bottom-color: var(--accent); }
+
+button.rail-item.select svg { width: 17px; height: 17px; }

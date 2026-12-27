@@ -93,9 +93,10 @@ interface Props {
   rootDir: string;
   onClipChange: (clip: Clip) => void;
   fromGame: GdLevel | null;
+  onBack: () => void;
 }
 
-export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipChange, fromGame }: Props) {
+export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipChange, fromGame, onBack }: Props) {
   const [loaded, setOverview] = useState<GdOverview | null>(null);
   // A level about to be celebrated shows as it was until its row moves.
   const held = useHeldWins();
@@ -121,7 +122,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const kit = useGdKit(typeof page === "number" ? page : undefined, reloads);
   const [opened, setOpened] = useState(rememberedOpen);
   const [challenges, setChallenges] = useState(rememberedChallenges);
-  const [narrow, setNarrow] = useState(() => localStorage.getItem(NARROW) === "on");
+  const [narrow, setNarrow] = useState(() => localStorage.getItem(NARROW) !== "off");
   // Fades the new list in, but only after the switch itself.
   const [switched, setSwitched] = useState(false);
   const [accent, setAccent] = useState<{ page: number; color: Color | null } | null>(null);
@@ -573,6 +574,11 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     <div className="gd">
       {level && (
         <div className="gd-corner">
+          {level && (
+            <button className="gd-tool gd-back" onClick={onBack} title="Back (Esc)">
+              ← Back
+            </button>
+          )}
           <button className="gd-tool" onClick={toggleNarrow} aria-pressed={narrow} aria-label="Narrow view" title={narrow ? "Wide view" : "Narrow view"}>
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d={narrow ? "M9 12H3M6 9l-3 3 3 3M15 12h6M18 9l3 3-3 3" : "M3 12h6M6 9l3 3-3 3M21 12h-6M18 9l-3 3 3 3"} />

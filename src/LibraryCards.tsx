@@ -110,7 +110,7 @@ export function FolderCard({ folder, onOpen }: { folder: Folder; onOpen: (path: 
       <div className="folder-art">
         <div className="folder-back" />
         {folder.thumbs.slice(0, 3).map((thumb) => (
-          <img key={thumb} className="folder-peek" src={fileUrl(thumb)} alt="" loading="lazy" decoding="async" />
+          <img key={thumb} className="folder-peek" src={fileUrl(thumb)} alt="" loading="lazy" decoding="async" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
         ))}
         <div className="folder-front">
           <span className="folder-name">{folder.name}</span>

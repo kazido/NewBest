@@ -8,16 +8,15 @@
    Remove this block to go back to one column beside the list. */
 @container (min-width: 1100px) {
   .gd-columns { grid-template-columns: minmax(0, 1fr) clamp(554px, 47cqw, 752px); }
-  /* The narrower list still fits its tabs and buttons on one line. */
-  .gd-columns .gd-list-tools > input { flex-basis: 100px; }
 }
 .gd-side { display: grid; align-content: start; min-width: 0; container-type: inline-size; }
+.gd-rows::before { content: "Best from 0"; justify-self: end; padding-right: 16px; font-size: 11px; color: var(--muted); }
 .gd-rows { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; gap: 4px; align-content: start; min-width: 0; }
 
 /* Side by side, the page stays put: the list fills the window and scrolls on its
    own, and so does the card column when the cards don't all fit (useFillWindow). */
 .gd:has(.gd-columns-box.filled) { padding-bottom: 0; }
-.filled .gd-columns > .gd-list { display: flex; flex-direction: column; height: var(--fill); }
+.filled .gd-columns > .gd-list { display: flex; flex-direction: column; max-height: var(--fill); align-self: start; }
 .filled .gd-rows { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 /* The padding leaves room for a lifted card's edge and shadow. */
 .filled .gd-side { max-height: var(--fill); overflow-y: auto; scrollbar-width: none; padding: 0 8px; margin: 0 -8px; }
@@ -31,9 +30,12 @@
   .gd-stack { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* The "Cards" button in the rail and its list of switches. */
-.gd-cards-tools { display: grid; }
-.gd-cards-menu { position: fixed; z-index: 40; width: 240px; padding: 6px; font-size: 14px; background: var(--pop); border: 1px solid var(--pop-border); border-radius: var(--radius-lg); box-shadow: 0 14px 34px rgb(0 0 0 / 0.6); opacity: 0; visibility: hidden; translate: -6px 0; transition: opacity 0.18s, translate 0.18s, visibility 0s 0.18s; }
+/* The "Cards" button by the card column and its list of switches. */
+#cards-slot, .gd-cards-tools { display: grid; margin-left: auto; }
+#cards-slot:empty { display: none; }
+.gd-cards-tools > .gd-tool { place-items: center; display: grid; }
+.gd-cards-tools { position: relative; }
+.gd-cards-menu { position: absolute; top: calc(100% + 6px); right: 0; text-align: left; z-index: 40; width: 240px; padding: 6px; font-size: 14px; background: var(--pop); border: 1px solid var(--pop-border); border-radius: var(--radius-lg); box-shadow: 0 14px 34px rgb(0 0 0 / 0.6); opacity: 0; visibility: hidden; translate: 0 -6px; transition: opacity 0.18s, translate 0.18s, visibility 0s 0.18s; }
 .gd-cards-menu.open { opacity: 1; visibility: visible; translate: 0 0; transition: opacity 0.18s, translate 0.18s; }
 .gd-cards-menu label { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px; border-radius: var(--radius); cursor: pointer; }
 .gd-cards-menu label:hover { background: var(--panel-2); }
@@ -88,14 +90,14 @@
 /* Activity */
 .gd-month { font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* The calendar: one height in either layout, so switching moves nothing. */
-.gd-cal { container-type: inline-size; height: 330px; display: flex; flex-direction: column; --box: min(34px, (100cqw - 30px) / 7); --small: min(20px, (100cqw - 26px - 13 * 4px) / 13);
-  --l0: color-mix(in srgb, var(--panel-2) 90%, var(--muted)); --l1: #35532a; --l2: #557d30; --l3: #7db33d; --l4: #baf76d; }
+.gd-cal { container-type: inline-size; height: 254px; display: flex; flex-direction: column; --box: min(21px, (100cqw - 30px) / 7); --small: min(20px, (100cqw - 26px - 13 * 4px) / 13);
+  --l0: color-mix(in srgb, var(--panel-2) 90%, var(--muted)); --l1: #426b30; --l2: #639331; --l3: #7db33d; --l4: #baf76d; }
 :root[data-theme="nord"] .gd-cal { --l1: #4d6a39; }
 :root:is([data-theme="mint"], [data-theme="rose"]) .gd-cal { --l0: #fdfefe; --l1: #c3e892; --l2: #8bc04f; --l3: #56862d; --l4: #2b4613; }
-.gd-cal-area { height: 251px; flex: none; }
+.gd-cal-area { height: 164px; flex: none; }
 .gd-cal-frame { position: relative; width: max-content; margin-inline: auto; }
-.gd-days { display: grid; grid-template-columns: repeat(7, var(--box)); grid-auto-rows: var(--box); grid-template-rows: 16px; gap: 5px; animation: gd-card-in 0.22s ease-out; }
-.gd-days.weeks { grid-template-columns: 22px repeat(13, var(--small)); grid-auto-rows: var(--small); gap: 4px; margin-top: 24px; }
+.gd-days { display: grid; grid-template-columns: repeat(7, var(--box)); grid-auto-rows: var(--box); grid-template-rows: 16px; gap: 4px; animation: gd-card-in 0.22s ease-out; }
+.gd-days.weeks { grid-template-columns: 22px repeat(13, var(--small)); grid-auto-rows: min(var(--small), 17px); gap: 3px 4px; margin-top: 4px; }
 .gd-weekday, .gd-week-month { color: var(--muted); font-size: 11px; line-height: 16px; text-align: center; white-space: nowrap; }
 .weeks .gd-weekday { font-size: 10px; text-align: left; line-height: var(--small); }
 .weeks .gd-week-month { font-size: 10px; text-align: left; }
@@ -119,7 +121,15 @@
 .gd-day-note::before { content: ""; position: absolute; bottom: 100%; left: var(--point); translate: -50% 0; border: 5px solid transparent; border-bottom-color: var(--pop-border); }
 .gd-day-note b { font-size: 13px; }
 .gd-day-note span { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gd-cal-tools { display: flex; justify-content: space-between; align-items: center; height: 26px; }
+.gd-cal-tools { display: flex; justify-content: space-between; align-items: center; gap: 12px; height: 26px; margin: 8px 0 4px; }
+.gd-cal-key { display: flex; flex: none; justify-content: center; align-items: center; height: 16px; gap: 3px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.gd-cal-tools .gd-cal-key { margin-right: auto; }
+.gd-cal-key i { width: 9px; height: 9px; border-radius: min(var(--radius), 2px); background: var(--l0); }
+.gd-cal-key .s1 { background: var(--l1); }
+.gd-cal-key .s2 { background: var(--l2); }
+.gd-cal-key .s3 { background: var(--l3); }
+.gd-cal-key .s4 { background: var(--l4); }
+.gd-cal-key i.beaten-key { margin-left: 10px; background: var(--l4); box-shadow: 0 0 0 1.5px #e2f5ca; }
 .gd-cal-view { display: flex; gap: 2px; }
 .gd-cal-view button, .gd-today { padding: 2px 8px; font-size: 12px; font-weight: 600; }
 .gd-cal-view button { color: var(--muted); background: transparent; border-color: transparent; }

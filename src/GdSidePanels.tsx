@@ -173,16 +173,8 @@ function CardsMenu({
   onToggle: (id: CardId) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const list = useRef<HTMLDivElement>(null);
-  const [rail, setRail] = useState<HTMLElement | null>(null);
-  useLayoutEffect(() => setRail(document.getElementById("rail-slot")), []);
-  // Fixed beside the button: the rail would clip it.
-  useLayoutEffect(() => {
-    if (!open || !box.current || !list.current) return;
-    const r = box.current.getBoundingClientRect();
-    list.current.style.left = `${r.right + 6}px`;
-    list.current.style.top = `${Math.max(6, r.bottom - list.current.offsetHeight)}px`;
-  }, [open]);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => setSlot(document.getElementById("cards-slot")), []);
   useEscapeCloses(open, () => setOpen(false));
   useLayoutEffect(() => {
     if (!open) return;
@@ -190,17 +182,16 @@ function CardsMenu({
     window.addEventListener("pointerdown", away);
     return () => window.removeEventListener("pointerdown", away);
   }, [open, setOpen]);
-  if (!rail) return null;
+  if (!slot) return null;
   return createPortal(
     <div className="gd-cards-tools" ref={box}>
-      <button className="rail-item" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+      <button className="gd-tool" title="Cards" aria-label="Cards" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
           <rect x="3" y="3" width="7" height="10" rx="1" /><rect x="14" y="3" width="7" height="6" rx="1" />
           <rect x="14" y="13" width="7" height="8" rx="1" /><rect x="3" y="17" width="7" height="4" rx="1" />
         </svg>
-        Cards
       </button>
-      <div ref={list} className={open ? "gd-cards-menu open" : "gd-cards-menu"}>
+      <div className={open ? "gd-cards-menu open" : "gd-cards-menu"}>
         {choices.map((id) => (
           <label key={id}>
             {CARD_TITLES[id]}
@@ -209,6 +200,6 @@ function CardsMenu({
         ))}
       </div>
     </div>,
-    rail,
+    slot,
   );
 }

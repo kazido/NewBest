@@ -494,6 +494,7 @@ export default function App() {
         {!inPlayer && view === "gd" && place.level === "import" && <GdImport onDone={() => openGdPage(null)} />}
         {!inPlayer && view === "gd" && place.level !== "import" && (
           <GdView
+            onBack={goBack}
             fromGame={fromGame && fromGame.levelId === place.level ? fromGame : null}
             page={place.level ?? null}
             onOpenPage={openGdPage}

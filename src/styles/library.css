@@ -180,3 +180,7 @@ body.dragging-clips, body.dragging-clips * { cursor: grabbing !important; user-s
 .section-title { align-items: baseline; padding: 20px 2px 8px; }
 .section-title { font-family: var(--font-heading); font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 .section-title .muted { font-family: var(--font-body); font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+
+.filter-bar .rev-btn { width: auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; }
+
+.filter-bar .rev-btn { align-self: stretch; height: auto; }

@@ -224,7 +224,7 @@ export function GdLevelList({
     <section className="gd-list" aria-label={challenges ? "Challenges" : "Levels"}>
       <div className="gd-list-tools">
         <GdTabs tabs={TABS} value={view.search.trim() ? "all" : shownTab(levels, view)} onChange={(tab) => change({ tab, search: "" })} />
-        <input type="search" placeholder="Name or creator" value={view.search} onChange={(e) => change({ search: e.target.value })} />
+        <input type="search" placeholder="Search" aria-label="Search by name or creator" title="Search by name or creator" value={view.search} onChange={(e) => change({ search: e.target.value })} />
         <FilterButton view={view} change={change} active={active} tiers={difficultyTiers(levels)} faces={faces} />
         <button
           className={view.recent ? "gd-tool on" : "gd-tool"}
@@ -233,9 +233,7 @@ export function GdLevelList({
           aria-label="Newest first"
           title={view.recent ? "Newest first. Click for hardest first." : "Hardest first. Click for newest."}
         >
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" />
-          </svg>
+          {view.recent ? "Sort: newest" : "Sort: hardest"}
         </button>
         {onAdd && (
           <button className="gd-tool" onClick={onAdd}>
@@ -245,6 +243,8 @@ export function GdLevelList({
         <button className={challenges ? "gd-tool gd-switch on" : "gd-tool"} onClick={onSwitch} aria-pressed={challenges}>
           Challenges
         </button>
+        {/* The Cards button goes here, beside the card column (GdSidePanels). */}
+        <div id="cards-slot" />
       </div>
 
       {/* Scrolls on its own beside the cards (gd-columns.css). */}
@@ -264,7 +264,7 @@ export function GdLevelList({
           <span className="gd-row-text">
             <span className="gd-row-name">
               <span>{level.name}</span>
-              {level.aredlRank != null && <span className="gd-row-rank">#{level.aredlRank}</span>}
+              {level.aredlRank != null && <span className="gd-row-rank" title={`AREDL rank ${level.aredlRank}`}>#{level.aredlRank}</span>}
               {favorite && <span className="gd-row-star" role="img" aria-label="Favorite">{"\u2605"}</span>}
             </span>
             <span className="gd-row-sub">
@@ -277,7 +277,7 @@ export function GdLevelList({
             <span className={completions > 0 || bestPercent === 100 ? "gd-row-best done" : bestPercent === null ? "gd-row-best none" : "gd-row-best"}
               style={completions > 0 || bestPercent === null || bestPercent === 100 ? undefined : { color: percentColor(bestPercent) }}
             >
-              {completions > 0 || bestPercent === 100 ? "\u2713 100%" : bestPercent !== null ? `${bestPercent}%` : "\u2013"}
+              {completions > 0 || bestPercent === 100 ? "\u2713 100%" : bestPercent !== null ? `${bestPercent}%` : "No run yet"}
             </span>
             {tried != null && <span className="gd-row-tries">{tried.toLocaleString()} {tried === 1 ? "attempt" : "attempts"}</span>}
           </span>

@@ -22,7 +22,7 @@ export function useLevelStats(levelId: number | null, clips: number) {
 export function GdAttempts({ stats, open, onToggle }: { stats: GdLevelStats | null; open: boolean | null; onToggle: () => void }) {
   const attempts = stats?.attempts ?? null;
   const parts = [
-    attempts !== null ? attemptCount(attempts) : open === null ? "No attempts yet" : "History",
+    attempts !== null ? attemptCount(attempts) : open === null ? "No attempts yet" : "History & deaths",
     !!stats?.playedMs && `${formatPlaytime(stats.playedMs)} played`,
   ].filter((t): t is string => !!t);
   const text = parts.map((t) => <span key={t}>{t}</span>);

@@ -89,6 +89,7 @@ export function FilterMenu({
           <path d="M3 6h9M3 12h6M3 18h3" />
           {query.ascending ? <path d="M18 20V5M13.5 9.5L18 5l4.5 4.5" /> : <path d="M18 4v15M13.5 14.5L18 19l4.5-4.5" />}
         </svg>
+        {query.ascending ? "Sort: oldest" : "Sort: newest"}
       </button>
       {active > 0 && (
         <button

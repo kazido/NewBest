@@ -118,6 +118,7 @@ function Setup({ obsStatus, folderChosen, onClips, onSettings, onNext }: Props &
           {APP_NAME}'s mod adds the <strong>Capture</strong> button to the pause menu and tells the app about your runs.
         </p>
         <ModInstall seen={mod} />
+        <p className="muted small">A mod is a small add-on for the game. This one needs Geode, the free mod loader from geode-sdk.org.</p>
         <p className="muted small">Without it you can still add levels by hand and save clips with your save key.</p>
       </Check>
 
@@ -143,8 +144,8 @@ function Setup({ obsStatus, folderChosen, onClips, onSettings, onNext }: Props &
             .
           </p>
         )}
+        {ownObs === false && <ObsGuide status={obsStatus} />}
       </Check>
-      {ownObs === false && <ObsGuide status={obsStatus} />}
 
       <div className="guide-row">
         <button className="primary" onClick={onNext}>
@@ -336,7 +337,7 @@ function ObsGuide({ status }: { status: ObsStatus | null }) {
         <li>
           <h3>Install OBS Studio</h3>
           <p>
-            OBS is the free program that does the recording. Download it from <strong>obsproject.com</strong> and install it. You only do this once.
+            Download it from <strong>obsproject.com</strong> and install it. You only do this once.
           </p>
         </li>
 
@@ -347,7 +348,9 @@ function ObsGuide({ status }: { status: ObsStatus | null }) {
             password. Paste it here.
           </p>
           <div className="guide-row">
+            <span className="muted">Password</span>
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="OBS WebSocket password" aria-label="OBS WebSocket password" />
+            <span className="muted">Port</span>
             <input className="narrow" type="number" value={port} onChange={(e) => setPort(Number(e.target.value) || 4455)} aria-label="Port" title="Leave this at 4455 unless you changed it in OBS" />
             <button onClick={connect} disabled={busy}>
               Connect

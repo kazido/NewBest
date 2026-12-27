@@ -100,3 +100,15 @@
 .gd-cleanup-star[aria-pressed="true"] { color: inherit; }
 .gd-cleanup .modal-actions { margin-top: 0; justify-content: flex-end; align-items: center; }
 .gd-cleanup .modal-actions > span { margin-right: auto; }
+
+.cu-round, .cu-round:hover:not(:disabled) { border: 1px solid var(--border); }
+.cu-round:hover:not(:disabled) { border-color: var(--accent); }
+.cu-round-save { white-space: nowrap; }
+.cleanup-intro { width: clamp(400px, 34%, 460px); }
+.mock { max-width: 560px; min-width: 300px; }
+.mock-video { height: clamp(220px, 24vw, 320px); }
+
+.mock { opacity: 0.75; }
+
+.mock { opacity: 1; }
+.mock-video { opacity: 0.55; }

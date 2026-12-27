@@ -103,15 +103,16 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
           </button>
           <ClipEditor clip={clip} onChange={onChange} />
           <div className="head-actions">
-          <button className="head-icon" onClick={useFrame} title="Use the frame on screen as the thumbnail" aria-label="Use this frame as thumbnail">
+          <button className="head-icon head-word" onClick={useFrame} title="Use the frame on screen as the thumbnail" aria-label="Use this frame as thumbnail">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <rect x="3" y="4" width="18" height="16" rx="2" />
               <circle cx="9" cy="10" r="1.5" />
               <path d="M21 16l-5-5-9 9" />
             </svg>
+            Set thumbnail
           </button>
           <button
-            className="head-icon"
+            className="head-icon head-word"
             onClick={() => copyClips([clip.id])}
             title="Copy this clip to the clipboard, ready to paste into Discord or a folder"
             aria-label="Copy clip"
@@ -120,12 +121,14 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
               <rect x="8" y="8" width="12" height="12" rx="2" />
               <path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2" />
             </svg>
+            Copy
           </button>
           {onDeleted && (
-            <button className="head-icon delete-btn" onClick={() => setConfirmDelete(clip)} title="Move this clip to the Recycle Bin" aria-label="Delete clip">
+            <button className="head-icon delete-btn head-word" onClick={() => setConfirmDelete(clip)} title="Move this clip to the Recycle Bin" aria-label="Delete clip">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v6M14 10v6" />
               </svg>
+              Delete
             </button>
           )}
           <div className="details-wrap">
@@ -204,9 +207,6 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
               </>
             )}
           </div>
-          <button className="viewer-close" onClick={onClose} title="Back (Esc)" aria-label="Close clip">
-            ✕
-          </button>
           </div>
         </header>
 

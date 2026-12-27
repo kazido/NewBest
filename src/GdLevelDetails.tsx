@@ -44,7 +44,7 @@ export function GdLevelDetails({
             className={summary.youtube || summary.thoughts ? "gd-more filled" : "gd-more"}
             aria-expanded={open}
             aria-label="YouTube link and thoughts"
-            title="YouTube link and thoughts"
+            title={summary.youtube || summary.thoughts ? "YouTube link and thoughts (something is written here)" : "YouTube link and thoughts"}
             onClick={() => setOpen(!open)}
           >
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -165,7 +165,7 @@ function Stars({ summary, faces, onChange }: { summary: GdLevelSummary; faces: F
   }
 
   return (
-    <div>
+    <div className="gd-rating">
       <span className="gd-detail-name">
         Enjoyment
         {rating !== null && <b>{rating}/10</b>}

@@ -28,9 +28,10 @@
 .player-head h2 { margin: 0; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .player-head > button { flex: none; white-space: nowrap; }
 .player-head h2 { min-width: 120px; }
-.head-chips { flex-wrap: wrap; max-width: 50%; display: flex; align-items: center; gap: 6px; min-width: 0; margin-left: 6px; padding-left: 14px; border-left: 1px solid var(--border); }
+.head-chips { flex-wrap: wrap; max-width: 50%; display: flex; align-items: center; gap: 6px; min-width: min-content; margin-left: 6px; padding-left: 14px; border-left: 1px solid var(--border); }
 .head-icon { display: grid; place-items: center; padding: 6px; background: transparent; border-color: transparent; color: var(--muted); }
 .head-icon:hover:not(:disabled) { background: var(--panel-2); border-color: transparent; color: var(--text); }
+.head-icon.head-word { width: auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; }
 .head-icon.on { background: var(--panel-2); color: var(--accent-text); }
 .head-icon.delete-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--bad) 12%, transparent); border-color: transparent; color: var(--bad); }
 .video-area { flex: 1; min-height: 0; background: transparent; cursor: pointer; }

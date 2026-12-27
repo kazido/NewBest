@@ -23,7 +23,7 @@ export function GdTabs<T extends string>({ tabs, value, onChange }: {
   return (
     <div ref={box} className="gd-tabs" role="group" aria-label="Show">
       {tabs.map((t) => (
-        <button key={t.key} type="button" aria-pressed={value === t.key} className={value === t.key ? "on" : ""} onClick={() => onChange(t.key)}>
+        <button key={t.key} type="button" title={t.key === "fun" ? "Levels you are not working on from 0" : undefined} aria-pressed={value === t.key} className={value === t.key ? "on" : ""} onClick={() => onChange(t.key)}>
           {t.label}
         </button>
       ))}

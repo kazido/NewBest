@@ -112,3 +112,9 @@
 @container (max-width: 660px) {
   .gd-kit { flex-direction: column; align-items: flex-start; gap: 8px; height: 80px; }
 }
+
+.gd-rating { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
+.gd-rating .gd-stars { flex: 1; min-width: 290px; }
+
+.gd-corner > button.gd-back { width: auto; padding: 0 12px; margin-right: auto; margin-left: calc(16px - var(--gd-gutter)); }
+.gd-page.level .gd-head .muted, .gd-page.level .gd-aredl { font-size: 13px; }

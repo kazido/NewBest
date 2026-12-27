@@ -321,7 +321,10 @@ export function useActivityCard(
             )}
           </div>
         </div>
-        <div className="gd-cal-tools">
+        <span className="gd-cal-key" title="Brighter means more attempts. A glow marks a day a level was beaten.">
+            Less <i className="s0" /><i className="s1" /><i className="s2" /><i className="s3" /><i className="s4" /> More <i className="beaten-key" /> Beaten
+          </span>
+          <div className="gd-cal-tools">
           <div className="gd-cal-view" role="group" aria-label="Calendar layout">
             <button aria-pressed={!weeks} onClick={() => view(false)}>
               Month
