@@ -1,6 +1,6 @@
 // The pictures and colours of the Geometry Dash pages, taken from the clips.
 
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { clipBanner, clipColor, fileUrl, hasPickedThumbnail, type Clip } from "./api";
 import { levelPicture } from "./gdLevelPictures";
 import { bestFirst } from "./gdRunGroups";
@@ -27,6 +27,16 @@ function colorOf(clip: Clip): Promise<Color | null> {
 
 // Each level's colour as last worked out, so a level page has it the moment it opens.
 const levelColors = new Map<number, Color | null>();
+// For what shows colours of many levels and takes them as they are worked out.
+const listeners = new Set<() => void>();
+let changes = 0;
+const listen = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+
+/** Renders again whenever a level's colour becomes known or changes. */
+export const useLevelColorChanges = () => useSyncExternalStore(listen, () => changes);
 
 /** A level's colour: that of the first of `clips` (best first) with a clear one. */
 async function workOutColor(clips: Clip[]): Promise<Color | null> {
@@ -48,7 +58,14 @@ export async function prepareLevelColors(clips: Clip[]) {
     if (list) list.push(clip);
     else levels.set(id, [clip]);
   }
-  for (const [id, mine] of levels) levelColors.set(id, await workOutColor(bestFirst(mine)));
+  for (const [id, mine] of levels) {
+    const color = await workOutColor(bestFirst(mine));
+    // The same clip gives the same array, so only a real change renders.
+    if (levelColors.get(id) === color) continue;
+    levelColors.set(id, color);
+    changes++;
+    listeners.forEach((told) => told());
+  }
 }
 
 /** The level's colour if it is ready; null for none, or not worked out yet. */

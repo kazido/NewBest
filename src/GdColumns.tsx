@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { errorMessage, gdHistory, type Clip, type GdLevelSummary, type GdMark, type GdRise } from "./api";
 import { useActivityCard } from "./GdActivity";
 import { bestsCard, closestCard, completionsCard, useResumeCard, type Completion } from "./GdCards";
+import { useLevelColorChanges } from "./gdBannerPick";
 import type { Faces } from "./GdDifficulty";
 import { GdRoulette, rouletteLevels } from "./GdRoulette";
 import { GdSidePanels, type SidePanel } from "./GdSidePanels";
@@ -50,6 +51,7 @@ export function GdColumns({ className, version, challenges, levels, allLevels, a
     };
   }, [version, notify]);
 
+  useLevelColorChanges();
   const activity = useActivityCard(version, history?.marks, allLevels, onOpenLevel);
   const resume = useResumeCard(levels, history?.marks, onOpenLevel);
   const spinnable = challenges ? null : rouletteLevels(levels);

@@ -142,7 +142,7 @@
 .gd-lane-top { justify-content: space-between; margin-bottom: 6px; }
 .gd-lane-name img, .gd-lane-name svg { flex: none; width: 20px; height: 20px; }
 .gd-lane-track { position: relative; display: block; height: 12px; background: var(--panel-2); border-radius: var(--radius); }
-.gd-lane-track i { display: block; height: 100%; border-radius: var(--radius); animation: gd-card-grow 0.9s cubic-bezier(.2,.8,.2,1); }
+.gd-lane-track i { display: block; height: 100%; border-radius: var(--radius); animation: gd-card-grow 0.9s cubic-bezier(.2,.8,.2,1); transition: background-color 0.3s; }
 
 /* Latest completions: a ledger of dates. */
 .gd-entry { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; height: 58px; }

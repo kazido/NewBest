@@ -7,17 +7,23 @@ import { formatRoughDate, plural, roughDateMs } from "./format";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { useLevelPicture } from "./gdLevelPictures";
 import { isBeaten } from "./gdLevelSort";
+import { knownLevelColor } from "./gdBannerPick";
 import type { SidePanel } from "./GdSidePanels";
 
 const SHOWN = 3;
 /** Left alone this long, a level is one to pick back up. */
 const IDLE_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const LANES = ["var(--good)", "#5db2ff", "#ff9d5c"];
 
 export interface Completion {
   summary: GdLevelSummary;
   clip?: Clip;
+}
+
+/** The level's own colour, as on its page; green if it has none. */
+function laneColor(levelId: number) {
+  const color = knownLevelColor(levelId);
+  return color ? `rgb(${color.join(" ")})` : "var(--good)";
 }
 
 export function closestCard(levels: GdLevelSummary[], faces: Faces | null, onOpen: (levelId: number) => void): SidePanel | null {
@@ -28,7 +34,7 @@ export function closestCard(levels: GdLevelSummary[], faces: Faces | null, onOpe
   if (closest.length === 0) return null;
   return {
     id: "closest",
-    body: closest.map(({ level, bestPercent }, i) => (
+    body: closest.map(({ level, bestPercent }) => (
       <button key={level.levelId} className="gd-lane" onClick={() => onOpen(level.levelId)}>
         <span className="gd-lane-top">
           <span className="gd-lane-name">
@@ -38,7 +44,7 @@ export function closestCard(levels: GdLevelSummary[], faces: Faces | null, onOpe
           <span className="gd-best-label">{bestPercent}%</span>
         </span>
         <span className="gd-lane-track">
-          <i style={{ width: `${bestPercent}%`, backgroundColor: LANES[i] }} />
+          <i style={{ width: `${bestPercent}%`, backgroundColor: laneColor(level.levelId) }} />
         </span>
       </button>
     )),
