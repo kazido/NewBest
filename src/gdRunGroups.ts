@@ -54,7 +54,9 @@ function quietRuns(plays: GdPlays | null, clipped: Run[]): Run[] {
   if (!plays) return [];
   const shown = (p: Run) => clipped.some((c) => c.from === p.from && c.to === p.to && c.whole === p.whole && !c.noclip);
   const clippedBest = Math.max(0, ...clipped.filter((c) => c.whole).map((c) => c.to));
-  const furthest = plays.best.map(playRun).filter((r) => !r.whole || r.to > clippedBest);
+  // A run from 0 also has to be far enough in to say something.
+  const listed = plays.best.filter((p) => p.from > 0 || p.startPos || p.progress);
+  const furthest = listed.map(playRun).filter((r) => !r.whole || r.to > clippedBest);
   const newBests = plays.newBests.map(playRun);
   const same = (a: Run) => newBests.some((b) => a.whole && b.to === a.to);
   return [...newBests, ...furthest.filter((r) => !same(r))].filter((r) => !shown(r));
@@ -64,7 +66,8 @@ function quietRuns(plays: GdPlays | null, clipped: Run[]): Run[] {
 export const PROGRESS = "Progress from 0";
 export const OPENED = "Start positions";
 
-export function groupRuns(clips: Clip[], plays: GdPlays | null = null): RunGroup[] {
+/** `best` is the level's own best from 0: its bar shows however small it is. */
+export function groupRuns(clips: Clip[], plays: GdPlays | null = null, best: number | null = null): RunGroup[] {
   const read = clips.map((clip) => ({ clip, run: readRun(clip) }));
   const clipped = read.flatMap((c) => (c.run ? [c.run] : [])).sort(furthestFirst);
   const quiet = quietRuns(plays, clipped).sort(furthestFirst);
@@ -85,7 +88,7 @@ export function groupRuns(clips: Clip[], plays: GdPlays | null = null): RunGroup
     },
     inFull("Noclip", noclip),
     inFull(clipped.length > 0 ? "Other clips" : "Clips", other),
-  ].filter((g) => g.all.length > 0 || g.plays.length > 0);
+  ].filter((g) => g.all.length > 0 || g.plays.length > 0 || (g.title === PROGRESS && !!best));
 }
 
 /** The runs whose range does not fit inside another's. */

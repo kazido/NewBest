@@ -14,6 +14,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::gd_stats::{SaveLevel, Source};
+use crate::gd_tiny::Pace;
 use crate::library::Library;
 use crate::Result;
 
@@ -32,6 +33,8 @@ pub struct GdPlay {
     pub at_ms: i64,
     /// The game's own count of the attempt, where the log gave one.
     pub attempt: Option<i64>,
+    /// Far enough from 0 to be listed as progress (see gd_tiny.rs).
+    pub progress: bool,
 }
 
 /// What a level's recorded runs add to its clips.
@@ -102,6 +105,8 @@ struct Row {
     counts: bool,
     clipped: bool,
     had_clip: bool,
+    ms: i64,
+    length: i64,
 }
 
 impl Library {
@@ -264,7 +269,8 @@ fn read_rows(conn: &Connection, level_id: i64, source: &Source, rows: &mut Vec<R
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT start_percent, end_percent, start_pos OR practice, end_ms, best_before,
                 noclip IS 0 AND length != {PLATFORMER} AND end_percent > start_percent,
-                EXISTS ({CLIPS_OF_RUN} AND r.level_id = ?3), had_clip, attempt
+                EXISTS ({CLIPS_OF_RUN} AND r.level_id = ?3), had_clip, attempt,
+                end_ms - start_ms, length
          FROM gd_plays p WHERE source_id = ?1 AND (?1 > 0 OR name = ?2)"
     ))?;
     let found = stmt.query_map(params![source.id, source.name, level_id], |r| {
@@ -276,11 +282,14 @@ fn read_rows(conn: &Connection, level_id: i64, source: &Source, rows: &mut Vec<R
                 start_pos: r.get::<_, bool>(2)? || source.copy,
                 at_ms: r.get(3)?,
                 attempt: r.get(8)?,
+                progress: false,
             },
             best_before: r.get::<_, Option<i64>>(4)?.unwrap_or(0),
             counts: r.get(5)?,
             clipped: r.get(6)?,
             had_clip: r.get(7)?,
+            ms: r.get(9)?,
+            length: r.get(10)?,
         })
     })?;
     for row in found {
@@ -293,16 +302,22 @@ fn gather(mut rows: Vec<Row>) -> GdPlays {
     rows.retain(|r| r.counts);
     rows.sort_by_key(|r| r.play.at_ms);
     let from_zero = |p: &GdPlay| p.from == 0 && !p.start_pos;
+    let mut pace = Pace::default();
+    for row in &rows {
+        pace.add(row.play.to - row.play.from, row.ms, row.length);
+    }
+    let level = pace.length();
     let mut best: BTreeMap<(i64, bool), GdPlay> = BTreeMap::new();
     let mut new_bests = Vec::new();
     let mut reached = 0;
     for row in &rows {
-        let play = row.play;
+        let mut play = row.play;
+        play.progress = from_zero(&play) && level.is_best(play.to);
         if from_zero(&play) {
             // The game's own best counts runs from before they were recorded.
             // A run that had a clip keeps the place the clip gave it.
             let before = if row.had_clip { reached } else { reached.max(row.best_before) };
-            if !row.clipped && play.to > before {
+            if !row.clipped && play.to > before && play.progress {
                 new_bests.push(play);
             }
             reached = reached.max(play.to);
@@ -316,7 +331,7 @@ fn gather(mut rows: Vec<Row>) -> GdPlays {
         }
     }
     GdPlays {
-        best: best.into_values().collect(),
+        best: best.into_values().filter(|p| level.is_run(p.to - p.from)).collect(),
         new_bests,
     }
 }
@@ -497,6 +512,18 @@ mod tests {
         library.set_gd_noclip(&[1], true).unwrap();
         library.delete(1).unwrap();
         assert_eq!(library.gd_level_plays(7, &[]).unwrap(), GdPlays::default());
+    }
+
+    #[test]
+    fn tiny_runs_are_left_out_of_the_lists() {
+        let log = line(1000, 7, 0, 8, "") + &line(3000, 7, 50, 53, r#","start_pos":true"#) + &line(5000, 7, 60, 68, r#","start_pos":true"#);
+        let (library, path) = library("tiny", &log);
+        library.read_gd_plays(&path).unwrap();
+        library.set_gd_progress(&level(7), 8, None).unwrap();
+        let plays = library.gd_level_plays(7, &[]).unwrap();
+        assert!(plays.new_bests.is_empty(), "8% is no new best to name");
+        let ends: Vec<_> = plays.best.iter().map(|p| (p.from, p.to, p.progress)).collect();
+        assert_eq!(ends, [(0, 8, false), (60, 68, false)]);
     }
 
     #[test]

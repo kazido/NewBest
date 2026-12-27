@@ -346,6 +346,8 @@ export interface GdPlay {
   startPos: boolean;
   atMs: number;
   attempt: number | null;
+  /** Far enough from 0 to be listed as progress. */
+  progress: boolean;
 }
 
 /** What a level's recorded runs add to its clips. */

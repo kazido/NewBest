@@ -196,13 +196,13 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 /* With no spike, a bright line ends it. */
 .gd-cover-fill:not(.to-spike)::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 3px; background: rgb(255 255 255 / 0.75); }
 .gd-cover-track button { min-width: 4px; padding: 0; border: none; border-radius: 0; }
-/* Neighbouring parts differ in shade, so they read apart without lines. */
+/* Runs with a clip are solid, with a small gap between neighbours. */
+.gd-cover-track button[data-gap] { border-right: 2px solid var(--bg); }
 .gd-cover-track button, .gd-cover-track button:hover:not(:disabled) { background: var(--page-accent); }
-.gd-cover-track button[data-alt] { background: color-mix(in srgb, var(--page-accent), #000 42%); }
 .gd-cover-track button:hover:not(:disabled) { background: color-mix(in srgb, var(--page-accent), #fff 45%); }
-/* Reached only by runs without a clip. */
-.gd-cover-track [data-unclipped] { background: color-mix(in srgb, var(--page-accent) 45%, var(--panel-2)); }
-.gd-cover-track [data-unclipped][data-alt] { background: color-mix(in srgb, var(--page-accent) 28%, var(--panel-2)); }
+/* Reached only by runs without a clip: hollow, inside a dashed outline. */
+.gd-cover-track [data-unclipped]:hover { background: color-mix(in srgb, var(--page-accent) 30%, transparent); }
+.gd-cover-track > .gd-cover-hollow { pointer-events: none; box-sizing: border-box; border: 2px dashed var(--page-accent); }
 .gd-cover-track > :focus-visible { outline: 3px solid var(--accent-bright); outline-offset: -3px; }
 /* With the game installed, its own groove is laid over the fill. The picture is
    drawn at half size: the pill is 21px of its 32, the opening 10px. */
