@@ -2461,7 +2461,9 @@ mod gd_tests {
         assert_eq!(tags(high), ["Worst fail"]);
         // Captured mid-run: no failed run until it is known to have ended there.
         let part = play(7, 10, 0, 93);
-        library.conn().execute("UPDATE gd_runs SET result = 'in_progress', play_ms = 700 WHERE clip_id = ?1", [part]).unwrap();
+        library.conn().execute("UPDATE gd_runs SET result = 'in_progress' WHERE clip_id = ?1", [part]).unwrap();
+        assert_eq!(tags(part), ["New best", "Choke"], "a clip from before runs were linked keeps its tags");
+        library.conn().execute("UPDATE gd_runs SET play_ms = 700 WHERE clip_id = ?1", [part]).unwrap();
         assert!(tags(part).is_empty());
         let logged = "INSERT INTO gd_plays (start_ms, end_ms, source_id, length, start_percent, end_percent,
             practice, start_pos, noclip, result) VALUES (?1, ?1, 7, 3, 0, ?2, 0, 0, 0, 'died')";

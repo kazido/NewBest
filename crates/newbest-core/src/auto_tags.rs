@@ -14,7 +14,7 @@ pub(crate) const VIEWS: &str = concat!(
             r.practice = 0 AND r.start_pos = 0 AND r.noclip = 0 AND COALESCE(r.start_percent, 0) = 0 AS from_zero,
             ", dated_sql!(), " AS dated,
             -- Captured mid-run, and the run is not known to have ended there.
-            r.result IS 'in_progress' AND NOT EXISTS (SELECT 1 FROM gd_plays p
+            r.result IS 'in_progress' AND g.play_ms IS NOT NULL AND NOT EXISTS (SELECT 1 FROM gd_plays p
               WHERE p.start_ms = g.play_ms AND p.end_percent <= r.end_percent) AS went_on,
             -- The game itself said this was no new best when the mod saw it.
             r.attempt IS NOT NULL AND NOT r.by_hand AND NOT r.new_best

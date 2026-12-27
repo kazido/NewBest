@@ -85,7 +85,11 @@ pub fn scan(
         };
         if let Some(id) = relinked {
             moved.insert(id);
-        } else if !unchanged && !crate::setup::is_online_only(&meta) {
+        } else if !unchanged
+            && !crate::setup::is_online_only(&meta)
+            // One still being recorded is the watcher's to announce once it is done.
+            && (known.contains_key(&key) || !is_being_written(&path))
+        {
             todo.push((path, stamp));
         }
         on_disk.insert(key);
@@ -162,6 +166,21 @@ fn remake_thumbnails(library: &Library, tools: &Tools) -> Result<()> {
         }
     }
     Ok(())
+}
+
+// Unlike the watcher's check, one that another program is only reading passes.
+#[cfg(windows)]
+fn is_being_written(path: &Path) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+    const SHARE_READ: u32 = 1;
+    const SHARING_VIOLATION: i32 = 32;
+    let opened = std::fs::OpenOptions::new().read(true).share_mode(SHARE_READ).open(path);
+    opened.is_err_and(|e| e.raw_os_error() == Some(SHARING_VIOLATION))
+}
+
+#[cfg(not(windows))]
+fn is_being_written(_: &Path) -> bool {
+    false
 }
 
 pub(crate) fn follow_moves(library: &Library, dir: &Path) -> Result<Vec<(i64, PathBuf)>> {
@@ -363,6 +382,18 @@ pub fn export_trim(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_file_open_for_writing_is_still_being_recorded() {
+        let path = std::env::temp_dir().join(format!("newbest-writing-{}.mkv", std::process::id()));
+        let writer = std::fs::File::create(&path).unwrap();
+        assert!(is_being_written(&path));
+        drop(writer);
+        let reader = std::fs::File::open(&path).unwrap();
+        assert!(!is_being_written(&path));
+        drop(reader);
+        std::fs::remove_file(&path).unwrap();
+    }
 
     #[test]
     fn a_file_is_gone_only_where_its_folder_can_be_reached() {
