@@ -3,7 +3,7 @@
 	"gd": { "win": "2.2091" },
 	"id": "bry400.newbest",
 	"name": "New Best",
-	"version": "v1.0.0",
+	"version": "v1.1.0",
 	"resources": { "sprites": ["resources/newbest.png"] },
 	"developer": "bry400",
 	"description": "Tells New Best about your runs, adds a Capture button to the pause menu, and shows New Best inside the game.",

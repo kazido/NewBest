@@ -13,7 +13,7 @@ PC: no account, no cloud, no tracking.
 ## What it does
 
 - **Levels:** In progress, Other and Completed, with best %, attempts and difficulty.
-- **Runs:** every attempt, a history chart and a death map, and a recap of each session.
+- **Runs:** every attempt, a history chart and a death map, and an activity calendar of your sessions.
 - **Clips:** automatic tags (Completion, New best, Fluke, Choke and more), autoclip when you beat a level,
   trimming, a Discord-sized copy on your clipboard, and level videos made from your runs.
 - **Library:** clips sorted into folders by game, search and filters, cleanup and storage pages.
@@ -22,7 +22,7 @@ PC: no account, no cloud, no tracking.
 
 You need Windows 10 or 11.
 
-1. Download **NewBest-1.0.0-setup.exe** from the [latest release](../../releases/latest) and run it.
+1. Download **NewBest-1.1.0-setup.exe** from the [latest release](../../releases/latest) and run it.
 2. The installer isn't signed, so Windows may say "Windows protected your PC". Click **More info**, then
    **Run anyway**.
 
