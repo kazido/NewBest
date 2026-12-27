@@ -17,7 +17,7 @@ h1, h2, h3, .cu-big, .cu-num, .age-size, .toast-title, .cu-round-name { font-fam
 :root[data-font="headings"] :is(.gd-row-best, .gd-best-label, .gd-percent, .gd-side-name, .profile strong) { font-family: var(--font-heading); }
 /* A slanted font leans past the end of its text box, and a box that shortens
    long names would shave the last letter. It gets room, which takes no space. */
-:root[data-font="headings"] :is(.gd-side-name, .gd-named > span:first-child, .gd-row-name > span:first-child, .gd-row-sub, .gd-side .gd-card-box h2, .gd-tip-line > :first-child, .gd-day-head strong, .gd-day li > :not(svg, :last-child), .gd-offer-name, .gd-recap-name span, .ex-name) { padding-right: 0.2em; margin-right: -0.2em; }
+:root[data-font="headings"] :is(.gd-side-name, .gd-named > span:first-child, .gd-row-name > span:first-child, .gd-row-sub, .gd-side .gd-card-box h2, .gd-tip-line > :first-child, .gd-tile b > span, .gd-day-note span, .gd-offer-name, .ex-name) { padding-right: 0.2em; margin-right: -0.2em; }
 /* :where keeps this weak, so hover and "complete" colors still win. */
 :root[data-gold] :where(h1, h2, h3, .toast-title, .gd-card-name, .gd-row-name, .gd-run-label:not(.done),
   .gd-row-best:not(.done), :is(.gd-best:not(.gd-complete), .gd-side-row) .gd-best-label, .gd-side-name, .profile strong, .gd-percent:not(.done)) { color: var(--media-gold); }

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { fileUrl, type GdLevelSummary } from "./api";
 import { useGameIcons } from "./GameIcons";
 import { GdCardDialog } from "./GdCardDialog";
@@ -11,15 +11,13 @@ import { useGdProfile, useTypedName } from "./gdProfile";
 
 /** The bar over the level list and side panels: the player as the game shows
  *  them. */
-export function GdPlayerBar({ levels, others, faces, onOpen, recap }: {
+export function GdPlayerBar({ levels, others, faces, onOpen }: {
   levels: GdLevelSummary[];
   /** Levels with a page but no progress. */
   others: GdLevelSummary[];
   /** The game's pictures, for the totals. */
   faces: Faces | null;
   onOpen: (levelId: number) => void;
-  /** The line about the last session. */
-  recap?: ReactNode;
 }) {
   const { icon } = useGameIcons();
   const profile = useGdProfile();
@@ -86,7 +84,6 @@ export function GdPlayerBar({ levels, others, faces, onOpen, recap }: {
           </span>
         )}
       </div>
-      <div className="player-recap">{recap}</div>
       <div className="player-bar-actions">
         <GdPlayButton />
       </div>

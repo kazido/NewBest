@@ -377,8 +377,6 @@ export const gdLevelPlays = (levelId: number) => invoke<GdPlays>("gd_level_plays
 export interface GdRecapRun {
   from: number;
   to: number;
-  /** The clip showing all of it, if there is one. */
-  clipId: number | null;
 }
 
 export interface GdRecapLevel {
@@ -403,8 +401,6 @@ export interface GdSession {
   playedMs: number;
   attempts: number;
   levels: GdRecapLevel[];
-  /** Where most deaths from 0 were; `level` is an index into `levels`. */
-  worst: { level: number; percent: number; count: number } | null;
 }
 
 export const gdSessions = () => invoke<GdSession[]>("gd_sessions");

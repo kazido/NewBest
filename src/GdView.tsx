@@ -48,7 +48,6 @@ import { knownLevelColor, prepareLevelColors, useLevelAccent, type Color } from 
 import { GdColumns } from "./GdColumns";
 import { SetupNotice } from "./SetupNotice";
 import { GdOffers } from "./GdOffers";
-import { GdRecap } from "./GdRecap";
 import { GdCoverageBar, GdProgressBar } from "./GdCoverageBar";
 import { GdKit, useGdKit } from "./GdKit";
 import { coveredParts } from "./gdCoverage";
@@ -412,19 +411,6 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             others={overview.others}
             faces={faces}
             onOpen={onOpenPage}
-            recap={
-                <GdRecap
-                  version={reloads}
-                  levels={[...overview.levels, ...overview.others]}
-                  clips={newest ?? []}
-                  faces={faces}
-                  onOpenLevel={onOpenPage}
-                  onOpenClip={(clip, list) => {
-                    onOrder(list);
-                    onOpenClip(clip);
-                  }}
-                />
-            }
           />
         </div>
         <SetupNotice />

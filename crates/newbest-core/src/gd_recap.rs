@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 
-use crate::gd_plays::{CLIPS_OF_RUN, PLATFORMER};
+use crate::gd_plays::PLATFORMER;
 use crate::gd_stats::SaveLevel;
 use crate::gd_tiny::{Length, Pace};
 use crate::library::Library;
@@ -19,16 +19,12 @@ const BREAK_MS: i64 = 30 * 60 * 1000;
 /// A session with less than both of these, and no new best, isn't shown.
 const ATTEMPTS: i64 = 10;
 const PLAYED_MS: i64 = 5 * 60 * 1000;
-/// Fewer deaths than this at one percent is no worst spot.
-const SPOT_DEATHS: i64 = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdRecapRun {
     pub from: i64,
     pub to: i64,
-    /// The clip showing all of it, if there is one.
-    pub clip_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -49,14 +45,6 @@ pub struct GdRecapLevel {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct GdSpot {
-    /// Which of the session's levels.
-    pub level: usize,
-    pub percent: i64,
-    pub count: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdSession {
     pub start_ms: i64,
@@ -65,8 +53,6 @@ pub struct GdSession {
     pub attempts: i64,
     /// New bests first, then by attempts.
     pub levels: Vec<GdRecapLevel>,
-    /// Where most deaths from 0 were.
-    pub worst: Option<GdSpot>,
 }
 
 /// One line of the two records, in time.
@@ -87,11 +73,9 @@ struct Run {
     from: i64,
     to: i64,
     start_pos: bool,
-    died: bool,
     counts: bool,
     length: i64,
     best_before: Option<i64>,
-    clip_id: Option<i64>,
 }
 
 /// A played level (ID, and name where the ID is 0) to the listed level it counts for.
@@ -101,8 +85,6 @@ struct Level {
     out: Option<GdRecapLevel>,
     /// The best from 0 before this session.
     before: i64,
-    /// Deaths from 0 at each percent.
-    deaths: HashMap<i64, i64>,
     length: Length,
 }
 
@@ -175,7 +157,6 @@ impl Library {
                         }),
                         before: reached.get(&key).copied().unwrap_or(0),
                         length: lengths[&key],
-                        deaths: HashMap::new(),
                     });
                     levels.len() - 1
                 });
@@ -186,24 +167,20 @@ impl Library {
                 if !run.counts {
                     continue;
                 }
-                let this = GdRecapRun { from: run.from, to: run.to, clip_id: run.clip_id };
+                let this = GdRecapRun { from: run.from, to: run.to };
                 if run.from == 0 && !run.start_pos && !copy {
                     // The game's own best counts runs from before they were recorded.
                     let before = level.before.max(run.best_before.unwrap_or(0));
                     if out.best.is_none() {
                         level.before = before;
                     }
-                    if run.died {
-                        *level.deaths.entry(run.to).or_default() += 1;
-                    }
-                    // Of equals, one with a clip.
-                    if out.best.is_none_or(|b| (run.to, run.clip_id.is_some()) > (b.to, b.clip_id.is_some())) {
+                    if out.best.is_none_or(|b| run.to > b.to) {
                         out.best = Some(this);
                     }
                     let seen = reached.entry(key).or_default();
                     *seen = (*seen).max(run.to);
                 } else if out.start_run.is_none_or(|b| {
-                    (run.to - run.from, run.to, run.clip_id.is_some()) > (b.to - b.from, b.to, b.clip_id.is_some())
+                    (run.to - run.from, run.to) > (b.to - b.from, b.to)
                 }) {
                     out.start_run = Some(this);
                 }
@@ -211,7 +188,9 @@ impl Library {
 
             for level in &mut levels {
                 if let Some(out) = level.out.as_mut() {
-                    out.new_best_from = out.best.filter(|b| b.to > level.before && level.length.is_best(b.to)).map(|_| level.before);
+                    // A run too short to list is no best either.
+                    out.best = out.best.filter(|b| level.length.is_best(b.to));
+                    out.new_best_from = out.best.filter(|b| b.to > level.before).map(|_| level.before);
                 }
             }
             let new_best = levels.iter().any(|l| l.out.as_ref().is_some_and(|o| o.new_best_from.is_some()));
@@ -219,20 +198,12 @@ impl Library {
                 continue;
             }
             levels.sort_by_key(|l| l.out.as_ref().map(|o| (o.new_best_from.is_none(), -o.attempts, o.name.to_lowercase())));
-            let worst = levels
-                .iter()
-                .enumerate()
-                .flat_map(|(at, l)| l.deaths.iter().map(move |(&percent, &count)| GdSpot { level: at, percent, count }))
-                .filter(|s| s.count >= SPOT_DEATHS)
-                // Of equals, the furthest into the level.
-                .max_by_key(|s| (s.count, s.percent, std::cmp::Reverse(s.level)));
             sessions.push(GdSession {
                 start_ms: first.start_ms,
                 end_ms,
                 played_ms,
                 attempts,
                 levels: levels.into_iter().filter_map(|l| l.out).collect(),
-                worst,
             });
         }
         sessions.reverse();
@@ -267,10 +238,10 @@ impl Library {
         let conn = self.conn();
         let mut events = Vec::new();
         let mut stmt = conn.prepare(&format!(
-            "SELECT start_ms, end_ms, source_id, name, start_percent, end_percent, start_pos OR practice, result = 'died',
+            "SELECT start_ms, end_ms, source_id, name, start_percent, end_percent, start_pos OR practice,
                     noclip IS 0 AND length != {PLATFORMER} AND end_percent > start_percent,
                     best_before,
-                    ({CLIPS_OF_RUN} LIMIT 1), length
+                    length
              FROM gd_plays p WHERE NOT kept"
         ))?;
         let runs = stmt.query_map([], |r| {
@@ -283,11 +254,9 @@ impl Library {
                     from: r.get(4)?,
                     to: r.get(5)?,
                     start_pos: r.get(6)?,
-                    died: r.get(7)?,
-                    counts: r.get(8)?,
-                    best_before: r.get(9)?,
-                    clip_id: r.get(10)?,
-                    length: r.get(11)?,
+                    counts: r.get(7)?,
+                    best_before: r.get(8)?,
+                    length: r.get(9)?,
                 }),
             })
         })?;
@@ -365,7 +334,6 @@ mod tests {
         let (last, first) = (&sessions[0], &sessions[1]);
         assert_eq!((first.attempts, first.played_ms), (10, 10_000));
         assert_eq!(first.levels[0].new_best_from, Some(0));
-        assert_eq!(first.worst, Some(GdSpot { level: 0, percent: 5, count: 6 }));
         assert_eq!((last.attempts, last.played_ms, last.levels.len()), (4, 6 * MIN, 2));
         let seven = &last.levels[0];
         assert_eq!((seven.name.as_str(), seven.level_id, seven.attempts), ("Seven", Some(7), 3));
