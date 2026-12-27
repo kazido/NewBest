@@ -31,7 +31,8 @@ the Guide offers **Update the mod**.
 
 ## Setup
 
-Open New Best and follow **Guide > Get set up**. It shows what is done and what is left.
+The first time it opens, New Best walks you through these steps. You can skip it and come back: **Guide >
+Get set up** shows what is done and what is left.
 
 1. **Choose where clips go.**
 2. **Recording.** New Best records through [OBS Studio](https://obsproject.com), which is free. It can set up
