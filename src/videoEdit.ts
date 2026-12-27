@@ -148,7 +148,7 @@ export function build(tpl: Template, clips: Clip[], curves: ReadonlyMap<number, 
   const texts: Txt[] = [];
   let time = 0;
   let black = 0;
-  for (const item of spliceItems(planSplice(runs, new Map()), new Map())) {
+  for (const item of spliceItems(planSplice(runs))) {
     if (item.kind === "whole") continue;
     const seconds = item.kind === "gap" ? MISSING_SECONDS : item.to - item.from;
     texts.push(...(item.texts ?? []).map(({ value, x, y, size }) => ({ key: newKey(), value, x, y, size, start: time, end: time + seconds })));

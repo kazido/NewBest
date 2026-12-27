@@ -17,8 +17,7 @@ export interface SpliceRun {
 }
 
 export type Piece =
-  /** `options`: the runs that could be used here instead, this one included. */
-  | { kind: "run"; run: SpliceRun; options: SpliceRun[]; from: number; to: number }
+  | { kind: "run"; run: SpliceRun; from: number; to: number }
   | { kind: "gap"; from: number; to: number };
 
 /** Gaps smaller than this are not worth a card. */
@@ -28,6 +27,9 @@ const LEAD_IN = 0.2;
 const TAIL = 1.5;
 /** How long before a run's death the video leaves it, in seconds. */
 const BEFORE_DEATH = 0.7;
+/** A run that only fills in is shown at least this long, in seconds, even if
+ *  that repeats a little of the level. */
+const SHORTEST_FILL = 3;
 
 /** How far a curve may be from percentages set by hand and still be used. */
 const BY_HAND_SLACK = 5;
@@ -99,77 +101,61 @@ const better = (a: SpliceRun, b: SpliceRun) =>
   Number(a.estimated) - Number(b.estimated) ||
   b.clip.createdAtMs - a.clip.createdAtMs;
 
-/**
- * Cover 0 to 100 with as few runs as possible. `chosen` swaps in another run
- * for the run piece of that number (counting from 0).
- */
-export function planSplice(runs: SpliceRun[], chosen: ReadonlyMap<number, number>): Piece[] {
-  const steps = cover(runs, better, (n, options) => options.find((r) => r.clip.id === chosen.get(n)));
-  const stretches = steps.flatMap((s) => (s.run ? [{ run: s.run, options: s.options, start: s.from }] : []));
-  const gaps: Piece[] = steps.flatMap((s) => (s.run ? [] : [{ kind: "gap", from: s.from, to: s.to }]));
+/** The runs to show, each with the percentages it is shown for, and the gaps. */
+export function planSplice(runs: SpliceRun[]): Piece[] {
+  const shown = cover(runs, better).map(({ run, from, to }) => ({ kind: "run" as const, run, from, to }));
 
-  // Where runs overlap, stay on each until just before it dies.
-  const pieces: Piece[] = stretches.map(({ run, options, start }) => ({ kind: "run", run, options, from: start, to: run.to }));
-  for (let i = 1; i < pieces.length; i++) {
-    const before = pieces[i - 1];
-    const after = pieces[i];
-    if (before.kind !== "run" || after.kind !== "run" || after.run.from > before.to + TOUCH) continue;
-    if (after.from !== before.to) continue; // a gap lies between them
-    const cut = defaultCut(before.run, after.run, before.from);
+  // A run that died and is followed straight on is left just before its death.
+  for (let i = 1; i < shown.length; i++) {
+    const before = shown[i - 1];
+    const after = shown[i];
+    if (before.to !== before.run.to || after.from !== before.to || before.to >= 100 - TOUCH) continue;
+    const alive = percentAt(before.run, timeAt(before.run, before.to) - BEFORE_DEATH);
+    const cut = Math.min(before.to, Math.max(alive, after.run.from, before.from + SHORTEST_PERCENT));
     before.to = cut;
     after.from = cut;
   }
-  return [...pieces, ...gaps.filter((g) => g.to - g.from >= SMALLEST_GAP)].sort((a, b) => a.from - b.from);
+
+  const gaps: Piece[] = [];
+  let seen = 0;
+  for (const { from, to } of [...shown, { from: 100, to: 100 }]) {
+    if (from - seen >= SMALLEST_GAP) gaps.push({ kind: "gap", from: seen, to: from });
+    seen = to;
+  }
+  return [...shown, ...gaps].sort((a, b) => a.from - b.from);
 }
 
-/** The percentages at which the video can go from one run to the next. */
-export function overlap(before: SpliceRun, after: SpliceRun): [number, number] {
-  const low = Math.max(before.from, after.from);
-  return [Math.min(low, before.to), before.to];
-}
-
-/** Just before `before` dies, but never earlier than the middle of the overlap,
- *  so that a short overlap isn't cut right at the next run's respawn. */
-function defaultCut(before: SpliceRun, after: SpliceRun, start: number): number {
-  const [low, high] = overlap(before, after);
-  const alive = percentAt(before, timeAt(before, before.to) - BEFORE_DEATH);
-  return Math.min(high, Math.max(alive, (low + high) / 2, start + SHORTEST_PERCENT));
-}
-
-/** The shortest piece, in percent and in seconds, that hand edits can leave. */
+/** The shortest piece, in percent, that leaving before a death can leave. */
 const SHORTEST_PERCENT = 1;
 const SHORTEST_SECONDS = 0.5;
 
-
-/** Seconds added to a run's two ends by hand. */
-export interface Nudge {
-  in: number;
-  out: number;
-}
-export const NO_NUDGE: Nudge = { in: 0, out: 0 };
-
 /** The seconds of its clip a run piece takes. */
-export function seconds(piece: Piece & { kind: "run" }, first: boolean, last: boolean, nudge: Nudge) {
-  const length = piece.run.clip.durationMs / 1000;
+function seconds({ run, from: start, to: end }: Piece & { kind: "run" }, first: boolean, last: boolean) {
+  const length = run.clip.durationMs / 1000;
   const clamp = (t: number, low: number, high: number) => Math.min(high, Math.max(low, t));
-  const from = clamp(timeAt(piece.run, piece.from) - (first ? LEAD_IN : 0) + nudge.in, 0, length - SHORTEST_SECONDS);
-  const to = clamp(timeAt(piece.run, piece.to) + (last ? TAIL : 0) + nudge.out, from + SHORTEST_SECONDS, length);
+  let from = clamp(timeAt(run, start) - (first ? LEAD_IN : 0), 0, length - SHORTEST_SECONDS);
+  let to = clamp(timeAt(run, end) + (last ? TAIL : 0), from + SHORTEST_SECONDS, length);
+  const fills = start > run.from + TOUCH || end < run.to - TOUCH;
+  if (fills && to - from < SHORTEST_FILL) {
+    // Start earlier; where the run itself began too late for that, stay longer.
+    from = Math.max(to - SHORTEST_FILL, Math.min(from, timeAt(run, run.from)));
+    to = Math.max(to, Math.min(from + SHORTEST_FILL, timeAt(run, run.to)));
+  }
   return { from, to };
 }
 
 /** A percentage as the game shows it: rounded down, so 99.9 is not 100. */
 export const whole = (percent: number) => Math.floor(percent + 1e-6);
 
-export const gapText = (from: number, to: number) => `${whole(from)} to ${whole(to)}% missing`;
+const gapText = (from: number, to: number) => `${whole(from)} to ${whole(to)}% missing`;
 
 /** What the video is made of. */
-export function spliceItems(pieces: Piece[], nudges: ReadonlyMap<number, Nudge>): JoinItem[] {
+export function spliceItems(pieces: Piece[]): JoinItem[] {
   const runs = pieces.filter((p) => p.kind === "run");
   return pieces.map((piece) => {
     if (piece.kind === "gap") return { kind: "gap", texts: [{ value: gapText(piece.from, piece.to), x: 0.5, y: 0.5, size: 0.07 }] };
     const n = runs.indexOf(piece);
-    const nudge = nudges.get(piece.run.clip.id) ?? NO_NUDGE;
-    const { from, to } = seconds(piece, n === 0, n === runs.length - 1, nudge);
+    const { from, to } = seconds(piece, n === 0, n === runs.length - 1);
     return { kind: "stretch", id: piece.run.clip.id, from, to, texts: [{ value: `Run ${n + 1}: ${whole(piece.from)}-${whole(piece.to)}%`, x: 0.14, y: 0.92, size: 0.04 }] };
   });
 }

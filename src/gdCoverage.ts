@@ -19,39 +19,87 @@ export interface Range {
   to: number;
 }
 
-export interface Step<T> {
+export interface Section<T> {
   from: number;
   to: number;
-  /** The runs that could take over here, best first. None where nothing shows the level. */
-  options: T[];
-  run?: T;
+  run: T;
 }
 
-/** Covers 0 to 100 as far as the runs reach, with as few of them as possible:
- *  taking the one that gets furthest each time gives the fewest. The progress
- *  bar and the level video both choose through this, so they agree. `better`
- *  puts the furthest first; `chosen` may swap in another for the nth run. */
-export function cover<T extends Range>(
-  runs: T[],
-  better: (a: T, b: T) => number,
-  chosen: (n: number, options: T[]) => T | undefined = () => undefined,
-): Step<T>[] {
-  const steps: Step<T>[] = [];
-  let at = 0;
-  let n = 0;
-  while (at < 100 - TOUCH) {
-    const options = runs.filter((r) => r.from <= at + TOUCH && r.to > at + TOUCH).sort(better);
-    const run = options.length > 0 ? (chosen(n++, options) ?? options[0]) : undefined;
-    const to = run ? run.to : Math.min(100, ...runs.filter((r) => r.from > at && r.to > r.from).map((r) => r.from));
-    steps.push({ from: at, to, options, run });
-    at = to;
+/** Shows as much of 0 to 100 as the runs reach, with as few of them as
+ *  possible, and of equally few the longest. The run that reaches 100 is shown
+ *  whole, then longer runs before shorter ones, which only fill what is left.
+ *  The progress bar and the level video both choose through this, so they agree.
+ *  `better` breaks ties, best first. */
+export function cover<T extends Range>(runs: T[], better: (a: T, b: T) => number): Section<T>[] {
+  const picked = pick(runs, better);
+  const finishes = (r: Range) => Number(r.to >= 100 - TOUCH);
+  const first = [...picked].sort(
+    (a, b) => finishes(b) - finishes(a) || b.to - b.from - (a.to - a.from) || better(a, b),
+  );
+  const taken: Section<T>[] = [];
+  for (const run of first) {
+    let { from, to } = run;
+    for (const other of taken) {
+      if (other.to <= from || other.from >= to) continue;
+      if (other.from <= from) from = other.to;
+      else to = other.from;
+    }
+    if (to > from) taken.push({ from, to, run });
   }
-  return steps;
+  const sections = taken.sort((a, b) => a.from - b.from);
+  // Runs that only just meet leave no sliver between them.
+  let end = 0;
+  for (const section of sections) {
+    if (section.from - end <= TOUCH) section.from = end;
+    end = section.to;
+  }
+  return sections;
+}
+
+/** The fewest runs that reach everything any run reaches. */
+function pick<T extends Range>(runs: T[], better: (a: T, b: T) => number): T[] {
+  // A run inside another is never needed, which leaves few to compare.
+  const useful: T[] = [];
+  let reach = 0;
+  for (const run of [...runs].sort((a, b) => a.from - b.from || b.to - a.to || better(a, b))) {
+    if (run.to > reach && run.to > run.from) {
+      useful.push(run);
+      reach = run.to;
+    }
+  }
+  useful.sort(better);
+
+  interface Chain {
+    count: number;
+    length: number;
+    runs: T[];
+  }
+  const known = new Map<number, Chain>();
+  const after = (at: number): Chain => {
+    let best = known.get(at);
+    if (best) return best;
+    for (const run of useful) {
+      if (run.from > at + TOUCH || run.to <= at + TOUCH) continue;
+      const rest = after(run.to);
+      const count = rest.count + 1;
+      const length = rest.length + run.to - run.from;
+      if (!best || count < best.count || (count === best.count && length > best.length + 1e-9)) {
+        best = { count, length, runs: [run, ...rest.runs] };
+      }
+    }
+    if (!best) {
+      const next = Math.min(...useful.filter((r) => r.from > at && r.to > at + TOUCH).map((r) => r.from));
+      best = next < 100 - TOUCH ? after(next) : { count: 0, length: 0, runs: [] };
+    }
+    known.set(at, best);
+    return best;
+  };
+  return after(0).runs;
 }
 
 /** The covered stretches of a level, one for each run the video would use, plus
- *  what only recorded runs without a clip reach. Of runs that get equally far,
- *  one with a clip is taken. */
+ *  what only recorded runs without a clip reach. Of equal choices, one with a
+ *  clip is taken. */
 export function coveredParts(clips: Clip[], plays: GdPlay[] = []): Part[] {
   type Run = Range & { clip?: Clip; atMs: number };
   const runs: Run[] = [
@@ -59,11 +107,10 @@ export function coveredParts(clips: Clip[], plays: GdPlay[] = []): Part[] {
     ...plays,
   ];
   const furthest = (a: Run, b: Run) => b.to - a.to || Number(!!b.clip) - Number(!!a.clip) || b.atMs - a.atMs;
-  return cover(runs, furthest).flatMap(({ from, to, run }) => {
-    if (!run) return [];
-    if (!run.clip) return [{ from, to, clips: [] }];
+  return cover(runs, furthest).map(({ from, to, run }) => {
+    if (!run.clip) return { from, to, clips: [] };
     const others = runs.filter((r) => r !== run && r.from < to && r.to > from).sort(furthest);
-    return [{ from, to, clips: [run, ...others].flatMap((r) => r.clip ?? []) }];
+    return { from, to, clips: [run, ...others].flatMap((r) => r.clip ?? []) };
   });
 }
 
