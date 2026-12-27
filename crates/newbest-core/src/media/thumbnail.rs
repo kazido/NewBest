@@ -1,4 +1,3 @@
-//! Grabbing a single frame from a clip as a JPEG.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -6,51 +5,36 @@ use std::sync::Mutex;
 use super::tools::{command, run, Tools};
 use crate::Result;
 
-/// Default thumbnail width in pixels. Height follows the clip's aspect ratio.
 pub const DEFAULT_WIDTH: u32 = 480;
 
-/// Widest frame kept for a banner. Narrower clips keep their own width.
 pub const BANNER_MAX_WIDTH: u32 = 2560;
 
-/// Widest frame kept for a poster: twice the widest a card is drawn.
 pub const POSTER_MAX_WIDTH: u32 = 1600;
 const POSTER_SUFFIX: &str = "-poster.jpg";
 
-/// Ends a banner's file name. Changed whenever banners are made differently,
-/// so the old ones are replaced.
 const BANNER_SUFFIX: &str = "-banner-mid.jpg";
-/// Remembers a clip's colour, so it is only looked for once.
 const COLOUR_SUFFIX: &str = "-colour.txt";
 
-/// Frames a clip's colour is counted over.
 const SAMPLES: u32 = 8;
-/// Clips often stutter for a moment at the start, and end on a pause or death
-/// screen, so neither end counts.
 const SKIP_START_SECS: f64 = 3.0;
 const SKIP_END_SECS: f64 = 5.0;
-/// Size of the small copy a frame's colour is counted on.
 const GRID: (usize, usize) = (64, 36);
 
-/// Pick a timestamp that avoids black or loading frames at the very start.
 pub fn pick_timestamp_secs(duration_ms: u64) -> f64 {
     let duration = duration_ms as f64 / 1000.0;
     (duration * 0.15).min(10.0)
 }
 
-/// Marks the file name of a thumbnail whose frame the player picked.
 const CHOSEN_MARK: &str = "-at";
 
-/// The file name of a thumbnail picked at `at_ms`.
 pub fn chosen_name(clip_id: i64, at_ms: u64) -> String {
     format!("{clip_id}{CHOSEN_MARK}{at_ms}.jpg")
 }
 
-/// Where in the clip a picked thumbnail was taken; None for an automatic one.
 pub fn chosen_at_ms(thumb: &Path) -> Option<u64> {
     thumb.file_stem()?.to_str()?.split_once(CHOSEN_MARK)?.1.parse().ok()
 }
 
-/// Write one frame of `input`, taken at `at_secs`, to `output` as a JPEG.
 pub fn generate(
     tools: &Tools,
     input: &Path,
@@ -61,7 +45,6 @@ pub fn generate(
     frame(tools, input, output, at_secs, &width.to_string(), 3)
 }
 
-/// `width` is FFmpeg's width expression; `quality` its JPEG scale (lower is better).
 fn frame(tools: &Tools, input: &Path, output: &Path, at_secs: f64, width: &str, quality: u8) -> Result<()> {
     if let Some(parent) = output.parent() {
         std::fs::create_dir_all(parent)?;
@@ -84,26 +67,18 @@ fn frame(tools: &Tools, input: &Path, output: &Path, at_secs: f64, width: &str, 
     Ok(())
 }
 
-/// Rows at the top left out of the colour: the game's own progress bar, the
-/// same in every level.
 const HUD_ROWS: usize = 4;
-/// Hues are counted in this many groups around the colour wheel.
 const HUES: usize = 24;
-/// Less of the picture than this in vivid colour is no clear colour.
 const MIN_VIVID: f64 = 0.03;
 
-/// The colour counted across a clip's frames.
 #[derive(Default)]
 struct Palette {
-    /// Per hue: how much (vividness weighted), and the summed red, green, blue.
     hues: [(f64, [f64; 3]); HUES],
     pixels: usize,
     vivid: usize,
 }
 
 impl Palette {
-    /// Count an RGB frame of `GRID` size. Near-black, near-white and grey pixels
-    /// say nothing about a level's colour.
     fn add(&mut self, rgb: &[u8]) {
         for pixel in rgb.chunks_exact(3).skip(GRID.0 * HUD_ROWS) {
             self.pixels += 1;
@@ -123,8 +98,6 @@ impl Palette {
         }
     }
 
-    /// The strongest hue, made readable on the dark themes: never dim, never
-    /// washed out or glaring.
     fn colour(&self) -> Option<[u8; 3]> {
         if (self.vivid as f64) < self.pixels as f64 * MIN_VIVID || self.vivid == 0 {
             return None;
@@ -150,7 +123,6 @@ impl Palette {
     }
 }
 
-/// Where a colour sits on the wheel, 0 to 1.
 fn hue(r: f64, g: f64, b: f64) -> f64 {
     let (max, min) = (r.max(g).max(b), r.min(g).min(b));
     let span = max - min;
@@ -175,7 +147,6 @@ fn from_hsl(hue: f64, saturation: f64, lightness: f64) -> [u8; 3] {
     })
 }
 
-/// When to look, spread over the clip away from both ends.
 fn sample_times(duration_ms: u64) -> impl Iterator<Item = f64> {
     let duration = duration_ms as f64 / 1000.0;
     let start = SKIP_START_SECS.min(duration / 2.0);
@@ -183,11 +154,8 @@ fn sample_times(duration_ms: u64) -> impl Iterator<Item = f64> {
     (0..SAMPLES).map(move |i| start + (end - start) * f64::from(i) / f64::from(SAMPLES - 1))
 }
 
-/// Looking takes many FFmpeg runs; pages ask for many clips at once.
 static LOOKING: Mutex<()> = Mutex::new(());
 
-/// A clip's own colour, if it has a clear one, remembered in `dir`. The file
-/// name carries the clip's size, so a trimmed clip is looked at again.
 pub fn clip_colour(tools: &Tools, input: &Path, duration_ms: u64, dir: &Path, clip_id: i64, size_bytes: u64) -> Result<Option<[u8; 3]>> {
     let path = dir.join(format!("{clip_id}-{size_bytes}{COLOUR_SUFFIX}"));
     // "-" is a clip with no clear colour.
@@ -234,7 +202,6 @@ pub fn clip_colour(tools: &Tools, input: &Path, duration_ms: u64, dir: &Path, cl
     Ok(color)
 }
 
-/// Remove the clip's files of one kind made for an earlier size of it.
 fn remove_older(dir: &Path, clip_id: i64, suffix: &str) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     let prefix = format!("{clip_id}-");
@@ -246,8 +213,6 @@ fn remove_older(dir: &Path, clip_id: i64, suffix: &str) {
     }
 }
 
-/// The large banner frame for a clip, made on first use and kept in `dir`: the
-/// frame picked for its thumbnail (`chosen_ms`), else the middle one.
 pub fn banner(tools: &Tools, input: &Path, duration_ms: u64, chosen_ms: Option<u64>, dir: &Path, clip_id: i64, size_bytes: u64) -> Result<PathBuf> {
     let mark = chosen_ms.map_or_else(String::new, |ms| format!("{CHOSEN_MARK}{ms}"));
     let path = dir.join(format!("{clip_id}-{size_bytes}{mark}{BANNER_SUFFIX}"));
@@ -266,8 +231,6 @@ pub fn banner(tools: &Tools, input: &Path, duration_ms: u64, chosen_ms: Option<u
     Ok(path)
 }
 
-/// A sharp copy of a clip's thumbnail, for where it is shown large. Made on
-/// first use from the same frame; lists keep the small one.
 pub fn poster(tools: &Tools, input: &Path, duration_ms: u64, chosen_ms: Option<u64>, dir: &Path, clip_id: i64, size_bytes: u64) -> Result<PathBuf> {
     let mark = chosen_ms.map_or_else(String::new, |ms| format!("{CHOSEN_MARK}{ms}"));
     let path = dir.join(format!("{clip_id}-{size_bytes}{mark}{POSTER_SUFFIX}"));

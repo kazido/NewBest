@@ -12,7 +12,6 @@ export interface GuideLinks {
 
 interface Topic {
   title: string;
-  /** A small made-up example of the thing, drawn in the app's own colors. */
   picture: ReactNode;
   text: ReactNode;
   link?: { label: string; go: () => void };
@@ -34,7 +33,6 @@ const bar = (from: number, to: number) => (
   </span>
 );
 
-/** Short visual explanations of each part of the app. */
 export function GuideTopics({ faces, hotkey, onTracker, onClips, onSettings }: GuideLinks & { faces: Faces | null; hotkey: string }) {
   const shortcut = prettyHotkey(hotkey);
   const tracker = { label: "Open the Tracker", go: onTracker };

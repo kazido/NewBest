@@ -1,5 +1,3 @@
-//! A made-up library with real little videos. A scan after every step checks
-//! that no clip turns up twice or as missing.
 
 use std::process::Command;
 
@@ -39,8 +37,6 @@ impl Fixture {
         Some(Self { dir, clips, library, tools })
     }
 
-    /// A clip at `at` (under the clips folder), linked to `level` if given.
-    /// Each gets its own time, as recordings do.
     fn clip(&self, at: &str, level: Option<&GdLevel>) -> i64 {
         let path = at.split('/').fold(self.clips.clone(), |p, part| p.join(part));
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -70,7 +66,6 @@ impl Fixture {
         moved
     }
 
-    /// Where a clip is, under the clips folder; its file must be there.
     fn at(&self, id: i64) -> String {
         let clip = self.library.get(id).unwrap().unwrap();
         assert!(Path::new(&clip.path).is_file(), "{}", clip.path);

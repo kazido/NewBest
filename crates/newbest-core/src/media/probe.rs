@@ -1,4 +1,3 @@
-//! Reading a clip's metadata with FFprobe.
 
 use std::path::Path;
 
@@ -7,17 +6,14 @@ use serde::{Deserialize, Serialize};
 use super::tools::{command, run, Tools};
 use crate::{Error, Result};
 
-/// What we know about a clip after probing it. Sent to the UI as JSON.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipInfo {
     pub path: String,
     pub file_name: String,
     pub size_bytes: u64,
-    /// FFprobe's container name, e.g. "mov,mp4,m4a,3gp,3g2,mj2" or "matroska,webm".
     pub container: String,
     pub duration_ms: u64,
-    /// Overall bitrate in bits per second, when the container reports it.
     pub bit_rate: Option<u64>,
     pub video: VideoInfo,
     pub audio: Vec<AudioInfo>,
@@ -30,7 +26,6 @@ pub struct VideoInfo {
     pub profile: Option<String>,
     pub width: u32,
     pub height: u32,
-    /// Frame rate kept as a fraction so 60000/1001 (59.94) stays exact.
     pub fps_num: u32,
     pub fps_den: u32,
     pub pix_fmt: Option<String>,
@@ -50,15 +45,12 @@ impl VideoInfo {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AudioInfo {
-    /// Track name, when the recorder wrote one (OBS writes its track names).
     pub title: Option<String>,
     pub codec: String,
     pub channels: Option<u32>,
     pub sample_rate: Option<u32>,
 }
 
-/// Probe a video file. Fails if the file is missing, unreadable, incomplete,
-/// or has no video stream.
 pub fn probe(tools: &Tools, path: &Path) -> Result<ClipInfo> {
     if !path.is_file() {
         return Err(Error::FileNotFound(path.to_path_buf()));
@@ -188,10 +180,6 @@ fn build_info(path: &Path, raw: RawProbe) -> Result<ClipInfo> {
     })
 }
 
-/// A human-written track name, such as the ones set in OBS's audio settings.
-/// Containers store it under different keys: MKV uses `title`, MP4 uses a
-/// `name` entry or the track's `handler_name` (which is a generic placeholder
-/// unless the recorder set it).
 pub(super) fn track_title(tags: &std::collections::HashMap<String, String>) -> Option<String> {
     const PLACEHOLDERS: &[&str] = &["SoundHandler", "Core Media Audio", "Apple Sound Media Handler"];
     let find = |key: &str| {
@@ -205,8 +193,6 @@ pub(super) fn track_title(tags: &std::collections::HashMap<String, String>) -> O
         .or_else(|| find("handler_name").filter(|h| !PLACEHOLDERS.contains(&h.as_str())))
 }
 
-/// Parse "60000/1001" into (60000, 1001). Rejects "0/0", which FFprobe uses
-/// to mean "unknown".
 fn parse_fraction(s: &str) -> Option<(u32, u32)> {
     let (num, den) = s.split_once('/')?;
     let num: u32 = num.trim().parse().ok()?;

@@ -1,4 +1,3 @@
-/** Ref for a popup that hangs from a button: moves it sideways when it would leave the window or slide under the side rail. */
 export function keepInWindow(el: HTMLElement | null) {
   if (!el?.offsetParent) return;
   // From the layout, not the screen box: the opening animation moves that.

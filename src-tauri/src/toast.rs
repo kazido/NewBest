@@ -1,7 +1,3 @@
-//! Small popups in the top-right corner of the screen ("Clip saved").
-//!
-//! The popup is a second, borderless, always-on-top window that never takes
-//! focus and lets clicks pass through, so it cannot interrupt a game.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -14,32 +10,23 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition};
 use crate::state::AppState;
 
 const LABEL: &str = "toast";
-/// Gap between the popup and the screen edges, in logical pixels.
 const MARGIN: f64 = 16.0;
-/// The window is hidden this long after the page has finished fading out.
 const HIDE_GRACE: Duration = Duration::from_millis(150);
 
-/// Counts popups, so an older one's timer does not hide a newer popup.
 static LATEST: AtomicU64 = AtomicU64::new(0);
 
-/// Which sound goes with a popup.
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SoundEvent {
-    /// A clip was saved.
     Saved,
-    /// The replay buffer started: ready to clip.
     Ready,
-    /// The replay buffer stopped or OBS closed.
     Stopped,
 }
 
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
-    /// Something good happened (clip saved, ready to clip).
     Good,
-    /// Recording stopped or something needs attention.
     Warning,
 }
 
@@ -47,7 +34,6 @@ pub enum Kind {
 #[serde(rename_all = "camelCase")]
 struct Toast<'a> {
     kind: Kind,
-    /// What happened, so the page can match its mood (a save is lively, the rest are calm).
     event: SoundEvent,
     title: &'a str,
     body: &'a str,
@@ -55,28 +41,24 @@ struct Toast<'a> {
     duration_ms: u32,
 }
 
-/// One-time setup: clicks pass straight through the popup window.
 pub fn prepare(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.set_ignore_cursor_events(true);
     }
 }
 
-/// Leave the popups out of screen captures, so they don't show on a stream.
 pub fn hide_from_capture(app: &AppHandle, hidden: bool) {
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.set_content_protected(hidden);
     }
 }
 
-/// Show a popup, unless the user has turned popups off.
 pub fn show(app: &AppHandle, kind: Kind, sound: SoundEvent, title: &str, body: &str) {
     if enabled(app) {
         present(app, kind, sound, title, body, true);
     }
 }
 
-/// Like `show`, for news that has already had its sound.
 pub fn show_silent(app: &AppHandle, kind: Kind, event: SoundEvent, title: &str, body: &str) {
     if enabled(app) {
         present(app, kind, event, title, body, false);
@@ -87,7 +69,6 @@ fn enabled(app: &AppHandle) -> bool {
     app.state::<AppState>().library.popups_enabled().unwrap_or(true)
 }
 
-/// Show a popup regardless of the setting (used by the "Test popup" button).
 pub fn show_always(app: &AppHandle, kind: Kind, sound: SoundEvent, title: &str, body: &str) {
     present(app, kind, sound, title, body, true);
 }

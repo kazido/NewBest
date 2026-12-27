@@ -22,21 +22,15 @@ import { useFilmstrip } from "./useFilmstrip";
 
 interface Props {
   clip: Clip;
-  /** The clip was renamed or given a different game. */
   onChange: (clip: Clip) => void;
-  /** Go to the neighbouring clips in the library; missing at either end. */
   onPrev?: () => void;
-  /** A trimmed copy was saved and added to the library. */
   onExported: (clip: Clip) => void;
   onOpenClip: (clip: Clip) => void;
-  /** The clip was moved to the Recycle Bin. When missing, the Delete button is hidden. */
   onDeleted?: (clip: Clip) => void;
   onNext?: () => void;
   onClose: () => void;
-  /** Called when mpv can't start, so the app can use the basic player instead. */
   onUnavailable: (reason: string) => void;
 }
-/** The longest a clip's note may be (the backend enforces the same limit). */
 const NOTES_MAX = 500;
 
 export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenClip, onDeleted, onClose, onUnavailable }: Props) {
@@ -47,7 +41,6 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   const [showDetails, setShowDetails] = useState(false);
   const [changingLevel, setChangingLevel] = useState(false);
   const [settingPercent, setSettingPercent] = useState(false);
-  /** The moment a YouTube thumbnail is being made from. */
   // Ctrl+arrows work under a dialog; it must not carry over to the next clip.
   useEffect(() => {
     setChangingLevel(false);
@@ -411,7 +404,6 @@ export function PlayerView({ clip, onChange, onPrev, onNext, onExported, onOpenC
   );
 }
 
-/** 1:23.45 */
 function formatClock(seconds: number): string {
   const safe = Math.max(seconds, 0);
   const m = Math.floor(safe / 60);

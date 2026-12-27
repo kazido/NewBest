@@ -1,5 +1,3 @@
-//! Starting Geometry Dash through Steam, so it opens as it does from Steam
-//! (Geode and its mods included), and never a second copy of it.
 
 use std::path::Path;
 use std::sync::Mutex;
@@ -10,10 +8,8 @@ use serde::Serialize;
 use crate::games;
 
 const STEAM_URL: &str = "steam://rungameid/322170";
-/// How long the game is given to open its window: Steam may have to start too.
 const START_TIME: Duration = Duration::from_secs(60);
 
-/// When the game was last asked for, until its window has been seen.
 static ASKED: Mutex<Option<Instant>> = Mutex::new(None);
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,8 +20,6 @@ pub enum GameState {
     Running,
 }
 
-/// Where the game is. Cheap enough to ask every few seconds: it starts no
-/// program.
 pub fn state(exe: &str) -> GameState {
     let mut asked = ASKED.lock().unwrap();
     if games::window_of(exe).is_some() {
@@ -38,8 +32,6 @@ pub fn state(exe: &str) -> GameState {
     }
 }
 
-/// Bring the running game to the front, or ask Steam to start it. `own` is the
-/// game the person picked, which is started itself when Steam doesn't have it.
 pub fn play(exe: &str, own: Option<&Path>) -> Result<GameState, String> {
     if let Some(window) = games::window_of(exe) {
         games::bring_to_front(window);
@@ -70,7 +62,6 @@ pub fn play(exe: &str, own: Option<&Path>) -> Result<GameState, String> {
     Ok(GameState::Starting)
 }
 
-/// Whether Windows knows what to do with a steam:// address.
 fn steam_installed() -> bool {
     crate::media::tools::command(Path::new("reg"))
         .args(["query", r"HKCR\steam\Shell\Open\Command"])

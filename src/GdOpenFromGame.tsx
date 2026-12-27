@@ -3,8 +3,6 @@ import { onGdOpenLevel, type GdLevel } from "./api";
 import { BUSY } from "./GdCelebration";
 import { useNotice } from "./Notice";
 
-/** Goes to the level the game asked to have shown, unless that would lose a trim
- *  or a form. */
 export function GdOpenFromGame({ onOpen }: { onOpen: (level: GdLevel) => void }) {
   const notify = useNotice();
   useEffect(() => {

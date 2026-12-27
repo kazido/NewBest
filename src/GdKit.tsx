@@ -3,8 +3,6 @@ import { errorMessage, fileUrl, gdEquipKit, gdKit, gdRemoveKit, gdUseCurrentKit,
 import { useMenu } from "./ContextMenu";
 import { useNotice } from "./Notice";
 
-/** A level's icons: undefined while unknown, null if none are
- *  saved. `version` asks again after they are changed. */
 export function useGdKit(levelId: number | undefined, version: number): Kit | null | undefined {
   const [found, setFound] = useState<{ levelId: number; kit: Kit | null }>();
   useEffect(() => {
@@ -20,7 +18,6 @@ export function useGdKit(levelId: number | undefined, version: number): Kit | nu
   return found && found.levelId === levelId ? found.kit : undefined;
 }
 
-/** The icons, with the buttons for them while the pointer or keyboard is there. */
 export function GdKit({ levelId, kit, version, onChange }: { levelId: number; kit: Kit; version: number; onChange: () => void }) {
   const notify = useNotice();
   const menu = useMenu();

@@ -1,5 +1,3 @@
-//! First-time setup: what has been done of it, the video folders that are read
-//! besides the clips folder, and the checks its steps make.
 
 use std::path::{Path, PathBuf};
 
@@ -15,35 +13,25 @@ const SETUP_KEY: &str = "setup";
 const INCLUDE_KEY: &str = "include_folders";
 const GD_EXE_KEY: &str = "gd_exe";
 
-/// Where setup stands. Kept from the first start on.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Setup {
-    /// New Best was new on this PC when setup was first looked at.
     pub fresh: bool,
     pub finished: bool,
-    /// Left with "Skip setup": it never opens by itself again.
     pub skipped: bool,
-    /// The step it was closed on.
     pub step: String,
-    /// The steps gone through.
     pub done: Vec<String>,
-    /// "Just track": no recording.
     pub track_only: bool,
-    /// The screen picked for New Best's recorder.
     pub monitor: Option<String>,
 }
 
-/// A folder of videos read besides the clips folder. They stay where they are.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Include {
     pub path: String,
-    /// Only the videos directly in it, not those in its folders.
     pub loose_only: bool,
 }
 
-/// A folder with videos, offered in setup.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderFound {
@@ -51,19 +39,15 @@ pub struct FolderFound {
     pub name: String,
     pub videos: usize,
     pub loose_only: bool,
-    /// Looks like Geometry Dash's, so it starts ticked.
     pub geometry_dash: bool,
 }
 
-/// An included folder that would read the clips folder's files a second time.
 pub fn overlaps(clips: &Path, include: &Include) -> bool {
     let extra = Path::new(&include.path);
     inside(clips, extra) || (!include.loose_only && inside(extra, clips))
 }
 
 impl Library {
-    /// Look once, at startup, whether this is a new install. Anyone who already
-    /// chose a clips folder is never taken through setup.
     pub fn begin_setup(&self) -> Result<()> {
         if self.setting(SETUP_KEY)?.is_none() {
             // Anything already kept means this isn't a new install.
@@ -89,8 +73,6 @@ impl Library {
         self.set_setting(SETUP_KEY, &serde_json::to_string(setup).expect("plain data is valid JSON"))
     }
 
-    /// On a new install an OBS of the person's own is left alone until they
-    /// have chosen how to record: not started, and no replay buffer turned on.
     pub fn obs_held(&self) -> Result<bool> {
         Ok(self.setup()?.fresh && !self.obs_chosen()?)
     }
@@ -103,8 +85,6 @@ impl Library {
         self.set_setting(INCLUDE_KEY, &serde_json::to_string(folders).expect("plain data is valid JSON"))
     }
 
-    /// The folder that moves into `path` are checked against: the included one
-    /// holding it, else the clips folder.
     pub fn folder_root(&self, clips: &Path, path: &Path) -> Result<PathBuf> {
         if inside(clips, path) {
             return Ok(clips.to_path_buf());
@@ -113,7 +93,6 @@ impl Library {
         Ok(included.map_or_else(|| clips.to_path_buf(), |i| PathBuf::from(i.path)))
     }
 
-    /// Stop including folders that the clips folder is, holds or sits in.
     pub fn drop_overlapping_includes(&self, clips: &Path) -> Result<()> {
         let mut folders = self.include_folders()?;
         let before = folders.len();
@@ -124,7 +103,6 @@ impl Library {
         Ok(())
     }
 
-    /// The newest clip made since `since_ms`.
     pub fn newest_clip_since(&self, since_ms: i64) -> Result<Option<PathBuf>> {
         use rusqlite::OptionalExtension;
         Ok(self
@@ -136,7 +114,6 @@ impl Library {
             .map(PathBuf::from))
     }
 
-    /// The GeometryDash.exe the person picked, for a copy Steam doesn't list.
     pub fn gd_exe(&self) -> Result<Option<PathBuf>> {
         Ok(self.setting(GD_EXE_KEY)?.filter(|p| !p.is_empty()).map(PathBuf::from))
     }
@@ -145,7 +122,6 @@ impl Library {
         self.set_setting(GD_EXE_KEY, &exe.to_string_lossy())
     }
 
-    /// The level and end percent of the newest run that ended after `since_ms`.
     pub fn latest_run(&self, since_ms: i64) -> Result<Option<(String, i64)>> {
         use rusqlite::OptionalExtension;
         Ok(self
@@ -158,8 +134,6 @@ impl Library {
             .optional()?)
     }
 
-    /// Levels from the game's save worth listing that aren't listed yet: the
-    /// rated ones beaten, and ones got well into or played a lot.
     pub fn setup_levels(&self, saved: Vec<(GdLevel, i64, i64)>) -> Result<Vec<SavedProgress>> {
         let known: std::collections::HashSet<i64> = self.gd_levels()?.into_iter().map(|l| l.level_id).collect();
         let mut found: Vec<SavedProgress> = saved
@@ -186,7 +160,6 @@ pub struct SavedProgress {
     pub best: i64,
 }
 
-/// A file OneDrive (or the like) keeps online only: reading it would download it.
 #[cfg(windows)]
 pub fn is_online_only(meta: &std::fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
@@ -216,8 +189,6 @@ fn count_videos(dir: &Path, deeper: bool) -> usize {
         .sum()
 }
 
-/// The folders in `videos` that hold videos, and the loose ones, Geometry
-/// Dash's first. `skip` is the clips folder, which is read anyway.
 pub fn folders_with_videos(videos: &Path, skip: &Path) -> Vec<FolderFound> {
     let mut found: Vec<FolderFound> = std::fs::read_dir(videos)
         .map(|entries| entries.flatten().collect::<Vec<_>>())
@@ -250,7 +221,6 @@ pub fn folders_with_videos(videos: &Path, skip: &Path) -> Vec<FolderFound> {
     found
 }
 
-/// Free space on the drive holding `dir` (or its nearest folder that exists).
 #[cfg(windows)]
 pub fn free_bytes(dir: &Path) -> Option<u64> {
     use std::os::windows::ffi::OsStrExt;
@@ -268,8 +238,6 @@ pub fn free_bytes(_: &Path) -> Option<u64> {
     None
 }
 
-/// Whether a video's picture is black all the way through (the first ten
-/// seconds are looked at).
 pub fn is_black(tools: &Tools, video: &Path) -> Option<bool> {
     let out = command(&tools.ffmpeg)
         .args(["-v", "error", "-t", "10", "-i"])

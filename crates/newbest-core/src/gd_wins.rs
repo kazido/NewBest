@@ -1,7 +1,3 @@
-//! Levels just beaten in the game, kept until the app has celebrated them.
-//!
-//! Only the mod's log adds to this (a normal run from 0 that finished), so
-//! imports and dates entered by hand never do.
 
 use std::sync::Mutex;
 
@@ -11,26 +7,20 @@ use crate::library::{GdLevel, Library};
 use crate::Result;
 
 const WINS: &str = "gd_wins";
-/// The saved list is read, changed and written back by two threads.
 static SAVING: Mutex<()> = Mutex::new(());
-/// A completion clip this much older than a win means the level was beaten before.
 const EARLIER_MS: i64 = 10 * 60 * 1000;
-/// A win older than this is no longer news.
 const STALE_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GdWin {
     pub level_id: i64,
-    /// The game's best before the run that beat it.
     pub from_percent: i64,
     pub at_ms: i64,
-    /// A level beaten before, beaten again. Not a first completion.
     #[serde(default)]
     pub again: bool,
 }
 
-/// A finished attempt of the mod's log, if it is a real completion.
 #[derive(Deserialize)]
 pub(crate) struct WinLine {
     #[serde(rename = "type")]
@@ -60,9 +50,6 @@ impl WinLine {
 }
 
 impl Library {
-    /// Keep a completion to be celebrated, marked if the level was beaten
-    /// before. A first one with no clip is also entered as progress, so it lists
-    /// as completed.
     pub(crate) fn note_gd_win(&self, win: WinLine) -> Result<()> {
         let level = GdLevel::from(win.level);
         if level.level_id <= 0 {
@@ -100,7 +87,6 @@ impl Library {
         Ok(())
     }
 
-    /// The wins still to be celebrated, oldest first.
     pub fn gd_wins(&self, now_ms: i64) -> Result<Vec<GdWin>> {
         let mut wins = self.saved_wins()?;
         wins.retain(|w| now_ms - w.at_ms < STALE_MS);

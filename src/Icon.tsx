@@ -1,4 +1,3 @@
-/** The one set of line icons for menus and Settings: same grid, same weight. */
 const PATHS = {
   star: <path d="m12 3 2.7 5.8 6.3.7-4.7 4.3 1.3 6.2-5.6-3.2L6.4 20l1.3-6.2L3 9.5l6.3-.7z" />,
   copy: <path d="M9 9h11v11H9zM5 15H4V4h11v1" />,

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { getObsSettings, getObsStatus, onObsProblem, onObsStatus, type ObsStatus } from "./api";
 
-/** Only wait on launch. Later disconnects must never interrupt playback. */
 export function useObs(onError: (message: string) => void, bypass: boolean) {
   const [status, setStatus] = useState<ObsStatus | null>(null);
   const [starting, setStarting] = useState(true);

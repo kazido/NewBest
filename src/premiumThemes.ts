@@ -2,15 +2,12 @@ import type { ComponentType } from "react";
 import type { FxQuality, ThemeEntry, ThemeName } from "./useTheme";
 import type { SelectOption } from "./Select";
 
-/** What the premium themes folder (src/premium) adds to the app. */
 export interface PremiumThemes {
   themes: ThemeEntry[];
-  /** Removed themes, and the premium theme closest to each. */
   replaced: Record<string, ThemeName>;
   themeHint: string;
   qualityHint: string;
   qualityOptions: SelectOption<FxQuality>[];
-  /** The effect behind the whole app. */
   Background: ComponentType<{
     theme: ThemeName;
     motion: boolean;

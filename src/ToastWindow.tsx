@@ -3,7 +3,6 @@ import { onToast, type Toast } from "./api";
 import { premium } from "./premiumThemes";
 import { applyFont, applyMotion, applyTheme, storedFont, storedMotion, storedTheme } from "./useTheme";
 
-/** The whole content of the popup window: one card that slides in and fades out. */
 export function ToastWindow() {
   const [toast, setToast] = useState<(Toast & { id: number }) | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);

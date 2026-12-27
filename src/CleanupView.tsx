@@ -30,7 +30,6 @@ const ROUNDS = [
 const SECONDS_PER_CLIP = 15;
 const STATS_KEY = "cleanupStats";
 
-/** What cleanup has done so far, remembered between runs, so estimates can match how you really clean. */
 interface Lifetime {
   kept: number;
   deleted: number;
@@ -52,7 +51,6 @@ function addLifetime(kept: number, deleted: number, freed: number) {
   }
 }
 
-/** A number that counts up to its value when it appears. */
 function CountUp({ value, format = (n: number) => String(Math.round(n)), ms = 900 }: { value: number; format?: (n: number) => string; ms?: number }) {
   const [shown, setShown] = useState(0);
   useEffect(() => {
@@ -74,7 +72,6 @@ function CountUp({ value, format = (n: number) => String(Math.round(n)), ms = 90
   return <>{format(shown)}</>;
 }
 
-/** Whether `path` is `root` or a folder inside it (whole folder names, so C:\ClipsBackup is not inside C:\Clips). */
 function isInside(root: string, path: string) {
   const norm = (p: string) => p.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
   const r = norm(root);
@@ -82,7 +79,6 @@ function isInside(root: string, path: string) {
   return p === r || p.startsWith(r + "\\");
 }
 
-/** A burst of small colored pieces, for finishing a round that freed space. */
 function Confetti() {
   const pieces = Array.from({ length: 28 }, (_, i) => i);
   return (
@@ -121,7 +117,6 @@ interface Snapshot {
 
 const snapshot = (c: Clip): Snapshot => ({ title: c.title, game: c.game, size: c.sizeBytes, favorite: c.favorite });
 
-/** Has the clip been renamed, given a game or trimmed since the round began? */
 function touched(now: Clip, before: Snapshot | undefined): boolean {
   if (!before) return false;
   const s = snapshot(now);
@@ -136,12 +131,6 @@ function readNoNudge(): boolean {
   }
 }
 
-/**
- * A quick round of clip cleanup: random clips that aren't starred and haven't
- * been looked at yet, one at a time. Deleting only hides a clip; the files go
- * to the Recycle Bin only when the user finishes the round, so Back can always
- * undo a choice. Leaving any other way deletes nothing.
- */
 export function CleanupView({
   onUnavailable,
   onLeave,
@@ -149,7 +138,6 @@ export function CleanupView({
 }: {
   onUnavailable: (reason: string) => void;
   onLeave: () => void;
-  /** True while a clip is on screen (the window has to be see-through for the video). */
   onPlayingChange: (playing: boolean) => void;
 }) {
   // Only clips older than this many days (set from the Storage page too).
@@ -254,7 +242,6 @@ export function CleanupView({
     setRound((r) => r && r.map((c) => (c.id === updated.id ? updated : c)));
   }
 
-  /** End the round: carry out the deletions and show the summary. */
   async function finish() {
     if (busyRef.current || !round) return;
     busyRef.current = true;
@@ -323,7 +310,6 @@ export function CleanupView({
     }
   }
 
-  /** Pick a folder, move the clip there, and count it as kept. */
   async function moveAndKeep() {
     if (!clip || busyRef.current) return;
     // Nothing else may happen to this clip until the move is done.
@@ -362,7 +348,6 @@ export function CleanupView({
     }
   }
 
-  /** Go back one clip and undo what was chosen for it. */
   async function back() {
     if (index === 0 || busyRef.current || !round) return;
     busyRef.current = true;
@@ -397,7 +382,6 @@ export function CleanupView({
     else onLeave();
   }
 
-  /** Leave without deleting: the marked clips come back. */
   async function discardAndLeave() {
     try {
       await discardPendingDeletes();
@@ -642,7 +626,6 @@ export function CleanupView({
   );
 }
 
-/** A little looping picture of how a round works. */
 function CleanupPreview({ sample }: { sample: Clip | null }) {
   return (
     <div className="mock" aria-hidden>

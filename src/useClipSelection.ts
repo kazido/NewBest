@@ -3,23 +3,16 @@ import { useCopyClips, useNotice } from "./Notice";
 import { errorMessage, gdSetNoclip, getClip, setFavorite, type Clip } from "./api";
 import { useClipMoves } from "./useClipMoves";
 
-/** What the cards need to take part in selecting clips. */
 export interface Selection {
   ids: Set<number>;
   click: (clip: Clip, e: React.MouseEvent) => void;
   toggle: (clip: Clip) => void;
   askDelete: (clip: Clip) => void;
-  /** Ask where to move this clip (or the whole selection, if it is part of it). */
   askMove: (clip: Clip) => void;
-  /** Ask which Geometry Dash level this clip (or the selection) belongs to. */
   askLevel: (clip: Clip) => void;
-  /** Always the one clip: each run has its own. */
   askPercent: (clip: Clip) => void;
-  /** Set noclip on this run (or the selected ones). */
   setNoclip: (clip: Clip, on: boolean) => Promise<void>;
-  /** Whether every run `setNoclip` would change is noclip. */
   isNoclip: (clip: Clip) => boolean;
-  /** Begin dragging this clip (or the whole selection) towards a folder. */
   startDrag: (clip: Clip, e: React.MouseEvent) => void;
 }
 
@@ -36,7 +29,6 @@ export function useClipSelection(shownClips: Clip[], rootDir: string, currentDir
 
   const allNoclip = (clips: Clip[]) => clips.every((c) => !c.run || c.run.noclip);
 
-  /** Clips with no run are left alone. Throws, so a switch can flip back. */
   async function markRuns(clips: Clip[], on: boolean) {
     const ids = clips.filter((c) => c.run).map((c) => c.id);
     if (ids.length === 0) return;
@@ -50,7 +42,6 @@ export function useClipSelection(shownClips: Clip[], rootDir: string, currentDir
       throw e;
     }
   }
-  /** Marks all of them, unless they are all marked already. */
   const markNoclip = (clips: Clip[]) => markRuns(clips, !allNoclip(clips)).catch(() => {});
   const targets = (clip: Clip) => (selected.has(clip.id) ? chosen : [clip]);
 

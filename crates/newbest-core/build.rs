@@ -1,5 +1,3 @@
-//! Finds the sound files in `assets/sounds` and builds the list of sounds that ship with New Best,
-//! so adding, renaming or removing a file there is all it takes: no code needs editing.
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -17,7 +15,7 @@ fn main() {
         .collect();
     names.sort_by_key(|n| n.to_lowercase());
 
-    let mut code = String::from("/// Every .wav file in `assets/sounds`, embedded in the app.\nconst SHIPPED: &[(&str, &[u8])] = &[\n");
+    let mut code = String::from("const SHIPPED: &[(&str, &[u8])] = &[\n");
     for name in &names {
         let path = dir.join(name).to_string_lossy().replace('\\', "/");
         println!("cargo:rerun-if-changed={path}");

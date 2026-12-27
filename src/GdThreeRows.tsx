@@ -2,18 +2,14 @@ import { createContext, useCallback, useContext, useLayoutEffect, useRef, useSta
 
 const SHOWN = 3;
 
-/** Whether the card around a list is opened out, and the switch for it
- *  (GdSidePanels). */
 export const CardOpen = createContext({ open: false, toggle: () => {} });
 
-/** How many of a scrolling box's children are under its bottom edge; 0 at the end. */
 function under(box: HTMLElement): number {
   const edge = box.scrollTop + box.clientHeight;
   if (box.scrollHeight - edge <= 4) return 0;
   return Math.max(1, ([...box.children] as HTMLElement[]).filter((el) => el.offsetTop + el.offsetHeight / 2 > edge).length);
 }
 
-/** Watches a scrolling box and tells what is still below, to fade its edge. */
 export function useMoreBelow(box: RefObject<HTMLElement | null>, fit?: (box: HTMLElement) => void) {
   const [below, setBelow] = useState(0);
   const look = useCallback(() => {
@@ -42,15 +38,12 @@ export function useMoreBelow(box: RefObject<HTMLElement | null>, fit?: (box: HTM
   return below;
 }
 
-/** Exactly as tall as its first three rows. */
 function threeHigh(box: HTMLElement) {
   const rows = box.children;
   const third = rows[SHOWN - 1] as HTMLElement | undefined;
   box.style.maxHeight = rows.length > SHOWN && third ? `${third.offsetTop + third.offsetHeight}px` : "";
 }
 
-/** A card's list: three rows at once, the rest by scrolling, or all of them
- *  with the card opened out. */
 export function ThreeRows({ boxRef, children }: { boxRef?: RefObject<HTMLDivElement | null>; children: ReactNode }) {
   const own = useRef<HTMLDivElement>(null);
   const box = boxRef ?? own;

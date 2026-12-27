@@ -1,5 +1,3 @@
-//! Functions the UI can call. Each one validates input, calls into
-//! `newbest-core`, and converts errors to a message the UI can show.
 
 pub mod app;
 pub mod gd_card;
@@ -10,10 +8,8 @@ pub mod library;
 pub mod media;
 pub mod setup;
 
-/// Errors cross to the UI as plain strings for now.
 pub type CommandResult<T> = Result<T, String>;
 
-/// Run blocking work (such as waiting for FFmpeg) off the UI thread.
 pub async fn blocking<T, F>(work: F) -> CommandResult<T>
 where
     T: Send + 'static,

@@ -5,8 +5,6 @@ import { formatRoughDate } from "./format";
 import { useNotice } from "./Notice";
 import { playRatingSound } from "./uiSounds";
 
-/** Under a level page's header: favorite, your video, the day you beat it,
- *  then your rating. The link and thoughts drop down from the three lines. */
 export function GdLevelDetails({
   summary,
   faces,
@@ -18,12 +16,10 @@ export function GdLevelDetails({
 }: {
   summary: GdLevelSummary;
   faces: Faces | null;
-  /** A level known only by name takes no video, rating or thoughts. */
   known: boolean;
   beaten: boolean;
   onChange: () => void;
   onDate: () => void;
-  /** Missing while there is nothing to mark it by. */
   onFavorite?: (on: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -89,7 +85,6 @@ const STAR = "M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2l-6.1 3.4 1.4-6.8L2.2 9
 // One save at a time, so an older text never lands after a newer one.
 let saving: Promise<unknown> = Promise.resolve();
 
-/** Saved on Enter, and on leaving the field or the page. */
 function Youtube({ summary, onChange }: { summary: GdLevelSummary; onChange: () => void }) {
   const saved = summary.youtube ?? "";
   const id = summary.level.levelId;
@@ -136,8 +131,6 @@ function Youtube({ summary, onChange }: { summary: GdLevelSummary; onChange: () 
   );
 }
 
-/** How much you enjoyed it, 1 to 10. The same star again takes it off. */
-/** A bevelled star for a computer without the game's pictures. */
 function ShadedStar() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -208,7 +201,6 @@ function Stars({ summary, faces, onChange }: { summary: GdLevelSummary; faces: F
   );
 }
 
-/** What you think of a level. Saved as you type. */
 function Thoughts({ summary, onChange }: { summary: GdLevelSummary; onChange: () => void }) {
   const notify = useNotice();
   const [text, setText] = useState(summary.thoughts);

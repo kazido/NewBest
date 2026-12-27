@@ -9,7 +9,6 @@ const SPINS = 24;
 
 type Entry = { id: number; name: string; rank?: number };
 
-/** The unbeaten levels a spin can land on, in progress or not; null when there are none. */
 export function rouletteLevels(levels: GdLevelSummary[]): Entry[] | null {
   const found = levels.filter((l) => !isBeaten(l)).map((l) => ({ id: l.level.levelId, name: l.level.name, rank: l.level.aredlRank }));
   return found.length > 0 ? found : null;

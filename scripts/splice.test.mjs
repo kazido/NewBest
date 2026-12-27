@@ -13,7 +13,6 @@ const { planSplice, spliceItems } = await import("../src/gdSplice.ts");
 const any = () => 0;
 const range = ([from, to]) => ({ from, to });
 const shown = (...runs) => cover(runs.map(range), any).map((s) => [s.from, s.to]);
-/** A run that takes one second for each percent, after two seconds of lead-in. */
 const run = (id, from, to) => ({
   clip: { id, durationMs: (to - from + 6) * 1000, createdAtMs: id },
   from,

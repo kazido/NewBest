@@ -12,11 +12,8 @@ import { plural } from "./format";
 
 interface Props {
   clips: Clip[];
-  /** Subfolders of the current folder. Hidden while searching. */
   folders: Folder[];
-  /** The clips folder chosen in Settings. */
   rootDir: string;
-  /** The folder being shown: `rootDir` or something inside it. */
   currentDir: string;
   query: ClipQuery;
   onQueryChange: (query: ClipQuery) => void;
@@ -27,22 +24,16 @@ interface Props {
   onLayoutChange: (layout: "folders" | "all") => void;
   filters: Filters;
   onFiltersChange: (filters: Filters) => void;
-  /** Tells the app the clips in the order they are shown, for the player's arrows. */
   onOrder: (clips: Clip[]) => void;
-  /** The clip that was just closed in the player: scrolled to and highlighted on return. */
   focusClipId?: number | null;
-  /** Called once the clip has been focused, so it is not focused again. */
   onFocused?: () => void;
-  /** Reload the lists after clips were removed. */
   onRefresh: () => void;
-  /** True while the lists are being fetched. */
   loading?: boolean;
 }
 
 export type GroupBy = "none" | "game" | "month";
 const NO_GAME = "\u0000none"; // clips without a game only match when no game is selected
 
-/** What the Filters popup controls. An empty `games` list means every game. */
 export interface Filters {
   games: string[];
   tags: string[];
@@ -61,8 +52,6 @@ function lastPart(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 }
 
-/** Every subfolder as the same kind of card under "Folders", then favourites,
- *  then this folder's own clips (grouped if asked). `folderName` is the open folder's name, if any. */
 function buildSections(folders: Folder[], clips: Clip[], filters: Filters, folderName?: string): Section[] {
   const { groupBy, games, favoritesOnly } = filters;
   const wantedTags = filters.tags ?? [];
@@ -108,7 +97,6 @@ function buildSections(folders: Folder[], clips: Clip[], filters: Filters, folde
   return sections;
 }
 
-/** The newest clip in `dir` and everything below it. */
 function useLatestClip(dir: string, enabled: boolean, refresh: unknown) {
   const [found, setFound] = useState<{ dir: string; latest: Clip | null } | null>(null);
   useEffect(() => {
@@ -290,7 +278,6 @@ export function Library(props: Props) {
   );
 }
 
-/** "Videos › Rocket League › Montage", each part clickable. */
 function Breadcrumbs({ rootDir, currentDir, onOpenFolder }: Pick<Props, "rootDir" | "currentDir" | "onOpenFolder">) {
   const separator = rootDir.includes("\\") ? "\\" : "/";
   const inside = currentDir.startsWith(rootDir) ? currentDir.slice(rootDir.length) : "";

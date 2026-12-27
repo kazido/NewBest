@@ -1,10 +1,8 @@
-//! The system-wide hotkey that shows or hides the New Best window.
 
 use tauri::plugin::TauriPlugin;
 use tauri::{AppHandle, Wry};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
-/// The plugin, set up so that any registered hotkey toggles the window.
 pub fn plugin() -> TauriPlugin<Wry> {
     tauri_plugin_global_shortcut::Builder::new()
         .with_handler(|app, _shortcut, event| {
@@ -15,9 +13,6 @@ pub fn plugin() -> TauriPlugin<Wry> {
         .build()
 }
 
-/// Make `hotkey` (for example "Alt+Z") the one active hotkey. An empty string
-/// means no hotkey. Fails if the text is not a valid key combination or
-/// another program already owns it.
 pub fn apply(app: &AppHandle, hotkey: &str) -> Result<(), String> {
     if crate::is_test_copy(app) {
         return Ok(());
@@ -32,7 +27,6 @@ pub fn apply(app: &AppHandle, hotkey: &str) -> Result<(), String> {
     })
 }
 
-/// True when `hotkey` is wanted but not ours, because something else had it first.
 pub fn is_taken(app: &AppHandle, hotkey: &str) -> bool {
     let hotkey = hotkey.trim();
     !hotkey.is_empty() && !crate::is_test_copy(app) && !app.global_shortcut().is_registered(hotkey)

@@ -1,4 +1,3 @@
-//! End-to-end checks against a real FFmpeg. Skipped when FFmpeg is absent.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

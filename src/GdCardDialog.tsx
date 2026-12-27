@@ -13,7 +13,6 @@ import { useDialog } from "./useDialog";
 import { playUiSound } from "./uiSounds";
 import { storedMotion } from "./useTheme";
 
-/** The levels New Best knows, for picking a favorite. */
 async function knownLevels(): Promise<GdLevel[]> {
   const { levels, others, todo } = await gdOverview();
   const byId = new Map([...levels, ...others, ...todo].map((l) => [l.level.levelId, l]));
@@ -28,7 +27,6 @@ async function knownLevels(): Promise<GdLevel[]> {
   );
 }
 
-/** The shareable profile cards, one per page, each shared on its own. */
 export function GdCardDialog({ faces, onClose: closed }: { faces: Faces | null; onClose: () => void }) {
   // Closing fades the window out first (0.18s, in gd.css).
   const [closing, setClosing] = useState(false);
@@ -77,14 +75,12 @@ export function GdCardDialog({ faces, onClose: closed }: { faces: Faces | null; 
   }, [card, data]);
 
   const tabs = useRef<HTMLDivElement>(null);
-  /** Focus goes along, so only one page looks chosen. */
   function turn(by: number) {
     const next = (page + by + CARDS.length) % CARDS.length;
     setPage(next);
     (tabs.current?.children[next] as HTMLElement | undefined)?.focus();
   }
 
-  /** The card as it is shared: without the invitation to pick a favorite. */
   function picture(): Promise<Blob> {
     const clean = document.createElement("canvas");
     clean.width = card.width;

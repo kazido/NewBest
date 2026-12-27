@@ -29,7 +29,6 @@ export function formatBytes(bytes: number): string {
   return `${shown} ${units[unit]}`;
 }
 
-/** 0:07, 1:23, 1:02:03 */
 export function formatDuration(ms: number): string {
   const total = Math.round(ms / 1000);
   const h = Math.floor(total / 3600);
@@ -68,7 +67,6 @@ export function channelLabel(channels: number | null): string {
   return channels ? `${channels} ch` : "";
 }
 
-/** A steady color for a game name, so each game is easy to recognise. */
 export function gameColor(name: string): string {
   let hash = 0;
   for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
@@ -91,7 +89,6 @@ export function formatClipTime(ms: number): string {
   return `${day}, ${tileClock.format(date)}`;
 }
 
-/** "just now", "14 min ago", "3 h ago", "2 days ago", then the date. */
 export function timeAgo(ms: number, now = Date.now()): string {
   const minutes = Math.floor((now - ms) / 60000);
   if (minutes < 1) return "just now";
@@ -103,7 +100,6 @@ export function timeAgo(ms: number, now = Date.now()): string {
   return formatDate(ms);
 }
 
-/** A run as players say it: "100%", "34-87%" from a start position, "49%". Null if unknown. */
 export function formatRun(run: { result: string | null; startPercent: number | null; endPercent: number | null; practice?: boolean }): string | null {
   const end = run.result === "completed" ? 100 : run.endPercent;
   if (end === null) return null;
@@ -112,18 +108,15 @@ export function formatRun(run: { result: string | null; startPercent: number | n
   return ranged ? `${run.startPercent}-${end}%` : `${end}%`;
 }
 
-/** The whole level beaten: from 0, which practice and start positions never are. */
 export function isCompletion(run: { result: string | null; startPercent: number | null; practice: boolean; startPos: boolean; noclip: boolean }) {
   return run.result === "completed" && !run.practice && !run.startPos && !run.startPercent && !run.noclip;
 }
 
-/** What to call a clip: the player's own title, else its level and run ("Wave 34-87%"), else the file's name. */
 export function clipName(clip: NamedClip): string {
   const run = clip.titled || !clip.run ? null : formatRun(clip.run);
   return run === null ? clip.title : `${clip.run!.level.name} ${run}`;
 }
 
-/** The same on the level's own page, where the level's name goes without saying. */
 export function clipNameInLevel(clip: NamedClip): string {
   return (clip.titled || !clip.run ? null : formatRun(clip.run)) ?? clip.title;
 }
@@ -134,28 +127,23 @@ interface NamedClip {
   run: { level: { name: string }; result: string | null; startPercent: number | null; endPercent: number | null } | null;
 }
 
-/** Time spent, roughly: "3 h 12 min" or "12 min". */
 export function formatPlaytime(ms: number): string {
   const minutes = Math.max(1, Math.round(ms / 60_000));
   const hours = Math.floor(minutes / 60);
   return hours > 0 ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
 }
 
-/** The first day of a "2025", "2025-03" or "2025-03-14" date, at midday local
- *  time: a rough date never counts as more recent than it has to. */
 export function roughDateMs(date: string): number {
   const [y, m, d] = date.split("-").map(Number);
   return new Date(y, (m ?? 1) - 1, d ?? 1, 12).getTime();
 }
 
-/** The last moment of the year, month or day given. */
 export function roughDateEndMs(date: string): number {
   const [y, m, d] = date.split("-").map(Number);
   const next = d ? new Date(y, m - 1, d + 1) : m ? new Date(y, m, 1) : new Date(y + 1, 0, 1);
   return next.getTime() - 1;
 }
 
-/** As exact as it was given: "2025", "March 2025" or a full day. */
 export function formatRoughDate(date: string): string {
   const parts = date.split("-").length;
   if (parts === 1) return date;

@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { errorMessage, listGames, type Clip } from "./api";
 import { clipName } from "./format";
 
-/** The bar that appears at the bottom of the library while clips are selected. */
 export function SelectionBar({
   count,
   allFavorite,
@@ -19,9 +18,7 @@ export function SelectionBar({
   allFavorite: boolean;
   onFavorite: () => void;
   onGame: () => void;
-  /** Only when every selected clip is a Geometry Dash one. */
   onLevel?: () => void;
-  /** Only when a selected clip has a run; `noclip`: they are all marked. */
   onNoclip?: () => void;
   noclip: boolean;
   onMove: () => void;
@@ -46,7 +43,6 @@ export function SelectionBar({
   );
 }
 
-/** Asks before moving clips to the Recycle Bin. */
 export function ConfirmDelete({
   clips,
   onConfirm,
@@ -55,7 +51,6 @@ export function ConfirmDelete({
 }: {
   clips: Clip[];
   onConfirm: () => Promise<void>;
-  /** Delete without the Recycle Bin. Offered only after the normal way has failed. */
   onForce?: () => Promise<void>;
   onCancel: () => void;
 }) {
@@ -114,8 +109,6 @@ export function ConfirmDelete({
   );
 }
 
-/** Pick a game for every selected clip. */
-/** Ask for a name and make a new folder. */
 export function NewFolderDialog({ onSave, onCancel }: { onSave: (name: string) => Promise<void>; onCancel: () => void }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);

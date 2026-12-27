@@ -1,5 +1,3 @@
-//! What the app's screens pass to and from the game: a level's icon kit, and
-//! the cards asked for in game.
 
 use std::path::PathBuf;
 
@@ -14,7 +12,6 @@ use tauri::{AppHandle, Manager, State};
 use super::{blocking, CommandResult};
 use crate::state::AppState;
 
-/// The folder shared with the mod.
 fn shared_dir() -> Result<PathBuf, String> {
     newbest_core::gd::log_path()
         .and_then(|log| log.parent().map(PathBuf::from))
@@ -24,13 +21,10 @@ fn shared_dir() -> Result<PathBuf, String> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KitView {
-    /// Pictures of the kit, in the game's order.
     icon_paths: Vec<PathBuf>,
-    /// Which of them is the profile icon.
     main: usize,
 }
 
-/// The icons a level was beaten with, if known.
 #[tauri::command]
 pub async fn gd_kit(state: State<'_, AppState>, level_id: i64) -> CommandResult<Option<KitView>> {
     let library = state.library.clone();
@@ -45,7 +39,6 @@ pub async fn gd_kit(state: State<'_, AppState>, level_id: i64) -> CommandResult<
     .await
 }
 
-/// Give a level the icons equipped in the game now.
 #[tauri::command]
 pub async fn gd_use_current_kit(state: State<'_, AppState>, level_id: i64) -> CommandResult<()> {
     let kit = newbest_core::gd_profile::current_kit(&shared_dir()?)
@@ -54,7 +47,6 @@ pub async fn gd_use_current_kit(state: State<'_, AppState>, level_id: i64) -> Co
     blocking(move || library.choose_gd_kit(level_id, Some(&kit), now_ms())).await
 }
 
-/// Take a level's icons away.
 #[tauri::command]
 pub async fn gd_remove_kit(state: State<'_, AppState>, level_id: i64) -> CommandResult<()> {
     let library = state.library.clone();
@@ -65,7 +57,6 @@ fn now_ms() -> i64 {
     std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_millis() as i64)
 }
 
-/// Equip a level's icons in the running game.
 #[tauri::command]
 pub async fn gd_equip_kit(state: State<'_, AppState>, level_id: i64) -> CommandResult<()> {
     let library = state.library.clone();
@@ -82,7 +73,6 @@ pub async fn gd_game_state() -> CommandResult<GameState> {
     blocking(|| Ok(gd_launch::state(crate::gd::GAME_EXE))).await
 }
 
-/// Start the game through Steam, or bring it to the front if it is open.
 #[tauri::command]
 pub async fn gd_play(state: State<'_, AppState>) -> Result<GameState, String> {
     let own = state.library.gd_exe().map_err(|e| e.to_string())?;
@@ -91,7 +81,6 @@ pub async fn gd_play(state: State<'_, AppState>) -> Result<GameState, String> {
         .map_err(|e| e.to_string())?
 }
 
-/// The mod this build carries, and the game it goes into.
 pub(super) fn mod_and_game(app: &AppHandle, state: &AppState) -> Result<(PathBuf, Option<PathBuf>), String> {
     let bundled = app.path().resource_dir().map_err(|e| e.to_string())?.join("mod").join(gd_mod::MOD_FILE);
     let seen = super::library::gd_exe(&state.library).map_err(|e| e.to_string())?;
@@ -108,7 +97,6 @@ pub async fn gd_mod_state(app: AppHandle, state: State<'_, AppState>) -> Command
     blocking(move || Ok(gd_mod::state(game.as_deref(), &bundled))).await
 }
 
-/// Copy New Best's mod into the game's Geode mods folder.
 #[tauri::command]
 pub async fn gd_install_mod(app: AppHandle, state: State<'_, AppState>) -> Result<ModState, String> {
     let (bundled, game) = mod_and_game(&app, &state)?;
@@ -120,7 +108,6 @@ pub async fn gd_install_mod(app: AppHandle, state: State<'_, AppState>) -> Resul
     .map_err(|e| e.to_string())?
 }
 
-/// The autoclip choices; None without the mod, which is what reports runs.
 #[tauri::command]
 pub async fn gd_autoclip(state: State<'_, AppState>) -> CommandResult<Option<Autoclip>> {
     if !newbest_core::gd::log_path().is_some_and(|log| log.exists()) {
@@ -136,20 +123,16 @@ pub async fn set_gd_autoclip(state: State<'_, AppState>, choices: Autoclip) -> C
     blocking(move || library.set_gd_autoclip(&choices)).await
 }
 
-/// What went wrong with an autoclip, if not told yet.
 #[tauri::command]
 pub fn gd_autoclip_note() -> Option<String> {
     crate::gd::take_autoclip_note()
 }
 
-/// A card asked for in game couldn't be drawn.
 #[tauri::command]
 pub fn gd_card_failed() {
     crate::gd::tell("Couldn't make the card");
 }
 
-/// A card asked for in game has been drawn: keep the picture for the game to
-/// show, and put it on the clipboard if that was asked for too.
 #[tauri::command]
 pub async fn gd_card_ready(name: String, copy: bool, png: Vec<u8>) -> CommandResult<()> {
     if !["hardest", "demons", "beaten"].contains(&name.as_str()) || !png.starts_with(b"\x89PNG") {

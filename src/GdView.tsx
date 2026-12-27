@@ -83,25 +83,18 @@ let rememberedOpen: ReadonlySet<string> = new Set();
 // Whether the front page lists challenges, so coming back shows the same list.
 let rememberedChallenges = false;
 
-/** The level pages' narrow view, chosen in their settings. */
 const NARROW = "gd-page-narrow";
 
 interface Props {
-  /** The level page open, or null for the section's front page. */
   page: Exclude<GdPage, "import"> | null;
   onOpenPage: (page: GdPage | null) => void;
   onOpenClip: (clip: Clip) => void;
-  /** The clips in the order shown, for the player's previous/next. */
   onOrder: (clips: Clip[]) => void;
-  /** The clips folder, for "Move to…". */
   rootDir: string;
   onClipChange: (clip: Clip) => void;
-  /** Set when the game asked for this page: it offers to list the level, and
-   *  names one with nothing saved yet. */
   fromGame: GdLevel | null;
 }
 
-/** The Geometry Dash section: a list of levels or of challenges, and a page per level with its runs. */
 export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipChange, fromGame }: Props) {
   const [loaded, setOverview] = useState<GdOverview | null>(null);
   // A level about to be celebrated shows as it was until its row moves.
@@ -852,7 +845,6 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
 }
 
 
-/** Every GD clip in the library, newest first: the ones the overview counts. */
 async function allGdClips(): Promise<Clip[]> {
   const all = await listClips({ sort: "date", ascending: false, search: "" }, null, true);
   return all.filter((c) => c.run !== null || c.game === "Geometry Dash");
@@ -868,7 +860,6 @@ function RunCard({
 }: {
   clip: Clip;
   large?: boolean;
-  /** Only there while its section is open. */
   extra: boolean;
   onOpen: (clip: Clip) => void;
   onChange: (clip: Clip) => void;

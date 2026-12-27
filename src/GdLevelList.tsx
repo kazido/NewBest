@@ -16,7 +16,6 @@ import { dropFreshWins, freshWins, replayWin, useWinStage } from "./gdWins";
 // Kept while the app runs, so opening a level or a clip does not reset the list.
 const remembered = { levels: DEFAULT_VIEW, challenges: DEFAULT_VIEW };
 
-/** Set once the player has gone to link clips; until then the row stands out. */
 const LINK_SEEN = "gdLinkSeen";
 const linkSeen = () => {
   try {
@@ -34,12 +33,9 @@ const TABS = (["working", "fun", "beaten", "all"] satisfies LevelTab[]).map((key
 
 // Rows are added this many at a time as you scroll, so thousands stay quick.
 const STEP = 100;
-/** How long a newly completed level glows (the animation in win.css). */
 const GLOW_MS = 4200;
 const rememberedRows = { levels: STEP, challenges: STEP };
 
-/** Levels one per row, with search, filters and a choice of order: the front
- *  page's list, and the same for challenges. */
 export function GdLevelList({
   challenges,
   onSwitch,
@@ -57,30 +53,20 @@ export function GdLevelList({
   onWish,
   attempts,
 }: {
-  /** The challenges list, rather than the levels one. */
   challenges: boolean;
-  /** Change between the two lists. */
   onSwitch: () => void;
   levels: GdLevelSummary[];
-  /** Every GD clip, for the pictures behind the rows. */
   clips: Clip[];
-  /** GD clips not linked to a level, listed last. */
   unlinked: number;
-  /** Those of them with no game yet; only the importer lists these. */
   unmarked: number;
   faces: Faces | null;
   onOpenPage: (page: number | "none" | "import") => void;
-  /** Add a level without a clip. */
   onAdd?: () => void;
-  /** Resolves to whether it was saved; null goes by the runs again. */
   onWorking: (levelId: number, on: boolean | null) => Promise<boolean>;
   onFavorite: (levelId: number, on: boolean) => void;
-  /** Take off the list, or put back. Resolves to whether it was saved. */
   onRemoved: (levelId: number, removed: boolean) => Promise<boolean>;
-  /** The levels on the wishlist. */
   wished: Set<number>;
   onWish: (summary: GdLevelSummary, on: boolean) => void;
-  /** Total attempts by level ID. */
   attempts: Record<number, number>;
 }) {
   const kept = challenges ? "challenges" : "levels";
@@ -160,7 +146,6 @@ export function GdLevelList({
 
   const showMenu = useMenu();
   const notify = useNotice();
-  /** The row sliding out on its way to the other tab. */
   const [leaving, setLeaving] = useState<number | null>(null);
   const move = ({ level, working, workingChosen }: GdLevelSummary) => {
     const tab = view.search.trim() ? "all" : shownTab(levels, view);
@@ -333,7 +318,6 @@ export function GdLevelList({
   );
 }
 
-/** The box the rows scroll in, or the window when the page scrolls as a whole. */
 function scrollerOf(el: Element) {
   const rows = el.closest(".gd-rows");
   return rows && getComputedStyle(rows).overflowY === "auto" ? rows : null;

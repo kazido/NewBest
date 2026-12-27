@@ -1,7 +1,3 @@
-//! Core logic for the clip manager.
-//!
-//! Nothing in this crate knows about Tauri or the UI, so it can be built and
-//! tested on its own with `cargo test`.
 
 pub mod aredl;
 mod auto_tags;

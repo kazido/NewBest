@@ -1,4 +1,3 @@
-/** "100%" in shaded gold, for a beaten level. */
 export function GdGoldPercent() {
   return (
     <svg className="gd-gold" viewBox="0 0 84 40" role="img" aria-label="100%">

@@ -4,7 +4,6 @@ import { GdLevelSearch } from "./GdLevelSearch";
 import type { Faces } from "./GdDifficulty";
 import { useNotice } from "./Notice";
 
-/** On the page of a level known only by name: pick which real level it is. */
 export function GdConfirmLevel({ level, faces, onDone }: { level: GdLevel; faces: Faces | null; onDone: (levelId: number) => void }) {
   const notify = useNotice();
   const [open, setOpen] = useState(false);

@@ -31,7 +31,6 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
   const reading = needed.filter((c) => !curves.has(c.id)).length;
 
   const [history, setHistory] = useState<{ tpl: Template; edit: Edit }[]>([]);
-  /** The templates changed by hand: only those are saved. */
   const touched = useRef(new Set<Template>());
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -45,10 +44,8 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
   const showMenu = useMenu();
 
   const textInput = useRef<HTMLInputElement>(null);
-  /** Two players, so the next clip is ready while this one plays. */
   const videos = [useRef<HTMLVideoElement>(null), useRef<HTMLVideoElement>(null)];
   const [, setLoaded] = useState(0);
-  /** What is being typed or slid, so a whole go at it is one undo step. */
   const adjusting = useRef<string | null>(null);
   const textDrag = useRef<{ key: number; dx: number; dy: number; before: Edit; moved: boolean } | null>(null);
 
@@ -57,7 +54,6 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
   const now = Math.max(0, Math.min(time, duration - 0.001));
   const parts = edit ? segments(edit) : [];
   const { segment, at } = locate(parts, now);
-  /** The clip on screen, or the next one while it is black. */
   const current = segment?.i ?? 0;
   const piece = segment?.piece ?? null;
   const texts = edit?.texts ?? [];
@@ -78,7 +74,6 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
   }, [edit]);
 
   const set = (next: Edit) => setEdits((all) => ({ ...all, [tpl]: next }));
-  /** One step of undo, taken before a change. */
   const remember = (before: Edit | undefined = edit) => {
     if (!before) return;
     touched.current.add(tpl);
@@ -486,7 +481,6 @@ export function VideoEditor({ clips, levelId, levelName, onClose }: { clips: Cli
   );
 }
 
-/** The curves of these clips, read one at a time and kept while the editor is open. */
 function useCurves(clips: Clip[]) {
   const [curves, setCurves] = useState<ReadonlyMap<number, PercentCurve>>(new Map());
   const next = clips.find((c) => !curves.has(c.id));

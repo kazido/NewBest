@@ -1,6 +1,3 @@
-//! Outlines of Geometry Dash's cubes and ships, for New Best's page
-//! background. Made from the player's own copy of the game: they are its
-//! artwork, so New Best does not ship them.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -10,21 +7,12 @@ use crate::gd_faces::{modified, Sprite};
 use crate::media::tools::{command, run, Tools};
 use crate::Result;
 
-/// How many pictures are made at once.
 const TOGETHER: usize = 8;
 
-/// An icon is drawn in layers, bottom first.
 const LAYERS: &[&str] = &["_001", "_2_001", "_3_001", "_extra_001"];
 
-/// Keeps only an icon's dark lines, as white on see-through.
 const OUTLINE: &str = "geq=r=255:g=255:b=255:a='alpha(X,Y)*clip((110-(r(X,Y)+g(X,Y)+b(X,Y))/3)/60,0,1)'";
 
-/// Up to `count` outline pictures, each a different icon, drawn at random from
-/// every cube and ship the game has. Made in `dir` the first time an icon comes
-/// up and again after the game's artwork changes. (Use a new `dir` when the way
-/// they are made changes.) `exe` is the game's program. An icon that can't be
-/// made is left out, unless it was made before; with the game's icons gone,
-/// the pictures already made serve.
 pub fn outlines(tools: &Tools, exe: &Path, dir: &Path, count: usize) -> Result<Vec<PathBuf>> {
     // Two pages asking at once must not write the same files.
     static MAKING: Mutex<()> = Mutex::new(());
@@ -61,7 +49,6 @@ pub fn outlines(tools: &Tools, exe: &Path, dir: &Path, count: usize) -> Result<V
     Ok(made)
 }
 
-/// The cubes and ships that have a file ending in `suffix` in `folder`.
 fn icon_names(folder: &Path, suffix: &str) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return Vec::new();
@@ -72,7 +59,6 @@ fn icon_names(folder: &Path, suffix: &str) -> Vec<String> {
         .collect()
 }
 
-/// `player_12` or `ship_07`, not `player_ball_01` or any other kind.
 fn is_cube_or_ship(name: &str) -> bool {
     ["player_", "ship_"]
         .iter()
@@ -80,7 +66,6 @@ fn is_cube_or_ship(name: &str) -> bool {
         .any(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// Fisher-Yates with a xorshift generator: plenty for picking decorations.
 fn shuffle<T>(items: &mut [T], seed: u64) {
     let mut state = seed | 1;
     for i in (1..items.len()).rev() {
@@ -112,8 +97,6 @@ fn make(tools: &Tools, icons: &Path, name: &str, picture: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The FFmpeg filters that stack an icon's layers on a square just big enough
-/// and keep their outline. None if the list has none of the layers.
 fn filters(list: &str, name: &str) -> Option<String> {
     let sprites: Vec<_> =
         LAYERS.iter().filter_map(|layer| Sprite::find(list, &format!("{name}{layer}.png"))).collect();
@@ -164,8 +147,6 @@ mod tests {
         assert_eq!(super::filters(&list, "b"), None);
     }
 
-    /// Makes the outlines from this machine's game:
-    /// `GD_EXE=... OUTLINES_DIR=... cargo test real_outlines -- --ignored`.
     #[test]
     #[ignore]
     fn real_outlines() {

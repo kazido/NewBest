@@ -4,16 +4,13 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { flushSync } from "react-dom";
 
-/** Pointer travel before a press becomes a drag. */
 const SLOP = 5;
-/** How near a list's edge a held row scrolls it, and by how much. */
 const EDGE = 24;
 const STEP = 8;
 
 const moving = () =>
   document.documentElement.dataset.motion !== "off" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** `order` with `id` put at place `to` among the ones in `shown`; the rest stay put. */
 export function moveIn<T>(order: T[], shown: T[], id: T, to: number): T[] {
   const next = shown.filter((other) => other !== id);
   next.splice(Math.max(0, Math.min(to, next.length)), 0, id);
@@ -23,7 +20,6 @@ export function moveIn<T>(order: T[], shown: T[], id: T, to: number): T[] {
 
 const sortables = (box: Element | null) => [...(box?.querySelectorAll<HTMLElement>(":scope > [data-sort]:not(.off)") ?? [])];
 
-/** Make a change to the order and slide everything in `box` from where it was. */
 export function glide(box: Element | null, change: () => void, except?: Element) {
   const items = sortables(box).filter((el) => el !== except);
   const before = items.map((el) => el.getBoundingClientRect());
@@ -37,8 +33,6 @@ export function glide(box: Element | null, change: () => void, except?: Element)
   });
 }
 
-/** Call on pointer down. `move(to)` must reorder so `item` is at place `to`;
- *  `lifted` is told once the press turns into a drag, `dropped` when it ends. */
 export function sortDrag(e: ReactPointerEvent, item: HTMLElement, move: (to: number) => void, lifted?: () => void, dropped?: () => void) {
   if (e.button !== 0) return;
   const pointer = e.pointerId;

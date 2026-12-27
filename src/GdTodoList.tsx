@@ -6,7 +6,6 @@ import { GdRowPicture } from "./GdRowPicture";
 import { Grip } from "./GdSidePanels";
 import { ThreeRows } from "./GdThreeRows";
 
-/** The wishlist: levels you hope to beat. Drag a row (or Alt and the arrow keys) to reorder. */
 export function GdTodoList({
   levels,
   clips,
@@ -16,7 +15,6 @@ export function GdTodoList({
   onOrder,
 }: {
   levels: GdLevelSummary[];
-  /** For the picture of a level that has none of its own. */
   clips: Clip[];
   onOpen: (levelId: number) => void;
   onAdd: () => void;

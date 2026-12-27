@@ -1,4 +1,3 @@
-//! What first-time setup asks of the app, step by step.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,9 +25,7 @@ fn text(e: impl std::fmt::Display) -> String {
 pub struct SetupState {
     #[serde(flatten)]
     setup: Setup,
-    /// The clips folder is chosen but not there: a drive unplugged, or moved.
     missing_folder: Option<String>,
-    /// A recorder has been picked.
     obs_chosen: bool,
 }
 
@@ -58,14 +55,11 @@ pub fn save_setup(app: AppHandle, state: State<'_, AppState>, setup: Setup) -> C
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipsStep {
-    /// Where new clips would go.
     folder: String,
     free_bytes: Option<u64>,
     one_drive: bool,
-    /// A folder on this PC that OneDrive doesn't sync.
     local_folder: Option<String>,
     found: Vec<FolderFound>,
-    /// The folders already read besides the clips folder.
     included: Vec<Include>,
 }
 
@@ -73,8 +67,6 @@ fn in_one_drive(dir: &Path) -> bool {
     dir.components().any(|c| c.as_os_str().to_string_lossy().starts_with("OneDrive"))
 }
 
-/// What the Clips step shows. `folder` is one picked by hand; without it New
-/// Best suggests its own folder inside Videos.
 #[tauri::command]
 pub async fn setup_folders(app: AppHandle, state: State<'_, AppState>, folder: Option<String>) -> CommandResult<ClipsStep> {
     let videos = app.path().video_dir().map_err(text)?;
@@ -99,7 +91,6 @@ pub async fn setup_folders(app: AppHandle, state: State<'_, AppState>, folder: O
     .await
 }
 
-/// Make the clips folder and read it, with the other folders ticked.
 #[tauri::command]
 pub fn setup_use_folder(app: AppHandle, state: State<'_, AppState>, folder: String, include: Vec<Include>) -> CommandResult<()> {
     let dir = PathBuf::from(&folder);
@@ -141,7 +132,6 @@ pub async fn setup_import_levels(state: State<'_, AppState>, levels: Vec<SavedPr
 #[serde(rename_all = "camelCase")]
 pub struct RecordingStep {
     monitors: Vec<Monitor>,
-    /// No graphics card encoder: recording takes the processor.
     software_encoder: bool,
 }
 
@@ -162,7 +152,6 @@ pub struct GameStep {
     path: Option<String>,
     #[serde(rename = "mod")]
     state: ModState,
-    /// Why installing after the game closed did not work.
     error: Option<String>,
 }
 
@@ -179,7 +168,6 @@ pub async fn setup_game(app: AppHandle, state: State<'_, AppState>) -> CommandRe
     .await
 }
 
-/// Use a game picked by hand (not from Steam, or somewhere unusual).
 #[tauri::command]
 pub fn setup_choose_game(state: State<'_, AppState>, exe: String) -> CommandResult<()> {
     let exe = PathBuf::from(exe);
@@ -193,7 +181,6 @@ pub fn setup_choose_game(state: State<'_, AppState>, exe: String) -> CommandResu
 static INSTALL_WAITING: AtomicBool = AtomicBool::new(false);
 static INSTALL_ERROR: Mutex<Option<String>> = Mutex::new(None);
 
-/// Install the mod as soon as the game is closed. The game is never closed for it.
 #[tauri::command]
 pub fn setup_install_when_closed(app: AppHandle) {
     if INSTALL_WAITING.swap(true, Ordering::SeqCst) {
@@ -216,9 +203,7 @@ pub fn setup_install_when_closed(app: AppHandle) {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Signals {
-    /// When the mod last wrote anything.
     heard_ms: Option<u64>,
-    /// When Geode last started a log.
     geode_ms: Option<u64>,
     running: bool,
 }
@@ -228,7 +213,6 @@ fn modified_ms(path: &Path) -> Option<u64> {
     Some(at.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_millis() as u64)
 }
 
-/// What shows the game and its mod are talking to New Best.
 #[tauri::command]
 pub async fn setup_signals(app: AppHandle, state: State<'_, AppState>) -> CommandResult<Signals> {
     let (_, game) = mod_and_game(&app, &state)?;
@@ -263,7 +247,6 @@ pub struct LatestRun {
     percent: i64,
 }
 
-/// The newest run that ended after `since_ms`.
 #[tauri::command]
 pub async fn setup_latest_run(state: State<'_, AppState>, since_ms: i64) -> CommandResult<Option<LatestRun>> {
     let library = state.library.clone();
@@ -274,12 +257,9 @@ pub async fn setup_latest_run(state: State<'_, AppState>, since_ms: i64) -> Comm
 #[serde(rename_all = "camelCase")]
 pub struct TestClip {
     path: String,
-    /// The picture is black all the way through.
     black: bool,
 }
 
-/// Save a clip from the replay buffer and look at it. None if none arrived.
-/// No popup or sound: the game is in front.
 #[tauri::command]
 pub async fn setup_test_clip(app: AppHandle) -> CommandResult<Option<TestClip>> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -304,13 +284,11 @@ pub async fn setup_test_clip(app: AppHandle) -> CommandResult<Option<TestClip>> 
     .map_err(text)?
 }
 
-/// Start the recorder and its replay buffer.
 #[tauri::command]
 pub fn setup_start_recorder(app: AppHandle) -> CommandResult<()> {
     crate::obs::start_recording(&app)
 }
 
-/// Record the screen instead of the game, with New Best's own OBS.
 #[tauri::command]
 pub async fn setup_fix_black(app: AppHandle) -> CommandResult<()> {
     tauri::async_runtime::spawn_blocking(move || {

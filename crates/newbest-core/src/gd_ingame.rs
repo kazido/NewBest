@@ -1,6 +1,3 @@
-//! What New Best and its Geometry Dash mod tell each other, apart from captures:
-//! what the mod reads about each level (`gd-levels.json`), the icon kits levels
-//! were beaten with, and the marks and card requests made in the game.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -12,33 +9,24 @@ use crate::error::Result;
 use crate::gd_stats::SaveLevel;
 use crate::library::Library;
 
-/// The icon kinds, in the game's order.
 pub const ICON_TYPES: [&str; 9] = ["cube", "ship", "ball", "ufo", "wave", "robot", "spider", "swing", "jetpack"];
-/// The folder of kit pictures, under the mod's folder.
 pub const KIT_DIR: &str = "gd-kits";
-/// The folder of card pictures the mod shows.
 pub const CARD_DIR: &str = "gd-cards";
-/// What the mod reads about levels.
 pub const INFO_FILE: &str = "gd-levels.json";
 
-/// The icons and colours someone played with, as the game numbers them.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 pub struct Kit {
-    /// Names the folder of its pictures; the mod makes it from the rest.
     pub look: String,
     pub icons: BTreeMap<String, i64>,
     pub primary: i64,
     pub secondary: i64,
-    /// None when glow is off.
     #[serde(default)]
     pub glow: Option<i64>,
-    /// The kind shown as their profile icon.
     #[serde(default)]
     pub main: String,
 }
 
 impl Kit {
-    /// The mod's file is only trusted as far as this: `look` becomes a folder name.
     pub fn is_sound(&self) -> bool {
         (1..=32).contains(&self.look.len())
             && self.look.bytes().all(|b| b.is_ascii_alphanumeric())
@@ -46,7 +34,6 @@ impl Kit {
             && self.icons.keys().all(|k| ICON_TYPES.contains(&k.as_str()))
     }
 
-    /// The pictures there are of it, with their kinds, in the game's order.
     pub fn pictures(&self, shared_dir: &Path) -> Vec<(&'static str, PathBuf)> {
         if !self.is_sound() {
             return Vec::new();
@@ -61,20 +48,15 @@ impl Kit {
     }
 }
 
-/// What the mod is told about one level.
 #[derive(Debug, Default, Serialize)]
 struct LevelInfo {
     attempts: Option<i64>,
     played_ms: i64,
-    /// The levels counted as copies of this one, so the mod's practice spot set
-    /// in a copy works in the level.
     copies: Vec<CopyInfo>,
-    /// The copies' start positions are not to be added to this level.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     own_starts_only: bool,
 }
 
-/// A copy as the game knows it: by ID, or by name for one made on this PC.
 #[derive(Debug, Serialize)]
 struct CopyInfo {
     id: i64,
@@ -82,8 +64,6 @@ struct CopyInfo {
 }
 
 impl Library {
-    /// The kit the game says a level was just beaten with. Never replaces one
-    /// chosen by hand, or brings back one removed by hand.
     pub fn set_gd_kit(&self, level_id: i64, kit: &Kit, at_ms: i64) -> Result<()> {
         if level_id <= 0 || !kit.is_sound() {
             return Ok(());
@@ -98,7 +78,6 @@ impl Library {
         Ok(())
     }
 
-    /// The kit chosen by hand for a level; None for no icons at all.
     pub fn choose_gd_kit(&self, level_id: i64, kit: Option<&Kit>, at_ms: i64) -> Result<()> {
         if level_id <= 0 || kit.is_some_and(|k| !k.is_sound()) {
             return Ok(());
@@ -117,7 +96,6 @@ impl Library {
         Ok(())
     }
 
-    /// The kit a level shows, if it has one.
     pub fn gd_kit(&self, level_id: i64) -> Result<Option<Kit>> {
         let json: Option<String> = self
             .conn()
@@ -126,13 +104,10 @@ impl Library {
         Ok(json.and_then(|j| serde_json::from_str(&j).ok()))
     }
 
-    /// Changes whenever anything in the library does, to know when the mod's
-    /// info is out of date.
     pub fn change_count(&self) -> Result<i64> {
         Ok(self.conn().query_row("SELECT total_changes()", [], |r| r.get(0))?)
     }
 
-    /// What the mod is told about levels, by level ID.
     pub fn gd_ingame_info(&self, save: &[SaveLevel]) -> Result<serde_json::Value> {
         let overview = self.gd_overview()?;
         let totals = self.gd_totals(save)?;
@@ -168,7 +143,6 @@ impl Library {
     }
 }
 
-/// Write aside and swap in, so the mod never reads half a file.
 pub fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;

@@ -19,9 +19,6 @@ function stored(): number {
 const DESIGN_WIDTH = 1920;
 const DESIGN_HEIGHT = 1040; // 1080 less the taskbar
 
-/** How much to enlarge the interface for the window's size; never below 1.
- *  Worked out from the window itself, which zooming doesn't change. Null while
- *  minimized. */
 async function windowFit(): Promise<number | null> {
   const appWindow = getCurrentWindow();
   const [size, dpi] = await Promise.all([appWindow.innerSize(), appWindow.scaleFactor()]);
@@ -29,7 +26,6 @@ async function windowFit(): Promise<number | null> {
   return Math.max(1, Math.min(size.width / dpi / DESIGN_WIDTH, size.height / dpi / DESIGN_HEIGHT));
 }
 
-/** Interface size, on top of the fit to the window. Ctrl + and Ctrl - (or Ctrl and the mouse wheel) change it; Ctrl 0 resets. */
 export function useUiScale(): [number, (scale: number) => void] {
   const [scale, setState] = useState(stored);
   const current = useRef(scale);

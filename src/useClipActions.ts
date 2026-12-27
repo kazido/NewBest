@@ -6,7 +6,6 @@ import { clipName } from "./format";
 import { errorMessage, hasPickedThumbnail, renameClip, revealInFolder, setClipThumbnail, setFavorite, type Clip } from "./api";
 import type { Selection } from "./useClipSelection";
 
-/** What every clip tile can do: the right-click menu, F2 / Delete, favorite and rename in place. */
 export function useClipActions(
   clip: Clip,
   onOpen: (clip: Clip) => void,
@@ -74,7 +73,6 @@ export function useClipActions(
     else if (e.key === "Delete" && selection.ids.size === 0) { e.preventDefault(); selection.askDelete(clip); }
   };
 
-  /** Spread onto the text box shown while `renaming`. */
   const renameInput = {
     className: "card-title-input",
     value: name,

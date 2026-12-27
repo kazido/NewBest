@@ -1,5 +1,3 @@
-//! Putting New Best's Geode mod into Geometry Dash. The mod isn't in Geode's list, so the app
-//! carries it and copies it into the game's mods folder when asked.
 
 use std::path::{Path, PathBuf};
 
@@ -11,17 +9,14 @@ const GAME_EXE: &str = "GeometryDash.exe";
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum ModState {
-    /// This build doesn't carry the mod.
     NotBundled,
     NoGame,
     NoGeode,
     Missing,
-    /// Installed, but not the copy this build carries.
     Different,
     Installed,
 }
 
-/// The game's folder: the one New Best has seen it run from, else one of Steam's libraries.
 pub fn find_game(seen_exe: Option<&Path>, steam: Option<&Path>) -> Option<PathBuf> {
     let has_game = |dir: &Path| dir.join(GAME_EXE).is_file();
     if let Some(dir) = seen_exe.and_then(Path::parent).filter(|d| has_game(d)) {
@@ -35,7 +30,6 @@ pub fn find_game(seen_exe: Option<&Path>, steam: Option<&Path>) -> Option<PathBu
         .find(|dir| has_game(dir))
 }
 
-/// The `"path"  "D:\\Games"` lines of Steam's library list.
 fn library_paths(vdf: &str) -> impl Iterator<Item = PathBuf> + '_ {
     vdf.lines().filter_map(|line| {
         let value = line.trim().strip_prefix("\"path\"")?.trim();
@@ -44,7 +38,6 @@ fn library_paths(vdf: &str) -> impl Iterator<Item = PathBuf> + '_ {
     })
 }
 
-/// Where Steam is installed, as it notes in the registry.
 pub fn steam_folder() -> Option<PathBuf> {
     let out = crate::media::tools::command(Path::new("reg"))
         .args(["query", r"HKCU\Software\Valve\Steam", "/v", "SteamPath"])
@@ -74,7 +67,6 @@ pub fn state(game: Option<&Path>, bundled: &Path) -> ModState {
     }
 }
 
-/// Copy the mod into the game. The game reads its mods as it starts, so it has to be closed.
 pub fn install(game: Option<&Path>, bundled: &Path, game_open: bool) -> Result<ModState, String> {
     let game = match (state(game, bundled), game) {
         (ModState::NotBundled, _) => return Err("This build doesn't include the mod.".into()),

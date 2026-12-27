@@ -1,13 +1,3 @@
-//! Keeping every clip and video of a Geometry Dash level in that level's own
-//! folder, `<clips folder>\Geometry Dash\<level>\`.
-//!
-//! One pass compares where each linked clip is with where it belongs, so every
-//! way of linking a clip is covered without knowing about it. A clip is moved
-//! when it is first seen, when its level changes, and when its level is renamed;
-//! one moved somewhere else by hand stays there. Nothing is ever overwritten,
-//! files in use are left for a later pass, and every move is written down before
-//! it happens (`file_moves`), so a cut-off one can be finished and all of them
-//! can be undone.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
@@ -22,48 +12,36 @@ use crate::scan::FileStamp;
 use crate::Result;
 
 const SETTING: &str = "gd_level_folders";
-/// Characters of the level's name in its folder's name.
 const NAME_MAX: usize = 60;
-/// Longest path a clip is moved to: FFmpeg, mpv and the Recycle Bin stop at 260.
 const PATH_MAX: usize = 250;
-/// What a half-copied file is called; the watcher and scan don't see it.
 const PARTIAL: &str = ".moving";
 
-/// One file to move.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Move {
     pub clip_id: i64,
     pub from: PathBuf,
     pub to: PathBuf,
-    /// The level whose folder `to` is in; None for a clip that lost its level.
     level_id: Option<i64>,
 }
 
-/// What a pass would do.
 #[derive(Debug, Default)]
 pub struct Plan {
     pub moves: Vec<Move>,
-    /// Linked clips outside the clips folder, which are left alone.
     pub outside: Vec<PathBuf>,
-    /// Clips whose new path would be too long, which are left alone.
     pub too_long: Vec<PathBuf>,
-    /// Clips already where they belong, to remember as filed there.
     settled: Vec<(i64, Option<i64>, PathBuf)>,
-    /// Each level's folder name, with the level name it was made from.
     names: Vec<(i64, String, String)>,
 }
 
 #[derive(Debug, Default)]
 pub struct PutBack {
     pub restored: usize,
-    /// Files that could not go back, with why.
     pub left: Vec<String>,
 }
 
 struct Row {
     id: i64,
     path: PathBuf,
-    /// None for a filed clip that no longer has a level.
     level_id: Option<i64>,
     filed: Option<(i64, PathBuf)>,
 }
@@ -76,7 +54,6 @@ pub fn set_on(library: &Library, on: bool) -> Result<()> {
     library.set_setting(SETTING, if on { "on" } else { "off" })
 }
 
-/// Work out what has to move. Changes nothing.
 pub fn plan(library: &Library, root: &Path) -> Result<Plan> {
     let mut plan = Plan { names: folder_names(library)?, ..Plan::default() };
     let names: HashMap<i64, &str> = plan.names.iter().map(|(id, name, _)| (*id, name.as_str())).collect();
@@ -136,8 +113,6 @@ pub fn plan(library: &Library, root: &Path) -> Result<Plan> {
     Ok(plan)
 }
 
-/// The folder a new file of this level belongs in; None while level folders
-/// are off.
 pub fn folder_for(library: &Library, root: &Path, level_id: i64) -> Result<Option<PathBuf>> {
     if !is_on(library)? {
         return Ok(None);
@@ -149,9 +124,6 @@ pub fn folder_for(library: &Library, root: &Path, level_id: i64) -> Result<Optio
     Ok(Some(folder))
 }
 
-/// Leave the clips in `dir`, a folder the player sorted by hand, where they
-/// are: as if moved there after filing, so only a change of level moves one.
-/// Returns how many there were.
 pub fn leave_in(library: &Library, root: &Path, dir: &Path) -> Result<usize> {
     let plan = plan(library, root)?;
     save_names(library, &plan.names)?;
@@ -165,8 +137,6 @@ pub fn leave_in(library: &Library, root: &Path, dir: &Path) -> Result<usize> {
     Ok(left)
 }
 
-/// Move every clip that isn't in its level's folder. Returns each one moved and
-/// its new path. One that is in use or can't be moved is tried again next time.
 pub fn file_clips(library: &Library, root: &Path) -> Result<Vec<(i64, PathBuf)>> {
     if !root.is_dir() {
         return Ok(Vec::new());
@@ -196,8 +166,6 @@ pub fn file_clips(library: &Library, root: &Path) -> Result<Vec<(i64, PathBuf)>>
     Ok(moved)
 }
 
-/// Move one clip's file, writing it down first. The inner error is why it has
-/// to wait or can't go.
 fn move_one(library: &Library, step: &Move, pending: &str, finished: &str) -> Result<std::result::Result<(), String>> {
     // A scan, trim, join or delete is working with clip files.
     let Some(_files) = library.try_move_files() else { return Ok(Err("clips are being worked on".into())) };
@@ -229,7 +197,6 @@ fn move_one(library: &Library, step: &Move, pending: &str, finished: &str) -> Re
     Ok(Ok(()))
 }
 
-/// Finish or take back moves that were cut off part way.
 pub fn recover(library: &Library) -> Result<()> {
     for (pending, finished) in [("moving", "done"), ("returning", "undone")] {
         for (entry, clip, from, to) in entries(library, pending)? {
@@ -281,7 +248,6 @@ pub fn recover(library: &Library) -> Result<()> {
     Ok(())
 }
 
-/// Record a move that was cut off after the file got there.
 fn arrived(library: &Library, clip: i64, to: &Path) -> Result<()> {
     // A scan may have met the file first and taken it for a new one; the path
     // was free when the move was written down, so it can only be this clip.
@@ -293,7 +259,6 @@ fn arrived(library: &Library, clip: i64, to: &Path) -> Result<()> {
     set_path(library, clip, to)
 }
 
-/// Undo every recorded move, newest first, and switch level folders off.
 pub fn put_back(library: &Library) -> Result<PutBack> {
     set_on(library, false)?;
     recover(library)?;
@@ -340,7 +305,6 @@ pub fn put_back(library: &Library) -> Result<PutBack> {
 
 // --- names ------------------------------------------------------------------
 
-/// A folder name Windows accepts, made from a level's name.
 fn folder_name(level_name: &str, level_id: i64) -> String {
     let trimmed = |s: &str| s.trim().trim_end_matches(|c: char| c == '.' || c.is_whitespace()).to_string();
     let cleaned = safe_file_name(level_name);
@@ -361,8 +325,6 @@ fn folder_name(level_name: &str, level_id: i64) -> String {
     }
 }
 
-/// The folder name of every level with clips. A level keeps the one it has until
-/// it is renamed; levels sharing a name are told apart by their creator.
 fn folder_names(library: &Library) -> Result<Vec<(i64, String, String)>> {
     type Level = (i64, String, String, Option<(String, String)>);
     let levels: Vec<Level> = {
@@ -414,12 +376,10 @@ fn lower(path: &Path) -> String {
     path.to_string_lossy().to_lowercase()
 }
 
-/// The same place as Windows sees it.
 fn same(a: &Path, b: &Path) -> bool {
     lower(a) == lower(b)
 }
 
-/// `parent\name`, spelled as the folder already there is.
 fn child_dir(parent: &Path, name: &str) -> PathBuf {
     let wanted = name.to_lowercase();
     std::fs::read_dir(parent)
@@ -430,7 +390,6 @@ fn child_dir(parent: &Path, name: &str) -> PathBuf {
         .map_or_else(|| parent.join(name), |e| e.path())
 }
 
-/// Where a file of this name can go in `folder` without taking anyone's place.
 fn free_target(library: &Library, folder: &Path, from: &Path, promised: &HashSet<String>) -> Result<Option<PathBuf>> {
     let Some(name) = from.file_name() else { return Ok(None) };
     let stem = from.file_stem().unwrap_or_default().to_string_lossy().into_owned();
@@ -447,12 +406,10 @@ fn free_target(library: &Library, folder: &Path, from: &Path, promised: &HashSet
 
 // --- files ------------------------------------------------------------------
 
-/// True if no program has the file open, so it isn't being written or played.
 fn not_in_use(path: &Path) -> bool {
     crate::live::writer_has_finished(path)
 }
 
-/// Move a file, never over another one.
 fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
     match rename_new(from, to) {
         // ERROR_NOT_SAME_DEVICE: a folder that leads to another drive.
@@ -461,7 +418,6 @@ fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Rename that fails if `to` exists (`std::fs::rename` replaces it on Windows).
 #[cfg(windows)]
 fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
@@ -484,7 +440,6 @@ fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::rename(from, to)
 }
 
-/// Move across drives: copy aside, compare, put in place, then remove.
 fn copy_then_remove(from: &Path, to: &Path) -> std::io::Result<()> {
     let mut partial = to.as_os_str().to_owned();
     partial.push(PARTIAL);
@@ -507,7 +462,6 @@ fn copy_then_remove(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The library knows a clip by its times too.
 fn keep_times(from: &Path, to: &Path) -> std::io::Result<()> {
     // A read-only mark comes along with a copy and would refuse the change.
     let mut access = std::fs::metadata(to)?.permissions();
@@ -554,7 +508,6 @@ fn same_contents(a: &Path, b: &Path) -> std::io::Result<bool> {
 
 // --- records ----------------------------------------------------------------
 
-/// Linked clips, and clips once filed that have lost their level.
 fn rows(library: &Library) -> Result<Vec<Row>> {
     let conn = library.conn();
     let mut stmt = conn.prepare(
@@ -625,7 +578,6 @@ fn set_path(library: &Library, clip: i64, path: &Path) -> Result<()> {
     library.set_path(clip, &path.to_string_lossy(), &name)
 }
 
-/// A clip's path, size and modified time as the library has them.
 fn known_as(library: &Library, clip: i64) -> Result<Option<(PathBuf, u64, i64)>> {
     Ok(library
         .conn()
@@ -654,7 +606,6 @@ fn forget_entry(library: &Library, entry: i64) -> Result<()> {
     Ok(())
 }
 
-/// Recorded moves in this state, oldest first: entry, clip, from, to.
 fn entries(library: &Library, state: &str) -> Result<Vec<(i64, i64, PathBuf, PathBuf)>> {
     let conn = library.conn();
     let mut stmt = conn.prepare("SELECT id, clip_id, from_path, to_path FROM file_moves WHERE state = ?1 ORDER BY id")?;

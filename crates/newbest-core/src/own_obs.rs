@@ -1,8 +1,3 @@
-//! New Best's own copy of OBS: a portable OBS in New Best's data folder with
-//! its own profile and scene collection (both named "New Best"), set up for
-//! recording only. It shares nothing with an OBS the person installed
-//! themselves (no docks, plugins or streaming scenes), and runs beside it.
-//! Everything stays changeable in that OBS's own settings.
 
 use std::hash::{BuildHasher, Hasher};
 use std::io::Read;
@@ -15,38 +10,27 @@ use sha2::{Digest, Sha256};
 
 use crate::media::tools::command;
 
-/// The OBS release New Best sets up, and the fingerprint of its download.
 pub const VERSION: &str = "33.0.3";
 const URL: &str = "https://github.com/obsproject/obs-studio/releases/download/33.0.3/OBS-Studio-33.0.3-Windows-x64.zip";
 const SHA256: &str = "18a68c325adbda6f6082d5281021a8d1e35a6432842800618e8690b71925c107";
-/// Size of the download, for progress.
 pub const DOWNLOAD_BYTES: u64 = 235_774_237;
 
-/// The WebSocket port of New Best's OBS; an installed OBS keeps 4455.
 pub const PORT: u16 = 4466;
-/// The name of its profile and scene collection.
 pub const NAME: &str = "New Best";
 const REPLAY_SECONDS: u32 = 180;
 
-/// New Best's OBS, in `root` (e.g. `%APPDATA%\com.bry400.newbest\obs`).
 pub struct OwnObs {
     root: PathBuf,
-    /// Held while installing, so two set-ups never run at once.
     installing: std::sync::Mutex<()>,
 }
 
-/// What the first setup writes into OBS.
 #[derive(Debug, Clone)]
 pub struct Setup {
-    /// Where OBS saves replays: New Best's clips folder.
     pub clips_folder: String,
-    /// The picture size: the main screen's size, so nothing is scaled.
     pub width: u32,
     pub height: u32,
     pub fps: u32,
-    /// OBS's ID for the recording encoder (hardware when there is one).
     pub encoder: &'static str,
-    /// Windows' device ID of the main screen, which OBS's Display Capture needs.
     pub monitor_id: String,
 }
 
@@ -59,7 +43,6 @@ impl OwnObs {
         self.root.join("bin").join("64bit").join("obs64.exe")
     }
 
-    /// OBS is there and its setup was written (the WebSocket file is written last).
     pub fn installed(&self) -> bool {
         self.exe().is_file() && self.password().is_some()
     }
@@ -72,23 +55,17 @@ impl OwnObs {
         self.config_dir().join("plugin_config").join("obs-websocket").join("config.json")
     }
 
-    /// The WebSocket password, from its OBS's own settings file.
     pub fn password(&self) -> Option<String> {
         let text = std::fs::read_to_string(self.websocket_file()).ok()?;
         let value: Value = serde_json::from_str(&text).ok()?;
         value["server_password"].as_str().map(str::to_string)
     }
 
-    /// Whether it is running: its WebSocket answers, or (while it is still
-    /// starting) an obs64.exe from its folder is running.
     pub fn running(&self) -> bool {
         TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], PORT)), Duration::from_millis(300)).is_ok()
             || !crate::games::processes_in("obs64.exe", &self.root).is_empty()
     }
 
-    /// Download OBS, check it, unpack it and write the New Best setup.
-    /// `progress` gets the bytes downloaded so far. Settings changed in that OBS
-    /// later are kept: the setup only writes files that don't exist yet.
     pub fn install(&self, setup: &Setup, progress: impl Fn(u64)) -> Result<(), String> {
         let _busy = self.installing.try_lock().map_err(|_| "New Best's OBS is already being set up.".to_string())?;
         if !self.exe().is_file() {
@@ -194,7 +171,6 @@ impl OwnObs {
         self.config_dir().join("basic").join("profiles").join(NAME)
     }
 
-    /// Point the replay buffer of this OBS, which must be closed, at `folder`.
     pub fn set_folder(&self, folder: &Path) -> std::io::Result<()> {
         let ini = self.config_dir().join("basic").join("profiles").join(NAME).join("basic.ini");
         let text = std::fs::read_to_string(&ini)?;
@@ -212,8 +188,6 @@ impl OwnObs {
         std::fs::write(ini, changed)
     }
 
-    /// Record the screen instead of the game (for a game that records black).
-    /// This OBS must be closed.
     pub fn screen_only(&self) -> std::io::Result<()> {
         let path = self.config_dir().join("basic").join("scenes").join(format!("{NAME}.json"));
         let mut scenes: Value = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
@@ -226,19 +200,14 @@ impl OwnObs {
         std::fs::write(path, scenes.to_string())
     }
 
-    /// Its recording settings, in New Best's terms.
     pub fn recording(&self) -> Option<crate::recording::Recording> {
         crate::recording::read(&self.profile_dir())
     }
 
-    /// Change its recording settings. OBS must be closed (see `close`).
     pub fn set_recording(&self, wanted: &crate::recording::Recording) -> std::io::Result<()> {
         crate::recording::write(&self.profile_dir(), wanted)
     }
 
-    /// Ask it to quit because New Best is quitting, and wait a while for that.
-    /// It is never forced: OBS finishes writing a clip being saved first, and
-    /// carries on doing so if New Best stops waiting.
     pub fn quit(&self) {
         let ids = crate::games::processes_in("obs64.exe", &self.root);
         if ids.is_empty() {
@@ -254,7 +223,6 @@ impl OwnObs {
         crate::games::wait_for_exit(&ids, deadline.saturating_duration_since(std::time::Instant::now()));
     }
 
-    /// Close it (politely first) and wait until it has quit.
     pub fn close(&self) -> Result<(), String> {
         let ids = crate::games::processes_in("obs64.exe", &self.root);
         if ids.is_empty() {
@@ -277,11 +245,6 @@ impl OwnObs {
     }
 }
 
-/// The command-line options New Best starts its OBS with. --portable: settings
-/// live next to it. --multi: runs beside an installed OBS.
-/// Call before starting New Best's OBS (in `root`): it should never ask "are
-/// you sure?" when New Best closes it. (OBS keeps these files in memory while
-/// it runs and saves them on exit, so they are only edited while it is closed.)
 pub fn prepare_launch(root: &Path) {
     let config = root.join("config").join("obs-studio");
     for file in ["global.ini", "user.ini"] {
@@ -294,7 +257,6 @@ pub fn prepare_launch(root: &Path) {
 
 pub const LAUNCH_ARGS: [&str; 6] = ["--portable", "--multi", "--profile", NAME, "--collection", NAME];
 
-/// Write `text` to `path` unless the file exists (so changes made in OBS stay).
 fn write_new(path: &Path, text: &str) -> std::io::Result<()> {
     if path.exists() {
         return Ok(());
@@ -316,7 +278,6 @@ fn file_sha256(path: &Path) -> std::io::Result<String> {
     Ok(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// 32 random characters. RandomState's keys come from the OS's random source.
 fn new_password() -> String {
     const CHARS: &[u8] = b"abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     (0..32)
@@ -328,7 +289,6 @@ fn new_password() -> String {
         .collect()
 }
 
-/// Its app settings: no first-run wizard, no update prompts, lives in the tray.
 fn app_ini() -> String {
     format!(
         "[General]\r\nFirstRun=true\r\nEnableAutoUpdates=false\r\nConfirmOnExit=false\r\n\
@@ -337,13 +297,10 @@ fn app_ini() -> String {
     )
 }
 
-/// OBS reads `\` in its settings files as the start of an escape.
 fn ini_escape(value: &str) -> String {
     value.replace('\\', "\\\\")
 }
 
-/// The profile: replay buffer on, clips folder, track names, picture size, and
-/// Alt+S saves a replay (New Best's GD Capture asks over the WebSocket).
 fn profile_ini(s: &Setup) -> String {
     format!(
         "[General]\r\nName={NAME}\r\n\
@@ -363,7 +320,6 @@ fn profile_ini(s: &Setup) -> String {
     )
 }
 
-/// Keyframes every second, so lossless cuts start close to where they should.
 fn encoder_settings(s: &Setup) -> Value {
     let bitrate = crate::recording::bitrate_kbps(s.width, s.height, s.fps, crate::recording::Quality::High);
     match s.encoder {
@@ -375,9 +331,6 @@ fn encoder_settings(s: &Setup) -> Value {
     }
 }
 
-/// One scene: the whole screen, with a game drawn over it when one is running
-/// (Game Capture is see-through otherwise). Desktop audio on tracks 1 and 2,
-/// the microphone on 1 and 3.
 fn scene_collection(s: &Setup) -> Value {
     let item = |id: u32, name: &str| {
         json!({
@@ -416,8 +369,6 @@ fn websocket_config(password: &str) -> Value {
     })
 }
 
-/// Windows' device ID of the main screen ("\\?\DISPLAY#…"), as OBS's Display
-/// Capture names screens. Empty if unknown (OBS then shows its own choice).
 #[cfg(windows)]
 pub fn primary_monitor_id() -> String {
     use windows_sys::Win32::Graphics::Gdi::{EnumDisplayDevicesW, DISPLAY_DEVICEW, DISPLAY_DEVICE_PRIMARY_DEVICE};
@@ -454,18 +405,15 @@ pub fn primary_monitor_id() -> String {
     String::new()
 }
 
-/// A screen that is part of the desktop.
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Monitor {
-    /// As `primary_monitor_id` names it.
     pub id: String,
     pub width: u32,
     pub height: u32,
     pub primary: bool,
 }
 
-/// Every screen in use, the main one first.
 #[cfg(windows)]
 pub fn monitors() -> Vec<Monitor> {
     use windows_sys::Win32::Graphics::Gdi::{
@@ -515,7 +463,6 @@ pub fn monitors() -> Vec<Monitor> {
     Vec::new()
 }
 
-/// The graphics card(s), main screen and best recording encoder, from Windows.
 pub fn detect_hardware() -> crate::recording::Hardware {
     let gpus = command(Path::new("powershell"))
         .args(["-NoProfile", "-Command", "(Get-CimInstance Win32_VideoController).Name"])
@@ -526,8 +473,6 @@ pub fn detect_hardware() -> crate::recording::Hardware {
     crate::recording::Hardware::new(&gpus, width, height, refresh, pick_encoder(&gpus))
 }
 
-/// The main screen's real size in pixels and refresh rate (Windows' own
-/// display mode, not scaled by the display's zoom setting).
 #[cfg(windows)]
 fn screen_mode() -> Option<(u32, u32, u32)> {
     use windows_sys::Win32::Graphics::Gdi::{EnumDisplaySettingsW, DEVMODEW, ENUM_CURRENT_SETTINGS};
@@ -545,7 +490,6 @@ fn screen_mode() -> Option<(u32, u32, u32)> {
     None
 }
 
-/// The encoder for the best graphics card in Windows' list of them.
 fn pick_encoder(gpus: &str) -> &'static str {
     let gpus = gpus.to_lowercase();
     if gpus.contains("nvidia") {
@@ -596,8 +540,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// Installs New Best's OBS into this machine's real New Best folder and starts it:
-    /// `cargo test real_install -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn real_install_and_start() {

@@ -1,4 +1,3 @@
-//! Joining clips, against a real FFmpeg. Skipped when FFmpeg is absent.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -15,7 +14,6 @@ use newbest_core::media::join::{join, Part};
 use newbest_core::media::{probe, Tools};
 use newbest_core::Error;
 
-/// A two second test clip with `audio` tracks.
 fn sample(dir: &Path, name: &str, size: &str, fps: u32, pix: &str, audio: usize, hz: u32) -> PathBuf {
     let out = dir.join(name);
     let mut cmd = Command::new("ffmpeg");
@@ -45,7 +43,6 @@ fn whole(paths: &[&PathBuf]) -> Vec<Part> {
     paths.iter().map(|p| Part::Clip { path: (*p).clone(), range: None, texts: Vec::new(), fade_in: 0.0, fade_out: 0.0, volume: 1.0 }).collect()
 }
 
-/// Video frames, and the seconds of each audio track.
 fn measure(tools: &Tools, path: &Path) -> (usize, Vec<f64>) {
     let ask = |args: &[&str]| {
         let out = Command::new(&tools.ffprobe).args(["-v", "error", "-of", "csv=p=0"]).args(args).arg(path).output().unwrap();
@@ -56,7 +53,6 @@ fn measure(tools: &Tools, path: &Path) -> (usize, Vec<f64>) {
     (frames, audio.iter().map(|d| d.parse().unwrap()).collect())
 }
 
-/// The file decodes from start to end without a complaint.
 fn assert_clean(tools: &Tools, path: &Path) {
     let out = Command::new(&tools.ffmpeg).args(["-v", "error", "-i"]).arg(path).args(["-map", "0", "-f", "null", "-"]).output().unwrap();
     let errors = String::from_utf8_lossy(&out.stderr);

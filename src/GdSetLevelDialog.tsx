@@ -10,24 +10,20 @@ import { useDialog } from "./useDialog";
 interface Props {
   clips: Clip[];
   onClose: () => void;
-  /** Saved; `levelId` is where the clips went. */
   onDone: (levelId: number) => void;
 }
 
-/** The level the clips are all under now, if it is one and the same. */
 function commonLevel(clips: Clip[]): GdLevel | null {
   const first = clips[0]?.run?.level ?? null;
   return first && clips.every((c) => c.run?.level.levelId === first.levelId) ? first : null;
 }
 
-/** Choose which level some clips belong to, e.g. to file a practice copy under the real one. */
 export function GdSetLevelDialog({ clips, onClose, onDone }: Props) {
   const [levels, setLevels] = useState<GdLevel[]>([]);
   const [faces, setFaces] = useState<Faces | null>(null);
   const [text, setText] = useState("");
   const [picked, setPicked] = useState<GdLevel | null>(null);
   const [searching, setSearching] = useState(false);
-  /** The two boxes; null until touched. Kept here so a search doesn't reset them. */
   const [challenge, setChallenge] = useState<boolean | null>(null);
   const [remember, setRemember] = useState<boolean | null>(null);
 

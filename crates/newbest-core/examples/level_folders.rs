@@ -1,13 +1,3 @@
-//! Level folders from the command line (see level_folders.rs):
-//!
-//! `cargo run --example level_folders -- <app data folder> list|check|on|off|move|put-back`
-//! `cargo run --example level_folders -- <app data folder> keep <folder in the clips folder>`
-//! `cargo run --example level_folders -- <app data folder> video <file in the clips folder> <level id>`
-//!
-//! `list` only shows what would move. `check` looks for every clip's file.
-//! `move` is for when the app isn't moving them itself (the setting is off).
-//! `put-back` undoes every move and switches level folders off; close the app
-//! first, so nothing else is working with the clips.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

@@ -58,7 +58,6 @@ export function useClipMoves(rootDir: string, currentDir: string, selected: Set<
     window.addEventListener("mouseup", onUp);
   }
 
-  /** Ask for a folder with Windows' own folder window, then move the clips there. */
   async function chooseAndMove(list: Clip[]) {
     try {
       const dest = await pickFolder(currentDir || rootDir);

@@ -1,10 +1,3 @@
-//! Links start position copies to their level by name, so the original need not
-//! be saved in the game. Only when exactly one started level (on the list, in
-//! any tab) fits and nothing speaks against it; anything doubtful is left to be
-//! suggested on the level's page. Each pair is compared once.
-//!
-//! A copy the game itself names the original of already counts as that level,
-//! so its clips are filed there too.
 
 use std::collections::{HashMap, HashSet};
 
@@ -14,15 +7,11 @@ use crate::gd_stats::{Copies, GdCopy, Key, SaveLevel};
 use crate::library::{upsert_gd_level, GdLevel, GdLevelSummary, Library};
 use crate::Result;
 
-/// The longest name the game keeps.
 const MAX_NAME: usize = 20;
 
-/// A copy's name read as the names it may be a copy of.
 #[derive(Debug, Default)]
 struct Name {
-    /// Words run together, so spaces and capitals don't count.
     whole: String,
-    /// Without "copy", "startpos" and the like (and then a trailing number).
     stripped: Option<String>,
 }
 
@@ -30,9 +19,6 @@ fn words(name: &str) -> Vec<String> {
     name.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_string).collect()
 }
 
-/// `name` without what people add to a copy's name, and whether it had any.
-/// A number alone is only dropped from a level of this PC (`local`): online,
-/// "Name 2" is usually another level.
 fn read_name(name: &str, local: bool) -> Name {
     let all = words(name);
     let marker = |word: &str| {
@@ -78,20 +64,16 @@ fn read_name(name: &str, local: bool) -> Name {
 }
 
 impl Name {
-    /// Whether this is a copy's name for the level `level`, run together.
     fn fits(&self, level: &str, local: bool) -> bool {
         self.stripped.as_deref() == Some(level) || (local && self.whole == level)
     }
 }
 
-/// Both known and not the same.
 fn differ(a: Option<i64>, b: Option<i64>) -> bool {
     matches!((a, b), (Some(a), Some(b)) if a != b)
 }
 
 impl Library {
-    /// Move the clips of copies the game names to their level. Once per copy:
-    /// clips put back by hand afterwards stay there.
     fn file_gd_game_copies(&self, save: &[SaveLevel]) -> Result<Vec<String>> {
         let found = {
             let mut conn = self.conn();
@@ -194,9 +176,6 @@ impl Library {
         Ok(made)
     }
 
-    /// Link the copies the game names, then those that only one level's name
-    /// fits. Gives a line for each link made. Moves clips between levels in the
-    /// library; unlinking a copy puts them back.
     pub fn link_gd_copies_by_name(&self, save: &[SaveLevel]) -> Result<Vec<String>> {
         // Without the save there is nothing to speak against a link.
         if save.is_empty() {

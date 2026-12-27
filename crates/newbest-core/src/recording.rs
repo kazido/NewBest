@@ -1,16 +1,9 @@
-//! Recording settings for New Best's own OBS, in plain terms (picture size,
-//! frame rate, quality, replay length), with recommendations for this PC.
-//!
-//! The source of truth is that OBS's own profile files, so a change made in
-//! OBS itself shows up here too. Changes are written while OBS is closed (the
-//! encoder only reads its settings when OBS starts).
 
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// How much detail the recording keeps (the bitrate, in plain words).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Quality {
@@ -39,18 +32,14 @@ impl Quality {
     }
 }
 
-/// What to favour when recommending settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Priority {
     Balanced,
-    /// More frames per second.
     Smooth,
-    /// More pixels and detail.
     Sharp,
 }
 
-/// How strong the PC is at recording (the graphics card does the encoding).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Tier {
@@ -59,32 +48,25 @@ pub enum Tier {
     Low,
 }
 
-/// The section of the profile holding what only this app reads.
 pub(crate) const OWN_SECTION: &str = "NewBest";
 
-/// The settings shown in New Best.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Recording {
-    /// Height of the recorded picture (e.g. 1080); the width follows the screen's shape.
     pub height: u32,
     pub fps: u32,
     pub quality: Quality,
     pub replay_seconds: u32,
 }
 
-/// This PC, as far as recording goes.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Hardware {
-    /// The graphics card used for recording, as Windows names it.
     pub gpu: String,
     pub tier: Tier,
     pub width: u32,
     pub height: u32,
-    /// The main screen's refresh rate (Hz).
     pub refresh: u32,
-    /// OBS's ID of the encoder to use.
     pub encoder: &'static str,
 }
 
@@ -99,7 +81,6 @@ impl Hardware {
         Hardware { gpu, tier, width, height, refresh, encoder }
     }
 
-    /// Recommended settings for this PC.
     pub fn recommend(&self, priority: Priority) -> Recording {
         let native = self.height;
         let (height, fps, quality) = match (self.tier, priority) {
@@ -119,10 +100,8 @@ impl Hardware {
     }
 }
 
-/// Frame rates New Best offers.
 pub const FPS_CHOICES: [u32; 5] = [30, 60, 120, 144, 240];
 
-/// Rough strength of a graphics card at recording, from its name.
 fn tier_of(name: &str) -> Tier {
     let n = name.to_lowercase();
     let has = |s: &str| n.contains(s);
@@ -149,8 +128,6 @@ fn tier_of(name: &str) -> Tier {
     }
 }
 
-/// Recording bitrate in kbit/s: about 30 Mbit/s for 1080p60 at High, scaled by
-/// picture size, frame rate and quality.
 pub fn bitrate_kbps(width: u32, height: u32, fps: u32, quality: Quality) -> u32 {
     let scale = f64::from(width) * f64::from(height) * f64::from(fps) / (1920.0 * 1080.0 * 60.0);
     // Higher frame rates need less than twice the bits for twice the frames.
@@ -158,12 +135,10 @@ pub fn bitrate_kbps(width: u32, height: u32, fps: u32, quality: Quality) -> u32 
     ((30_000.0 * scale * quality.factor()) as u32).clamp(10_000, 150_000) / 1000 * 1000
 }
 
-/// Roughly how many MB a minute of recording takes.
 pub fn mb_per_minute(width: u32, height: u32, fps: u32, quality: Quality) -> u32 {
     bitrate_kbps(width, height, fps, quality) * 60 / 8 / 1000
 }
 
-/// The recorded width for `height`, keeping the screen's shape (even, as encoders need).
 pub fn width_for(height: u32, base_width: u32, base_height: u32) -> u32 {
     if base_height == 0 {
         return height * 16 / 9;
@@ -173,7 +148,6 @@ pub fn width_for(height: u32, base_width: u32, base_height: u32) -> u32 {
 
 // ----- Reading and writing OBS's profile -----
 
-/// The settings as New Best's OBS has them now.
 pub fn read(profile: &Path) -> Option<Recording> {
     let ini = std::fs::read_to_string(profile.join("basic.ini")).ok()?;
     let num = |section: &str, key: &str| ini_get(&ini, section, key).and_then(|v| v.parse::<u32>().ok());
@@ -203,7 +177,6 @@ pub fn read(profile: &Path) -> Option<Recording> {
     Some(Recording { height, fps, quality, replay_seconds: num("AdvOut", "RecRBTime").unwrap_or(180) })
 }
 
-/// Write `wanted` into the profile, keeping everything else in it.
 pub fn write(profile: &Path, wanted: &Recording) -> std::io::Result<()> {
     let ini_path = profile.join("basic.ini");
     let mut ini = std::fs::read_to_string(&ini_path)?;
@@ -236,7 +209,6 @@ pub fn write(profile: &Path, wanted: &Recording) -> std::io::Result<()> {
     std::fs::write(encoder_path, encoder.to_string())
 }
 
-/// The value of `key` in `[section]` of an INI text.
 pub(crate) fn ini_get<'a>(ini: &'a str, section: &str, key: &str) -> Option<&'a str> {
     let mut in_section = false;
     for line in ini.trim_start_matches('\u{feff}').lines() {
@@ -252,7 +224,6 @@ pub(crate) fn ini_get<'a>(ini: &'a str, section: &str, key: &str) -> Option<&'a 
     None
 }
 
-/// The INI text with `key` in `[section]` set to `value` (added if missing).
 pub(crate) fn ini_set(ini: &str, section: &str, key: &str, value: &str) -> String {
     let header = format!("[{section}]");
     let mut out: Vec<String> = Vec::new();

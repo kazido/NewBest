@@ -1,13 +1,9 @@
 import { useLayoutEffect, useState, type RefObject } from "react";
 
-/** Side by side from this width (the same as gd-columns.css). */
 const WIDE = 960;
-/** A shorter column than this is no use: the page scrolls as a whole instead. */
 const SHORTEST = 420;
 const BOTTOM = 12;
 
-/** The height left in the window under everything above `box`, so its columns can
- *  scroll on their own; null when the columns are stacked or there is no room. */
 export function useFillWindow(box: RefObject<HTMLElement | null>): number | null {
   const [height, setHeight] = useState<number | null>(null);
   useLayoutEffect(() => {

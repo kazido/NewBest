@@ -6,7 +6,6 @@ import { Heading, Line } from "./SettingsParts";
 const amount = (c: GdTrackerCount) =>
   `${c.fromZero.toLocaleString()} deaths from 0 · ${c.other.toLocaleString()} further in · ${plural(c.levels, "level")}`;
 
-/** Importing the history of the Death Tracker mod. Shows nothing without it. */
 export function GdTrackerSettings() {
   const [tracker, setTracker] = useState<GdTracker | null>(null);
   const [busy, setBusy] = useState(false);

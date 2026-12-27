@@ -1,8 +1,3 @@
-//! Loudness per frequency band over time, for the player's audio visualizer.
-//!
-//! The clip's audio (all tracks mixed) is decoded once by FFmpeg and cut into
-//! short windows; each window becomes a row of band levels. The player then
-//! draws the row that matches the playback time.
 
 use std::path::Path;
 
@@ -13,9 +8,7 @@ use crate::Result;
 
 const SAMPLE_RATE: usize = 22_050;
 const WINDOW: usize = 1024;
-/// Rows per second of audio.
 pub const FPS: usize = 30;
-/// Frequency bands per row, from low to high.
 pub const BANDS: usize = 32;
 const MAX_TRACKS: usize = 6;
 
@@ -24,11 +17,9 @@ const MAX_TRACKS: usize = 6;
 pub struct AudioLevels {
     pub fps: usize,
     pub bands: usize,
-    /// `bands` values (0-255) per row, row after row.
     pub data: Vec<u8>,
 }
 
-/// Analyse the audio of `input`. `tracks` is how many audio tracks it has.
 pub fn analyze(tools: &Tools, input: &Path, tracks: usize) -> Result<AudioLevels> {
     let tracks = tracks.min(MAX_TRACKS);
     let mut cmd = command(&tools.ffmpeg);
@@ -82,7 +73,6 @@ fn levels_from_samples(samples: &[f32]) -> Vec<u8> {
     data
 }
 
-/// FFT bin boundaries for `BANDS` bands spaced evenly on a log scale, 50 Hz to 10 kHz.
 fn band_edges() -> Vec<usize> {
     let bin_hz = SAMPLE_RATE as f32 / WINDOW as f32;
     (0..=BANDS)
@@ -93,7 +83,6 @@ fn band_edges() -> Vec<usize> {
         .collect()
 }
 
-/// In-place radix-2 FFT. `re.len()` must be a power of two.
 fn fft(re: &mut [f32], im: &mut [f32]) {
     let n = re.len();
     let mut j = 0;

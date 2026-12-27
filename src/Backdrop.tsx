@@ -1,12 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { fileUrl, gdOutlines } from "./api";
 
-/** Small faint outlines behind every page, spread out at three depths: cubes
- *  and ships from the player's own copy of Geometry Dash, each one different,
- *  or plain shapes without the game.
- *  Near the mouse they light up, and they drift a little against it, the near
- *  ones furthest. Nothing runs while the mouse is still. Colors come from the
- *  theme; see styles/backdrop.css. */
 
 const svg = (body: string) =>
   `data:image/svg+xml,${encodeURIComponent(
@@ -14,13 +8,10 @@ const svg = (body: string) =>
   )}`;
 const rect = (side: number) =>
   `<rect x="${50 - side / 2}" y="${50 - side / 2}" width="${side}" height="${side}" rx="${side / 16}"/>`;
-/** All there is without the game. */
 const PLAIN = [svg(rect(92)), svg(rect(92) + rect(48)), svg('<polygon points="50,6 95,86 5,86"/>')];
 
-/** One shape per cell of this grid, so they stay spread out. */
 const COLUMNS = 9;
 const ROWS = 6;
-/** Far, middle and near: how small, how faint, and how much it follows the drift. */
 const DEPTHS = [
   { size: [9, 12], opacity: 0.13, follow: 0.35 },
   { size: [18, 26], opacity: 0.17, follow: 0.8 },
@@ -28,12 +19,10 @@ const DEPTHS = [
 ];
 
 interface Shape {
-  /** Position across and down the page, in percent. */
   x: number;
   y: number;
   size: number;
   turn: number;
-  /** Its grid cell, which is also its picture. */
   cell: number;
 }
 
@@ -52,14 +41,10 @@ function scatter(random: () => number): Shape[][] {
   }
   return layers;
 }
-/** The scatter of every page but a level's: the same every time. */
 let seed = 7;
 const PLAIN_LAYERS = scatter(() => (seed = (seed * 16807) % 2147483647) / 2147483647);
 
-/** Enough outlines that each level's set differs; fetched once and kept for the
- *  run, so opening a page makes and loads nothing. */
 const POOL = COLUMNS * ROWS * 3;
-/** Blob links, which a CSS mask takes without cross-origin rules getting in the way. */
 let pool: string[] = [];
 let loading: Promise<string[]> | null = null;
 function loadPool(): Promise<string[]> {
@@ -88,14 +73,11 @@ function shuffled<T>(items: T[]): T[] {
   return out;
 }
 
-/** A level page's set is drawn at random; every other page has the same one. */
 function draw(page: string, found: string[]): Look {
   if (found.length === 0) return { pictures: PLAIN, layers: PLAIN_LAYERS };
   return page ? { pictures: shuffled(found), layers: scatter(Math.random) } : { pictures: found, layers: PLAIN_LAYERS };
 }
 
-/** The set last shown, kept for as long as its page: watching a clip and coming
- *  back does not change it. */
 let held: { page: string; look: Look } | null = null;
 
 function lookFor(page: string, found: string[]): Look {
@@ -103,7 +85,6 @@ function lookFor(page: string, found: string[]): Look {
   return held.look;
 }
 
-/** Null if it can't be read, so the others still show. */
 async function fetchOutline(path: string): Promise<string | null> {
   try {
     const response = await fetch(fileUrl(path));
@@ -113,11 +94,8 @@ async function fetchOutline(path: string): Promise<string | null> {
   }
 }
 
-/** How far the middle depth drifts, in pixels, with the mouse at the page's edge. */
 const DRIFT = 12;
 
-/** `level` names the level page it is behind, which has a set of its own; empty
- *  for any other page. */
 export function Backdrop({ level }: { level: string }) {
   const root = useRef<HTMLDivElement>(null);
   useMouseReaction(root);
@@ -166,8 +144,6 @@ function Shapes({ pictures, layers }: Look) {
   );
 }
 
-/** Hands the mouse position to the style sheet, at most 60 times a second
- *  (fast screens would repaint far more often) and without re-rendering. */
 function useMouseReaction(root: RefObject<HTMLDivElement | null>) {
   useEffect(() => {
     const el = root.current;

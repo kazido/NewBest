@@ -1,10 +1,7 @@
 import { useBannerPick } from "./gdBannerPick";
 import type { Clip, GdLevelSummary } from "./api";
 
-/** The big picture at the top of the Geometry Dash front page, of one of the levels.
- *  Only its level's name can be clicked, to open that level. */
 export function GdBanner({ clips, levels, onOpen }: {
-  /** The levels' clips, newest first. */
   clips: Clip[];
   levels: GdLevelSummary[];
   onOpen: (levelId: number) => void;

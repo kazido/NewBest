@@ -1,13 +1,3 @@
-//! A run stays when its clip goes.
-//!
-//! A clip's run is known from the clip itself. Before a clip is deleted, cleaned
-//! up or found missing from disk, it is made sure to be among the recorded runs
-//! (`gd_plays`), marked `had_clip` so bests, history and bars still have it. One
-//! the mod never logged is added marked `kept`: it is no new information about
-//! deaths, sessions or time played, which skip it.
-//!
-//! A deleted clip's run is also set aside (`gd_gone`), so that restoring its
-//! file from the Recycle Bin links them again.
 
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 
@@ -15,7 +5,6 @@ use crate::auto_tags::dated_sql;
 use crate::library::Library;
 use crate::Result;
 
-/// A clip's run as the clip shows it, and the level it was played on.
 struct Shown {
     level_id: i64,
     source_id: i64,
@@ -25,7 +14,6 @@ struct Shown {
     play_ms: Option<i64>,
     start: Option<i64>,
     end: Option<i64>,
-    /// How far the clip itself was captured, before any correction.
     clip_end: Option<i64>,
     start_pos: bool,
     practice: bool,
@@ -38,13 +26,10 @@ struct Shown {
     dated: bool,
 }
 
-/// What `gd_runs` says about a clip, apart from which clip.
 const RUN_COLUMNS: &str = "level_id, attempt, start_percent, end_percent, practice, start_pos, result, new_best,
     noclip, hand_start, hand_end, local_copy, hand_practice, best_before, play_ms";
 
 impl Library {
-    /// Forget a clip, keeping its run in the level's history. The file itself
-    /// is not touched.
     pub fn delete(&self, clip_id: i64) -> Result<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -63,7 +48,6 @@ impl Library {
     }
 }
 
-/// Give a file that is back the run its clip had when it was deleted.
 pub(crate) fn link_restored(conn: &Connection, clip_id: i64) -> Result<()> {
     let same = "FROM gd_gone g JOIN clips c ON c.path = g.path AND c.size_bytes = g.size_bytes
         AND c.file_mtime_ms = g.file_mtime_ms WHERE c.id = ?1";
@@ -80,9 +64,6 @@ pub(crate) fn link_restored(conn: &Connection, clip_id: i64) -> Result<()> {
     Ok(())
 }
 
-/// A missing clip is back and tells its run itself again, so the row added for
-/// it goes: it would stay behind if the clip were then corrected or moved.
-/// Call while the clip still says it is missing.
 pub(crate) fn clip_returned(conn: &Connection, clip_id: i64) -> Result<()> {
     let its_run = "SELECT r.play_ms FROM gd_runs r JOIN clips c ON c.id = r.clip_id
         WHERE c.id = ?1 AND c.status = 'missing'";
@@ -93,7 +74,6 @@ pub(crate) fn clip_returned(conn: &Connection, clip_id: i64) -> Result<()> {
     Ok(())
 }
 
-/// Make sure a clip's run is recorded without the clip. The level stays listed.
 pub(crate) fn keep_run_of(tx: &Transaction, clip_id: i64) -> Result<()> {
     // A clip of a linked copy was played on the copy.
     let shown = tx
@@ -143,7 +123,6 @@ pub(crate) fn keep_run_of(tx: &Transaction, clip_id: i64) -> Result<()> {
     Ok(())
 }
 
-/// The start of the recorded run that now tells the clip's, if it has one to tell.
 fn keep_run(tx: &Transaction, run: &Shown) -> Result<Option<i64>> {
     let Some(end) = (if run.result.as_deref() == Some("completed") { Some(100) } else { run.end }) else { return Ok(None) };
     // With no known start the stretch is left empty, so it is never counted.

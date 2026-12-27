@@ -1,8 +1,3 @@
-//! Giving OBS good settings for clipping: a replay buffer, a sensible picture size and
-//! frame rate, and the clips folder as the place replays are saved.
-//!
-//! This talks to OBS over the same WebSocket connection as the rest of New Best, using a
-//! short connection of its own.
 
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
@@ -15,22 +10,16 @@ use crate::obs::{open_socket, ObsConfig};
 
 type Socket = WebSocket<TcpStream>;
 
-/// What the person chose in the setup guide.
 #[derive(Debug, Clone)]
 pub struct Wanted {
-    /// How many seconds the replay buffer keeps.
     pub replay_seconds: u32,
-    /// Where OBS should save clips (New Best's clips folder).
     pub folder: String,
-    /// Leave the picture, quality and format as they are.
     pub keep_settings: bool,
 }
 
-/// What OBS is set to right now, for the guide to show.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Current {
-    /// "Simple" or "Advanced".
     pub mode: String,
     pub width: u32,
     pub height: u32,
@@ -41,7 +30,6 @@ pub struct Current {
     pub folder: String,
 }
 
-/// What was changed, in plain words, and anything the person should still do.
 #[derive(Debug, Clone, Serialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Report {
@@ -110,7 +98,6 @@ fn folder_param(category: &str) -> &'static str {
     if category == "AdvOut" { "RecFilePath" } else { "FilePath" }
 }
 
-/// Read OBS's current settings.
 pub fn read(config: &ObsConfig) -> Result<Current, String> {
     let mut socket = open_socket(config, 0)?;
     socket.get_ref().set_read_timeout(Some(Duration::from_secs(2))).ok();
@@ -130,7 +117,6 @@ pub fn read(config: &ObsConfig) -> Result<Current, String> {
     Ok(current)
 }
 
-/// The picture size to record at: 1080p, but never bigger than the screen being captured.
 pub fn output_size(base_width: u32, base_height: u32) -> (u32, u32) {
     if base_height == 0 || base_height <= 1080 {
         return (base_width, base_height);
@@ -139,13 +125,10 @@ pub fn output_size(base_width: u32, base_height: u32) -> (u32, u32) {
     (width & !1, 1080)
 }
 
-/// How much memory the replay buffer may use, in MB, for a replay of this length.
 pub fn buffer_megabytes(seconds: u32) -> u32 {
     (seconds * 10).max(512)
 }
 
-/// Apply the recommended settings. The replay buffer is stopped while OBS changes and
-/// started again afterwards.
 pub fn apply(config: &ObsConfig, wanted: &Wanted) -> Result<Report, String> {
     let mut socket = open_socket(config, 0)?;
     socket.get_ref().set_read_timeout(Some(Duration::from_secs(2))).ok();
@@ -191,7 +174,6 @@ pub fn apply(config: &ObsConfig, wanted: &Wanted) -> Result<Report, String> {
     Ok(report)
 }
 
-/// The changes themselves, made while the replay buffer is stopped.
 fn change(socket: &mut Socket, wanted: &Wanted, report: &mut Report) -> Result<(), String> {
     // Picture size and frame rate.
     let (base_w, base_h, out_w, out_h, fps) = video(socket)?;
@@ -245,8 +227,6 @@ fn change(socket: &mut Socket, wanted: &Wanted, report: &mut Report) -> Result<(
     Ok(())
 }
 
-/// Give a scene with nothing to show a game capture, and desktop sound if no
-/// device records it. What is there is left alone.
 fn add_sources(socket: &mut Socket, report: &mut Report) -> Result<(), String> {
     let inputs = request(socket, "GetInputList", json!({}))?;
     let kinds: Vec<&str> =
@@ -268,7 +248,6 @@ fn add_sources(socket: &mut Socket, report: &mut Report) -> Result<(), String> {
     Ok(())
 }
 
-/// Alt+S saves a replay, unless a key already does. OBS reads it when it next starts.
 fn add_save_key(socket: &mut Socket, report: &mut Report) -> Result<(), String> {
     let set = get_param(socket, "Hotkeys", "ReplayBuffer").is_some_and(|k| k.contains("OBS_KEY"));
     if !set {
@@ -280,7 +259,6 @@ fn add_save_key(socket: &mut Socket, report: &mut Report) -> Result<(), String> 
     Ok(())
 }
 
-/// Tell an OBS that is running where to save replays from now on.
 pub fn set_folder(config: &ObsConfig, folder: &str) -> Result<(), String> {
     let mut socket = open_socket(config, 0)?;
     socket.get_ref().set_read_timeout(Some(Duration::from_secs(2))).ok();

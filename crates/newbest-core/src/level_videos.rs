@@ -1,7 +1,3 @@
-//! Videos made for a level, such as the one rendered to upload. One belongs to
-//! its level (its page shows it, and it lives in the level's folder) without
-//! being a run (no `gd_runs` row): it has no percent, counts toward nothing, is
-//! never material for another video and no cleanup offers it.
 
 use rusqlite::params;
 
@@ -9,7 +5,6 @@ use crate::library::{clip_from_row, Clip, Library, CLIP_COLUMNS, CLIP_FROM};
 use crate::Result;
 
 impl Library {
-    /// The videos of a level, newest first.
     pub fn gd_level_videos(&self, level_id: i64) -> Result<Vec<Clip>> {
         let sql = format!(
             "SELECT {CLIP_COLUMNS} FROM {CLIP_FROM}
@@ -23,7 +18,6 @@ impl Library {
         Ok(clips)
     }
 
-    /// Make a clip a video of a level. One that shows a run stays a run.
     pub fn set_level_video(&self, clip_id: i64, level_id: i64) -> Result<bool> {
         let conn = self.conn();
         let made = conn.execute(
@@ -37,7 +31,6 @@ impl Library {
         Ok(made > 0)
     }
 
-    /// A copy of a video (a trim kept beside it) is a video of the same level.
     pub(crate) fn copy_level_video(&self, from: i64, to: i64) -> Result<()> {
         self.conn().execute(
             "INSERT OR REPLACE INTO gd_level_videos (clip_id, level_id)

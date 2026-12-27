@@ -38,7 +38,6 @@ let lastTab: Tab = "setup";
 
 type Props = GuideLinks & { obsStatus: ObsStatus | null; folderChosen: boolean };
 
-/** First-run setup, then short visual topics about each part of the app. */
 export function GuideView(props: Props) {
   const [tab, setTab] = useState<Tab>(lastTab);
   const [faces, setFaces] = useState<Faces | null>(null);
@@ -81,7 +80,6 @@ function Check({ done, title, children }: { done: boolean | null; title: string;
   );
 }
 
-/** What has to be in place, and whether it is. */
 function Setup({ obsStatus, folderChosen, onClips, onSettings, onNext }: Props & { onNext: () => void }) {
   // Whether the game's mod has been heard from; asked again while this is open.
   const [mod, setMod] = useState<boolean | null>(null);
@@ -160,7 +158,6 @@ function Setup({ obsStatus, folderChosen, onClips, onSettings, onNext }: Props &
   );
 }
 
-/** Puts the mod in the game, or says what is in the way. `seen` is whether it has been heard from. */
 function ModInstall({ seen }: { seen: boolean | null }) {
   const [state, setState] = useState<GdModState | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -276,7 +273,6 @@ function StreamGuide() {
 
 const LENGTHS = [30, 60, 90, 120];
 
-/** The guided setup of an OBS the person installed themselves. */
 function ObsGuide({ status }: { status: ObsStatus | null }) {
   const [password, setPassword] = useState("");
   const [port, setPort] = useState(4455);

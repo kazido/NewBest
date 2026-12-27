@@ -33,7 +33,6 @@ pub fn get_settings(state: State<'_, AppState>) -> CommandResult<Settings> {
     })
 }
 
-/// Turn moving new clips into per-game folders on or off.
 #[tauri::command]
 pub fn set_sort_by_game(state: State<'_, AppState>, enabled: bool) -> CommandResult<()> {
     state
@@ -42,7 +41,6 @@ pub fn set_sort_by_game(state: State<'_, AppState>, enabled: bool) -> CommandRes
         .map_err(|e| e.to_string())
 }
 
-/// Choose the folder OBS saves clips to, then scan it.
 #[tauri::command]
 pub fn set_source_dir(
     app: AppHandle,
@@ -79,7 +77,6 @@ pub async fn list_clips(state: State<'_, AppState>, query: ClipQuery) -> Command
     blocking(move || library.list(&query)).await
 }
 
-/// Subfolders of `parent` that contain clips.
 #[tauri::command]
 pub async fn list_folders(
     state: State<'_, AppState>,
@@ -90,7 +87,6 @@ pub async fn list_folders(
     blocking(move || library.folders(&parent, outside_levels)).await
 }
 
-/// Full, freshly probed details for one clip, including every audio track.
 #[tauri::command]
 pub async fn clip_details(
     app: AppHandle,
@@ -108,7 +104,6 @@ pub async fn clip_details(
     .await
 }
 
-/// Band levels over time for a clip's audio, for the visualizer.
 #[tauri::command]
 pub async fn clip_audio_levels(
     app: AppHandle,
@@ -133,9 +128,6 @@ struct ScanFinished {
     error: Option<String>,
 }
 
-/// Scan the source folder on a background thread. Does nothing if a scan is
-/// already running. Emits `scan-progress` while working and `scan-finished`
-/// at the end.
 pub fn spawn_scan(app: AppHandle) {
     let already_running = app
         .state::<AppState>()
@@ -179,7 +171,6 @@ fn run_scan(app: &AppHandle, state: &AppState) -> newbest_core::Result<ScanSumma
     scan(&state.library, &tools, &dir, &on_progress)
 }
 
-/// Rename a clip (its display name only; the file is untouched).
 #[tauri::command]
 pub fn rename_clip(state: State<'_, AppState>, id: i64, title: String) -> CommandResult<Clip> {
     let title = title.trim();
@@ -193,7 +184,6 @@ pub fn rename_clip(state: State<'_, AppState>, id: i64, title: String) -> Comman
     state.library.get(id).map_err(e)?.ok_or_else(|| "Clip not found.".to_string())
 }
 
-/// Set or clear the game of a clip.
 #[tauri::command]
 pub fn set_clip_game(state: State<'_, AppState>, id: i64, game: Option<String>) -> CommandResult<Clip> {
     let game = game.map(|g| g.trim().to_string()).filter(|g| !g.is_empty());
@@ -207,7 +197,6 @@ pub fn list_games(state: State<'_, AppState>) -> CommandResult<Vec<String>> {
     state.library.games().map_err(|e| e.to_string())
 }
 
-/// Rename a game everywhere. Returns how many clips changed.
 #[tauri::command]
 pub fn rename_game(state: State<'_, AppState>, old: String, new: String) -> CommandResult<usize> {
     let new = new.trim();
@@ -217,7 +206,6 @@ pub fn rename_game(state: State<'_, AppState>, old: String, new: String) -> Comm
     state.library.rename_game(&old, new).map_err(|e| e.to_string())
 }
 
-/// Star or unstar a clip.
 #[tauri::command]
 pub fn set_favorite(state: State<'_, AppState>, id: i64, favorite: bool) -> CommandResult<Clip> {
     let e = |e: Error| e.to_string();
@@ -225,9 +213,6 @@ pub fn set_favorite(state: State<'_, AppState>, id: i64, favorite: bool) -> Comm
     state.library.get(id).map_err(e)?.ok_or_else(|| "Clip not found.".to_string())
 }
 
-/// Wait for a file to stop being "in use" and run `attempt` on it. Large clips
-/// can still be read by our own preview-making FFmpeg for a while, so after the
-/// first failure those are stopped, and the attempt is repeated for several seconds.
 fn when_free(path: &Path, attempt: impl Fn() -> Result<(), String>) -> newbest_core::Result<()> {
     let mut last = String::new();
     for round in 0..14 {
@@ -253,7 +238,6 @@ fn when_free(path: &Path, attempt: impl Fn() -> Result<(), String>) -> newbest_c
     Err(Error::Io(std::io::Error::other(message)))
 }
 
-/// Move a file to the Recycle Bin.
 pub fn move_to_bin(path: &Path) -> newbest_core::Result<()> {
     // Asked first: Windows would delete for good what its bin can't keep.
     #[cfg(windows)]
@@ -264,12 +248,10 @@ pub fn move_to_bin(path: &Path) -> newbest_core::Result<()> {
     when_free(path, || trash::delete(path).map_err(|e| e.to_string()))
 }
 
-/// Delete a file for good, skipping the Recycle Bin.
 fn delete_for_good(path: &Path) -> newbest_core::Result<()> {
     when_free(path, || std::fs::remove_file(path).map_err(|e| e.to_string()))
 }
 
-/// Move clips to the Recycle Bin and forget them. Returns the ids that were removed.
 #[tauri::command]
 pub async fn delete_clips(
     state: State<'_, AppState>,
@@ -314,11 +296,9 @@ pub async fn delete_clips(
 #[derive(Default, serde::Serialize)]
 pub struct CleanedUp {
     removed: usize,
-    /// Why each clip left where it was could not be moved.
     failed: Vec<String>,
 }
 
-/// One clip of a cleanup. False if it was gone from the library already.
 fn clean_up(library: &newbest_core::library::Library, id: i64) -> newbest_core::Result<bool> {
     let Some(clip) = library.get(id)? else { return Ok(false) };
     let path = Path::new(&clip.path);
@@ -337,8 +317,6 @@ fn clean_up(library: &newbest_core::library::Library, id: i64) -> newbest_core::
     Ok(true)
 }
 
-/// A level's cleanup: move clips to the Recycle Bin, never deleting for good,
-/// and forget them while keeping their runs in the level's history.
 #[tauri::command]
 pub async fn clean_up_clips(state: State<'_, AppState>, ids: Vec<i64>) -> CommandResult<CleanedUp> {
     let library = state.library.clone();
@@ -358,7 +336,6 @@ pub async fn clean_up_clips(state: State<'_, AppState>, ids: Vec<i64>) -> Comman
     .await
 }
 
-/// The large frame shown in the Geometry Dash banner (made on first use).
 #[tauri::command]
 pub async fn clip_banner(app: AppHandle, state: State<'_, AppState>, id: i64) -> CommandResult<String> {
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
@@ -381,7 +358,6 @@ pub async fn clip_banner(app: AppHandle, state: State<'_, AppState>, id: i64) ->
     .await
 }
 
-/// A sharp copy of a clip's thumbnail, for a card shown large (made on first use).
 #[tauri::command]
 pub async fn clip_poster(app: AppHandle, state: State<'_, AppState>, id: i64) -> CommandResult<String> {
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
@@ -404,7 +380,6 @@ pub async fn clip_poster(app: AppHandle, state: State<'_, AppState>, id: i64) ->
     .await
 }
 
-/// Take a clip's thumbnail from `at_secs`, or with none go back to the automatic one.
 #[tauri::command]
 pub async fn set_clip_thumbnail(app: AppHandle, state: State<'_, AppState>, id: i64, at_secs: Option<f64>) -> CommandResult<Clip> {
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
@@ -416,8 +391,6 @@ pub async fn set_clip_thumbnail(app: AppHandle, state: State<'_, AppState>, id: 
     .await
 }
 
-/// The Level Thumbnails picture of a GD level, fetched on first use. None if it
-/// has none or the service can't be reached just now.
 #[tauri::command]
 pub async fn gd_level_picture(state: State<'_, AppState>, level_id: i64) -> CommandResult<Option<String>> {
     let dir = state.library.thumbs_dir().join("levels");
@@ -428,7 +401,6 @@ pub async fn gd_level_picture(state: State<'_, AppState>, level_id: i64) -> Comm
     .await
 }
 
-/// A clip's colour as red, green, blue, if it has a clear one.
 #[tauri::command]
 pub async fn clip_colour(app: AppHandle, state: State<'_, AppState>, id: i64) -> CommandResult<Option<[u8; 3]>> {
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
@@ -449,7 +421,6 @@ pub async fn clip_colour(app: AppHandle, state: State<'_, AppState>, id: i64) ->
     .await
 }
 
-/// Times of a clip's keyframes, for the trim bar.
 #[tauri::command]
 pub async fn clip_keyframes(app: AppHandle, state: State<'_, AppState>, id: i64) -> CommandResult<Vec<f64>> {
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
@@ -463,8 +434,6 @@ pub async fn clip_keyframes(app: AppHandle, state: State<'_, AppState>, id: i64)
     .await
 }
 
-/// Save part of a clip: as the clip itself (the original goes to the Recycle Bin),
-/// or as a new clip next to it when `keep_original` is set.
 #[tauri::command]
 pub async fn export_trim(
     app: AppHandle,
@@ -492,8 +461,6 @@ pub async fn export_trim(
     .await
 }
 
-/// Pictures of tiny frames spread along a clip, for previews while dragging.
-/// Made the first time they are asked for and kept for next time.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Filmstrip {
@@ -537,9 +504,6 @@ pub struct Shared {
     size_bytes: u64,
 }
 
-/// Make a copy of a clip (or part of it) that fits under a size limit, and put
-/// the file on the clipboard so it can be pasted into Discord.
-/// `audio` is "mix", "none" or the number of one track.
 #[tauri::command]
 pub async fn share_clip(
     app: AppHandle,
@@ -593,11 +557,9 @@ pub async fn share_clip(
 #[serde(rename_all = "camelCase")]
 pub struct CleanupInfo {
     remaining: usize,
-    /// Bytes taken up by those clips.
     bytes: i64,
 }
 
-/// How many clips a cleanup round can still pick from.
 #[tauri::command]
 pub fn cleanup_info(state: State<'_, AppState>, older_than_days: Option<u32>) -> CommandResult<CleanupInfo> {
     let (remaining, bytes) = state
@@ -607,7 +569,6 @@ pub fn cleanup_info(state: State<'_, AppState>, older_than_days: Option<u32>) ->
     Ok(CleanupInfo { remaining, bytes })
 }
 
-/// Random clips (not starred, not already reviewed) for a cleanup round.
 #[tauri::command]
 pub fn cleanup_batch(
     state: State<'_, AppState>,
@@ -620,7 +581,6 @@ pub fn cleanup_batch(
         .map_err(|e| e.to_string())
 }
 
-/// Mark a clip as reviewed (kept), so cleanup rounds leave it alone.
 #[tauri::command]
 pub fn set_reviewed(state: State<'_, AppState>, id: i64, reviewed: bool) -> CommandResult<Clip> {
     let e = |e: Error| e.to_string();
@@ -628,14 +588,11 @@ pub fn set_reviewed(state: State<'_, AppState>, id: i64, reviewed: bool) -> Comm
     state.library.get(id).map_err(e)?.ok_or_else(|| "Clip not found.".to_string())
 }
 
-/// Let every clip come up in cleanup rounds again.
 #[tauri::command]
 pub fn reset_reviewed(state: State<'_, AppState>) -> CommandResult<()> {
     state.library.reset_reviewed().map_err(|e| e.to_string())
 }
 
-/// Move every clip marked for deletion to the Recycle Bin and forget it.
-/// A clip that can't be moved stays marked and is listed in `failed`; the rest still go.
 pub fn apply_pending_deletes(library: &newbest_core::library::Library) -> newbest_core::Result<Deleted> {
     let mut done = Deleted { count: 0, bytes: 0, failed: Vec::new() };
     let _files = library.hold_files();
@@ -657,13 +614,11 @@ pub fn apply_pending_deletes(library: &newbest_core::library::Library) -> newbes
     Ok(done)
 }
 
-/// Forget the deletion marks of a cleanup round that was left unfinished.
 #[tauri::command]
 pub fn discard_pending_deletes(state: State<'_, AppState>) -> CommandResult<usize> {
     state.library.clear_pending_deletes().map_err(|e| e.to_string())
 }
 
-/// Mark a clip as waiting to be deleted (hidden everywhere), or bring it back.
 #[tauri::command]
 pub fn mark_pending_delete(state: State<'_, AppState>, id: i64, pending: bool) -> CommandResult<()> {
     state.library.set_pending_delete(id, pending).map_err(|e| e.to_string())
@@ -674,18 +629,15 @@ pub fn mark_pending_delete(state: State<'_, AppState>, id: i64, pending: bool) -
 pub struct Deleted {
     count: usize,
     bytes: u64,
-    /// Clips that could not be moved to the Recycle Bin, with the reason.
     failed: Vec<String>,
 }
 
-/// Carry out the deletions marked during a cleanup round.
 #[tauri::command]
 pub async fn finish_pending_deletes(state: State<'_, AppState>) -> CommandResult<Deleted> {
     let library = state.library.clone();
     blocking(move || apply_pending_deletes(&library)).await
 }
 
-/// Save a clip's note.
 #[tauri::command]
 pub fn set_clip_notes(state: State<'_, AppState>, id: i64, notes: String) -> CommandResult<Clip> {
     let e = |e: Error| e.to_string();
@@ -693,14 +645,12 @@ pub fn set_clip_notes(state: State<'_, AppState>, id: i64, notes: String) -> Com
     state.library.get(id).map_err(e)?.ok_or_else(|| "Clip not found.".to_string())
 }
 
-/// How the library's space is used.
 #[tauri::command]
 pub async fn storage_overview(state: State<'_, AppState>) -> CommandResult<newbest_core::library::Storage> {
     let library = state.library.clone();
     blocking(move || library.storage_overview()).await
 }
 
-/// Games that could be assigned to clips that have none.
 #[tauri::command]
 pub async fn suggest_games(state: State<'_, AppState>) -> CommandResult<Vec<newbest_core::library::GameSuggestion>> {
     let library = state.library.clone();
@@ -711,7 +661,6 @@ pub async fn suggest_games(state: State<'_, AppState>) -> CommandResult<Vec<newb
     .await
 }
 
-/// Give all of the listed clips the same game. Returns how many changed.
 #[tauri::command]
 pub fn assign_games(state: State<'_, AppState>, ids: Vec<i64>, game: String) -> CommandResult<usize> {
     let game = game.trim();
@@ -721,7 +670,6 @@ pub fn assign_games(state: State<'_, AppState>, ids: Vec<i64>, game: String) -> 
     state.library.set_games(&ids, Some(game)).map_err(|e| e.to_string())
 }
 
-/// Copy clips' files to the clipboard, so they can be pasted into Discord, Explorer and so on.
 #[tauri::command]
 pub async fn copy_clip_files(state: State<'_, AppState>, ids: Vec<i64>) -> CommandResult<()> {
     let library = state.library.clone();
@@ -738,7 +686,6 @@ pub async fn copy_clip_files(state: State<'_, AppState>, ids: Vec<i64>) -> Comma
     .await
 }
 
-/// A program tied to a game, with its icon when one could be made.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProgramInfo {
@@ -747,8 +694,6 @@ pub struct ProgramInfo {
     icon_path: Option<String>,
 }
 
-/// Where icons taken from games are kept.
-/// Where Geometry Dash is, if New Best has seen it.
 pub(super) fn gd_exe(library: &newbest_core::library::Library) -> newbest_core::Result<Option<String>> {
     let game = library.game_programs()?.into_iter().find(|p| p.exe.eq_ignore_ascii_case(crate::gd::GAME_EXE));
     Ok(game.and_then(|g| g.path))
@@ -782,14 +727,12 @@ fn program_infos(library: &newbest_core::library::Library) -> newbest_core::Resu
     Ok(out)
 }
 
-/// The programs New Best knows for each game, with their icons.
 #[tauri::command]
 pub async fn list_game_programs(state: State<'_, AppState>) -> CommandResult<Vec<ProgramInfo>> {
     let library = state.library.clone();
     blocking(move || program_infos(&library)).await
 }
 
-/// Tie a program (an .exe the person picked) to a game.
 #[tauri::command]
 pub async fn link_game_program(state: State<'_, AppState>, game: String, path: String) -> CommandResult<Vec<ProgramInfo>> {
     let library = state.library.clone();
@@ -800,7 +743,6 @@ pub async fn link_game_program(state: State<'_, AppState>, game: String, path: S
     .await
 }
 
-/// The clips folder, or an explanation of why there is none yet.
 fn clips_root(state: &AppState) -> Result<PathBuf, String> {
     state
         .library
@@ -809,7 +751,6 @@ fn clips_root(state: &AppState) -> Result<PathBuf, String> {
         .ok_or_else(|| "Choose a clips folder first.".to_string())
 }
 
-/// Make a folder inside `parent`. Returns its path.
 #[tauri::command]
 pub async fn create_folder(state: State<'_, AppState>, parent: String, name: String) -> CommandResult<String> {
     let root = clips_root(&state)?;
@@ -823,7 +764,6 @@ pub async fn create_folder(state: State<'_, AppState>, parent: String, name: Str
     .await
 }
 
-/// Move clips into a folder (on the drive too). Returns the ids that were moved.
 #[tauri::command]
 pub async fn move_clips(state: State<'_, AppState>, ids: Vec<i64>, dest: String) -> CommandResult<Vec<i64>> {
     let root = clips_root(&state)?;
@@ -835,20 +775,17 @@ pub async fn move_clips(state: State<'_, AppState>, ids: Vec<i64>, dest: String)
     .await
 }
 
-/// One clip as it is now (for example after it was moved).
 #[tauri::command]
 pub fn get_clip(state: State<'_, AppState>, id: i64) -> CommandResult<Clip> {
     let e = |e: Error| e.to_string();
     state.library.get(id).map_err(e)?.ok_or_else(|| "Clip not found.".to_string())
 }
 
-/// What GD's save holds, for attempts.
 pub(crate) fn gd_save_levels() -> Vec<newbest_core::gd_stats::SaveLevel> {
     use newbest_core::gd_import::{save_levels, save_path};
     save_path().map(|p| save_levels(&p)).unwrap_or_default()
 }
 
-/// A level's attempts and playtime, with its copies.
 #[tauri::command]
 pub async fn gd_level_stats(state: State<'_, AppState>, level_id: i64) -> CommandResult<newbest_core::gd_stats::GdLevelStats> {
     let library = state.library.clone();
@@ -881,7 +818,6 @@ pub async fn gd_set_attempts(state: State<'_, AppState>, level_id: i64, total: O
     blocking(move || library.set_gd_attempts(level_id, total, &gd_save_levels())).await
 }
 
-/// Levels beaten in the game that the app hasn't celebrated yet.
 #[tauri::command]
 pub async fn gd_wins(state: State<'_, AppState>) -> CommandResult<Vec<newbest_core::gd_wins::GdWin>> {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
@@ -893,7 +829,6 @@ pub async fn gd_win_seen(state: State<'_, AppState>, level_id: i64) -> CommandRe
     Ok(state.library.gd_win_seen(level_id).map_err(|e| e.to_string())?)
 }
 
-/// The Geometry Dash section's front page: levels with clips, and unlinked GD clips.
 #[tauri::command]
 pub async fn gd_overview(state: State<'_, AppState>) -> CommandResult<newbest_core::library::GdOverview> {
     let library = state.library.clone();
@@ -912,8 +847,6 @@ pub async fn gd_overview(state: State<'_, AppState>) -> CommandResult<newbest_co
     .await
 }
 
-/// Pictures of GD's difficulty faces by difficulty name, from the installed
-/// game. Empty when New Best doesn't know where the game is.
 #[tauri::command]
 pub async fn gd_faces(app: AppHandle, state: State<'_, AppState>) -> CommandResult<HashMap<&'static str, PathBuf>> {
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
@@ -927,8 +860,6 @@ pub async fn gd_faces(app: AppHandle, state: State<'_, AppState>) -> CommandResu
     .await
 }
 
-/// Outlines of `count` of GD's cubes and ships, picked at random, for the page
-/// background. Empty when New Best doesn't know where the game is.
 #[tauri::command]
 pub async fn gd_outlines(app: AppHandle, state: State<'_, AppState>, count: usize) -> CommandResult<Vec<PathBuf>> {
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
@@ -940,8 +871,6 @@ pub async fn gd_outlines(app: AppHandle, state: State<'_, AppState>, count: usiz
     .await
 }
 
-/// The game's spike for the progress bars, cut from the player's own install.
-/// None if the game isn't found.
 #[tauri::command]
 pub async fn gd_spike(app: AppHandle, state: State<'_, AppState>) -> CommandResult<Option<PathBuf>> {
     let tools = state.tools(&app).map_err(|e| e.to_string())?;
@@ -956,28 +885,24 @@ pub async fn gd_spike(app: AppHandle, state: State<'_, AppState>) -> CommandResu
     .await
 }
 
-/// The clips of one level, or with no level the GD clips not linked to one.
 #[tauri::command]
 pub async fn gd_level_clips(state: State<'_, AppState>, level_id: Option<i64>) -> CommandResult<Vec<Clip>> {
     let library = state.library.clone();
     blocking(move || library.gd_level_clips(level_id)).await
 }
 
-/// The videos made for a level.
 #[tauri::command]
 pub async fn gd_level_videos(state: State<'_, AppState>, level_id: i64) -> CommandResult<Vec<Clip>> {
     let library = state.library.clone();
     blocking(move || library.gd_level_videos(level_id)).await
 }
 
-/// What a level's recorded runs add to its clips.
 #[tauri::command]
 pub async fn gd_level_plays(state: State<'_, AppState>, level_id: i64) -> CommandResult<newbest_core::gd_plays::GdPlays> {
     let library = state.library.clone();
     blocking(move || library.gd_level_plays(level_id, &gd_save_levels())).await
 }
 
-/// Where a level is died on.
 #[tauri::command]
 pub async fn gd_level_deaths(state: State<'_, AppState>, level_id: i64) -> CommandResult<newbest_core::gd_deaths::GdDeaths> {
     let library = state.library.clone();
@@ -990,25 +915,21 @@ pub async fn gd_level_deaths(state: State<'_, AppState>, level_id: i64) -> Comma
     .await
 }
 
-/// Each stretch of play, the latest first.
 #[tauri::command]
 pub async fn gd_sessions(state: State<'_, AppState>) -> CommandResult<Vec<newbest_core::gd_recap::GdSession>> {
     let library = state.library.clone();
     blocking(move || library.gd_sessions(&gd_save_levels())).await
 }
 
-/// When each level was played and when its best rose, for the front page's cards.
 #[tauri::command]
 pub async fn gd_history(state: State<'_, AppState>) -> CommandResult<newbest_core::gd_history::GdHistory> {
     let library = state.library.clone();
     blocking(move || library.gd_history(&gd_save_levels())).await
 }
 
-/// The Death Tracker history on this PC, and what of it has been imported.
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdTracker {
-    /// None when Death Tracker has never saved anything here.
     found: Option<GdTrackerFound>,
     imported: GdTrackerCount,
 }
@@ -1056,7 +977,6 @@ pub async fn gd_remove_tracker(app: AppHandle, state: State<'_, AppState>) -> Co
     Ok(())
 }
 
-/// Levels played enough to ask about adding them to the list.
 #[tauri::command]
 pub async fn gd_offers(state: State<'_, AppState>) -> CommandResult<Vec<newbest_core::gd_offers::GdOffer>> {
     let library = state.library.clone();
@@ -1069,15 +989,12 @@ pub async fn gd_answer_offer(state: State<'_, AppState>, level: newbest_core::li
     blocking(move || library.answer_gd_offer(&level, add)).await
 }
 
-/// The player card's details from the game, once the mod has written them.
 #[tauri::command]
 pub async fn gd_profile(state: State<'_, AppState>) -> CommandResult<Option<Profile>> {
     let library = state.library.clone();
     blocking(move || Ok(gd::log_path().and_then(|log| gd_profile::read(log.parent()?, &library)))).await
 }
 
-/// What the importer shows: unlinked GD clips with suggestions, and the levels
-/// to choose from (the library's, then the named levels in GD's save).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdImport {
@@ -1098,7 +1015,6 @@ pub async fn gd_import(state: State<'_, AppState>) -> CommandResult<GdImport> {
     .await
 }
 
-/// How many clips with no game the importer would offer.
 #[tauri::command]
 pub async fn gd_unmarked(state: State<'_, AppState>) -> CommandResult<usize> {
     use newbest_core::gd_import::{known_levels, save_path, saved_levels, unmarked_count};
@@ -1110,13 +1026,11 @@ pub async fn gd_unmarked(state: State<'_, AppState>) -> CommandResult<usize> {
     .await
 }
 
-/// Any level online, by name or ID, for the importer.
 #[tauri::command]
 pub async fn gd_search(query: String) -> CommandResult<newbest_core::gd_search::Found> {
     blocking(move || newbest_core::gd_search::search(&query)).await
 }
 
-/// Make a level that is only a name into the real level picked for it.
 #[tauri::command]
 pub async fn gd_confirm_level(
     state: State<'_, AppState>,
@@ -1127,7 +1041,6 @@ pub async fn gd_confirm_level(
     blocking(move || library.confirm_gd_level(name_only_id, &level)).await
 }
 
-/// Put clips under another level. See `Library::set_gd_level`.
 #[tauri::command]
 pub async fn gd_set_level(
     state: State<'_, AppState>,
@@ -1157,7 +1070,6 @@ pub async fn gd_set_working(state: State<'_, AppState>, level_id: i64, on: Optio
     blocking(move || library.set_gd_working(level_id, on)).await
 }
 
-/// Put a level in progress, or take it out, one with no page yet included.
 #[tauri::command]
 pub async fn gd_mark_working(state: State<'_, AppState>, level: newbest_core::library::GdLevel, on: bool) -> CommandResult<()> {
     let library = state.library.clone();
@@ -1170,7 +1082,6 @@ pub async fn gd_set_favorite(state: State<'_, AppState>, level_id: i64, on: bool
     blocking(move || library.set_gd_favorite(level_id, on)).await
 }
 
-/// Each level's total attempts, for the level list.
 #[tauri::command]
 pub async fn gd_attempts(state: State<'_, AppState>) -> CommandResult<HashMap<i64, i64>> {
     let library = state.library.clone();
@@ -1186,7 +1097,6 @@ pub async fn gd_set_noclip(state: State<'_, AppState>, clip_ids: Vec<i64>, on: b
     blocking(move || library.set_gd_noclip(&clip_ids, on)).await
 }
 
-/// `percent` is (from, to); None goes back to the automatic one.
 #[tauri::command]
 pub async fn gd_set_percent(state: State<'_, AppState>, clip_id: i64, percent: Option<(i64, i64)>) -> CommandResult<()> {
     let library = state.library.clone();
@@ -1215,8 +1125,6 @@ pub async fn gd_set_beaten_date(state: State<'_, AppState>, level_id: i64, date:
     blocking(move || library.set_gd_beaten_date(level_id, date.as_deref())).await
 }
 
-/// Put a video on a level: a clip from the library (`link.clip_id`), or with
-/// `file` one from anywhere on the computer.
 #[tauri::command]
 pub async fn gd_add_video(
     app: AppHandle,
@@ -1252,20 +1160,17 @@ pub async fn gd_clear_progress(state: State<'_, AppState>, level_id: i64) -> Com
     blocking(move || library.clear_gd_progress(level_id)).await
 }
 
-/// Demons the game's save shows as beaten that the library doesn't, to offer.
 #[tauri::command]
 pub async fn gd_beaten_in_game(state: State<'_, AppState>) -> CommandResult<Vec<newbest_core::library::GdLevel>> {
     let library = state.library.clone();
     blocking(move || library.gd_beaten_elsewhere(newbest_core::gd_import::save_path().map(|p| newbest_core::gd_import::beaten_demons(&p)).unwrap_or_default())).await
 }
 
-/// Names for those the save doesn't name.
 #[tauri::command]
 pub async fn gd_lookup(ids: Vec<i64>) -> CommandResult<Vec<newbest_core::library::GdLevel>> {
     blocking(move || newbest_core::gd_search::lookup(&ids)).await
 }
 
-/// Link the clips chosen in the importer.
 #[tauri::command]
 pub async fn gd_link_clips(state: State<'_, AppState>, links: Vec<newbest_core::gd_import::GdLink>) -> CommandResult<usize> {
     let library = state.library.clone();

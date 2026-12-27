@@ -1,8 +1,3 @@
-//! Geometry Dash: reads the attempt log the New Best Geode mod writes, and
-//! works out which part of a saved replay is the captured attempt.
-//!
-//! The mod appends one JSON line per event to `%LOCALAPPDATA%\NewBest\gd-attempts.jsonl`.
-//! Lines with `"type":"capture"` mean the player pressed Capture in game.
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -13,23 +8,14 @@ use serde::{Deserialize, Serialize};
 use crate::gd_ingame::Kit;
 use crate::library::{GdLevel, GdRun};
 
-/// The game name New Best uses for Geometry Dash clips.
 pub const GAME_NAME: &str = "Geometry Dash";
 
-/// The clip starts this long before the attempt. Everything from there on is
-/// kept, pauses and alt-tabs included: Capture means "my last attempt", uncut.
 const LEAD_IN_MS: i64 = 1_500;
-/// How much of the end is kept when the capture time is unknown.
 const TAIL_MS: i64 = 3_000;
-/// The clip ends at the Capture press, but at most this long after the attempt
-/// ended (or the pause menu opened), so sitting in a menu isn't recorded.
 const MAX_TAIL_MS: i64 = 5_000;
 
-/// How much of the log's end is read at startup, to learn the level being
-/// played.
 const STARTUP_READ_BYTES: u64 = 64 * 1024;
 
-/// One attempt the player asked to clip.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 pub struct Capture {
     pub start_ms: i64,
@@ -60,25 +46,19 @@ pub struct Capture {
     pub result: String,
     #[serde(default)]
     pub new_best: bool,
-    /// The level's best from 0 as the game had it before this attempt.
     #[serde(default)]
     pub best_before: Option<i64>,
-    /// The mod saw a hit that did not kill: noclip.
     #[serde(default)]
     pub noclip: bool,
     #[serde(default)]
     pub difficulty: String,
-    /// (ms since `start_ms`, percent), about four a second.
     #[serde(default)]
     pub samples: Vec<(i64, f64)>,
-    /// Saved by itself, not by the Capture button.
     #[serde(skip)]
     pub auto: bool,
 }
 
 impl Capture {
-    /// Whether a clip of this shows everything `run` would. One captured in the
-    /// middle of a run doesn't show how it went on to end.
     pub fn shows_all_of(&self, run: &Capture) -> bool {
         let stopped_short = self.result == "in_progress" && (run.result == "died" || run.result == "completed");
         self.start_ms == run.start_ms
@@ -86,8 +66,6 @@ impl Capture {
             && !stopped_short
     }
 
-    /// The run as players say it: "100%" for a completion, "34-87%" for a run
-    /// from a start position, "49%" otherwise.
     pub fn run_label(&self) -> String {
         if self.result == "completed" && self.start_percent == 0 {
             "100%".to_string()
@@ -99,7 +77,6 @@ impl Capture {
         }
     }
 
-    /// The run to store with the captured clip.
     pub fn to_run(&self) -> GdRun {
         GdRun {
             level: GdLevel {
@@ -126,55 +103,42 @@ impl Capture {
 }
 
 pub const LOG_FILE: &str = "gd-attempts.jsonl";
-/// The folder in %LOCALAPPDATA% that the mod and the app share.
 pub const SHARED_FOLDER: &str = "NewBest";
 
-/// Where the mod writes its log.
 pub fn log_path() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join(SHARED_FOLDER).join(LOG_FILE))
 }
 
-/// Where New Best tells the mod whether a Capture would work.
 pub fn status_path() -> Option<PathBuf> {
     log_path().map(|p| p.with_file_name("gd-status.json"))
 }
 
-/// Something for the mod to say or show, once. `id` is when it was made.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Message {
     pub id: i64,
     pub text: String,
 }
 
-/// A kit for the game to equip, asked for in the app.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Equip {
     pub id: i64,
     pub kit: Kit,
 }
 
-/// What New Best has to tell the mod, sent along with the status.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct GameMessages {
-    /// A clip has been saved.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub saved: Option<Message>,
-    /// The outcome of something asked for from the game.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<Message>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub equip: Option<Equip>,
-    /// A card picture was drawn; `text` names it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub card: Option<Message>,
-    /// A new install: the mod may show its short tour on the main menu.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tour: bool,
 }
 
-/// Write the status the mod's indicator shows. `ready` means OBS's replay
-/// buffer is running. Written again every second: the mod takes a stale file to
-/// mean New Best is closed (or crashed).
 pub fn write_status(path: &std::path::Path, ready: bool, now_ms: i64, messages: &GameMessages) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
@@ -185,16 +149,12 @@ pub fn write_status(path: &std::path::Path, ready: bool, now_ms: i64, messages: 
     std::fs::write(path, status.to_string())
 }
 
-/// A card the player asked for from inside the game.
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all(serialize = "camelCase"))]
 pub struct CardRequest {
-    /// "hardest", "demons" or "beaten".
     pub card: String,
-    /// Put it on the clipboard too, not just draw it.
     #[serde(default)]
     pub copy: bool,
-    /// The level a "beaten" card is about, as the game has it.
     #[serde(default)]
     pub level_id: i64,
     #[serde(default)]
@@ -209,7 +169,6 @@ pub struct CardRequest {
     pub played_ms: i64,
 }
 
-/// A level as the mod writes it.
 #[derive(Debug, Deserialize)]
 pub(crate) struct LevelLine {
     level_id: i64,
@@ -240,13 +199,10 @@ impl From<LevelLine> for GdLevel {
     }
 }
 
-/// One line of the mod's log.
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum LogLine {
     Attempt {
-        /// Attempt lines name their level too, so the level is known even when
-        /// its "level_enter" line is older than the part read at startup.
         #[serde(flatten)]
         level: Option<LevelLine>,
     },
@@ -254,27 +210,18 @@ enum LogLine {
     Card(CardRequest),
     LevelEnter(LevelLine),
     LevelExit,
-    /// The mod's button on a level's page: show that level.
     Open(LevelLine),
     #[serde(other)]
     Other,
 }
 
-/// Reads lines added to the log since the last look. Captures written before
-/// New Best started are ignored, but the end of the log is read at startup to
-/// know the level being played and where recent attempts ended.
 pub struct LogTail {
     path: PathBuf,
     offset: u64,
-    /// Bytes after the last complete line, kept for the next read.
     partial: Vec<u8>,
-    /// The level open in the game right now, if any.
     current_level: Option<GdLevel>,
-    /// Cards asked for and not handed out yet.
     cards: Vec<CardRequest>,
-    /// Finished attempts not handed out yet.
     attempts: Vec<Capture>,
-    /// A level asked to be shown, and not handed out yet.
     opened: Option<GdLevel>,
 }
 
@@ -303,37 +250,30 @@ impl LogTail {
         tail
     }
 
-    /// The log moved to `path`, a copy of the same lines: carry on from the same place.
     pub fn follow(&mut self, path: PathBuf) {
         self.path = path;
     }
 
-    /// The level open in the game right now, as far as the log says.
     pub fn current_level(&self) -> Option<&GdLevel> {
         self.current_level.as_ref()
     }
 
-    /// Cards asked for in the lines `poll` has read.
     pub fn take_cards(&mut self) -> Vec<CardRequest> {
         std::mem::take(&mut self.cards)
     }
 
-    /// Attempts finished in the lines `poll` has read.
     pub fn take_attempts(&mut self) -> Vec<Capture> {
         std::mem::take(&mut self.attempts)
     }
 
-    /// The level the game asked to have shown, in the lines `poll` has read.
     pub fn take_opened(&mut self) -> Option<GdLevel> {
         self.opened.take()
     }
 
-    /// New captures since the last call.
     pub fn poll(&mut self) -> Vec<Capture> {
         self.read_new_lines().iter().filter_map(|line| self.apply(line)).collect()
     }
 
-    /// Note what one line says; returns it if it is a capture.
     fn apply(&mut self, line: &str) -> Option<Capture> {
         match serde_json::from_str::<LogLine>(line).ok()? {
             LogLine::Attempt { level } => {
@@ -365,7 +305,6 @@ impl LogTail {
         }
     }
 
-    /// Complete lines added since the last read; an unfinished last line waits.
     fn read_new_lines(&mut self) -> Vec<String> {
         let Ok(mut file) = File::open(&self.path) else { return Vec::new() };
         let len = file.metadata().map(|m| m.len()).unwrap_or(0);
@@ -390,11 +329,6 @@ impl LogTail {
     }
 }
 
-/// The part of a saved replay (in seconds from its start) to keep: from just
-/// before the attempt, through it (pauses included), to the Capture press (at
-/// most a few seconds after the attempt).
-/// `clip_end_ms` is when the replay ends (when OBS was asked to save).
-/// None if the attempt is not inside the replay at all.
 pub fn trim_window(capture: &Capture, clip_end_ms: i64, clip_duration_ms: u64) -> Option<(f64, f64)> {
     let duration = clip_duration_ms as f64 / 1000.0;
     let clip_start_ms = clip_end_ms - clip_duration_ms as i64;
@@ -409,34 +343,23 @@ pub fn trim_window(capture: &Capture, clip_end_ms: i64, clip_duration_ms: u64) -
     (to - from >= 1.0).then_some((from, to))
 }
 
-/// OBS creates a replay's file within this long of being asked to save.
 const FILE_WITHIN_MS: i64 = 10_000;
-/// How far a file's time may read before the request that made it.
 const CLOCK_SLACK_MS: i64 = 100;
-/// How long a request is kept: longer than the folder watcher keeps trying a file.
 const FORGET_AFTER_MS: i64 = 180_000;
-/// How long a request is expected to still be on its way to a linked clip.
 const UNDER_WAY_MS: i64 = 30_000;
-/// After this long with no file, a save isn't coming.
 const LOST_AFTER_MS: i64 = 60_000;
 
-/// One replay asked of OBS for a run.
 struct Pending {
     capture: Capture,
     asked_at_ms: i64,
-    /// Its file has come.
     claimed: bool,
-    /// Already told that it never did.
     reported: bool,
 }
 
-/// Whether a replay file made then can be the one asked for then.
 fn answers(file_created_ms: i64, asked_at_ms: i64) -> bool {
     (-CLOCK_SLACK_MS..=FILE_WITHIN_MS).contains(&(file_created_ms - asked_at_ms))
 }
 
-/// Captures whose replay OBS was asked to save. Kept for a while after the file
-/// comes, until the clip is linked to its run.
 #[derive(Default)]
 pub struct PendingSaves(Vec<Pending>);
 
@@ -450,22 +373,18 @@ impl PendingSaves {
         self.0.push(Pending { capture, asked_at_ms, claimed: false, reported: false });
     }
 
-    /// Whether a save is still waiting for its file.
     pub fn busy(&self, now_ms: i64) -> bool {
         self.0.iter().any(|p| !p.claimed && now_ms - p.asked_at_ms < UNDER_WAY_MS)
     }
 
-    /// Whether a save just asked for shows all of this run already.
     pub fn covers(&self, run: &Capture, now_ms: i64) -> bool {
         self.0.iter().any(|p| p.capture.shows_all_of(run) && now_ms - p.asked_at_ms < UNDER_WAY_MS)
     }
 
-    /// Whether this file is the replay of a clip nobody pressed anything for.
     pub fn is_autoclip(&self, file_created_ms: i64) -> bool {
         self.0.iter().any(|p| p.capture.auto && answers(file_created_ms, p.asked_at_ms))
     }
 
-    /// Autoclips whose file never came, each told once.
     pub fn take_lost(&mut self, now_ms: i64) -> Vec<Capture> {
         let lost = self.0.iter_mut().filter(|p| {
             p.capture.auto && !p.claimed && !p.reported && now_ms - p.asked_at_ms >= LOST_AFTER_MS
@@ -477,10 +396,6 @@ impl PendingSaves {
         .collect()
     }
 
-    /// The capture a new clip was saved for, with when OBS was asked. Goes by
-    /// when the clip's file was created, so a replay saved just before the
-    /// request (Alt+S) is never taken for it, however late it shows up.
-    /// Clips can arrive out of order, so other requests are left waiting.
     pub fn claim(&mut self, file_created_ms: i64) -> Option<(Capture, i64)> {
         let found = self.0.iter_mut().rev().find(|p| !p.claimed && answers(file_created_ms, p.asked_at_ms))?;
         found.claimed = true;

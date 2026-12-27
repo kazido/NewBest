@@ -5,7 +5,6 @@ import { errorMessage, listGames, renameClip, setClipGame, type Clip } from "./a
 import { clipName } from "./format";
 import { keepInWindow } from "./keepInWindow";
 
-/** The clip's name and game in the player's header, with a small editor. */
 export function ClipEditor({ clip, onChange }: { clip: Clip; onChange: (clip: Clip) => void }) {
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState("");
@@ -67,7 +66,6 @@ export function ClipEditor({ clip, onChange }: { clip: Clip; onChange: (clip: Cl
   );
 }
 
-/** The clip's game as a small button; click it to pick another. Choosing saves straight away. */
 function GamePicker({ clip, onChange }: { clip: Clip; onChange: (clip: Clip) => void }) {
   const [open, setOpen] = useState(false);
   const [games, setGames] = useState<string[]>([]);

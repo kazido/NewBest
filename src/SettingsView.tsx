@@ -226,7 +226,6 @@ export function SettingsView(props: Props) {
   );
 }
 
-/** Windows' long-path prefix (\\?\C:\...) means nothing to a person; show the plain path. */
 const displayPath = (path: string) => path.replace(/^\\\\\?\\/, "");
 
 function AutoGames({ onChanged }: { onChanged: () => void }) {
@@ -427,7 +426,6 @@ function ObsSettingsForm() {
   const usingOwn = saved.own && own.installed;
   const mb = (bytes: number) => Math.round(bytes / 1_000_000);
 
-  /** Resolves true once saved (a failure is shown on the page). */
   function save(next: ObsSettings): Promise<boolean> {
     setProblem(null);
     return setObsSettings(next)
@@ -560,7 +558,6 @@ const REPLAY_OPTIONS: SelectOption<string>[] = [
 const QUALITY_LABEL: Record<Quality, string> = { standard: "Standard", high: "High", max: "Very high" };
 const TIER_LABEL = { high: "great for recording", mid: "good for recording", low: "basic for recording" };
 
-/** The options, plus the current value if it isn't one of them (set in OBS itself). */
 function withCurrent(options: SelectOption<string>[], value: number, label: (v: number) => string) {
   if (options.some((o) => o.value === String(value))) return options;
   return [...options, { value: String(value), label: label(value) }].sort((a, b) => Number(a.value) - Number(b.value));
@@ -568,7 +565,6 @@ function withCurrent(options: SelectOption<string>[], value: number, label: (v: 
 
 const summary = (r: Recording) => `${r.height}p · ${r.fps} fps · ${QUALITY_LABEL[r.quality]}`;
 
-/** Picture size, frame rate, quality and replay length of New Best's OBS. */
 function RecordingForm() {
   const [info, setInfo] = useState<RecordingInfo | null>(null);
   const [draft, setDraft] = useState<Recording | null>(null);
@@ -845,7 +841,6 @@ const AUDIO_CHOICES: SelectOption<string>[] = [
   { value: "track4", label: "Track 4" },
 ];
 
-/** Which audio track the player starts on for clips with several tracks. */
 function DefaultAudioSetting() {
   const [value, setValue] = useState(() => {
     try {
@@ -881,7 +876,6 @@ const START_OPTIONS: SelectOption<StartPage>[] = [
   { value: "library", label: "Clips" },
 ];
 
-/** Which section New Best shows when it opens. Takes effect next time it opens. */
 function StartPageLine() {
   const [page, setPage] = useState(storedStartPage);
   return (
@@ -898,7 +892,6 @@ function StartPageLine() {
   );
 }
 
-/** A number field that saves when you press Enter or click away, kept within its limits. */
 function NumberBox(props: {
   label: string;
   value: number;
@@ -936,7 +929,6 @@ function NumberBox(props: {
 
 const MODIFIER_KEYS = ["Control", "Alt", "Shift", "Meta"];
 
-/** "Alt+KeyZ" -> "Alt + Z" for display. */
 export function prettyHotkey(hotkey: string): string {
   if (!hotkey) return "None";
   return hotkey
@@ -945,11 +937,6 @@ export function prettyHotkey(hotkey: string): string {
     .join(" + ");
 }
 
-/**
- * A button that listens for a key combination, like the keybind boxes in
- * Discord. Needs at least one of Ctrl, Alt, Shift or Win plus another key
- * (function keys are fine by themselves).
- */
 function HotkeyRecorder(props: {
   hotkey: string;
   onChange: (hotkey: string) => void;

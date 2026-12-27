@@ -1,11 +1,4 @@
-//! Clip tags, worked out from each Geometry Dash run rather than added by hand.
-//! They are views, so they follow every change to percentages, dates and links.
-//! Temporary ones: nothing is stored, and changing a rule needs no migration.
 
-/// Whether a clip's date is when it was recorded: the mod saw the run, or the
-/// clip was indexed within a day of its file being made. An old video brought in
-/// later carries whatever date its file happens to have. For `gd_runs`/`gd_shown`
-/// as `r` and `clips` as `c`.
 macro_rules! dated_sql {
     () => {
         "(r.attempt IS NOT NULL OR (c.imported_at_ms - c.created_at_ms < 86400000
@@ -14,16 +7,6 @@ macro_rules! dated_sql {
 }
 pub(crate) use dated_sql;
 
-/// Two clips with the same timestamp are one moment (a kept cut and its
-/// original), so neither counts against the other.
-///
-/// `auto_tags(clip_id, tag)`. A run "from zero" is a normal-mode run from 0%
-/// without noclip; only those are progress on a level.
-///
-/// The clip of a level's furthest failed run from zero, up to when it was first
-/// beaten, is its 'New best', and its 'Worst fail' once it is beaten. One clip a
-/// level, the first that got there. Only runs with a clip compete: a further one
-/// without a clip takes nothing away.
 pub(crate) const VIEWS: &str = concat!(
     "CREATE TEMP VIEW run_facts AS
      SELECT r.clip_id, r.level_id, r.practice, r.start_pos, r.start_percent, g.best_before,

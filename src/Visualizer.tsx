@@ -19,10 +19,6 @@ function loadPrefs(): Prefs {
   }
 }
 
-/**
- * A small spectrum display that follows the clip's audio. Right-click it to
- * change the style or colour, or to turn it off.
- */
 export function Visualizer({
   clipId,
   time,

@@ -6,9 +6,7 @@
 export const WIDTH = 1920;
 export const HEIGHT = 1080;
 
-/** The frame is zoomed this much, all of the extra cut off the top with the game's progress bar. */
 const ZOOM = 1.2;
-/** How strong the pinch is. */
 const PINCH = 0.32;
 
 export const FONTS = [
@@ -48,17 +46,13 @@ export interface Look {
   font: FontId;
   color: ColorId;
   place: PlaceId;
-  /** 1 is the size picked to fit. */
   size: number;
 }
 
-/** A frame ready to draw on, with what is read off it once. */
 export interface Frame {
   picture: HTMLCanvasElement;
-  /** The level's main color, 0 to 360, and whether it has one at all. */
   hue: number;
   colorful: boolean;
-  /** How bright it looks, 0 to 1: a strong red counts, though it is not light. */
   light: number;
 }
 
@@ -74,7 +68,6 @@ function canvas(width: number, height: number) {
 
 const context = (c: HTMLCanvasElement) => c.getContext("2d", { willReadFrequently: true })!;
 
-/** Loads the fonts, which a canvas does not wait for on its own. */
 export const loadThumbFonts = () => Promise.all(FONTS.map((f) => document.fonts.load(`${f.weight} 100px "${f.family}"`)));
 
 function sample(source: CanvasImageSource) {
@@ -83,7 +76,6 @@ function sample(source: CanvasImageSource) {
   return ctx.getImageData(0, 0, GRID_W, GRID_H).data;
 }
 
-/** Pinches the picture toward its middle, leaving the corners where they are. */
 function pinch(source: HTMLCanvasElement) {
   const from = context(source).getImageData(0, 0, WIDTH, HEIGHT).data;
   const out = canvas(WIDTH, HEIGHT);
@@ -92,7 +84,6 @@ function pinch(source: HTMLCanvasElement) {
   const cx = WIDTH / 2;
   const cy = HEIGHT / 2;
   const corner = Math.hypot(cx, cy);
-  /** Past the edge, the picture folds back. */
   const fold = (v: number, size: number) => Math.abs(v < size - 1.001 ? v : 2 * (size - 1.001) - v);
   for (let y = 0, i = 0; y < HEIGHT; y++) {
     for (let x = 0; x < WIDTH; x++, i += 4) {
@@ -166,7 +157,6 @@ export function readFrame(source: CanvasImageSource, width: number, height: numb
   return { picture, hue: best * 10 + 5, colorful: colored / pixels > 0.02, light: light / pixels };
 }
 
-/** How well a frame would do as a background: detail and color, not black or washed out. */
 export function frameScore(source: CanvasImageSource) {
   const data = sample(source);
   let sum = 0;
@@ -196,7 +186,6 @@ interface Title {
   height: number;
 }
 
-/** The name fitted to the title's box: one line, or two when that makes it much larger. */
 function fit(name: string, font: Font, scale: number): Title {
   const ctx = context(canvas(1, 1));
   const base = 200;
@@ -235,7 +224,6 @@ function fit(name: string, font: Font, scale: number): Title {
 
 const hsl = (h: number, s: number, l: number, a = 1) => `hsl(${((h % 360) + 360) % 360} ${Math.min(100, Math.max(0, s))}% ${l}% / ${a})`;
 
-/** The hue and saturation (0 to 1) of a color choice on a frame. */
 function tone(color: ColorId, frame: Frame): [number, number] {
   if (color === "silver") return [215, 0.08];
   const fixed = COLORS.find((c) => c.id === color)!.hue;
@@ -243,7 +231,6 @@ function tone(color: ColorId, frame: Frame): [number, number] {
   return frame.colorful ? [frame.hue, 1] : [215, 0.08];
 }
 
-/** The same random numbers for the same name, so the dust doesn't jump around. */
 function random(seed: string) {
   let n = 2166136261;
   for (const c of seed) n = Math.imul(n ^ c.codePointAt(0)!, 16777619);
@@ -257,7 +244,6 @@ function random(seed: string) {
 
 export function drawThumbnail(target: HTMLCanvasElement, frame: Frame, look: Look) {
   const ctx = context(target);
-  /** Previews are the same drawing, smaller. Blurs don't follow the transform, so they are scaled by hand. */
   const k = target.width / WIDTH;
   const soften = (c: CanvasRenderingContext2D, px: number) => (c.filter = px ? `blur(${px * k}px)` : "none");
   const [hue, sat] = tone(look.color, frame);
@@ -353,7 +339,6 @@ export function drawThumbnail(target: HTMLCanvasElement, frame: Frame, look: Loo
     l.setTransform(k, 0, 0, k, 0, 0);
     return l;
   };
-  /** The letters' shape, moved by dx, dy, `grow` wider all round. */
   const letters = (l: CanvasRenderingContext2D, style: string | CanvasGradient, grow = 0, dx = 0, dy = 0) => {
     l.save();
     l.translate(cx + dx, cy + dy);
@@ -497,7 +482,6 @@ export function drawThumbnail(target: HTMLCanvasElement, frame: Frame, look: Loo
   ctx.globalCompositeOperation = "source-over";
 }
 
-/** YouTube takes thumbnails up to 2 MB. */
 const LIMIT = 2_000_000;
 
 export async function thumbnailJpeg(frame: Frame, look: Look): Promise<Blob> {

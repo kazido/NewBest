@@ -61,17 +61,14 @@ type Step = (typeof STEPS)[number][0];
 
 const stepsFor = (trackOnly: boolean) => STEPS.filter(([id]) => !(trackOnly && (id === "clips" || id === "recording")));
 
-/** The steps still to do, for the "Finish setup" card. */
 export const stepsLeft = (s: SetupState) =>
   stepsFor(s.trackOnly).filter(([id]) => id !== "welcome" && id !== "done" && !s.done.includes(id));
 
 type Props = {
   obsStatus: ObsStatus | null;
-  /** Leave setup: for the tracker, or to link the clips that were found. */
   onClose: (review: boolean) => void;
 };
 
-/** What a step needs to run when Continue is pressed. */
 type Leave = () => Promise<void> | void;
 type StepProps = { onLeave: (leave: Leave) => void };
 
@@ -205,7 +202,6 @@ function Pick({ title, sub, checked, radio, onChange, children }: { title: React
   );
 }
 
-/** Ask again every `ms` while the step is open. */
 function usePoll<T>(ask: () => Promise<T>, ms: number): [T | null, () => void] {
   const [value, setValue] = useState<T | null>(null);
   const look = useRef(() => {});
@@ -220,7 +216,6 @@ function usePoll<T>(ask: () => Promise<T>, ms: number): [T | null, () => void] {
 
 const mb = (bytes: number) => Math.round(bytes / 1e6);
 
-/** The recorder's download carries on whichever step is open. */
 function DownloadLine() {
   const [download] = usePoll(ownObsDownload, 1000);
   if (download?.error) return <span className="bad small">Recorder download failed</span>;
@@ -585,7 +580,6 @@ function Mod() {
 }
 
 const TOO_LONG_MS = 60_000;
-/** How recent a word from an open game counts. */
 const RECENT_MS = 10 * 60_000;
 
 function Connect() {

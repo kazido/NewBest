@@ -1,7 +1,3 @@
-//! Geometry Dash captures: the Geode mod writes a "capture" line when the player
-//! presses Capture, we ask OBS to save the replay, and when the new clip arrives
-//! we cut it down to that attempt. This also passes on what the mod and the app
-//! tell each other in game.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,15 +14,11 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::state::AppState;
 use crate::toast::{self, Kind, SoundEvent};
 
-/// Saves we asked OBS for, waiting for their clips to show up.
 static PENDING: Mutex<PendingSaves> = Mutex::new(PendingSaves::new());
 
-/// Runs to be clipped by themselves, once their endings are recorded.
 static AUTOCLIPS: Mutex<Queue> = Mutex::new(Queue::new());
-/// What went wrong with autoclips, until the app has shown it.
 static MISSED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-/// The level open in the game, as the mod's log last said.
 static CURRENT_LEVEL: Mutex<Option<GdLevel>> = Mutex::new(None);
 
 use newbest_core::gd::GAME_NAME;
@@ -39,12 +31,9 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// How often the mod is told whether a Capture would work.
 const STATUS_EVERY_MS: i64 = 1_000;
 
-/// What the next status tells the mod.
 static MESSAGES: Mutex<GameMessages> = Mutex::new(GameMessages { saved: None, note: None, equip: None, card: None, tour: false });
-/// A new message goes out at once rather than with the next second's status.
 static SEND_NOW: AtomicBool = AtomicBool::new(false);
 
 fn send(set: impl FnOnce(&mut GameMessages, i64)) {
@@ -56,17 +45,14 @@ fn message(id: i64, text: impl Into<String>) -> Option<Message> {
     Some(Message { id, text: text.into() })
 }
 
-/// Say something in the game, the next time nothing is being played.
 pub fn tell(text: impl Into<String>) {
     send(|m, id| m.note = message(id, text));
 }
 
-/// Have the game equip a kit.
 pub fn equip(kit: Kit) {
     send(|m, id| m.equip = Some(Equip { id, kit }));
 }
 
-/// A card's picture was written, for the game to show.
 pub fn card_drawn(card: &str) {
     send(|m, id| m.card = message(id, card));
 }
@@ -75,18 +61,11 @@ fn tell_saved(text: impl Into<String>) {
     send(|m, id| m.saved = message(id, text));
 }
 
-/// How often lists and kits changed in the game are picked up.
 const LOG_NEWS_EVERY_MS: i64 = 2_000;
-/// Runs are kept less often: each new one redraws pages, and the game is being
-/// played.
 const RUNS_EVERY_MS: i64 = 10_000;
 
-/// Set on exit. Held while writing, so the watch thread can't bring the status
-/// back after it was removed.
 static QUITTING: Mutex<bool> = Mutex::new(false);
 
-/// Watch the mod's log for captures for as long as the app runs, and keep the
-/// status its in-game indicator reads up to date.
 pub fn start(app: &AppHandle) {
     let tour = app.state::<AppState>().library.setup().is_ok_and(|s| s.fresh);
     send(|m, _| m.tour = tour);
@@ -172,13 +151,9 @@ pub fn start(app: &AppHandle) {
     });
 }
 
-/// How often the saved demon list is checked for being out of date (a local
-/// query; it is fetched at most daily), and how long to wait after a failure.
 const AREDL_CHECK: Duration = Duration::from_secs(60);
 const AREDL_RETRY: Duration = Duration::from_secs(60 * 60);
 
-/// Keep the extreme demon ranks up to date, on a thread of its own so a slow
-/// connection delays nothing.
 fn keep_demon_ranks(app: &AppHandle) {
     let library = app.state::<AppState>().library.clone();
     std::thread::spawn(move || loop {
@@ -193,11 +168,8 @@ fn keep_demon_ranks(app: &AppHandle) {
     });
 }
 
-/// How often the info the mod shows is checked for being out of date.
 const INFO_CHECK: Duration = Duration::from_secs(3);
 
-/// Keep the file of level info the mod reads up to date, so it has the last
-/// state even while the app is closed.
 fn keep_game_info(app: &AppHandle) {
     let app = app.clone();
     let library = app.state::<AppState>().library.clone();
@@ -244,7 +216,6 @@ fn keep_game_info(app: &AppHandle) {
     });
 }
 
-/// Remove the status on exit, so the game shows New Best as closed at once.
 pub fn clear_status() {
     let mut quitting = QUITTING.lock().unwrap();
     *quitting = true;
@@ -253,8 +224,6 @@ pub fn clear_status() {
     }
 }
 
-/// Clip the next run waiting for it. Nothing shows over the game: what goes
-/// wrong is told in the app.
 fn autoclip_next(app: &AppHandle) {
     let now = now_ms();
     let (busy, lost) = {
@@ -277,7 +246,6 @@ fn autoclip_next(app: &AppHandle) {
     }
 }
 
-/// Whether this run already has a clip, or one on its way.
 fn has_clip(app: &AppHandle, run: &Capture) -> bool {
     PENDING.lock().unwrap().covers(run, now_ms())
         || app.state::<AppState>().library.gd_run_has_clip(run).unwrap_or(false)
@@ -291,12 +259,10 @@ fn ask_obs(app: &AppHandle, run: Capture) {
     obs.save_replay();
 }
 
-/// Whether a replay asked for has not arrived yet.
 pub fn is_saving() -> bool {
     PENDING.lock().unwrap().busy(now_ms())
 }
 
-/// Whether a saved replay is an autoclip's, so it gets no popup.
 pub fn is_autoclip(replay: &Path) -> bool {
     let created = std::fs::metadata(replay).and_then(|m| m.created()).ok();
     let created_ms = created.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64);
@@ -313,7 +279,6 @@ fn note(app: &AppHandle, text: String) {
     let _ = app.emit("gd-autoclip-note", ());
 }
 
-/// What is left to tell about autoclips, once: the latest, and how many more.
 pub fn take_autoclip_note() -> Option<String> {
     let mut notes = std::mem::take(&mut *MISSED.lock().unwrap());
     let latest = notes.pop()?;
@@ -339,9 +304,6 @@ fn request_save(app: &AppHandle, capture: Capture) {
     ask_obs(app, capture);
 }
 
-/// Called for every new clip. If it is the replay we asked for, cut it down to
-/// the captured attempt in the background. Any other clip saved while a level
-/// is open (Alt+S) is linked to that level.
 pub fn on_clip_added(app: &AppHandle, id: i64) {
     let library = app.state::<AppState>().library.clone();
     let claimed = library
@@ -439,7 +401,6 @@ fn trim_to_attempt(app: &AppHandle, id: i64, c: &Capture, saved_at_ms: i64) -> R
     Ok(())
 }
 
-/// Link a clip saved with Alt+S to the level open at the time (no run details).
 fn link_to_level(app: &AppHandle, id: i64, level: GdLevel) {
     let library = app.state::<AppState>().library.clone();
     let Ok(Some(clip)) = library.get(id) else { return };

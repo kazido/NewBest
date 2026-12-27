@@ -5,7 +5,6 @@ import { useDialog } from "./useDialog";
 
 const PAGE = 50;
 
-/** Find any level online by name or ID, and pick one. */
 export function GdLevelSearch({
   title = "Find a level",
   children,
@@ -16,11 +15,8 @@ export function GdLevelSearch({
   onClose,
 }: {
   title?: string;
-  /** Shown in place of results until something is searched. */
   children?: ReactNode;
-  /** Levels already known, listed until searched and narrowed by what is typed. */
   known?: GdLevel[];
-  /** What was already typed: searched for straight away. */
   name: string;
   faces: Faces | null;
   onPick: (level: GdLevel) => void;
@@ -30,7 +26,6 @@ export function GdLevelSearch({
   const [found, setFound] = useState<{ levels: GdLevel[]; archive: boolean } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  /** Only the newest search's answer is shown. */
   const latest = useRef(0);
 
   async function search(text: string) {
@@ -62,7 +57,6 @@ export function GdLevelSearch({
   const typed = query.trim().toLowerCase();
   const matching = known?.filter((l) => l.name.toLowerCase().includes(typed) || String(l.levelId) === typed) ?? [];
 
-  /** Typing goes back to the known levels, dropping the search's answer. */
   function type(text: string) {
     setQuery(text);
     setCount(PAGE);

@@ -6,7 +6,6 @@ const MOST_SHOWN = 50;
 
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value"> & {
   value: string;
-  /** The levels New Best already knows, offered in the list. */
   levels: GdLevel[];
   faces: Faces | null;
   onType: (text: string) => void;
@@ -14,14 +13,11 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value"> &
   onSearch: () => void;
 };
 
-/** A level name box with a list of known levels, and a way on to the search of all levels. */
 export function GdLevelInput({ value, levels, faces, onType, onPick, onSearch, onKeyDown, onBlur, ...rest }: Props) {
   const listId = useId();
   const list = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  /** Opening shows every level; only what is typed afterwards narrows the list. */
   const [typed, setTyped] = useState(false);
-  /** The highlighted row, or -1. The row after the last level is the search. */
   const [active, setActive] = useState(-1);
 
   const filter = typed ? value.trim().toLowerCase() : "";

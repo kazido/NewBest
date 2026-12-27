@@ -1,26 +1,18 @@
-//! Making a copy of a clip that fits under a file size limit (for sharing),
-//! and putting a file on the Windows clipboard so it can be pasted into Discord.
 
 use std::path::{Path, PathBuf};
 
 use super::tools::{command, run, Tools};
 use crate::{Error, Result};
 
-/// Audio for the shared copy, at this bitrate per second.
 const AUDIO_KBPS: f64 = 96.0;
-/// Aim a little under the limit, since muxing adds some overhead.
 const SAFETY: f64 = 0.94;
-/// Picture heights to choose from, largest first.
 const SIZES: [u32; 6] = [1080, 720, 540, 480, 360, 240];
-/// How many bits each pixel of each frame gets, for a result that still looks clean.
 const BITS_PER_PIXEL: f64 = 0.04;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Audio {
     None,
-    /// One audio track, counting from 0.
     Track(usize),
-    /// All the tracks played together.
     Mix,
 }
 
@@ -34,11 +26,6 @@ pub struct Source<'a> {
     pub audio_tracks: usize,
 }
 
-/// Encode `source` to `output`, smaller than `limit_bytes`. Returns the size.
-///
-/// The video bitrate is worked out from the limit and the length, and the
-/// picture is made smaller when the bitrate is too low to keep it sharp.
-/// If the result still lands over the limit, it is tried again lower.
 pub fn encode(tools: &Tools, source: &Source<'_>, output: &Path, limit_bytes: u64, audio: Audio) -> Result<u64> {
     let length = (source.end - source.start).max(0.1);
     let audio_kbps = if matches!(audio, Audio::None) { 0.0 } else { AUDIO_KBPS };
@@ -164,7 +151,6 @@ fn encode_once(tools: &Tools, source: &Source<'_>, output: &Path, video_kbps: f6
     result
 }
 
-/// A file name that is safe on Windows.
 pub fn safe_name(name: &str) -> String {
     let cleaned: String = name
         .chars()
@@ -174,7 +160,6 @@ pub fn safe_name(name: &str) -> String {
     if cleaned.is_empty() { "clip".into() } else { cleaned }
 }
 
-/// Delete shared copies older than a week from `folder`.
 pub fn clean_old(folder: &Path) {
     let Ok(entries) = std::fs::read_dir(folder) else { return };
     let week = std::time::Duration::from_secs(7 * 24 * 3600);
@@ -191,7 +176,6 @@ pub fn clean_old(folder: &Path) {
     }
 }
 
-/// Put a file on the clipboard the way Explorer does, so pasting into Discord attaches it.
 pub fn copy_file_to_clipboard(path: &Path) -> Result<()> {
     let quoted = super::tools::ps_escape(&path.to_string_lossy());
     run(
@@ -206,7 +190,6 @@ pub fn copy_file_to_clipboard(path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Put several files on the clipboard at once.
 pub fn copy_files_to_clipboard(paths: &[PathBuf]) -> Result<()> {
     if paths.is_empty() {
         return Ok(());
@@ -223,7 +206,6 @@ pub fn copy_files_to_clipboard(paths: &[PathBuf]) -> Result<()> {
     Ok(())
 }
 
-/// A free name in `folder` for `<stem> (discord).mp4`.
 pub fn output_path(folder: &Path, title: &str) -> PathBuf {
     let stem = safe_name(title);
     let mut target = folder.join(format!("{stem} (discord).mp4"));

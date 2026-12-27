@@ -9,28 +9,22 @@ import { holdTransition } from "./navigation";
 import { useNotice } from "./Notice";
 import { useLevelMatch, type Match } from "./gdLevelMatch";
 
-/** The clips a level is being chosen for; `session` when it is their "level for all" box. */
 interface Target {
   indexes: number[];
   session?: number;
 }
 
-/** One clip as the player is editing it. */
 interface Draft {
   row: ImportRow;
-  /** Ticked or unticked by hand; null leaves it to whether the level is confirmed. */
   include: boolean | null;
   levelName: string;
-  /** The level chosen in the online search; counts while the name still matches. */
   picked: GdLevel | null;
-  /** The Challenge box; null keeps what the level already says. */
   challenge: boolean | null;
   noclip: boolean;
   start: string;
   end: string;
 }
 
-/** The line under a level box: who made it, or why it isn't confirmed. */
 function MatchNote({ match, onChoose }: { match: Match; onChoose: () => void }) {
   const { state, level } = match;
   if (state === "confirmed") {
@@ -67,30 +61,21 @@ function SearchButton({ onClick }: { onClick: () => void }) {
 }
 
 const percentText = (p: number | null) => (p === null ? "" : String(p));
-/** "" → null, "49" → 49; anything else (or out of 0-100) is invalid. */
 function parsePercent(text: string): number | null | undefined {
   if (text.trim() === "") return null;
   const n = Number(text);
   return Number.isInteger(n) && n >= 0 && n <= 100 ? n : undefined;
 }
 
-/**
- * Links old Geometry Dash clips to levels. Each clip comes with a guess from
- * its title (level name, run %); clips recorded in one sitting are grouped so
- * one level can be set for all of them.
- */
 export function GdImport({ onDone }: { onDone: () => void }) {
   const notify = useNotice();
   const [drafts, setDrafts] = useState<Draft[] | null>(null);
   const [levels, setLevels] = useState<GdLevel[]>([]);
-  /** Levels picked here: offered in the lists, but never used to match another row by name. */
   const [picks, setPicks] = useState<GdLevel[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [faces, setFaces] = useState<Faces | null>(null);
-  /** The "level for all" boxes, by session. */
   const [groupNames, setGroupNames] = useState<Record<number, string>>({});
-  /** The open level search. */
   const [search, setSearch] = useState<(Target & { name: string }) | null>(null);
   const [preview, setPreview] = useState<Clip | null>(null);
 
@@ -134,7 +119,6 @@ export function GdImport({ onDone }: { onDone: () => void }) {
   const edit = (indexes: number[], change: Partial<Draft>) =>
     setDrafts((all) => all && all.map((d, i) => (indexes.includes(i) ? { ...d, ...change } : d)));
 
-  /** "Level for all": only on Enter or a pick, so clicking away never overwrites clips. */
   const setForAll = (indexes: number[], name: string) => {
     if (name.trim() !== "") edit(indexes, { levelName: name.trim(), include: true });
   };
@@ -184,7 +168,6 @@ export function GdImport({ onDone }: { onDone: () => void }) {
     }
   }
 
-  /** One choice for every clip still waiting on the same name. */
   function chooseFor(row: number) {
     const name = drafts![row].levelName;
     const indexes = drafts!.flatMap((d, i) =>

@@ -1,4 +1,3 @@
-//! The Tauri shell: wires the UI to `newbest-core`. Keep logic out of here.
 
 mod commands;
 mod dev_restart;
@@ -16,16 +15,12 @@ mod tray;
 use newbest_core::library::Library;
 use tauri::Manager;
 
-/// Passed on the command line when Windows starts the app at login.
 const STARTED_AT_LOGIN: &str = "--hidden";
 
-/// `newbest.exe --close-own-obs`: see [`dev_restart::close_own_obs`].
 const CLOSE_OWN_OBS: &str = "--close-own-obs";
 
 const IDENTIFIER: &str = "com.bry400.newbest";
 
-/// A build under any other identifier is a copy made for testing, running beside the real app. It
-/// must not take the hotkey or put popups and sounds over whatever is on screen.
 fn is_test_copy<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
     app.config().identifier != IDENTIFIER
 }

@@ -5,7 +5,6 @@ import { useNotice } from "./Notice";
 const LABELS: Record<GdGameState, string> = { closed: "Play", starting: "Starting…", running: "Go to game" };
 const CHECK_MS = 3_000;
 
-/** Starts Geometry Dash through Steam, or goes to it when it is open. */
 export function GdPlayButton() {
   const notify = useNotice();
   const [state, setState] = useState<GdGameState>("closed");

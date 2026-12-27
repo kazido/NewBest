@@ -18,11 +18,9 @@ import { useDialog } from "./useDialog";
 import "./styles/thumbnail.css";
 
 const STEP = 0.1;
-/** Moments tried when picking a frame. */
 const TRIES = 9;
 const CHOICE = "thumbnail-look";
 
-/** The last font, color and place used. */
 function storedLook(): Pick<Look, "font" | "color" | "place"> {
   let stored: Partial<Look> = {};
   try {
@@ -39,7 +37,6 @@ function storedLook(): Pick<Look, "font" | "color" | "place"> {
 
 const fromStart = (c: Clip) => !!c.run && !c.run.practice && !c.run.noclip && !c.run.startPos && !c.run.startPercent;
 
-/** The winning run if there is one, else the run that got furthest. */
 function bestClip(clips: Clip[]) {
   const rank = (c: Clip) => (fromStart(c) ? (c.run!.result === "completed" ? 1000 : (c.run!.endPercent ?? 0)) : -1);
   return clips.reduce((best, c) => (rank(c) > rank(best) ? c : best));
@@ -50,7 +47,6 @@ const clipLabel = (c: Clip) => {
   return c.run?.endPercent != null ? `${c.title} (${c.run.startPercent ?? 0}–${c.run.endPercent}%)` : c.title;
 };
 
-/** The stretch of a clip that shows the level being played, away from its start and end. */
 async function playedPart(clip: Clip, duration: number): Promise<[number, number]> {
   const curve = await clipPercent(clip.id).catch(() => null);
   const inside = curve?.points.filter(([, percent]) => percent >= 8 && percent <= 92) ?? [];
@@ -65,7 +61,6 @@ async function playedPart(clip: Clip, duration: number): Promise<[number, number
 interface Props {
   clips: Clip[];
   levelName: string;
-  /** A moment picked in the player, shown instead of looking for one. */
   startAt?: number;
   onClose: () => void;
 }
@@ -81,11 +76,9 @@ export function ThumbnailDialog({ clips, levelName, startAt, onClose }: Props) {
   const [fonts, setFonts] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [looking, setLooking] = useState(true);
-  /** Good moments of this clip, best first. */
   const picks = useRef<number[]>([]);
   const pick = useRef(0);
   const video = useRef<HTMLVideoElement>(null);
-  /** One seek at a time; the latest wish wins. */
   const seeking = useRef<{ done: () => void } | null>(null);
 
   const change = (patch: Partial<Look>) => setLook((l) => ({ ...l, ...patch }));
@@ -122,7 +115,6 @@ export function ThumbnailDialog({ clips, levelName, startAt, onClose }: Props) {
 
   // Closing stops the search.
   useEffect(() => () => void loaded.current++, []);
-  /** Try moments across the played part and show the best. */
   const loaded = useRef(0);
   const held = useRef(startAt);
   async function choose() {
@@ -156,7 +148,6 @@ export function ThumbnailDialog({ clips, levelName, startAt, onClose }: Props) {
     await show(picks.current[0]);
   }
 
-  /** The player is choosing now: stop looking. */
   const scrub = (to: number) => {
     loaded.current++;
     void show(to);
@@ -310,7 +301,6 @@ function Picture({ frame, look, width }: { frame: Frame; look: Look; width: numb
   return <canvas ref={canvas} width={width} height={(width * HEIGHT) / WIDTH} />;
 }
 
-/** A font or color, shown on the real thumbnail. */
 function Choice({ name, on, frame, look, onPick }: { name: string; on: boolean; frame: Frame | null; look: Look; onPick: () => void }) {
   return (
     <button className={on ? "thumb-choice on" : "thumb-choice"} aria-pressed={on} onClick={onPick}>

@@ -11,27 +11,19 @@ import { isBeaten, TAB_NAMES } from "./gdLevelSort";
 import { addFreshWins, blockInput, onReplay, setStage } from "./gdWins";
 import { playWinPart } from "./uiSounds";
 
-/** Settling: quick to start, long to come to rest. */
 const EASE = "cubic-bezier(0.22, 0.9, 0.24, 1)";
-/** Travelling: gathers speed and slows again, like something with weight. */
 const SWING = "cubic-bezier(0.55, 0, 0.18, 1)";
-/** Input comes back after this however far things got. */
 const LIMIT_MS = 12_000;
 const SPARKS = 18;
-/** Screens with work that leaving would lose. */
 export const BUSY = "dialog[open], .trim-panel, .cleanup, [data-busy]";
 
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
 
 class Stopped extends Error {}
 
-/** The list's contents, and what else on the page follows from a win. */
 const LIST = ".gd-rows > *";
 const AROUND = ".gd-side > *, .player-bar";
 
-/** Make a change to the page behind without anything popping: what matches
- *  `dip` fades out first, then it and whatever is new fade in. Never stopped
- *  halfway, so it also serves on the way out of a skip. */
 async function shift(change: () => void, dip: string) {
   if (still()) return change();
   const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -53,16 +45,12 @@ async function shift(change: () => void, dip: string) {
   for (const el of all()) if (!fresh.has(el) && el.matches(dip)) come(el);
 }
 
-/** What to dip as a level is let go: the lines under the list too, when it
- *  is about to empty and they would leave with it. */
 const released = () => (document.querySelectorAll(".gd-list .gd-row-box").length > 1 ? AROUND : `${AROUND}, .gd-rows > .gd-list-none`);
 
-/** What to dip when the list is about to show another tab than `tab`. */
 const unlessOn = (tab: string) => (document.querySelector(".gd-tabs .on")?.textContent === tab ? AROUND : `${LIST}, ${AROUND}`);
 
 type Move = (el: Element, frames: Keyframe[] | PropertyIndexedKeyframes, ms: number, easing?: string) => Promise<void>;
 
-/** First wins still show as they were; a level beaten again already is in Completed. */
 const unbeaten = (wins: GdWin[]) => new Map(wins.filter((w) => !w.again).map((w) => [w.levelId, w.fromPercent]));
 
 function wait(ms: number, stop: AbortSignal) {
@@ -80,13 +68,11 @@ function wait(ms: number, stop: AbortSignal) {
   });
 }
 
-/** The next screen frame, so the climbing number moves evenly. */
 async function frame(stop: AbortSignal) {
   await Promise.race([new Promise((r) => requestAnimationFrame(r)), wait(50, stop)]);
   if (stop.aborted) throw new Stopped();
 }
 
-/** An element once it is on screen, or null if it never is. */
 async function find(selector: string, stop: AbortSignal) {
   for (let i = 0; i < 80; i++) {
     const found = document.querySelector<HTMLElement>(selector);
@@ -107,8 +93,6 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
     // Wins that could not be shown: left alone until you come back again.
     const missed = new Set<number>();
 
-    /** One level. `pace` shortens the ones after the first. False if its row never
-     *  showed. What it leaves on screen is put away by `tidy`, once unseen. */
     async function celebrate(win: GdWin, waiting: Map<number, number>, pace: number, stop: AbortSignal, tidy: (() => void)[]) {
       const box = stageBox.current!;
       const part = <T extends HTMLElement>(name: string) => box.querySelector<T>(`.win-${name}`)!;
@@ -134,7 +118,6 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
       }
       return await finish();
 
-      /** The part with the card, on the level's own row. */
       async function finish() {
       const source = await find(row, stop);
       if (!source) return false;
@@ -286,7 +269,6 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
       }
     }
 
-    /** The celebration starting around an empty spot, then noticing. */
     async function confused(part: <T extends HTMLElement>(name: string) => T, pace: number, stop: AbortSignal, move: Move) {
       // Once the list is there, so it is the list that sits behind.
       await find(".gd-list-tools", stop);
@@ -309,7 +291,6 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
       part("shine").style.animationPlayState = "";
     }
 
-    /** A burst of dots around a point, reaching about `far` pixels. */
     function sparkle(box: HTMLElement, x: number, y: number, far: number, ms: number, move: Move) {
       box.querySelectorAll<HTMLElement>(".win-spark").forEach((spark, i) => {
         const angle = (i / SPARKS) * Math.PI * 2;
@@ -430,8 +411,6 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
   );
 }
 
-/** Without rebeats of levels the library doesn't list as completed (beaten
- *  in the game long ago): there is no row to go to, so they are dropped. */
 async function listed(wins: GdWin[]) {
   if (!wins.some((w) => w.again)) return wins;
   const overview = await gdOverview().catch(() => null);

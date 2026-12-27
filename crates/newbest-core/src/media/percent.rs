@@ -1,13 +1,3 @@
-//! Reading Geometry Dash's percentage off the recording, to know which moment
-//! of a clip shows which part of the level.
-//!
-//! The game draws it at the top of the screen, either alone in the middle or to
-//! the right of the progress bar. Both places are cut out of a few frames a
-//! second and read with the text recognition built into Windows. Misreadings
-//! are expected; only readings that fit one steadily advancing attempt are kept.
-//!
-//! The result is a [`Curve`], whatever it was made from: when the game mod
-//! records the percentage itself, that only has to produce the same thing.
 
 use std::io::Read;
 use std::path::Path;
@@ -16,15 +6,11 @@ use std::process::Stdio;
 use super::tools::{command, Tools};
 use crate::{Error, Result};
 
-/// (seconds into the clip, percent of the level), both only ever rising.
 pub type Curve = Vec<(f64, f64)>;
 
 const READS_PER_SECOND: f64 = 4.0;
-/// The picture handed to text recognition: the two places, one above the other.
 const WIDTH: usize = 640;
 const HEIGHT: usize = 192;
-/// Keeps only the white of the digits, as black on white. Windows finds nothing
-/// in a few characters on their own ("83%"), so each row starts with a word.
 const FILTER: &str = "fps=4:round=up,scale=1920:1080:flags=bicubic,format=gbrp,extractplanes=r,split[a][b];\
     [a]crop=220:56:850:0,lut=y='if(gt(val,215),0,255)',pad=640:96:220:20:white[c];\
     [b]crop=170:56:1325:0,lut=y='if(gt(val,215),0,255)',pad=640:96:220:20:white[r];\
@@ -32,20 +18,12 @@ const FILTER: &str = "fps=4:round=up,scale=1920:1080:flags=bicubic,format=gbrp,e
     [r]drawtext=fontfile='C\\:/Windows/Fonts/arialbd.ttf':text=Progress:fontsize=44:fontcolor=black:x=20:y=30[r2];\
     [c2][r2]vstack";
 
-/// No level moves faster than this, in percent per second.
 const MAX_SPEED: f64 = 15.0;
-/// Rounding and uneven frame times.
 const SLACK: f64 = 0.5;
-/// Readings further apart than this are not taken to be one attempt.
 const MAX_HOLE: f64 = 8.0;
-/// Two readings are not one attempt when this many between them fall outside
-/// them: the level started over. Misreadings here and there are fewer.
 const RESTART_READINGS: usize = 4;
-/// Fewer readings than this say nothing.
 const MIN_READINGS: usize = 8;
 
-/// The curve of the clip's longest attempt, or an empty one when the
-/// percentage can't be read (hidden in the game, say).
 pub fn read_curve(tools: &Tools, path: &Path) -> Result<Curve> {
     if !path.is_file() {
         return Err(Error::FileNotFound(path.to_path_buf()));
@@ -83,15 +61,10 @@ pub fn read_curve(tools: &Tools, path: &Path) -> Result<Curve> {
     Ok(steady(&readings))
 }
 
-/// Where "LEVEL COMPLETE" and then the end screen's "Attempts:" and "Jumps:"
-/// appear, at half size.
 const BANNER: &str = "fps=3,scale=1920:1080,crop=1500:330:210:270,scale=750:165";
 const BANNER_SIZE: (usize, usize) = (750, 165);
-/// The finish comes near the end of a saved replay.
 const BANNER_WITHIN: &str = "-30";
 
-/// Whether the end of the clip says the level was completed. The percentage on
-/// screen can't tell: on some levels it stops at 97 or 98 at the finish.
 pub fn shows_completion(tools: &Tools, path: &Path) -> Result<bool> {
     let reader = ocr::Reader::new()?;
     let mut child = command(&tools.ffmpeg)
@@ -113,16 +86,12 @@ pub fn shows_completion(tools: &Tools, path: &Path) -> Result<bool> {
     Ok(found)
 }
 
-/// The banner, or the end screen when a texture pack's banner can't be read.
-/// "Attempt 5" at the start of a level has no colon.
 fn says_complete(text: &str) -> bool {
     let upper = text.to_uppercase().replace('0', "O");
     ["OMPLETE", "COMPLET", "JUMPS"].iter().any(|word| upper.contains(word))
         || upper.split_once("ATTE").is_some_and(|(_, rest)| rest.chars().take(8).any(|c| c == ':'))
 }
 
-/// The percentage in recognised text: "41.99%", with the slips text recognition
-/// makes on this font ("%" as "0/0", a lost or doubled-up point).
 fn parse(text: &str) -> Option<f64> {
     text.split_whitespace().find_map(|word| {
         let number = ["0/0", "o/o", "%"].iter().find_map(|sign| word.strip_suffix(sign))?;
@@ -149,8 +118,6 @@ fn parse(text: &str) -> Option<f64> {
     })
 }
 
-/// The longest chain of readings that one attempt could have produced. That
-/// drops misread digits, and earlier attempts that the clip also shows.
 fn steady(readings: &[(f64, f64)]) -> Curve {
     let fits = |a: (f64, f64), b: (f64, f64)| {
         let (time, gain) = (b.0 - a.0, b.1 - a.1);
@@ -199,7 +166,6 @@ mod ocr {
             OcrEngine::TryCreateFromUserProfileLanguages().map(Reader).map_err(failed)
         }
 
-        /// The text in a grayscale picture.
         pub fn read(&self, pixels: &[u8], width: i32, height: i32) -> Result<String> {
             let recognise = || -> windows::core::Result<String> {
                 let writer = DataWriter::new()?;

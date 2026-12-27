@@ -1,4 +1,3 @@
-//! Moving clips between folders, so the folders on the drive match what the app shows.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -8,9 +7,6 @@ use crate::media::Tools;
 use crate::scan::{index_one, is_video, FileStamp};
 use crate::{Error, Result};
 
-/// True if `path` is `root` or inside it, with no ".." tricks to climb back out.
-/// Whole folder names are compared, ignoring case as Windows does, so
-/// `C:\ClipsBackup` is not inside `C:\Clips` but `c:\clips\x` is.
 pub(crate) fn inside(root: &Path, path: &Path) -> bool {
     if path.components().any(|c| c == Component::ParentDir) {
         return false;
@@ -34,9 +30,6 @@ mod inside_tests {
     }
 }
 
-/// Bring a video into the library for `game`. One from elsewhere is copied into
-/// the game's folder, and the original is left exactly as it is; one already in
-/// the clips folder is used where it is. Returns the clip's id.
 pub fn import_video(library: &Library, tools: &Tools, root: &Path, file: &Path, game: &str) -> Result<i64> {
     if !is_video(file) {
         return Err(Error::FileNotFound(file.to_path_buf()));
@@ -103,8 +96,6 @@ fn set_created(_: &Path, _: i64) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Make a folder called `name` inside `parent` (which must be `root` or inside it).
-/// An existing folder of that name is fine. Returns its path.
 pub fn create_folder(root: &Path, parent: &Path, name: &str) -> Result<PathBuf> {
     if !inside(root, parent) {
         return Err(Error::NotADirectory(parent.to_path_buf()));
@@ -114,9 +105,6 @@ pub fn create_folder(root: &Path, parent: &Path, name: &str) -> Result<PathBuf> 
     Ok(folder)
 }
 
-/// Move clips into `dest` (which must be `root` or inside it), on the drive and in the
-/// library. Each file is named after the clip's title. A clip never overwrites a file already there: it gets "(2)" and so on.
-/// Returns the ids that were moved.
 pub fn move_clips(library: &Library, root: &Path, ids: &[i64], dest: &Path) -> Result<Vec<i64>> {
     if !inside(root, dest) {
         return Err(Error::NotADirectory(dest.to_path_buf()));

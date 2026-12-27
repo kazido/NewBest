@@ -1,4 +1,3 @@
-//! Drop clips into a watched folder and check they are picked up and sorted.
 
 use std::path::Path;
 use std::process::Command;

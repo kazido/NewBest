@@ -2,10 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { errorMessage, installOwnObs, onScanFinished, ownObsDownload, pickFolder, setSourceDir, setupState, type SetupState } from "./api";
 import { stepsLeft } from "./SetupView";
 
-/** Ask the app to open setup, from anywhere. `step` starts it there. */
 export const openSetup = (step?: string) => window.dispatchEvent(new CustomEvent("open-setup", { detail: step }));
 
-/** On the Tracker: a clips folder that has gone, or setup left unfinished. */
 export function SetupNotice() {
   const [state, setState] = useState<SetupState | null>(null);
   const [problem, setProblem] = useState<string | null>(null);

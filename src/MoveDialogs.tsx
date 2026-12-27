@@ -5,10 +5,8 @@ import { clipName } from "./format";
 const lastPart = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 const sameDir = (a: string, b: string) => a.replace(/[\\/]+$/, "").toLowerCase() === b.replace(/[\\/]+$/, "").toLowerCase();
 
-/** The folder a clip file sits in. */
 const dirOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/")));
 
-/** Pick any clips from the whole library to put into one folder. */
 export function AddClipsDialog({
   folder,
   onAdd,

@@ -11,14 +11,12 @@ import { dirname, join } from "node:path";
 const read = (path) => readFileSync(path, "utf8").replace(/\r\n/g, "\n").trim();
 const rule = "\n\n" + "=".repeat(78) + "\n\n";
 
-/** License, notice and copying files at the top of a package folder. */
 const licenseFiles = (dir) =>
   readdirSync(dir)
     .filter((name) => /^(licen[cs]e|copying|copyright|notice|unlicense)/i.test(name))
     .map((name) => join(dir, name))
     .filter((path) => statSync(path).isFile());
 
-/** Rust crates that end up in the Windows app (not test or build tools). */
 function crates() {
   const meta = JSON.parse(
     execFileSync("cargo", ["metadata", "--format-version", "1", "--filter-platform", "x86_64-pc-windows-msvc", "--manifest-path", "src-tauri/Cargo.toml"], { maxBuffer: 1 << 28 }),
@@ -37,7 +35,6 @@ function crates() {
     .map((p) => ({ name: `${p.name} ${p.version}`, license: p.license ?? "see text", by: p.authors.join(", "), dir: dirname(p.manifest_path) }));
 }
 
-/** JavaScript packages that are built into the screen (not build tools). */
 function npmPackages() {
   const lock = JSON.parse(read("package-lock.json"));
   // tauri-plugin-libmpv-api's other dependencies belong to its setup-lib command,

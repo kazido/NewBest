@@ -1,22 +1,13 @@
-//! Working out which game a clip belongs to.
-//!
-//! A replay is saved moments after something happens in a game, so whichever
-//! program is in the foreground when the file appears is almost always it.
 
 use std::path::{Path, PathBuf};
 
-/// The program that had focus at some moment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ForegroundApp {
-    /// Executable file name, e.g. "RocketLeague.exe".
     pub exe: String,
     pub window_title: String,
-    /// Full path of the program, when Windows would tell us.
     pub path: String,
 }
 
-/// Programs that are never a game, so clips made while they have focus are
-/// left unsorted. Compared in lower case.
 const NOT_GAMES: &[&str] = &[
     "explorer.exe",
     "obs64.exe",
@@ -49,7 +40,6 @@ const NOT_GAMES: &[&str] = &[
     "claude.exe",
 ];
 
-/// Proper names for games whose executable name is not a good title.
 const KNOWN_GAMES: &[(&str, &str)] = &[
     ("rocketleague.exe", "Rocket League"),
     ("valorant-win64-shipping.exe", "VALORANT"),
@@ -76,8 +66,6 @@ const KNOWN_GAMES: &[(&str, &str)] = &[
     ("bg3_dx11.exe", "Baldur's Gate 3"),
 ];
 
-/// Our best guess at a game name for an executable, or None if the program is
-/// known not to be a game.
 pub fn default_game_name(exe: &str) -> Option<String> {
     let lower = exe.to_lowercase();
     if NOT_GAMES.contains(&lower.as_str()) {
@@ -90,7 +78,6 @@ pub fn default_game_name(exe: &str) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
-/// "RocketLeague.exe" -> "Rocket League", "Hades2-Win64-Shipping.exe" -> "Hades2".
 fn prettify(exe: &str) -> String {
     let mut stem = Path::new(exe)
         .file_stem()
@@ -129,7 +116,6 @@ fn prettify(exe: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// A game name made safe to use as a Windows folder or file name.
 pub fn safe_file_name(name: &str) -> String {
     let cleaned: String = name
         .chars()
@@ -143,9 +129,6 @@ pub fn safe_file_name(name: &str) -> String {
     }
 }
 
-/// The file name a sorted clip gets: OBS's "Replay 2026-11-10 20-42-37.mp4"
-/// becomes "Rocket League 2026-11-10 20-42-37.mp4". Other names just gain the
-/// game as a prefix (unless they already have it).
 pub fn sorted_file_name(game: &str, original: &str) -> String {
     let game = safe_file_name(game);
     if original.to_lowercase().starts_with(&game.to_lowercase()) {
@@ -157,8 +140,6 @@ pub fn sorted_file_name(game: &str, original: &str) -> String {
     }
 }
 
-/// Save a program's icon as a PNG, at the largest size Windows offers (256px),
-/// so it stays sharp on a scaled display. Windows only; an error elsewhere.
 pub fn extract_icon(exe: &Path, out: &Path) -> crate::Result<()> {
     if let Some(parent) = out.parent() {
         std::fs::create_dir_all(parent)?;
@@ -177,13 +158,11 @@ pub fn extract_icon(exe: &Path, out: &Path) -> crate::Result<()> {
     Ok(())
 }
 
-/// The program that has focus right now. Always None off Windows.
 #[cfg(not(windows))]
 pub fn foreground_app() -> Option<ForegroundApp> {
     None
 }
 
-/// The program that has focus right now.
 #[cfg(windows)]
 pub fn foreground_app() -> Option<ForegroundApp> {
     use windows_sys::Win32::Foundation::CloseHandle;
@@ -230,8 +209,6 @@ pub fn foreground_app() -> Option<ForegroundApp> {
     }
 }
 
-/// The main window of a running `exe`. Its console, if a mod opened one, is not
-/// it.
 #[cfg(windows)]
 pub fn window_of(exe: &str) -> Option<isize> {
     use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM};
@@ -289,8 +266,6 @@ pub fn window_of(_exe: &str) -> Option<isize> {
     None
 }
 
-/// Show a window from `window_of` and give it focus. Windows allows this only
-/// while the asking app has focus itself, as it does after a click.
 #[cfg(windows)]
 pub fn bring_to_front(window: isize) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE};
@@ -307,7 +282,6 @@ pub fn bring_to_front(window: isize) {
 #[cfg(not(windows))]
 pub fn bring_to_front(_window: isize) {}
 
-/// Running programs with this file name: process ID and full path (lowercase).
 pub fn processes(exe: &str) -> Vec<(u32, PathBuf)> {
     if !cfg!(windows) {
         return Vec::new();
@@ -332,13 +306,11 @@ pub fn processes(exe: &str) -> Vec<(u32, PathBuf)> {
         .unwrap_or_default()
 }
 
-/// The IDs of running `exe` processes started from inside `folder`.
 pub fn processes_in(exe: &str, folder: &Path) -> Vec<u32> {
     let folder = PathBuf::from(folder.to_string_lossy().to_lowercase());
     processes(exe).into_iter().filter(|(_, path)| path.starts_with(&folder)).map(|(id, _)| id).collect()
 }
 
-/// Wait up to `timeout` for all these processes to end. True if they did.
 #[cfg(windows)]
 pub fn wait_for_exit(ids: &[u32], timeout: std::time::Duration) -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
@@ -364,7 +336,6 @@ pub fn wait_for_exit(_ids: &[u32], _timeout: std::time::Duration) -> bool {
     true
 }
 
-/// Whether a program with this file name (e.g. "obs64.exe") is running.
 pub fn process_running(exe: &str) -> bool {
     if !cfg!(windows) {
         return false;

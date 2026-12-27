@@ -3,7 +3,6 @@ import { errorMessage, fileUrl, revealInFolder, type Clip } from "./api";
 import { useNotice } from "./Notice";
 import { useDialog } from "./useDialog";
 
-/** A quick look at a clip, over the importer, to tell which level it is. */
 export function GdClipPreview({ clip, onClose }: { clip: Clip; onClose: () => void }) {
   const notify = useNotice();
   const [failed, setFailed] = useState(false);

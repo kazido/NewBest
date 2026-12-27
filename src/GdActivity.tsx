@@ -14,30 +14,24 @@ import { useDialog } from "./useDialog";
 
 const MONTH = "gdActivityMonth";
 const VIEW = "gdActivityView";
-/** How many weeks the longer stretch shows at once. */
 const WEEKS = 13;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const monthKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
-/** The local day, written as a level's beaten date is. */
 const dayKey = (d: Date) => `${monthKey(d)}-${pad(d.getDate())}`;
 
-/** One level on one day, its sessions put together. */
 interface DayLevel {
   levelId: number | null;
   name: string;
   rank?: number;
   attempts: number;
-  /** 0 where the time was not recorded. */
   ms: number;
-  /** The furthest run from 0. */
   best: number | null;
   newBestFrom: number | null;
   startRun: GdRecapRun | null;
   beaten: boolean;
 }
 interface DayFacts {
-  /** Beaten first, then by attempts. */
   list: DayLevel[];
   ms: number;
   attempts: number;
@@ -101,7 +95,6 @@ function keep(key: string, value: string | null) {
   }
 }
 
-/** A day, or the last session. */
 type Shown = { day: string } | "last" | null;
 
 export function useActivityCard(
@@ -156,7 +149,6 @@ export function useActivityCard(
   const lead = (new Date(year, number - 1, 1).getDay() + 6) % 7;
   const length = new Date(year, number, 0).getDate();
   const monday = now.getDate() - ((now.getDay() + 6) % 7);
-  /** The nth day of the weeks shown, counting from their first Monday. */
   const nth = (i: number) => new Date(now.getFullYear(), now.getMonth(), monday - 7 * (WEEKS - 1 + back * WEEKS) + i);
 
   const ranks = new Map(levels.map((l) => [l.level.levelId, l.level.aredlRank]));
@@ -374,7 +366,6 @@ function Picture({ levelId }: { levelId: number | null }) {
   return src ? <img src={src} alt="" draggable={false} /> : null;
 }
 
-/** How far the day took a level, as a figure and a few words. */
 function change(l: DayLevel): { value: string; note: string; gain?: boolean } {
   const rose = l.newBestFrom !== null && l.best !== null;
   if (l.beaten) return { value: "Beaten", note: rose && l.newBestFrom! > 0 ? `from ${l.newBestFrom}% to 100%` : "" };
@@ -386,7 +377,6 @@ function change(l: DayLevel): { value: string; note: string; gain?: boolean } {
 
 const spent = (l: DayLevel) => [l.attempts > 0 && plural(l.attempts, "attempt"), l.ms >= 60_000 && formatPlaytime(l.ms)].filter(Boolean).join(" \u00b7 ");
 
-/** A day in a few words: its totals and two of its levels. */
 function Note({ day, list, ms, attempts }: DayFacts & { day: string }) {
   const totals = [attempts > 0 && plural(attempts, "attempt"), ms >= 60_000 && formatPlaytime(ms)].filter(Boolean).join(" \u00b7 ");
   const won = list.filter((l) => l.beaten);
@@ -406,7 +396,6 @@ function Note({ day, list, ms, attempts }: DayFacts & { day: string }) {
   );
 }
 
-/** Only what was recorded of the day or session, a picture for each level. */
 function DayWindow({
   title,
   sub,

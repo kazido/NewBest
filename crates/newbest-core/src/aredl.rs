@@ -1,6 +1,3 @@
-//! Ranks from the All Rated Extreme Demons List (aredl.net), matched to levels
-//! by GD level ID. The whole list comes in one public request (no key, nothing
-//! about the user is sent) and is kept in the database, so ranks work offline.
 
 use std::time::Duration;
 
@@ -12,16 +9,13 @@ use crate::{Error, Result};
 
 const LIST_URL: &str = "https://api.aredl.net/v2/api/aredl/levels";
 const TIMEOUT: Duration = Duration::from_secs(30);
-/// How old the saved list may get before it is fetched again.
 const MAX_AGE_MS: i64 = 24 * 60 * 60 * 1000;
 
-/// One level of the list, as saved.
 #[derive(Debug, PartialEq)]
 pub struct Entry {
     pub level_id: i64,
     pub name: String,
     pub two_player: bool,
-    /// None when the level is not ranked (moved to the legacy list, say).
     pub rank: Option<i64>,
 }
 
@@ -64,9 +58,6 @@ fn fetch() -> Result<Vec<Entry>> {
     Ok(entries)
 }
 
-/// Fetch the list if it is wanted (the library has Geometry Dash levels) and
-/// the saved one is missing or a day old. On failure the saved one stays.
-/// Blocks on the network: call it off the UI thread.
 pub fn refresh_if_stale(library: &Library, now_ms: i64) -> Result<()> {
     if library.aredl_is_stale(now_ms, MAX_AGE_MS)? {
         library.set_aredl_ranks(&fetch()?, now_ms)?;

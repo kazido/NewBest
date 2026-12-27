@@ -1,8 +1,3 @@
-//! What was done in each stretch of play, from the dated records alone: the
-//! runs and the playtime the mod logged.
-//!
-//! A session ends at a long break. The game being closed leaves no mark in the
-//! log, and a restart or a crash shouldn't split one anyway.
 
 use std::collections::HashMap;
 
@@ -14,9 +9,7 @@ use crate::gd_tiny::{Length, Pace};
 use crate::library::Library;
 use crate::Result;
 
-/// A quieter stretch than this is still the same session.
 const BREAK_MS: i64 = 30 * 60 * 1000;
-/// A session with less than both of these, and no new best, isn't shown.
 const ATTEMPTS: i64 = 10;
 const PLAYED_MS: i64 = 5 * 60 * 1000;
 
@@ -30,17 +23,12 @@ pub struct GdRecapRun {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdRecapLevel {
-    /// The listed level it counts for, if it is listed.
     pub level_id: Option<i64>,
     pub name: String,
     pub attempts: i64,
-    /// The time its runs took.
     pub played_ms: i64,
-    /// The furthest run from 0.
     pub best: Option<GdRecapRun>,
-    /// The longest run from further in, a start position or a copy.
     pub start_run: Option<GdRecapRun>,
-    /// Set when `best` beat what had been reached before: that earlier best.
     pub new_best_from: Option<i64>,
 }
 
@@ -51,11 +39,9 @@ pub struct GdSession {
     pub end_ms: i64,
     pub played_ms: i64,
     pub attempts: i64,
-    /// New bests first, then by attempts.
     pub levels: Vec<GdRecapLevel>,
 }
 
-/// One line of the two records, in time.
 struct Event {
     start_ms: i64,
     end_ms: i64,
@@ -78,17 +64,14 @@ struct Run {
     best_before: Option<i64>,
 }
 
-/// A played level (ID, and name where the ID is 0) to the listed level it counts for.
 pub(crate) type Owners = HashMap<(i64, String), (i64, bool)>;
 
 struct Level {
     out: Option<GdRecapLevel>,
-    /// The best from 0 before this session.
     before: i64,
     length: Length,
 }
 
-/// The listed level a run counts for, or the level as played.
 fn level_key(run: &Run, owners: &Owners) -> (i64, String) {
     let local = if run.source_id > 0 { String::new() } else { run.name.to_lowercase() };
     let owner = owners.get(&(run.source_id, local.clone())).copied();
@@ -96,7 +79,6 @@ fn level_key(run: &Run, owners: &Owners) -> (i64, String) {
 }
 
 impl Library {
-    /// The sessions worth showing, the latest first. `save` is what GD's save holds.
     pub fn gd_sessions(&self, save: &[SaveLevel]) -> Result<Vec<GdSession>> {
         let (owners, names) = self.gd_owners(save)?;
         let events = self.recap_events()?;
@@ -210,8 +192,6 @@ impl Library {
         Ok(sessions)
     }
 
-    /// Each played level or copy with the listed level it counts for (and whether
-    /// it is a copy there), and the listed levels' names.
     pub(crate) fn gd_owners(&self, save: &[SaveLevel]) -> Result<(Owners, HashMap<i64, String>)> {
         let listed: Vec<(i64, String)> = {
             let conn = self.conn();
@@ -233,7 +213,6 @@ impl Library {
         Ok((owners, listed.into_iter().collect()))
     }
 
-    /// The logged runs and playtime, oldest first.
     fn recap_events(&self) -> Result<Vec<Event>> {
         let conn = self.conn();
         let mut events = Vec::new();

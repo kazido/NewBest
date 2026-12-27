@@ -1,4 +1,3 @@
-//! Watches for a streaming OBS and makes room for it (see `newbest_core::stream_share`).
 
 use std::time::Duration;
 
@@ -40,9 +39,6 @@ pub fn start(app: &AppHandle) {
     });
 }
 
-/// Switch the Game Capture of New Best's OBS off or back on, only when that changes
-/// (or that OBS has restarted), so a source switched by hand mid-stream stays put.
-/// What to switch is saved first, so a half-done or interrupted change is finished later.
 fn update(app: &AppHandle, wanted: bool, pid: u32, applied_to: &mut Option<u32>) -> Result<(), String> {
     let state = app.state::<AppState>();
     let library = &state.library;

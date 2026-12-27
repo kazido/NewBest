@@ -22,13 +22,11 @@ pub enum Error {
     #[error("not a folder: {0}")]
     NotADirectory(PathBuf),
 
-    /// An online lookup failed; the message is written for the player.
     #[error("{0}")]
     Online(String),
     #[error("{0}")]
     GdProgress(String),
 
-    /// A join that can't be done; the message is written for the player.
     #[error("{0}")]
     Join(String),
 

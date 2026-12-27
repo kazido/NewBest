@@ -1,4 +1,3 @@
-//! Clips renamed or moved outside New Best keep what the user gave them.
 
 use std::path::Path;
 use std::process::Command;
