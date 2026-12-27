@@ -1,4 +1,3 @@
-import { GdName } from "./GdName";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Clip, GdLevelSummary } from "./api";
@@ -76,8 +75,16 @@ export function GdTodoList({
               }}
             >
               <b>{index + 1}</b>
-              <GdName className="gd-side-name" name={level.name} rank={level.aredlRank} />
-              {bestPercent !== null && <span className="gd-ticket-best">{bestPercent}%</span>}
+              {/* The name has the line to itself; rank and best go under it. */}
+              <span className="gd-ticket-text">
+                <span className="gd-side-name">{level.name}</span>
+                {(level.aredlRank != null || bestPercent !== null) && (
+                  <span className="gd-ticket-sub">
+                    {level.aredlRank != null && <span>#{level.aredlRank}</span>}
+                    {bestPercent !== null && <span>{bestPercent}%</span>}
+                  </span>
+                )}
+              </span>
               <Grip />
             </button>
             <button className="gd-todo-remove" title="Remove" aria-label={`Remove ${level.name}`} onClick={() => onRemove(level.levelId)}>

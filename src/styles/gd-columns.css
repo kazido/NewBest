@@ -61,6 +61,10 @@
 :is(.gd-lane, .gd-entry, .gd-climb, .gd-ticket-open):is(:hover, :focus-visible) .gd-side-name { transform: translateX(3px); }
 .gd-side-text { display: grid; flex: 1; gap: 2px; min-width: 0; }
 
+/* A long name in a card takes a second line rather than being cut off. The
+   roulette's rows have a set height, and the calendar lists its own. */
+.gd-card-box:not(.activity, .roulette) :is(.gd-side-name, .gd-side-name > span:first-child) { white-space: normal; overflow-wrap: anywhere; }
+
 /* Picking a clip to add as a video (GdAddVideo.tsx). */
 .gd-side-row { display: flex; align-items: center; gap: 12px; padding: 6px; text-align: left; background: transparent; border-color: transparent; }
 .gd-side-row:hover:not(:disabled) { background: transparent; border-color: transparent; }
@@ -103,9 +107,12 @@
 .gd-steps .line { fill: none; stroke: #5db2ff; stroke-width: 2; stroke-linejoin: round; }
 .gd-steps .area { fill: #5db2ff; opacity: 0.14; }
 .gd-steps circle { fill: var(--text); }
-.gd-climb.mini { display: grid; grid-template-columns: minmax(0, 1fr) 64px 78px; gap: 10px; align-items: center; margin-top: 8px; padding-top: 8px; border-top-color: var(--border); border-radius: 0; }
+/* The graph and the jump drop under a name too long to share their line. */
+.gd-climb.mini { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-top: 8px; padding-top: 8px; border-top-color: var(--border); border-radius: 0; }
 .gd-climb.mini:hover:not(:disabled) { border-top-color: var(--border); }
-.gd-climb.mini .gd-steps { margin: 0; }
+.gd-climb.mini .gd-side-name { flex: 1 0 auto; }
+.gd-climb.mini .gd-steps { flex: none; width: 64px; margin: 0; }
+.gd-climb.mini .gd-jump { min-width: 78px; margin-left: auto; }
 
 /* Roulette */
 .gd-reel { position: relative; display: block; width: 100%; height: 120px; padding: 0; overflow: hidden; background: var(--panel-2); border: 0; }
@@ -154,22 +161,24 @@
 /* Wishlist: tickets to drag into order, each with a remove button on hover. */
 .gd-ticket { isolation: isolate; overflow: hidden; position: relative; display: flex; align-items: center; margin-bottom: 6px; border: 1px dashed var(--border); border-radius: var(--radius); background: var(--panel); }
 .gd-ticket.lifted { z-index: 3; border-style: solid; box-shadow: 0 12px 24px rgb(0 0 0 / 0.65); }
-.gd-ticket-open { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; height: 40px; padding: 0 10px; cursor: grab; touch-action: none; }
+.gd-ticket-open { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 4px 8px; cursor: grab; touch-action: none; }
 .gd-ticket-open:hover:not(:disabled) { background: transparent; border-color: transparent; }
 .gd-ticket.lifted .gd-ticket-open { cursor: grabbing; }
-.gd-ticket-open b { flex: none; min-width: 26px; font-family: Pusab, var(--font-heading); font-weight: 400; color: var(--muted); text-align: center; }
-.gd-ticket-open .gd-side-name { margin-right: auto; }
+.gd-ticket-open b { flex: none; min-width: 20px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); text-align: center; }
+.gd-ticket-text { display: grid; flex: 1; justify-items: start; min-width: 0; line-height: 1.3; }
+.gd-ticket-sub { display: flex; gap: 8px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .gd-ticket-open svg { flex: none; color: var(--muted); }
-.gd-ticket-best { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.gd-todo-remove { display: grid; place-items: center; flex: none; width: 24px; height: 24px; margin-right: 4px; padding: 0; opacity: 0; color: var(--muted); background: transparent; border-color: transparent; }
+.gd-todo-remove { position: absolute; right: 3px; top: calc(50% - 12px); display: grid; place-items: center; width: 24px; height: 24px; padding: 0; opacity: 0; color: var(--muted); background: transparent; border-color: transparent; }
+.gd-ticket-open > svg { transition: opacity 0.12s; }
 .gd-ticket:is(:hover, :focus-within) .gd-todo-remove { opacity: 1; }
+.gd-ticket:is(:hover, :focus-within) .gd-ticket-open > svg { opacity: 0; }
 .gd-todo-remove:hover:not(:disabled) { color: var(--text); }
 /* The level's picture fills its ticket, shaded so the words read over it. */
 .gd-ticket .gd-row-picture { width: 100%; opacity: 1; mask-image: none; filter: none; }
 .gd-ticket:has(.gd-row-picture) { border-style: solid; }
 .gd-ticket:has(.gd-row-picture)::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(to right, rgb(0 0 0 / 0.82), rgb(0 0 0 / 0.5) 60%, rgb(0 0 0 / 0.68)); transition: opacity 0.12s; }
 .gd-ticket:has(.gd-row-picture):is(:hover, :focus-within)::after { opacity: 0.75; }
-.gd-ticket:has(.gd-row-picture) :is(b, svg, .gd-ticket-best, .gd-row-rank) { color: #d8dbe3; }
+.gd-ticket:has(.gd-row-picture) :is(b, svg, .gd-ticket-sub) { color: #d8dbe3; }
 .gd-ticket:has(.gd-row-picture) .gd-side-name { color: #fff; text-shadow: 0 1px 3px #000; }
 .gd-todo-add { justify-self: start; color: var(--muted); background: transparent; border-color: transparent; padding: 4px 0; }
 
