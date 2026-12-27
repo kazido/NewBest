@@ -74,44 +74,63 @@
 
 /* Activity */
 .gd-month { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.gd-week, .gd-days { display: grid; grid-template-columns: repeat(7, 28px); gap: 4px; width: max-content; margin-inline: auto; }
+.gd-week, .gd-days { display: grid; grid-template-columns: repeat(7, 32px); gap: 4px; width: max-content; margin-inline: auto; }
 .gd-week { margin-bottom: 4px; color: var(--muted); font-size: 11px; text-align: center; }
-.gd-days { grid-auto-rows: 28px; animation: gd-card-in 0.22s ease-out; }
-.gd-days button { position: relative; display: block; min-width: 0; padding: 1px 3px; font-size: 10px; font-weight: 600; line-height: 1.3; text-align: left; font-variant-numeric: tabular-nums; color: var(--muted); background: var(--panel-2); border: 0; border-radius: var(--radius); opacity: 0.55; cursor: default; transition: translate 0.14s, box-shadow 0.14s; }
+.gd-days { grid-auto-rows: var(--row, 32px); animation: gd-card-in 0.22s ease-out; }
+.gd-days button { position: relative; display: block; min-width: 0; padding: 1px 3px; font-size: 10px; font-weight: 700; line-height: 1.3; text-align: left; font-variant-numeric: tabular-nums; color: var(--muted); background: var(--panel-2); border: 0; border-radius: min(var(--radius), 8px); opacity: 0.55; cursor: default; transition: translate 0.14s, box-shadow 0.14s; }
 .gd-days button:hover:not(:disabled) { background: var(--panel-2); }
-.gd-days button.future { opacity: 0.28; }
-.gd-days button.active, .gd-days button.active:hover:not(:disabled) { opacity: 1; background: #2c9d62; color: #fff; cursor: pointer; }
+.gd-days button.future { opacity: 0.25; }
+.gd-days button.today { opacity: 1; box-shadow: inset 0 0 0 1px var(--muted); }
+.gd-days button.flash { animation: gd-day-flash 0.7s ease 2; }
+/* Three greens: the more attempts, the brighter. */
+.gd-days button.s1 { --shade: #1d4a35; --on-shade: #fff; }
+.gd-days button.s2 { --shade: #2c8a58; --on-shade: #fff; }
+.gd-days button.s3 { --shade: #4fd48c; --on-shade: #05261a; }
+:root:is([data-theme="mint"], [data-theme="rose"]) .gd-days button.s1 { --shade: #8ccbab; --on-shade: #08301d; }
+:root:is([data-theme="mint"], [data-theme="rose"]) .gd-days button.s2 { --shade: #3f9a6c; --on-shade: #fff; }
+:root:is([data-theme="mint"], [data-theme="rose"]) .gd-days button.s3 { --shade: #0f5b37; --on-shade: #fff; }
+.gd-days button.active, .gd-days button.active:hover:not(:disabled) { opacity: 1; background: var(--shade); color: var(--on-shade); cursor: pointer; }
+/* A beaten day glows. This block is all there is to the glow. */
+.gd-days button.beaten { z-index: 1; box-shadow: 0 0 0 1.5px #c9ffe0, 0 0 7px 1px rgb(80 255 160 / 0.75); animation: gd-day-glow 2.6s ease-in-out infinite; }
+:root:is([data-theme="mint"], [data-theme="rose"]) .gd-days button.beaten { box-shadow: 0 0 0 1.5px #fff, 0 0 0 3px #0fa45c, 0 0 7px 3px rgb(0 170 90 / 0.5); }
+@keyframes gd-day-glow { 50% { filter: brightness(1.15); } }
 .gd-days button.active:is(:hover, :focus-visible) { translate: 0 -2px; box-shadow: 0 0 0 2px var(--text), 0 4px 8px rgb(0 0 0 / 0.4); }
-.gd-spark { flex: none; width: 11px; height: 11px; fill: var(--media-gold); }
-.gd-days .gd-spark { position: absolute; right: 3px; bottom: 3px; width: 12px; height: 12px; fill: #fff; filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.5)); }
+@keyframes gd-day-flash { 50% { box-shadow: 0 0 0 4px var(--text); } }
+.gd-month-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.gd-today { padding: 2px 8px; font-size: 12px; font-weight: 600; }
 
 /* The calendar and a day's view share one place, so the card keeps its height. */
-.gd-cal { position: relative; }
-.gd-cal-month, .gd-day { transition: opacity 0.2s, translate 0.2s, visibility 0.2s; }
+.gd-cal { position: relative; height: 238px; }
+.gd-cal-month, .gd-day { position: absolute; inset: 0; display: flex; flex-direction: column; transition: opacity 0.2s, translate 0.2s, visibility 0.2s; }
 .gd-cal.open .gd-cal-month { opacity: 0; visibility: hidden; translate: -14px 0; }
 .gd-cal-grid { position: relative; width: max-content; margin-inline: auto; }
-.gd-tip { position: absolute; z-index: 4; display: grid; gap: 2px; padding: 8px 10px; font-size: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 20px rgb(0 0 0 / 0.45); pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.14s, visibility 0.14s; }
+.gd-tip { position: absolute; z-index: 4; left: 0; right: 0; display: grid; gap: 4px; padding: 7px 10px; font-size: 12px; background: var(--pop, var(--bg)); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: 0 12px 30px rgb(0 0 0 / 0.5); pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.14s, visibility 0.14s; }
 .gd-tip.shown { opacity: 1; visibility: visible; }
-.gd-tip-line { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; }
-.gd-tip-line > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.gd-tip-line > :last-child { flex: none; }
-.gd-tip-beaten { color: var(--media-gold); }
-.gd-tip-hint { margin-top: 4px; font-weight: 600; }
-.gd-day { position: absolute; inset: 0; display: flex; flex-direction: column; opacity: 0; visibility: hidden; translate: 14px 0; }
+.gd-tip > strong { font-size: 14px; }
+.gd-tip-hint { padding-top: 6px; border-top: 1px solid var(--border); font-weight: 700; }
+.gd-day { opacity: 0; visibility: hidden; translate: 14px 0; }
 .gd-cal.open .gd-day { opacity: 1; visibility: visible; translate: none; }
-.gd-day-head { display: flex; align-items: center; gap: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.gd-day-head { display: flex; align-items: center; gap: 4px; }
 .gd-day-head strong { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gd-day-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; animation: gd-card-in 0.2s ease-out; }
-.gd-day ul { display: grid; gap: 2px; margin: 4px 0 0; padding: 0; list-style: none; }
-.gd-day li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-.gd-day li > :not(svg, :last-child) { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gd-day li button { padding: 0; background: transparent; border: 0; }
-.gd-day li button:hover:not(:disabled) { text-decoration: underline; }
-.gd-day li > span:last-child { flex: none; }
-.gd-day li .gd-spark { align-self: center; }
-.gd-day-beaten li > span:last-child { color: var(--media-gold); }
-.gd-day-session { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
-.gd-day-session > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.gd-day-totals { margin: 0 0 6px; color: var(--muted); font-size: 12px; }
+.gd-day-scroll { flex: 1; display: grid; align-content: start; gap: 6px; min-height: 0; overflow-y: auto; scrollbar-width: thin; animation: gd-card-in 0.2s ease-out; }
+.gd-level { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; text-align: left; line-height: 1.3; }
+.gd-day-scroll .gd-level { padding: 4px 6px; background: var(--panel-2); border: 0; border-radius: var(--radius); }
+.gd-day-scroll button.gd-level:hover:not(:disabled) { background: var(--panel-2); translate: 2px 0; }
+.gd-level-picture { width: 48px; height: 30px; object-fit: cover; border-radius: min(var(--radius), 8px); background: var(--panel-2); }
+.gd-level > span { display: grid; min-width: 0; }
+.gd-level > span:last-child { justify-items: end; }
+.gd-level b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gd-level small { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gd-level b.gain { color: var(--good); }
+/* The level beaten that day, over its picture: dark on every theme. */
+.gd-day-scroll .gd-day-win { position: relative; display: block; flex: none; width: 100%; height: 54px; padding: 0; overflow: hidden; color: #fff; text-align: left; background: #15151c; border: 0; border-radius: var(--radius); }
+.gd-day-win img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.gd-day-win::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to right, rgb(0 0 0 / 0.85), rgb(0 0 0 / 0.3)); }
+.gd-day-win > span { position: absolute; z-index: 1; left: 10px; right: 10px; bottom: 6px; display: grid; line-height: 1.3; }
+.gd-day-win b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gd-day-win small { font-size: 12px; color: #e3e5ea; }
+.gd-day-more { padding: 3px; font-size: 12px; color: var(--muted); background: transparent; border: 1px dashed var(--border); }
 
 /* Recent bests */
 .gd-climb { display: block; width: 100%; }

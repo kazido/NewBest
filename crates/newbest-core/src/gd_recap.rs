@@ -37,6 +37,8 @@ pub struct GdRecapLevel {
     pub level_id: Option<i64>,
     pub name: String,
     pub attempts: i64,
+    /// The time its runs took.
+    pub played_ms: i64,
     /// The furthest run from 0.
     pub best: Option<GdRecapRun>,
     /// The longest run from further in, a start position or a copy.
@@ -150,6 +152,7 @@ impl Library {
                             level_id,
                             name: level_id.and_then(|id| names.get(&id).cloned()).unwrap_or_else(|| run.name.clone()),
                             attempts: 0,
+                            played_ms: 0,
                             best: None,
                             start_run: None,
                             new_best_from: None,
@@ -162,6 +165,7 @@ impl Library {
                 let level = &mut levels[at];
                 let Some(out) = level.out.as_mut() else { continue };
                 out.attempts += 1;
+                out.played_ms += (event.end_ms - event.start_ms).max(0);
                 if !run.counts {
                     continue;
                 }
@@ -347,6 +351,7 @@ mod tests {
         assert_eq!((last.attempts, last.played_ms, last.levels.len()), (4, 6 * MIN, 2));
         let seven = &last.levels[0];
         assert_eq!((seven.name.as_str(), seven.level_id, seven.attempts), ("Seven", Some(7), 3));
+        assert_eq!(seven.played_ms, 3000);
         assert_eq!((seven.best.map(|r| r.to), seven.new_best_from), (Some(62), Some(50)));
         assert_eq!(seven.start_run.map(|r| (r.from, r.to)), Some((30, 90)));
         let other = &last.levels[1];

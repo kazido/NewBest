@@ -26,6 +26,5 @@
 :root:is([data-theme="mint"], [data-theme="rose"]) [style*="--tag:"] { --tag-shown: color-mix(in oklab, var(--tag) 40%, var(--text)); }
 /* Theme names in their own colors are too light to read here. */
 :root:is([data-theme="mint"], [data-theme="rose"]) :is(.select-list button, .select-label) { --tint-shown: color-mix(in oklab, var(--tint) 30%, var(--text)); }
-:root:is([data-theme="mint"], [data-theme="rose"]) .gd-days button.beaten { color: #fff; }
 :root:is([data-theme="mint"], [data-theme="rose"]) .gd-steps .line { stroke: #14589a; }
 :root:is([data-theme="mint"], [data-theme="rose"]) .gd-steps .area { fill: #14589a; }
