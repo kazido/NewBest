@@ -8,7 +8,7 @@ import { Difficulty, type Faces } from "./GdDifficulty";
 import { useLevelPicture } from "./gdLevelPictures";
 import { isBeaten } from "./gdLevelSort";
 import { knownLevelColor } from "./gdBannerPick";
-import { GdSpike } from "./GdSpike";
+import { GdSpike, upToSpike } from "./GdSpike";
 import type { SidePanel } from "./GdSidePanels";
 
 const SHOWN = 3;
@@ -46,7 +46,7 @@ export function closestCard(levels: GdLevelSummary[], faces: Faces | null, onOpe
         </span>
         <span className="gd-lane-bar" style={{ "--level": laneColor(level.levelId) } as CSSProperties}>
           <span className="gd-lane-track">
-            <i style={{ width: `${bestPercent}%`, backgroundColor: laneColor(level.levelId) }} />
+            <i style={{ width: upToSpike(bestPercent!), backgroundColor: laneColor(level.levelId) }} />
           </span>
           {bestPercent! > 0 && <GdSpike percent={bestPercent!} />}
         </span>

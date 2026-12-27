@@ -42,10 +42,9 @@
 .gd-card-box { background: var(--panel); }
 .gd-side .lifted > div > section.gd-card-box { box-shadow: 0 22px 44px rgb(0 0 0 / 0.65); scale: 1.03; }
 .gd-card-box > * { position: relative; }
-/* Only two cards have a ground of their own: the finish line and the wishlist's stars. */
+/* Only one card has a ground of its own: the finish line. */
 .gd-card-box::before { content: ""; position: absolute; inset: 0; pointer-events: none; }
 .gd-card-box.closest::before { top: auto; height: 14px; background: repeating-conic-gradient(rgb(var(--ink, 255 255 255) / 0.07) 0 25%, transparent 0 50%) 0 0 / 14px 14px; }
-.gd-card-box.todo::before { background: radial-gradient(rgb(var(--ink, 255 255 255) / 0.13) 1px, transparent 1.6px) 0 0 / 27px 31px, radial-gradient(rgb(var(--ink, 255 255 255) / 0.08) 1px, transparent 1.6px) 11px 17px / 41px 37px; }
 
 .gd-card-box header { display: flex; align-items: center; gap: 4px; height: 48px; cursor: grab; touch-action: none; user-select: none; }
 .lifted .gd-card-box header { cursor: grabbing; }
@@ -153,7 +152,7 @@
 .gd-date-block small { color: var(--muted); font-size: 11px; white-space: nowrap; }
 
 /* Wishlist: tickets to drag into order, each with a remove button on hover. */
-.gd-ticket { position: relative; display: flex; align-items: center; margin-bottom: 6px; border: 1px dashed var(--border); border-radius: var(--radius); background: var(--panel); }
+.gd-ticket { isolation: isolate; overflow: hidden; position: relative; display: flex; align-items: center; margin-bottom: 6px; border: 1px dashed var(--border); border-radius: var(--radius); background: var(--panel); }
 .gd-ticket.lifted { z-index: 3; border-style: solid; box-shadow: 0 12px 24px rgb(0 0 0 / 0.65); }
 .gd-ticket-open { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; height: 40px; padding: 0 10px; cursor: grab; touch-action: none; }
 .gd-ticket-open:hover:not(:disabled) { background: transparent; border-color: transparent; }
@@ -165,6 +164,13 @@
 .gd-todo-remove { display: grid; place-items: center; flex: none; width: 24px; height: 24px; margin-right: 4px; padding: 0; opacity: 0; color: var(--muted); background: transparent; border-color: transparent; }
 .gd-ticket:is(:hover, :focus-within) .gd-todo-remove { opacity: 1; }
 .gd-todo-remove:hover:not(:disabled) { color: var(--text); }
+/* The level's picture fills its ticket, shaded so the words read over it. */
+.gd-ticket .gd-row-picture { width: 100%; opacity: 1; mask-image: none; filter: none; }
+.gd-ticket:has(.gd-row-picture) { border-style: solid; }
+.gd-ticket:has(.gd-row-picture)::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(to right, rgb(0 0 0 / 0.82), rgb(0 0 0 / 0.5) 60%, rgb(0 0 0 / 0.68)); transition: opacity 0.12s; }
+.gd-ticket:has(.gd-row-picture):is(:hover, :focus-within)::after { opacity: 0.75; }
+.gd-ticket:has(.gd-row-picture) :is(b, svg, .gd-ticket-best, .gd-row-rank) { color: #d8dbe3; }
+.gd-ticket:has(.gd-row-picture) .gd-side-name { color: #fff; text-shadow: 0 1px 3px #000; }
 .gd-todo-add { justify-self: start; color: var(--muted); background: transparent; border-color: transparent; padding: 4px 0; }
 
 @keyframes gd-card-in { from { opacity: 0; translate: var(--from, 0) 0; } }

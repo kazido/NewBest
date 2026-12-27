@@ -1,19 +1,23 @@
 import { GdName } from "./GdName";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { GdLevelSummary } from "./api";
+import type { Clip, GdLevelSummary } from "./api";
 import { glide, sortDrag } from "./gdCardDrag";
+import { GdRowPicture } from "./GdRowPicture";
 import { Grip } from "./GdSidePanels";
 
 /** The wishlist: levels you hope to beat. Drag a row (or Alt and the arrow keys) to reorder. */
 export function GdTodoList({
   levels,
+  clips,
   onOpen,
   onAdd,
   onRemove,
   onOrder,
 }: {
   levels: GdLevelSummary[];
+  /** For the picture of a level that has none of its own. */
+  clips: Clip[];
   onOpen: (levelId: number) => void;
   onAdd: () => void;
   onRemove: (levelId: number) => void;
@@ -49,6 +53,7 @@ export function GdTodoList({
       <div ref={box}>
         {shown.map(({ level, bestPercent }, index) => (
           <div key={level.levelId} className="gd-ticket" data-sort data-tilt>
+            <GdRowPicture levelId={level.levelId} clips={clips.filter((c) => c.run?.level.levelId === level.levelId)} />
             <button
               className="gd-ticket-open"
               onPointerDown={(e) => {

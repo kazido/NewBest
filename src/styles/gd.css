@@ -187,15 +187,17 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 .gd-cover.top { top: -28px; order: -1; margin: -28px 0 4px; padding: 8px 0 12px; background: linear-gradient(var(--bg) 65%, transparent); }
 .gd-cover-track { position: relative; height: 14px; background: var(--panel-2); overflow: hidden; transform: skewX(-22deg); }
 .gd-cover-track > * { pointer-events: auto; position: absolute; top: 0; bottom: 0; }
-/* The lower half of each filled stretch is a shade darker. */
-.gd-cover-track :is(.gd-cover-fill, button, [data-unclipped]) { background-image: linear-gradient(transparent 55%, rgb(0 0 0 / 0.28) 55%) !important; }
+/* The lower half of the progress fill is a shade darker. The runs bar stays
+   flat, so its stretches tell apart by brightness. */
+.gd-cover-track .gd-cover-fill { background-image: linear-gradient(transparent 55%, rgb(0 0 0 / 0.28) 55%) !important; }
 .gd-cover-track button { min-width: 4px; padding: 0; border: none; border-radius: 0; }
 /* Neighbouring parts differ in shade, so they read apart without lines. */
 .gd-cover-track button, .gd-cover-track button:hover:not(:disabled) { background: var(--page-accent); }
-.gd-cover-track button[data-alt] { background: color-mix(in srgb, var(--page-accent), #000 28%); }
+.gd-cover-track button[data-alt] { background: color-mix(in srgb, var(--page-accent), #000 42%); }
 .gd-cover-track button:hover:not(:disabled) { background: color-mix(in srgb, var(--page-accent), #fff 45%); }
 /* Reached only by runs without a clip. */
-.gd-cover-track [data-unclipped] { background: color-mix(in srgb, var(--page-accent) 55%, var(--panel-2)); }
+.gd-cover-track [data-unclipped] { background: color-mix(in srgb, var(--page-accent) 45%, var(--panel-2)); }
+.gd-cover-track [data-unclipped][data-alt] { background: color-mix(in srgb, var(--page-accent) 28%, var(--panel-2)); }
 .gd-cover-track > :focus-visible { outline: 3px solid var(--accent-bright); outline-offset: -3px; }
 /* With the game installed, its own groove is laid over the fill. The picture is
    drawn at half size: the pill is 21px of its 32, the opening 10px. */

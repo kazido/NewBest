@@ -440,6 +440,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             todo={
                 <GdTodoList
                   levels={todo}
+                  clips={clips ?? []}
                   onOpen={onOpenPage}
                   onAdd={() => setEntering("todo")}
                   onRemove={(id) => void changeTodo(gdTodoRemove(id))}
@@ -800,7 +801,6 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
               ) : g.title === OPENED && parts.length > 0 ? (
                 <GdCoverageBar
                   parts={parts}
-                  spikeAt={beaten ? null : best}
                   onOpen={(clip) => {
                     // The player's previous/next then walk the bar.
                     onOrder([...new Set(parts.map((p) => p.clips[0]))]);
