@@ -345,6 +345,7 @@ export interface GdPlay {
   /** Not a run from 0: a start position, or a copy of the level. */
   startPos: boolean;
   atMs: number;
+  attempt: number | null;
 }
 
 /** What a level's recorded runs add to its clips. */

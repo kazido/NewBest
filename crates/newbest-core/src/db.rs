@@ -359,6 +359,10 @@ const MIGRATIONS: &[&str] = &[
     "UPDATE clips SET game_by_hand = 1 WHERE game IS NULL OR game = '';",
     // Whether the game adds the linked copies' start positions to a level.
     "ALTER TABLE gd_levels ADD COLUMN merge_starts INTEGER NOT NULL DEFAULT 1;",
+    // The game's number for a recorded run. The log is read again from the
+    // start to fill it in for the runs already kept.
+    "ALTER TABLE gd_plays ADD COLUMN attempt INTEGER;
+    DELETE FROM settings WHERE key = 'gd_plays_offset';",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

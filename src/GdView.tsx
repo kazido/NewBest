@@ -29,7 +29,6 @@ import {
   type Clip,
   type GdLevel,
   type GdOverview,
-  type GdPlay,
   type GdPlays,
   type GdLevelSummary,
   gdTodoAdd,
@@ -64,6 +63,7 @@ import { GdLevelMenu } from "./GdLevelMenu";
 import type { MenuItem, MenuSwitch } from "./ContextMenu";
 import { VideoEditor } from "./VideoEditor";
 import { GdSection } from "./GdSection";
+import { GdPlayList } from "./GdPlayList";
 import { GdLevelDetails } from "./GdLevelDetails";
 import { GdGoldPercent } from "./GdGoldPercent";
 import { tagStyle } from "./tags";
@@ -837,7 +837,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
                 selection={selectionTools.selection}
               />
             ))}
-            {g.plays.length > 0 && <PlayList plays={g.plays} />}
+            {g.plays.length > 0 && <GdPlayList plays={g.plays} />}
           </GdSection>
         );
       })}
@@ -861,21 +861,6 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
 async function allGdClips(): Promise<Clip[]> {
   const all = await listClips({ sort: "date", ascending: false, search: "" }, null, true);
   return all.filter((c) => c.run !== null || c.game === "Geometry Dash");
-}
-
-/** Recorded runs without a clip: nothing to play, so just named. */
-function PlayList({ plays }: { plays: GdPlay[] }) {
-  return (
-    <ul className="gd-plays" aria-label="Runs without a clip">
-      <li className="muted small">No clip</li>
-      {plays.map((play) => (
-        <li key={`${play.atMs}-${play.from}-${play.to}`}>
-          <strong>{play.from === 0 && !play.startPos ? `${play.to}%` : `${play.from}-${play.to}%`}</strong>{" "}
-          <span className="muted">{formatDate(play.atMs)}</span>
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 function RunCard({

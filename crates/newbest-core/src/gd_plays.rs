@@ -30,6 +30,8 @@ pub struct GdPlay {
     /// Not a run from 0: a start position, or a copy of the level.
     pub start_pos: bool,
     pub at_ms: i64,
+    /// The game's own count of the attempt, where the log gave one.
+    pub attempt: Option<i64>,
 }
 
 /// What a level's recorded runs add to its clips.
@@ -70,6 +72,7 @@ struct AttemptLine {
     #[serde(default)]
     result: String,
     best_before: Option<i64>,
+    attempt: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -129,11 +132,11 @@ impl Library {
                     }
                     let new = tx.execute(
                         "INSERT OR IGNORE INTO gd_plays (start_ms, end_ms, source_id, name, creator, length,
-                            start_percent, end_percent, practice, start_pos, noclip, result, best_before)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                            start_percent, end_percent, practice, start_pos, noclip, result, best_before, attempt)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
                         params![
                             a.start_ms, a.end_ms, a.level_id.max(0), a.level_name, a.creator, a.length,
-                            a.start_percent, a.end_percent, a.practice, a.start_pos, a.noclip, a.result, a.best_before
+                            a.start_percent, a.end_percent, a.practice, a.start_pos, a.noclip, a.result, a.best_before, a.attempt
                         ],
                     )?;
                     // So a level listed without clips sorts by when it was played.
@@ -144,6 +147,14 @@ impl Library {
                         )?;
                     }
                     added += new;
+                    // A run kept before its number was.
+                    if new == 0 {
+                        added += tx.execute(
+                            "UPDATE gd_plays SET attempt = ?4
+                             WHERE start_ms = ?1 AND source_id = ?2 AND name = ?3 AND attempt IS NULL AND ?4 IS NOT NULL",
+                            params![a.start_ms, a.level_id.max(0), a.level_name, a.attempt],
+                        )?;
+                    }
                 }
                 // Links clips captured before this was kept. A new capture's
                 // clip doesn't exist yet: `set_gd_play` links it.
@@ -253,7 +264,7 @@ fn read_rows(conn: &Connection, level_id: i64, source: &Source, rows: &mut Vec<R
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT start_percent, end_percent, start_pos OR practice, end_ms, best_before,
                 noclip IS 0 AND length != {PLATFORMER} AND end_percent > start_percent,
-                EXISTS ({CLIPS_OF_RUN} AND r.level_id = ?3), had_clip
+                EXISTS ({CLIPS_OF_RUN} AND r.level_id = ?3), had_clip, attempt
          FROM gd_plays p WHERE source_id = ?1 AND (?1 > 0 OR name = ?2)"
     ))?;
     let found = stmt.query_map(params![source.id, source.name, level_id], |r| {
@@ -264,6 +275,7 @@ fn read_rows(conn: &Connection, level_id: i64, source: &Source, rows: &mut Vec<R
                 // Neither a copy's run nor practice is one from the level's start.
                 start_pos: r.get::<_, bool>(2)? || source.copy,
                 at_ms: r.get(3)?,
+                attempt: r.get(8)?,
             },
             best_before: r.get::<_, Option<i64>>(4)?.unwrap_or(0),
             counts: r.get(5)?,
