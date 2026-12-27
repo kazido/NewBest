@@ -23,6 +23,8 @@ import {
   type Settings,
   type ToolStatus,
   type GdLevel,
+  saveSetup,
+  setupState,
 } from "./api";
 import { Library } from "./Library";
 import { useObs } from "./useObs";
@@ -42,6 +44,7 @@ import { useUiScale } from "./useUiScale";
 import { Backdrop, forgetBackdrop } from "./Backdrop";
 import { useFont, useFxQuality, useMotion, useTheme } from "./useTheme";
 import { GuideView } from "./GuideView";
+import { SetupView } from "./SetupView";
 import { premium } from "./premiumThemes";
 import { SettingsView, type SettingsPage } from "./SettingsView";
 import { GD_HOME, HOME, holdTransition, useNavigation, type GdPage, type View } from "./navigation";
@@ -254,18 +257,27 @@ export default function App() {
     };
   }, [query, currentDir, layout, filtering, refresh]);
 
-  // The first time New Best opens with a clips folder chosen, show the guide.
+  // A new install opens setup by itself, until it is finished or skipped.
+  // Someone who saw the old first-run guide is never taken through it.
   useEffect(() => {
-    if (!settings || settings.sourceDir === null) return;
-    try {
-      if (localStorage.getItem("guideSeen")) return;
-      localStorage.setItem("guideSeen", "1");
-    } catch {
-      return;
-    }
-    go({ view: "guide", folder: null, clipId: null });
+    void setupState()
+      .then((s) => {
+        if (s.finished || s.skipped) return;
+        if (localStorage.getItem("guideSeen")) return saveSetup({ ...s, finished: true });
+        go({ view: "setup", folder: null, clipId: null });
+      })
+      .catch(() => {});
+    const open = (e: Event) => {
+      const step = (e as CustomEvent<string | undefined>).detail ?? "welcome";
+      void setupState()
+        .then((s) => saveSetup({ ...s, step, skipped: false }))
+        .then(() => go({ view: "setup", folder: null, clipId: null }))
+        .catch((e) => setError(errorMessage(e)));
+    };
+    window.addEventListener("open-setup", open);
+    return () => window.removeEventListener("open-setup", open);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings?.sourceDir]);
+  }, []);
 
   // Coming back to the library (from cleanup, say) shows what is really there now.
   useEffect(() => {
@@ -358,7 +370,7 @@ export default function App() {
     if (gdFront) forgetBackdrop();
   }, [gdFront]);
 
-  if (obs.starting && settings?.sourceDir !== null && !error) {
+  if (obs.starting && view !== "setup" && settings?.sourceDir !== null && !error) {
     const connected = obs.status?.state === "connected";
     return (
       <div className="shell startup">
@@ -390,10 +402,10 @@ export default function App() {
         </div>
       )}
       {toolError && <div className="bad small">FFmpeg not found</div>}
-      <ObsStatusPanel status={obs.status} problem={obs.problem} onError={setError} onSettings={() => {
+      {view !== "setup" && <ObsStatusPanel status={obs.status} problem={obs.problem} onError={setError} onSettings={() => {
         setSettingsPage("recording");
         openView("settings");
-      }} />
+      }} />}
     </>
   );
 
@@ -409,11 +421,11 @@ export default function App() {
     <div className="shell">
     <TitleBar onClose={inPlayer ? goBack : undefined}>{status}</TitleBar>
     <div className="app">
-      <SideRail view={view} theme={theme} onThemeChange={setTheme} onProgress={() => go(GD_HOME)} onClips={() => go(HOME)} onOpen={openView} />
+      {view !== "setup" && <SideRail view={view} theme={theme} onThemeChange={setTheme} onProgress={() => go(GD_HOME)} onClips={() => go(HOME)} onOpen={openView} />}
 
       <main className={showingVideo ? "content player-open" : "content"}>
         {/* The Geometry Dash front pages have no shapes, so their pictures stand alone. */}
-        {!showingVideo && (gdFront ? null : <Backdrop level={view === "gd" ? String(place.level) : ""} />)}
+        {!showingVideo && (gdFront || view === "setup" ? null : <Backdrop level={view === "gd" ? String(place.level) : ""} />)}
         {error && (
           <div className="banner">
             <span>{error}</span>
@@ -494,6 +506,17 @@ export default function App() {
             onOrder={setShownOrder}
             rootDir={rootDir ?? ""}
             onClipChange={updateClip}
+          />
+        )}
+
+        {!inPlayer && view === "setup" && (
+          <SetupView
+            obsStatus={obs.status}
+            onClose={(review) => {
+              // The folder may have been chosen during setup.
+              void getSettings().then(setSettings).catch(() => {});
+              go(review ? { ...GD_HOME, level: "import" } : GD_HOME);
+            }}
           />
         )}
 

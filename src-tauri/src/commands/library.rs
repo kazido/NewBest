@@ -53,7 +53,12 @@ pub fn set_source_dir(
     if !dir.is_dir() {
         return Err(Error::NotADirectory(dir).to_string());
     }
+    let before = state.library.source_dir().map_err(|e| e.to_string())?;
     state.library.set_source_dir(&dir).map_err(|e| e.to_string())?;
+    // Only on a change: a folder set inside OBS since stays.
+    if before.is_some_and(|b| b != dir) {
+        crate::obs::point_own_obs(&app, dir.clone());
+    }
     app.asset_protocol_scope()
         .allow_directory(&dir, true)
         .map_err(|e| e.to_string())?;
@@ -162,6 +167,10 @@ fn run_scan(app: &AppHandle, state: &AppState) -> newbest_core::Result<ScanSumma
     let Some(dir) = state.library.source_dir()? else {
         return Ok(ScanSummary::default());
     };
+    // Unplugged or moved: the Tracker offers to find it.
+    if !dir.is_dir() {
+        return Ok(ScanSummary::default());
+    }
     let tools = state.tools(app)?;
     let on_progress = |progress: ScanProgress| {
         let _ = app.emit("scan-progress", progress);

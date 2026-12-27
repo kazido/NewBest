@@ -739,6 +739,23 @@ fn demons_in_save(xml: &str) -> Vec<GdLevel> {
     found
 }
 
+/// Every level played in normal mode as the save has it: (level, best %,
+/// attempts). The game's own levels get their names.
+pub fn progress_in_save(path: &Path) -> Vec<(GdLevel, i64, i64)> {
+    let Some(xml) = std::fs::read(path).ok().and_then(|bytes| decode_save(&bytes)) else { return Vec::new() };
+    let official = official_levels();
+    PLAYED_LISTS
+        .into_iter()
+        .flat_map(|list| entries(&xml, list))
+        .filter_map(|entry| {
+            let number = |key: &str| value(entry, key).and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+            let level = read_level(entry)?;
+            let level = official.iter().find(|o| o.level_id == level.level_id).cloned().unwrap_or(level);
+            Some((level, number("k19").min(100), number("k18")))
+        })
+        .collect()
+}
+
 /// Every level the save shows as beaten in normal mode, demon or not.
 /// Kept until the save changes: it is asked for on every page, and is big.
 pub fn beaten_levels(path: &Path) -> Arc<HashSet<i64>> {

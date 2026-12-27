@@ -609,6 +609,11 @@ impl Library {
         })
     }
 
+    /// Whether how to record has ever been chosen.
+    pub(crate) fn obs_chosen(&self) -> Result<bool> {
+        Ok(self.setting(OBS_OWN_KEY)?.is_some())
+    }
+
     pub fn set_obs_settings(&self, settings: &ObsSettings) -> Result<()> {
         self.set_setting(OBS_PORT_KEY, &settings.port.to_string())?;
         self.set_setting(OBS_PASSWORD_KEY, &settings.password)?;
@@ -635,6 +640,8 @@ impl Library {
             .map(like_pattern);
 
         let prefix = query.folder.as_deref().map(dir_prefix);
+        // The top of the library also holds the folders read besides it.
+        let extra = self.extra_clips(query.folder.as_deref(), query.recursive)?;
 
         // A clip is directly inside a folder when its path starts with the
         // folder and has no further separator after that.
@@ -646,7 +653,8 @@ impl Library {
                     OR EXISTS (SELECT 1 FROM auto_tags a WHERE a.clip_id = clips.id AND a.tag LIKE ?1 ESCAPE '\\'))
                AND (?2 IS NULL OR (
                     substr(path, 1, length(?2)) = ?2
-                    AND (?3 OR instr(substr(path, length(?2) + 1), ?4) = 0)))
+                    AND (?3 OR instr(substr(path, length(?2) + 1), ?4) = 0))
+                    OR {extra})
                AND (NOT ?5 OR gd_runs.clip_id IS NULL)
              ORDER BY {column} {direction}, id DESC"
         );
@@ -659,6 +667,30 @@ impl Library {
             )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(clips)
+    }
+
+    /// SQL that is true for the clips of the included folders that belong to
+    /// a listing of `folder`: all of them at the top when `recursive`, else
+    /// only the loose ones.
+    fn extra_clips(&self, folder: Option<&str>, recursive: bool) -> Result<String> {
+        if folder.is_none() || folder.map(PathBuf::from) != self.source_dir()? {
+            return Ok("0".into());
+        }
+        let parts: Vec<String> = self
+            .include_folders()?
+            .into_iter()
+            .filter(|i| recursive || i.loose_only)
+            .map(|i| {
+                let prefix = dir_prefix(&i.path).replace('\'', "''");
+                let inside = format!("substr(path, 1, length('{prefix}')) = '{prefix}'");
+                if i.loose_only {
+                    format!("({inside} AND instr(substr(path, length('{prefix}') + 1), '{SEPARATOR}') = 0)")
+                } else {
+                    format!("({inside})")
+                }
+            })
+            .collect();
+        Ok(if parts.is_empty() { "0".into() } else { format!("({})", parts.join(" OR ")) })
     }
 
     /// The subfolders directly inside `parent` that contain clips (at any
@@ -714,6 +746,18 @@ impl Library {
             let hidden = left_out.contains(&name.to_lowercase());
             if !name.is_empty() && !hidden && !folders.iter().any(|f| f.name.eq_ignore_ascii_case(&name)) {
                 folders.push(Folder { path: format!("{prefix}{name}"), name, clip_count: 0, thumbs: Vec::new() });
+            }
+        }
+        drop(stmt);
+        drop(conn);
+        if self.source_dir()?.is_some_and(|root| root == Path::new(parent)) {
+            for include in self.include_folders()?.into_iter().filter(|i| !i.loose_only) {
+                let inside = self.list(&ClipQuery { folder: Some(include.path.clone()), recursive: true, outside_levels, ..ClipQuery::default() })?;
+                let name = Path::new(&include.path).file_name().map(|n| n.to_string_lossy().into_owned());
+                if let (Some(name), false) = (name, inside.is_empty()) {
+                    let thumbs = inside.iter().filter_map(|c| c.thumb_path.clone()).take(MAX_FOLDER_THUMBS).collect();
+                    folders.push(Folder { path: include.path, name, clip_count: inside.len(), thumbs });
+                }
             }
         }
         folders.sort_by_key(|f| f.name.to_lowercase());
@@ -1572,6 +1616,7 @@ impl Library {
     /// `only`, just that clip.
     pub(crate) fn adopt_gd_folder(&self, only: Option<i64>) -> Result<()> {
         let Some(root) = self.source_dir()? else { return Ok(()) };
+        let extra: Vec<PathBuf> = self.include_folders()?.into_iter().map(|i| PathBuf::from(i.path)).collect();
         let games = self.games()?;
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -1582,7 +1627,7 @@ impl Library {
             .query_map([only], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         for (id, path) in clips {
-            if in_gd_folder(&root, Path::new(&path), &games) {
+            if std::iter::once(&root).chain(&extra).any(|r| in_gd_folder(r, Path::new(&path), &games)) {
                 tx.execute("UPDATE clips SET game = ?2 WHERE id = ?1", params![id, crate::gd::GAME_NAME])?;
             }
         }

@@ -84,17 +84,21 @@ pub async fn gd_game_state() -> CommandResult<GameState> {
 
 /// Start the game through Steam, or bring it to the front if it is open.
 #[tauri::command]
-pub async fn gd_play() -> Result<GameState, String> {
-    tauri::async_runtime::spawn_blocking(|| gd_launch::play(crate::gd::GAME_EXE))
+pub async fn gd_play(state: State<'_, AppState>) -> Result<GameState, String> {
+    let own = state.library.gd_exe().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || gd_launch::play(crate::gd::GAME_EXE, own.as_deref()))
         .await
         .map_err(|e| e.to_string())?
 }
 
 /// The mod this build carries, and the game it goes into.
-fn mod_and_game(app: &AppHandle, state: &AppState) -> Result<(PathBuf, Option<PathBuf>), String> {
+pub(super) fn mod_and_game(app: &AppHandle, state: &AppState) -> Result<(PathBuf, Option<PathBuf>), String> {
     let bundled = app.path().resource_dir().map_err(|e| e.to_string())?.join("mod").join(gd_mod::MOD_FILE);
     let seen = super::library::gd_exe(&state.library).map_err(|e| e.to_string())?;
-    let game = gd_mod::find_game(seen.as_deref().map(std::path::Path::new), gd_mod::steam_folder().as_deref());
+    // A game picked by hand comes first.
+    let chosen = state.library.gd_exe().map_err(|e| e.to_string())?.filter(|p| p.is_file());
+    let exe = chosen.or_else(|| seen.map(PathBuf::from));
+    let game = gd_mod::find_game(exe.as_deref(), gd_mod::steam_folder().as_deref());
     Ok((bundled, game))
 }
 

@@ -8,6 +8,7 @@ pub mod gd_todo;
 pub mod join;
 pub mod library;
 pub mod media;
+pub mod setup;
 
 /// Errors cross to the UI as plain strings for now.
 pub type CommandResult<T> = Result<T, String>;

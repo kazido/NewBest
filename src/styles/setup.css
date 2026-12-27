@@ -1,0 +1,32 @@
+/* First-time setup: a rail of steps, and one step beside it. */
+/* Setup has the whole window: there is no side rail. */
+.app:has(.setup) { grid-template-columns: minmax(0, 1fr); }
+.setup { flex: 1; min-width: 0; display: flex; position: relative; z-index: 1; }
+.setup-rail { flex: none; width: 200px; display: flex; flex-direction: column; gap: 4px; padding: 24px 10px; border-right: 1px solid var(--border); overflow-y: auto; }
+.setup-rail button { display: flex; gap: 10px; text-align: left; background: transparent; border-color: transparent; color: var(--muted); }
+.setup-rail button.on { background: var(--panel-2); color: var(--text); }
+.setup-rail button:disabled { opacity: 0.5; }
+.setup-rail i { font-style: normal; width: 14px; }
+.setup-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 28px 28px 16px; }
+.setup-content { flex: 1; min-height: 0; overflow-y: auto; width: 100%; max-width: 600px; margin: 0 auto; padding-top: 24px; }
+.setup-content h1 { margin: 0 0 6px; }
+.setup-sub { margin: 0 0 18px; }
+.setup-card { display: flex; gap: 12px; align-items: center; width: 100%; margin-bottom: 8px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); text-align: left; }
+.setup-card > div:first-of-type { flex: 1; min-width: 0; }
+.setup-card small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+label.setup-card { cursor: pointer; }
+.setup-card input { flex: none; width: 16px; height: 16px; accent-color: var(--accent); }
+.setup-card.ok { border-left: 3px solid var(--good); }
+.setup-card.note { border-left: 3px solid var(--warning); }
+.setup-card.err { border-left: 3px solid var(--bad); }
+.setup-card.glow { border-color: var(--accent); box-shadow: 0 0 0 2px rgb(var(--accent-rgb) / 0.25); }
+.setup-big { font-family: var(--font-heading); font-size: 20px; }
+.setup-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.setup-buttons button.on { border-color: var(--accent); }
+.setup-list { max-height: 200px; overflow-y: auto; margin: -2px 0 8px; padding: 4px 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.setup-list label { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
+.setup-list label span:first-of-type { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.setup-foot { display: flex; gap: 8px; align-items: center; margin-top: 16px; }
+.setup-space { flex: 1; text-align: center; }
+.setup-quiet { background: transparent; border-color: transparent; color: var(--muted); }
+@media (max-width: 720px) { .setup-rail { display: none; } }

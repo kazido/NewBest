@@ -46,6 +46,7 @@ import { GdBeatenDate } from "./GdDate";
 import { GdPlayerBar } from "./GdPlayerBar";
 import { knownLevelColor, prepareLevelColors, useLevelAccent, type Color } from "./gdBannerPick";
 import { GdColumns } from "./GdColumns";
+import { SetupNotice } from "./SetupNotice";
 import { GdOffers } from "./GdOffers";
 import { GdRecap } from "./GdRecap";
 import { GdCoverageBar, GdProgressBar } from "./GdCoverageBar";
@@ -415,6 +416,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
             onOpenClip(clip);
           }}
         />
+        <SetupNotice />
         {!challenges && <GdOffers version={reloads} faces={faces} onAdded={reload} />}
         {empty ? (
           <div className="gd-empty muted">

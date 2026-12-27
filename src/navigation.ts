@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { gdOverview, getClip, listFolders } from "./api";
 
-export type View = "gd" | "library" | "settings" | "cleanup" | "storage" | "guide";
+export type View = "gd" | "library" | "settings" | "cleanup" | "storage" | "guide" | "setup";
 
 /** In the Geometry Dash section: a level's ID, "none" for GD clips without a
  *  level, or "import" for linking those clips to levels. */

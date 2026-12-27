@@ -65,6 +65,8 @@ struct Inbox {
 Inbox takeInbox();
 // Changes when a card picture has been drawn again.
 int64_t cardStamp();
+// New Best is new here and wants its tour shown on the main menu.
+bool tourWanted();
 
 // Writes what New Best's player card shows. Call on the game thread, out of a level
 // or on leaving one.

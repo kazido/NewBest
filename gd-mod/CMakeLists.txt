@@ -21,6 +21,7 @@ add_library(${PROJECT_NAME} SHARED
     src/spot.cpp
     src/copies.cpp
     src/checkpoint.cpp
+    src/tour.cpp
     # Add any extra C++ source files here
 )
 

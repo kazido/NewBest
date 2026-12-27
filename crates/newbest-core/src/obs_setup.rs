@@ -22,6 +22,8 @@ pub struct Wanted {
     pub replay_seconds: u32,
     /// Where OBS should save clips (New Best's clips folder).
     pub folder: String,
+    /// Leave the picture, quality and format as they are.
+    pub keep_settings: bool,
 }
 
 /// What OBS is set to right now, for the guide to show.
@@ -149,6 +151,11 @@ pub fn apply(config: &ObsConfig, wanted: &Wanted) -> Result<Report, String> {
     socket.get_ref().set_read_timeout(Some(Duration::from_secs(2))).ok();
     let mut report = Report::default();
 
+    // Nothing of a live stream is touched.
+    if request(&mut socket, "GetStreamStatus", json!({})).is_ok_and(|d| d["outputActive"] == true) {
+        let _ = socket.close(None);
+        return Err("OBS is streaming right now. Stop the stream first, then try again.".into());
+    }
     // OBS will not change the picture settings while it is recording or buffering.
     if request(&mut socket, "GetRecordStatus", json!({})).is_ok_and(|d| d["outputActive"] == true) {
         let _ = socket.close(None);
@@ -188,8 +195,8 @@ pub fn apply(config: &ObsConfig, wanted: &Wanted) -> Result<Report, String> {
 fn change(socket: &mut Socket, wanted: &Wanted, report: &mut Report) -> Result<(), String> {
     // Picture size and frame rate.
     let (base_w, base_h, out_w, out_h, fps) = video(socket)?;
-    let (want_w, want_h) = output_size(base_w, base_h);
-    let want_fps = if fps >= 60 { fps } else { 60 };
+    let (want_w, want_h) = if wanted.keep_settings { (out_w, out_h) } else { output_size(base_w, base_h) };
+    let want_fps = if fps >= 60 || wanted.keep_settings { fps } else { 60 };
     if (out_w, out_h) != (want_w, want_h) || fps != want_fps {
         request(
             socket,
@@ -210,10 +217,12 @@ fn change(socket: &mut Socket, wanted: &Wanted, report: &mut Report) -> Result<(
         ("RecRB", "true".into(), "Replay buffer: turned on"),
         ("RecRBTime", wanted.replay_seconds.to_string(), "Replay length"),
         ("RecRBSize", buffer_megabytes(wanted.replay_seconds).to_string(), "Replay memory limit"),
-        ("RecFormat2", "mkv".into(), "Clip format: MKV (safe if OBS ever crashes)"),
         (folder_param(category), wanted.folder.clone(), "Clips are saved to your clips folder"),
     ];
-    if category == "SimpleOutput" {
+    if !wanted.keep_settings {
+        wants.push(("RecFormat2", "mkv".into(), "Clip format: MKV (safe if OBS ever crashes)"));
+    }
+    if category == "SimpleOutput" && !wanted.keep_settings {
         wants.push(("RecQuality", "HQ".into(), "Quality: high, medium file size"));
     }
     for (name, value, what) in wants {
@@ -222,11 +231,66 @@ fn change(socket: &mut Socket, wanted: &Wanted, report: &mut Report) -> Result<(
             report.changes.push(if name == "RecRBTime" { format!("{what}: {} seconds", wanted.replay_seconds) } else { what.to_string() });
         }
     }
+    add_sources(socket, report)?;
+    add_save_key(socket, report)?;
     if mode.eq_ignore_ascii_case("Advanced") {
         report.notes.push("OBS is in Advanced output mode. Its encoder and audio tracks were left as you have them.".into());
     }
 
     Ok(())
+}
+
+/// Give a scene with nothing to show a game capture, and desktop sound if no
+/// device records it. What is there is left alone.
+fn add_sources(socket: &mut Socket, report: &mut Report) -> Result<(), String> {
+    let inputs = request(socket, "GetInputList", json!({}))?;
+    let kinds: Vec<&str> =
+        inputs["inputs"].as_array().into_iter().flatten().filter_map(|i| i["unversionedInputKind"].as_str()).collect();
+    let scene = request(socket, "GetCurrentProgramScene", json!({}))?["sceneName"].as_str().unwrap_or_default().to_string();
+    let mut add = |socket: &mut Socket, name: &str, kind: &str, settings: Value, what: &str| {
+        request(socket, "CreateInput", json!({ "sceneName": scene, "inputName": name, "inputKind": kind, "inputSettings": settings }))?;
+        report.changes.push(what.to_string());
+        Ok::<_, String>(())
+    };
+    if !kinds.iter().any(|k| ["game_capture", "monitor_capture", "window_capture"].contains(k)) {
+        add(socket, "New Best game capture", "game_capture", json!({ "capture_mode": "any_fullscreen" }), "Game capture: added")?;
+    }
+    let special = request(socket, "GetSpecialInputs", json!({}))?;
+    let has_sound = special["desktop1"].as_str().is_some() || special["desktop2"].as_str().is_some();
+    if !has_sound && !kinds.contains(&"wasapi_output_capture") {
+        add(socket, "New Best desktop audio", "wasapi_output_capture", json!({ "device_id": "default" }), "Desktop audio: added")?;
+    }
+    Ok(())
+}
+
+/// Alt+S saves a replay, unless a key already does. OBS reads it when it next starts.
+fn add_save_key(socket: &mut Socket, report: &mut Report) -> Result<(), String> {
+    let set = get_param(socket, "Hotkeys", "ReplayBuffer").is_some_and(|k| k.contains("OBS_KEY"));
+    if !set {
+        let key = json!({ "ReplayBuffer.Save": [{ "alt": true, "key": "OBS_KEY_S" }] }).to_string();
+        set_param(socket, "Hotkeys", "ReplayBuffer", &key)?;
+        report.changes.push("Save key: Alt+S".into());
+        report.notes.push("Close and reopen OBS once so Alt+S starts working.".into());
+    }
+    Ok(())
+}
+
+/// Tell an OBS that is running where to save replays from now on.
+pub fn set_folder(config: &ObsConfig, folder: &str) -> Result<(), String> {
+    let mut socket = open_socket(config, 0)?;
+    socket.get_ref().set_read_timeout(Some(Duration::from_secs(2))).ok();
+    let (_, category) = mode_of(&mut socket);
+    let was_buffering = request(&mut socket, "GetReplayBufferStatus", json!({})).is_ok_and(|d| d["outputActive"] == true);
+    if was_buffering {
+        request(&mut socket, "StopReplayBuffer", json!({}))?;
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    let result = set_param(&mut socket, category, folder_param(category), folder);
+    if was_buffering {
+        let _ = request(&mut socket, "StartReplayBuffer", json!({}));
+    }
+    let _ = socket.close(None);
+    result
 }
 
 #[cfg(test)]

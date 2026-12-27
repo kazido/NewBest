@@ -43,7 +43,7 @@ fn now_ms() -> i64 {
 const STATUS_EVERY_MS: i64 = 1_000;
 
 /// What the next status tells the mod.
-static MESSAGES: Mutex<GameMessages> = Mutex::new(GameMessages { saved: None, note: None, equip: None, card: None });
+static MESSAGES: Mutex<GameMessages> = Mutex::new(GameMessages { saved: None, note: None, equip: None, card: None, tour: false });
 /// A new message goes out at once rather than with the next second's status.
 static SEND_NOW: AtomicBool = AtomicBool::new(false);
 
@@ -88,6 +88,8 @@ static QUITTING: Mutex<bool> = Mutex::new(false);
 /// Watch the mod's log for captures for as long as the app runs, and keep the
 /// status its in-game indicator reads up to date.
 pub fn start(app: &AppHandle) {
+    let tour = app.state::<AppState>().library.setup().is_ok_and(|s| s.fresh);
+    send(|m, _| m.tour = tour);
     keep_demon_ranks(app);
     keep_game_info(app);
     let Some(path) = gd::log_path() else { return };

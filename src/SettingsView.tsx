@@ -51,6 +51,7 @@ import { GdAutoclipSettings } from "./GdAutoclipSettings";
 import { GdTrackerSettings } from "./GdTrackerSettings";
 import { Heading, IconButton, Line, Toggle, VolumeSlider } from "./SettingsParts";
 import { AboutSettings } from "./AboutSettings";
+import { openSetup } from "./SetupNotice";
 
 interface Props {
   settings: Settings | null;
@@ -103,6 +104,9 @@ export function SettingsView(props: Props) {
       <section hidden={props.page !== "recording"}>
         <Heading>Clips</Heading>
 
+        <Line label="Setup">
+          <button onClick={() => openSetup()}>Run again</button>
+        </Line>
         <Line label="Clips folder" hint="The folder OBS saves replays to. Subfolders are included.">
           <code className="path">{settings?.sourceDir ?? "Not set"}</code>
           <IconButton icon="folder" label="Change folder" hint="Pick a different folder. Nothing is moved or deleted." onClick={props.onChooseFolder} />

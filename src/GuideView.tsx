@@ -4,7 +4,7 @@ import {
   errorMessage,
   gdFaces,
   getAppPrefs,
-  gdProfile,
+  setupSignals,
   getObsSettings,
   ownObsStatus,
   showObs,
@@ -21,6 +21,7 @@ import {
   type GdModState,
 } from "./api";
 import { APP_NAME } from "./appName";
+import { openSetup } from "./SetupNotice";
 import type { Faces } from "./GdDifficulty";
 import { GuideTopics, type GuideLinks } from "./GuideTopics";
 import { Select } from "./Select";
@@ -88,7 +89,11 @@ function Setup({ obsStatus, folderChosen, onClips, onSettings, onNext }: Props &
   const ready = obsStatus?.state === "connected" && obsStatus.replayBufferActive;
 
   useEffect(() => {
-    const look = () => void gdProfile().then((p) => setMod(p !== null)).catch(() => setMod(false));
+    // Heard from, and still in the game: an old file alone says nothing.
+    const look = () =>
+      void Promise.all([setupSignals(), gdModState()])
+        .then(([s, state]) => setMod(s.heardMs !== null && (state === "installed" || state === "different" || state === "notBundled")))
+        .catch(() => setMod(false));
     look();
     const timer = setInterval(look, 3000);
     return () => clearInterval(timer);
@@ -143,9 +148,14 @@ function Setup({ obsStatus, folderChosen, onClips, onSettings, onNext }: Props &
       </Check>
       {ownObs === false && <ObsGuide status={obsStatus} />}
 
-      <button className="primary" onClick={onNext}>
-        Next: how it works
-      </button>
+      <div className="guide-row">
+        <button className="primary" onClick={onNext}>
+          Next: how it works
+        </button>
+        <button className="link" onClick={() => openSetup()}>
+          Run setup again
+        </button>
+      </div>
     </div>
   );
 }

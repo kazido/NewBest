@@ -2,7 +2,8 @@
 
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use newbest_core::library::ObsSettings;
@@ -69,6 +70,10 @@ fn target(app: &AppHandle) -> Option<Target> {
 /// `obs-status`, `replay-saved` and `obs-problem` events.
 pub fn connect(app: &AppHandle) {
     let state = app.state::<AppState>();
+    // A new install's own OBS is left alone until it is chosen.
+    if state.library.obs_held().unwrap_or(false) {
+        return;
+    }
     let mut slot = state.obs.lock().unwrap();
     // Close the previous connection first. Its worker is waited for elsewhere:
     // it may be stuck on a hung OBS, or showing a popup that needs this thread.
@@ -85,7 +90,8 @@ pub fn connect(app: &AppHandle) {
         host: "127.0.0.1".into(),
         port: target.port,
         password: Some(target.password),
-        ensure_replay_buffer: settings.autostart,
+        // While setup is open, an installed OBS changes only when asked to.
+        ensure_replay_buffer: settings.autostart && (settings.own || !in_setup(&state)),
     };
     let emitter = app.clone();
     // Whether the last status we saw was "ready to clip", to spot changes.
@@ -120,7 +126,9 @@ pub fn connect(app: &AppHandle) {
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                if !crate::gd::is_autoclip(std::path::Path::new(&path)) {
+                *LAST_SAVED.lock().unwrap() = Some(PathBuf::from(&path));
+                let quiet = now_ms() < QUIET_UNTIL_MS.swap(0, Ordering::SeqCst);
+                if !quiet && !crate::gd::is_autoclip(std::path::Path::new(&path)) {
                     toast::show(&emitter, Kind::Good, SoundEvent::Saved, "Clip saved", &name);
                 }
                 emitter.emit("replay-saved", ReplaySaved { path })
@@ -130,9 +138,101 @@ pub fn connect(app: &AppHandle) {
     }));
 }
 
+/// Whether a new install is still going through setup.
+fn in_setup(state: &AppState) -> bool {
+    state.library.setup().is_ok_and(|s| s.fresh && !s.finished && !s.skipped)
+}
+
+/// Have New Best's own OBS save its clips in `folder`, now that it is the
+/// clips folder.
+pub fn point_own_obs(app: &AppHandle, folder: PathBuf) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let state = app.state::<AppState>();
+        if !state.own_obs.installed() {
+            return;
+        }
+        let result = if state.own_obs.running() {
+            let config = ObsConfig {
+                host: "127.0.0.1".into(),
+                port: own_obs::PORT,
+                password: state.own_obs.password(),
+                ensure_replay_buffer: false,
+            };
+            newbest_core::obs_setup::set_folder(&config, &folder.to_string_lossy())
+        } else {
+            state.own_obs.set_folder(&folder).map_err(|e| e.to_string())
+        };
+        if let Err(e) = result {
+            let _ = app.emit("obs-problem", format!("OBS still saves to the old folder: {e}"));
+        }
+    });
+}
+
+/// The next replay saved before this time gets no popup.
+static QUIET_UNTIL_MS: AtomicU64 = AtomicU64::new(0);
+static LAST_SAVED: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+/// Save a clip without a popup or sound, and wait for it.
+pub fn save_quietly(app: &AppHandle, wait: Duration) -> Option<PathBuf> {
+    if !replay_ready(app) {
+        return None;
+    }
+    *LAST_SAVED.lock().unwrap() = None;
+    QUIET_UNTIL_MS.store(now_ms() + wait.as_millis() as u64, Ordering::SeqCst);
+    app.state::<AppState>().obs.lock().unwrap().as_ref()?.save_replay();
+    let started = std::time::Instant::now();
+    while started.elapsed() < wait {
+        std::thread::sleep(Duration::from_millis(250));
+        if let Some(path) = LAST_SAVED.lock().unwrap().take() {
+            // OBS announces the file before it has finished with it.
+            std::thread::sleep(Duration::from_secs(2));
+            return Some(path);
+        }
+    }
+    None
+}
+
+/// Start OBS if it isn't running, and its replay buffer.
+pub fn start_recording(app: &AppHandle) -> CommandResult<()> {
+    let target = target(app).ok_or("Could not read the OBS settings")?;
+    if !target.running(&app.state::<AppState>().own_obs) {
+        target.launch()?;
+    }
+    if !is_connected(app) {
+        connect(app);
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        for _ in 0..60 {
+            if replay_ready(&app) {
+                return;
+            }
+            if let Some(client) = app.state::<AppState>().obs.lock().unwrap().as_ref() {
+                if is_up(&client.status()) {
+                    client.set_replay_buffer(true);
+                }
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    });
+    Ok(())
+}
+
+fn is_up(status: &ObsStatus) -> bool {
+    matches!(status, ObsStatus::Connected { .. })
+}
+
 /// At startup: if the user wants OBS managed for them and it is not open,
 /// start it in the background with the replay buffer on.
 pub fn autostart(app: &AppHandle) {
+    if app.state::<AppState>().library.obs_held().unwrap_or(false) {
+        return;
+    }
     let wanted = app
         .state::<AppState>()
         .library
@@ -304,8 +404,40 @@ pub fn own_obs_status(state: State<'_, AppState>) -> OwnObsStatus {
 
 /// Download and set up New Best's own OBS, then switch to it and start it.
 /// Progress goes to the UI as `own-obs-progress` (bytes downloaded).
+/// A download under way or failed, so a page opened again can show it.
+#[derive(Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Download {
+    busy: bool,
+    bytes: u64,
+    error: Option<String>,
+}
+
+static DOWNLOAD: Mutex<Download> = Mutex::new(Download { busy: false, bytes: 0, error: None });
+
 #[tauri::command]
-pub async fn install_own_obs(app: AppHandle) -> CommandResult<()> {
+pub fn own_obs_download() -> Download {
+    DOWNLOAD.lock().unwrap().clone()
+}
+
+/// `monitor` is the screen the game is on; the main one if not said.
+#[tauri::command]
+pub async fn install_own_obs(app: AppHandle, monitor: Option<String>) -> CommandResult<()> {
+    {
+        let mut download = DOWNLOAD.lock().unwrap();
+        if download.busy {
+            return Ok(());
+        }
+        *download = Download { busy: true, ..Download::default() };
+    }
+    let result = set_up_own_obs(app, monitor).await;
+    let mut download = DOWNLOAD.lock().unwrap();
+    download.busy = false;
+    download.error = result.as_ref().err().cloned();
+    result
+}
+
+async fn set_up_own_obs(app: AppHandle, monitor: Option<String>) -> CommandResult<()> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let clips_folder = state
@@ -313,22 +445,32 @@ pub async fn install_own_obs(app: AppHandle) -> CommandResult<()> {
             .source_dir()
             .map_err(|e| e.to_string())?
             .ok_or("Choose a clips folder first (Settings > General).")?;
-        let hardware = own_obs::detect_hardware();
+        let mut hardware = own_obs::detect_hardware();
+        let screen = own_obs::monitors().into_iter().find(|m| Some(&m.id) == monitor.as_ref());
+        if let Some(screen) = &screen {
+            (hardware.width, hardware.height) = (screen.width, screen.height);
+        }
         let setup = own_obs::Setup {
             clips_folder: clips_folder.to_string_lossy().into_owned(),
             width: hardware.width,
             height: hardware.height,
             fps: 60,
             encoder: hardware.encoder,
-            monitor_id: own_obs::primary_monitor_id(),
+            monitor_id: screen.map(|s| s.id).unwrap_or_else(own_obs::primary_monitor_id),
         };
         let first_time = !state.own_obs.installed();
         state.own_obs.install(&setup, |done| {
+            DOWNLOAD.lock().unwrap().bytes = done;
             let _ = app.emit("own-obs-progress", done);
         })?;
         if first_time {
             // Start with what suits this PC; changeable on the Recording page.
-            state.own_obs.set_recording(&hardware.recommend(Priority::Balanced)).map_err(|e| e.to_string())?;
+            let mut recording = hardware.recommend(Priority::Balanced);
+            // Without a graphics card encoder, start light.
+            if hardware.encoder == "obs_x264" {
+                recording.height = recording.height.min(720);
+            }
+            state.own_obs.set_recording(&recording).map_err(|e| e.to_string())?;
         }
         let mut settings = state.library.obs_settings().map_err(|e| e.to_string())?;
         settings.own = true;
@@ -362,7 +504,7 @@ pub async fn read_obs_setup(state: State<'_, AppState>) -> CommandResult<newbest
 
 /// Give OBS good settings for clipping. `replay_seconds` is how long the replay buffer keeps.
 #[tauri::command]
-pub async fn apply_obs_setup(state: State<'_, AppState>, replay_seconds: u32) -> CommandResult<newbest_core::obs_setup::Report> {
+pub async fn apply_obs_setup(state: State<'_, AppState>, replay_seconds: u32, keep_settings: Option<bool>) -> CommandResult<newbest_core::obs_setup::Report> {
     let settings = state.library.obs_settings().map_err(|e| e.to_string())?;
     if Target::of(&state.own_obs, &settings).own.is_some() {
         // Set up for clipping when it was made; its picture size is the person's choice.
@@ -380,6 +522,7 @@ pub async fn apply_obs_setup(state: State<'_, AppState>, replay_seconds: u32) ->
     let wanted = newbest_core::obs_setup::Wanted {
         replay_seconds: replay_seconds.clamp(10, 300),
         folder: folder.to_string_lossy().into_owned(),
+        keep_settings: keep_settings.unwrap_or(false),
     };
     tauri::async_runtime::spawn_blocking(move || newbest_core::obs_setup::apply(&config, &wanted))
         .await

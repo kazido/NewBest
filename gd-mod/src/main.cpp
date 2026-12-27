@@ -163,6 +163,7 @@ static matjson::Value sampleJson(Sample sample) {
 // Written by the status thread, read by the game thread.
 static std::atomic<ClipStatus> g_status = ClipStatus::Closed;
 static std::atomic<int64_t> g_cardStamp = 0;
+static std::atomic<bool> g_tour = false;
 static std::mutex g_inboxMutex;
 static Inbox g_inbox;
 
@@ -177,6 +178,10 @@ ClipStatus clipStatus() {
 
 int64_t cardStamp() {
     return g_cardStamp;
+}
+
+bool tourWanted() {
+    return g_tour && clipStatus() != ClipStatus::Closed;
 }
 
 Inbox takeInbox() {
@@ -216,6 +221,7 @@ static void watchStatus() {
             auto value = parsed.unwrap();
             seenAt = value["at_ms"].asInt().unwrapOr(0);
             ready = value["ready"].asBool().unwrapOr(false);
+            g_tour = value["tour"].asBool().unwrapOr(false);
             readNews(value);
         } else if (!in.is_open()) {
             seenAt = 0;

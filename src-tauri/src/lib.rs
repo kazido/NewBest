@@ -56,6 +56,8 @@ pub fn run() {
             startup_log::start(app.handle());
             let data_dir = app.path().app_data_dir()?;
             let library = Library::open(&data_dir.join(newbest_core::db::FILE), &data_dir.join("thumbs"))?;
+            // Before anything looks: is this a new install?
+            library.begin_setup()?;
             let source_dir = library.source_dir()?;
             // A cleanup round never finished (e.g. a crash): nothing is deleted without "Finish".
             let _ = library.clear_pending_deletes();
@@ -73,6 +75,9 @@ pub fn run() {
                 scope.allow_directory(dir, true)?;
             }
             // The player's icons, as the mod draws them.
+            for extra in library.include_folders()? {
+                scope.allow_directory(&extra.path, !extra.loose_only)?;
+            }
             if let Some(local) = std::env::var_os("LOCALAPPDATA") {
                 let shared = std::path::PathBuf::from(local).join(newbest_core::gd::SHARED_FOLDER);
                 scope.allow_directory(shared.join(newbest_core::gd_profile::ICON_DIR), true)?;
@@ -315,6 +320,24 @@ pub fn run() {
             commands::library::gd_beaten_in_game,
             commands::library::gd_lookup,
             obs::own_obs_status,
+            obs::own_obs_download,
+            commands::setup::setup_state,
+            commands::setup::save_setup,
+            commands::setup::setup_folders,
+            commands::setup::setup_use_folder,
+            commands::setup::setup_levels,
+            commands::setup::setup_import_levels,
+            commands::setup::setup_recording,
+            commands::setup::setup_game,
+            commands::setup::setup_choose_game,
+            commands::setup::setup_install_when_closed,
+            commands::setup::setup_signals,
+            commands::setup::setup_get_geode,
+            commands::setup::setup_open_game,
+            commands::setup::setup_latest_run,
+            commands::setup::setup_test_clip,
+            commands::setup::setup_start_recorder,
+            commands::setup::setup_fix_black,
             stream_share::streaming_info,
             stream_share::set_stream_share,
             obs::install_own_obs,

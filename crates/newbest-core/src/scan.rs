@@ -62,7 +62,13 @@ pub fn scan(
     library.adopt_gd_folder(None)?;
 
     let mut files = Vec::new();
-    collect_videos(dir, &mut files);
+    collect_videos(dir, &mut files, true);
+    for include in library.include_folders()? {
+        collect_videos(Path::new(&include.path), &mut files, !include.loose_only);
+    }
+    // A folder may be both the clips folder's and an included one.
+    files.sort();
+    files.dedup();
     let known = library.known_files()?;
 
     // Work out what needs (re)processing.
@@ -89,7 +95,7 @@ pub fn scan(
         };
         if let Some(id) = relinked {
             moved.insert(id);
-        } else if !unchanged {
+        } else if !unchanged && !crate::setup::is_online_only(&meta) {
             todo.push((path, stamp));
         }
         on_disk.insert(key);
@@ -175,7 +181,7 @@ fn remake_thumbnails(library: &Library, tools: &Tools) -> Result<()> {
 pub(crate) fn follow_moves(library: &Library, dir: &Path) -> Result<Vec<(i64, PathBuf)>> {
     let _files = library.hold_files();
     let mut files = Vec::new();
-    collect_videos(dir, &mut files);
+    collect_videos(dir, &mut files, true);
     let mut moved = Vec::new();
     for path in files {
         let Ok(meta) = std::fs::metadata(&path) else { continue };
@@ -259,7 +265,7 @@ impl FileStamp {
     }
 }
 
-fn collect_videos(dir: &Path, out: &mut Vec<PathBuf>) {
+fn collect_videos(dir: &Path, out: &mut Vec<PathBuf>, deeper: bool) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return; // unreadable folder: skip it, keep scanning the rest
     };
@@ -267,7 +273,9 @@ fn collect_videos(dir: &Path, out: &mut Vec<PathBuf>) {
         let path = entry.path();
         let Ok(kind) = entry.file_type() else { continue };
         if kind.is_dir() {
-            collect_videos(&path, out);
+            if deeper {
+                collect_videos(&path, out, true);
+            }
         } else if kind.is_file() && is_video(&path) {
             out.push(path);
         }

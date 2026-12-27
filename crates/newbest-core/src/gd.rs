@@ -167,6 +167,9 @@ pub struct GameMessages {
     /// A card picture was drawn; `text` names it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub card: Option<Message>,
+    /// A new install: the mod may show its short tour on the main menu.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tour: bool,
 }
 
 /// Write the status the mod's indicator shows. `ready` means OBS's replay

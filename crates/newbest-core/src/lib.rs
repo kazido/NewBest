@@ -47,6 +47,7 @@ pub mod recycle;
 pub mod obs_setup;
 pub mod organize;
 pub mod scan;
+pub mod setup;
 pub mod sounds;
 pub mod stream_share;
 

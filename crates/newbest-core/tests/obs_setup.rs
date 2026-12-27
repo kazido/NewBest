@@ -39,8 +39,11 @@ fn pretend_obs(listener: TcpListener) -> Vec<(String, Value)> {
                 "baseWidth": 2560, "baseHeight": 1440, "outputWidth": 2560, "outputHeight": 1440,
                 "fpsNumerator": 30, "fpsDenominator": 1
             }),
+            "GetInputList" => json!({"inputs": [{"unversionedInputKind": "game_capture"}]}),
+            "GetSpecialInputs" => json!({"desktop1": "Desktop Audio"}),
             "GetProfileParameter" => match data["parameterName"].as_str().unwrap() {
                 "Mode" => json!({"parameterValue": "Simple"}),
+                "ReplayBuffer" => json!({"parameterValue": "OBS_KEY_S"}),
                 _ => json!({"parameterValue": null}),
             },
             "SetProfileParameter" | "SetVideoSettings" => {
@@ -70,7 +73,7 @@ fn recommended_settings_are_applied() {
     let server = std::thread::spawn(move || pretend_obs(listener));
 
     let config = ObsConfig { host: "127.0.0.1".into(), port, password: None, ensure_replay_buffer: false };
-    let wanted = Wanted { replay_seconds: 90, folder: "C:\\Clips".into() };
+    let wanted = Wanted { replay_seconds: 90, folder: "C:\\Clips".into(), keep_settings: false };
     let report = apply(&config, &wanted).unwrap();
     assert!(report.changes.iter().any(|c| c.contains("2560×1440 → 1920×1080")), "{report:?}");
     assert!(report.changes.iter().any(|c| c.contains("30 → 60 fps")), "{report:?}");

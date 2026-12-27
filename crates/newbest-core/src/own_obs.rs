@@ -105,7 +105,10 @@ impl OwnObs {
         let _ = std::fs::remove_dir_all(&unpacked);
 
         // curl and tar come with Windows 10 and 11.
+        // A download cut off earlier is carried on from where it stopped.
+        let whole = std::fs::metadata(&zip).is_ok_and(|m| m.len() >= DOWNLOAD_BYTES);
         let mut download = command(Path::new("curl.exe"))
+            .args(["--continue-at", "-"])
             // Give up on a connection that goes quiet instead of waiting for ever.
             .args(["--connect-timeout", "30", "--speed-limit", "1000", "--speed-time", "60"])
             .args(["--location", "--fail", "--silent", "--show-error", "--output"])
@@ -120,8 +123,8 @@ impl OwnObs {
             progress(std::fs::metadata(&zip).map(|m| m.len()).unwrap_or(0));
             std::thread::sleep(Duration::from_millis(400));
         };
-        if !finished.success() {
-            let _ = std::fs::remove_file(&zip);
+        // With the whole file already there, curl has nothing to ask for.
+        if !finished.success() && !whole {
             return Err("Downloading OBS failed. Check the internet connection and try again.".into());
         }
         progress(DOWNLOAD_BYTES);
@@ -189,6 +192,38 @@ impl OwnObs {
 
     fn profile_dir(&self) -> PathBuf {
         self.config_dir().join("basic").join("profiles").join(NAME)
+    }
+
+    /// Point the replay buffer of this OBS, which must be closed, at `folder`.
+    pub fn set_folder(&self, folder: &Path) -> std::io::Result<()> {
+        let ini = self.config_dir().join("basic").join("profiles").join(NAME).join("basic.ini");
+        let text = std::fs::read_to_string(&ini)?;
+        let folder = ini_escape(&folder.to_string_lossy());
+        let changed: String = text
+            .split_inclusive('\n')
+            .map(|line| {
+                let ending = &line[line.trim_end_matches(['\r', '\n']).len()..];
+                match line.split_once('=') {
+                    Some((key @ ("RecFilePath" | "FilePath"), _)) => format!("{key}={folder}{ending}"),
+                    _ => line.to_string(),
+                }
+            })
+            .collect();
+        std::fs::write(ini, changed)
+    }
+
+    /// Record the screen instead of the game (for a game that records black).
+    /// This OBS must be closed.
+    pub fn screen_only(&self) -> std::io::Result<()> {
+        let path = self.config_dir().join("basic").join("scenes").join(format!("{NAME}.json"));
+        let mut scenes: Value = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
+        let sources = scenes["sources"].as_array_mut().into_iter().flatten();
+        for item in sources.filter_map(|s| s["settings"]["items"].as_array_mut()).flatten() {
+            if item["name"] == "Game" {
+                item["visible"] = false.into();
+            }
+        }
+        std::fs::write(path, scenes.to_string())
     }
 
     /// Its recording settings, in New Best's terms.
@@ -417,6 +452,67 @@ pub fn primary_monitor_id() -> String {
 #[cfg(not(windows))]
 pub fn primary_monitor_id() -> String {
     String::new()
+}
+
+/// A screen that is part of the desktop.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Monitor {
+    /// As `primary_monitor_id` names it.
+    pub id: String,
+    pub width: u32,
+    pub height: u32,
+    pub primary: bool,
+}
+
+/// Every screen in use, the main one first.
+#[cfg(windows)]
+pub fn monitors() -> Vec<Monitor> {
+    use windows_sys::Win32::Graphics::Gdi::{
+        EnumDisplayDevicesW, EnumDisplaySettingsW, DEVMODEW, DISPLAY_DEVICEW, DISPLAY_DEVICE_ATTACHED_TO_DESKTOP,
+        DISPLAY_DEVICE_PRIMARY_DEVICE, ENUM_CURRENT_SETTINGS,
+    };
+    const EDD_GET_DEVICE_INTERFACE_NAME: u32 = 1;
+    let text = |w: &[u16]| String::from_utf16_lossy(&w[..w.iter().position(|&c| c == 0).unwrap_or(w.len())]);
+    let mut found = Vec::new();
+    // SAFETY: both structs are plain data; cb and dmSize tell Windows how big.
+    unsafe {
+        let blank = || {
+            let mut d: DISPLAY_DEVICEW = std::mem::zeroed();
+            d.cb = std::mem::size_of::<DISPLAY_DEVICEW>() as u32;
+            d
+        };
+        for index in 0.. {
+            let mut adapter = blank();
+            if EnumDisplayDevicesW(std::ptr::null(), index, &mut adapter, 0) == 0 {
+                break;
+            }
+            if adapter.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP == 0 {
+                continue;
+            }
+            let mut monitor = blank();
+            let mut mode: DEVMODEW = std::mem::zeroed();
+            mode.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+            if EnumDisplayDevicesW(adapter.DeviceName.as_ptr(), 0, &mut monitor, EDD_GET_DEVICE_INTERFACE_NAME) == 0
+                || EnumDisplaySettingsW(adapter.DeviceName.as_ptr(), ENUM_CURRENT_SETTINGS, &mut mode) == 0
+            {
+                continue;
+            }
+            found.push(Monitor {
+                id: text(&monitor.DeviceID),
+                width: mode.dmPelsWidth,
+                height: mode.dmPelsHeight,
+                primary: adapter.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE != 0,
+            });
+        }
+    }
+    found.sort_by_key(|m| !m.primary);
+    found
+}
+
+#[cfg(not(windows))]
+pub fn monitors() -> Vec<Monitor> {
+    Vec::new()
 }
 
 /// The graphics card(s), main screen and best recording encoder, from Windows.

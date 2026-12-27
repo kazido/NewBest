@@ -752,7 +752,7 @@ export const recordingSizes = (screen: Hardware, height: number, fps: number) =>
 /** Closes New Best's OBS, saves the settings and starts it again. */
 export const setRecording = (recording: Recording) => invoke<void>("set_recording", { recording });
 /** Downloads and sets up New Best's own OBS, switches to it and starts it. */
-export const installOwnObs = () => invoke<void>("install_own_obs");
+export const installOwnObs = (monitor?: string) => invoke<void>("install_own_obs", { monitor: monitor ?? null });
 export const onOwnObsProgress = (handler: (bytes: number) => void): Promise<UnlistenFn> =>
   listen<number>("own-obs-progress", (e) => handler(e.payload));
 
@@ -815,7 +815,7 @@ export interface ObsSetupReport {
 }
 export const readObsSetup = () => invoke<ObsSetup>("read_obs_setup");
 /** Give OBS good settings for clipping. */
-export const applyObsSetup = (replaySeconds: number) => invoke<ObsSetupReport>("apply_obs_setup", { replaySeconds });
+export const applyObsSetup = (replaySeconds: number, keepSettings = false) => invoke<ObsSetupReport>("apply_obs_setup", { replaySeconds, keepSettings });
 
 /** The icons a level was beaten with. */
 export interface GdKit {
@@ -870,3 +870,64 @@ export const onGdChanged = (handler: () => void): Promise<UnlistenFn> => listen(
 /** The version this copy of the app was built with. */
 export const appVersion = () => getVersion();
 export const openModPage = () => invoke<void>("open_mod_page");
+
+// ----- First-time setup -----
+export interface SetupState {
+  fresh: boolean;
+  finished: boolean;
+  skipped: boolean;
+  step: string;
+  done: string[];
+  trackOnly: boolean;
+  /** The clips folder that was chosen but isn't there now. */
+  missingFolder: string | null;
+}
+export interface Include {
+  path: string;
+  looseOnly: boolean;
+}
+export interface FolderFound extends Include {
+  name: string;
+  videos: number;
+  geometryDash: boolean;
+}
+export interface ClipsStep {
+  folder: string;
+  freeBytes: number | null;
+  oneDrive: boolean;
+  localFolder: string | null;
+  found: FolderFound[];
+  included: Include[];
+}
+export interface SavedProgress {
+  level: GdLevel;
+  best: number;
+}
+export interface Monitor {
+  id: string;
+  width: number;
+  height: number;
+  primary: boolean;
+}
+export const setupState = () => invoke<SetupState>("setup_state");
+export const saveSetup = (setup: SetupState) => invoke<void>("save_setup", { setup });
+export const setupFolders = (folder: string | null) => invoke<ClipsStep>("setup_folders", { folder });
+export const setupUseFolder = (folder: string, include: Include[]) => invoke<void>("setup_use_folder", { folder, include });
+export const setupLevels = () => invoke<SavedProgress[]>("setup_levels");
+export const setupImportLevels = (levels: SavedProgress[]) => retagging(invoke<void>("setup_import_levels", { levels }));
+export const setupRecording = () => invoke<{ monitors: Monitor[]; softwareEncoder: boolean }>("setup_recording");
+export const setupGame = () => invoke<{ path: string | null; mod: GdModState }>("setup_game");
+export const setupChooseGame = (exe: string) => invoke<void>("setup_choose_game", { exe });
+export const setupInstallWhenClosed = () => invoke<void>("setup_install_when_closed");
+export const setupSignals = () => invoke<{ heardMs: number | null; geodeMs: number | null; running: boolean }>("setup_signals");
+export const setupGetGeode = () => invoke<void>("setup_get_geode");
+export const setupOpenGame = () => invoke<GdGameState>("setup_open_game");
+export const setupLatestRun = (sinceMs: number) => invoke<{ name: string; percent: number } | null>("setup_latest_run", { sinceMs });
+export const setupTestClip = () => invoke<{ path: string; black: boolean } | null>("setup_test_clip");
+export const setupStartRecorder = () => invoke<void>("setup_start_recorder");
+export const setupFixBlack = () => invoke<void>("setup_fix_black");
+export const ownObsDownload = () => invoke<{ busy: boolean; bytes: number; error: string | null }>("own_obs_download");
+export const pickGameExe = async (): Promise<string | null> => {
+  const picked = await open({ multiple: false, filters: [{ name: "GeometryDash.exe", extensions: ["exe"] }] });
+  return typeof picked === "string" ? picked : null;
+};

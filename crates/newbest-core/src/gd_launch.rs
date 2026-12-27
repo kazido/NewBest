@@ -38,8 +38,9 @@ pub fn state(exe: &str) -> GameState {
     }
 }
 
-/// Bring the running game to the front, or ask Steam to start it.
-pub fn play(exe: &str) -> Result<GameState, String> {
+/// Bring the running game to the front, or ask Steam to start it. `own` is the
+/// game the person picked, which is started itself when Steam doesn't have it.
+pub fn play(exe: &str, own: Option<&Path>) -> Result<GameState, String> {
     if let Some(window) = games::window_of(exe) {
         games::bring_to_front(window);
         return Ok(state(exe));
@@ -48,7 +49,13 @@ pub fn play(exe: &str) -> Result<GameState, String> {
         return Ok(GameState::Starting);
     }
     // Running without a window yet: it was started some other way just now.
-    if !games::process_running(exe) {
+    let own = own.filter(|p| p.is_file() && !p.to_string_lossy().to_lowercase().contains("steamapps"));
+    if let (false, Some(own)) = (games::process_running(exe), own) {
+        crate::media::tools::command(own)
+            .current_dir(own.parent().unwrap_or(Path::new(".")))
+            .spawn()
+            .map_err(|_| "Couldn't start the game.".to_string())?;
+    } else if !games::process_running(exe) {
         if !steam_installed() {
             return Err("Steam isn't installed.".into());
         }
