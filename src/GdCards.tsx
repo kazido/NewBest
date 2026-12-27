@@ -46,7 +46,7 @@ export function closestCard(levels: GdLevelSummary[], faces: Faces | null, onOpe
         </span>
         <span className="gd-lane-bar" style={{ "--level": laneColor(level.levelId) } as CSSProperties}>
           <span className="gd-lane-track">
-            <i style={{ width: upToSpike(bestPercent!), backgroundColor: laneColor(level.levelId) }} />
+            <i className={bestPercent! > 0 ? "to-spike" : undefined} style={{ width: upToSpike(bestPercent!), backgroundColor: laneColor(level.levelId) }} />
           </span>
           {bestPercent! > 0 && <GdSpike percent={bestPercent!} />}
         </span>

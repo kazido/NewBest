@@ -174,7 +174,11 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 .gd-cover > .gd-cover-groove { flex: 1; min-width: 0; }
 .gd-cover-percent { min-width: 34px; }
 .gd-cover-track .gd-cover-fill { background: var(--page-accent); }
-.gd-cover-groove { position: relative; flex: 1; min-width: 0; margin: 0 4px; padding: 6px 0; }
+.gd-cover-groove { position: relative; flex: 1; min-width: 0; padding: 6px 0; }
+/* Progress bars charge up: dark where they start, lit at the tip, over the bar's
+   own color. A tip that stops at the spike is cut along its near side. */
+:root { --charge: linear-gradient(90deg, rgb(0 0 0 / 0.62), transparent 70%, rgb(255 255 255 / 0.45)); }
+.to-spike { clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); }
 /* One spike at the tip of a bar (GdSpike.tsx), standing on its lower edge. */
 .gd-spike { position: absolute; z-index: 1; bottom: -2px; width: 22px; height: 22px; translate: -50% 0; pointer-events: none; animation: gd-hero-in 0.2s ease; }
 .gd-spike img { display: block; width: 100%; height: 100%; }
@@ -185,11 +189,13 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 /* Stuck at the very top, past the page's own padding, over a fade that keeps
    what scrolls under it out of the way. */
 .gd-cover.top { top: -28px; order: -1; margin: -28px 0 4px; padding: 8px 0 12px; background: linear-gradient(var(--bg) 65%, transparent); }
-.gd-cover-track { position: relative; height: 14px; background: var(--panel-2); overflow: hidden; transform: skewX(-22deg); }
+.gd-cover-track { position: relative; height: 14px; background: var(--panel-2); overflow: hidden; border-radius: var(--radius); }
 .gd-cover-track > * { pointer-events: auto; position: absolute; top: 0; bottom: 0; }
-/* The lower half of the progress fill is a shade darker. The runs bar stays
-   flat, so its stretches tell apart by brightness. */
-.gd-cover-track .gd-cover-fill { background-image: linear-gradient(transparent 55%, rgb(0 0 0 / 0.28) 55%) !important; }
+/* Only the progress fill charges. The runs bar stays flat, so its stretches
+   tell apart by brightness. */
+.gd-cover-track .gd-cover-fill { --cut: 7px; background-image: var(--charge); }
+/* With no spike, a bright line ends it. */
+.gd-cover-fill:not(.to-spike)::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 3px; background: rgb(255 255 255 / 0.75); }
 .gd-cover-track button { min-width: 4px; padding: 0; border: none; border-radius: 0; }
 /* Neighbouring parts differ in shade, so they read apart without lines. */
 .gd-cover-track button, .gd-cover-track button:hover:not(:disabled) { background: var(--page-accent); }

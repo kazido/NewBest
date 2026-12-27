@@ -140,9 +140,9 @@
 .gd-lane-top, .gd-lane-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .gd-lane-top { justify-content: space-between; margin-bottom: 6px; }
 .gd-lane-name img, .gd-lane-name svg { flex: none; width: 20px; height: 20px; }
-.gd-lane-bar { position: relative; display: block; margin: 0 4px; }
-.gd-lane-track { display: block; height: 12px; overflow: hidden; background: var(--panel-2); transform: skewX(-22deg); }
-.gd-lane-track i { display: block; height: 100%; background-image: linear-gradient(transparent 55%, rgb(0 0 0 / 0.28) 55%); animation: gd-card-grow 0.9s cubic-bezier(.2,.8,.2,1); transition: background-color 0.3s; }
+.gd-lane-bar { position: relative; display: block; }
+.gd-lane-track { display: block; height: 12px; overflow: hidden; background: var(--panel-2); border-radius: var(--radius); }
+.gd-lane-track i { --cut: 6px; display: block; height: 100%; background-image: var(--charge); animation: gd-card-grow 0.9s cubic-bezier(.2,.8,.2,1); transition: background-color 0.3s; }
 .gd-lane-bar .gd-spike { --spike: var(--level, var(--good)); animation: gd-card-run 0.9s cubic-bezier(.2,.8,.2,1); }
 
 /* Latest completions: a ledger of dates. */

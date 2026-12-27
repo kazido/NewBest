@@ -27,9 +27,10 @@ function useSpikeArt() {
   return url;
 }
 
-/** How wide a filled part is when the spike stands at its end: it stops along
- *  the spike's near side, so none of it shows behind. */
-export const upToSpike = (percent: number) => `max(0px, calc(${percent}% - 6px))`;
+/** How wide a filled part is when the spike stands at its end. With the slanted
+ *  cut of `.to-spike` it stops along the spike's near side, so none of it shows
+ *  behind. */
+export const upToSpike = (percent: number) => `max(0px, calc(${percent}% - 3px))`;
 
 /** Stands at `percent` of the bar it is put beside. */
 export function GdSpike({ percent }: { percent: number }) {

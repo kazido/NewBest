@@ -4,23 +4,24 @@ import { gaps, partName, type Part } from "./gdCoverage";
 import { GdSpike, upToSpike } from "./GdSpike";
 import { plural } from "./format";
 
-/** The slanted track, with a spike where one is asked for. */
+/** The track, with a spike where one is asked for. */
 function Groove({ spikeAt = null, children }: { spikeAt?: number | null; children: ReactNode }) {
   return (
     <div className="gd-cover-groove">
       <div className="gd-cover-track">{children}</div>
-      {!!spikeAt && spikeAt < 100 && <GdSpike percent={spikeAt} />}
+      {spikeAt !== null && <GdSpike percent={spikeAt} />}
     </div>
   );
 }
 
 /** How far you have got from 0. */
 export function GdProgressBar({ percent, labelled }: { percent: number; labelled: boolean }) {
+  const spiked = !labelled && percent > 0 && percent < 100;
   return (
     <div className="gd-cover" role="img" aria-label={`Best from 0: ${percent}%`}>
       {/* The spike marks your best until the level is beaten. */}
-      <Groove spikeAt={labelled ? null : percent}>
-        <span className="gd-cover-fill" style={{ left: 0, width: labelled || percent >= 100 ? `${percent}%` : upToSpike(percent) }} />
+      <Groove spikeAt={spiked ? percent : null}>
+        <span className={spiked ? "gd-cover-fill to-spike" : "gd-cover-fill"} style={{ left: 0, width: spiked ? upToSpike(percent) : `${percent}%` }} />
       </Groove>
       {labelled && <span className="gd-cover-percent">{percent}%</span>}
     </div>
