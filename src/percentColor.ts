@@ -1,5 +1,5 @@
 // The level list's percent brightens into pink as it nears 100 ("Violet",
-// picked by Bryson).
+// picked by bry400).
 // Level rows are dark on every theme, so one set of colors does for all. Green
 // is kept for completed levels.
 const STOPS: [number, number, number, number][] = [

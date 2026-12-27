@@ -1,12 +1,17 @@
 # New Best
 
-A Geometry Dash progress tracker and OBS clip manager for Windows. It keeps your levels, your runs and
-the videos of them in one place, and files the clips from your other games too. Everything stays on your
-PC: no account, no cloud, no tracking.
+**Track your Geometry Dash progress, with the clips to prove it.** A free Windows app that keeps your
+levels, your runs and the videos of them in one place, and files the clips from your other games too.
+No account, no cloud, no tracking.
+
+### [Download for Windows](../../releases/latest)
+
+Windows 10 or 11. [How to install](#install) · [Privacy](PRIVACY.md) · New Best is not made or endorsed by
+RobTop Games.
 
 ![The Geometry Dash tracker](docs/screenshots/tracker.png)
 
-![A level's page](docs/screenshots/level.png)
+![A level's page: progress, runs and clips](docs/screenshots/level.png)
 
 ![The clip library](docs/screenshots/clips.png)
 
@@ -19,8 +24,6 @@ PC: no account, no cloud, no tracking.
 - **Library:** clips sorted into folders by game, search and filters, cleanup and storage pages.
 
 ## Install
-
-You need Windows 10 or 11.
 
 1. Download **NewBest-1.1.0-setup.exe** from the [latest release](../../releases/latest) and run it.
 2. The installer isn't signed, so Windows may say "Windows protected your PC". Click **More info**, then
@@ -88,15 +91,9 @@ app's data. Remove the mod from Geometry Dash on Geode's mods page. Your clips a
 
 ## Privacy
 
-Your clips are never uploaded, and there is no telemetry. New Best goes online only for these:
-
-- **Setting up its own OBS**, when you ask: downloads OBS from the OBS Project on GitHub.
-- **Level search**, when you use it: the Geometry Dash servers, with
-  [GDHistory](https://history.geometrydash.eu) as a backup. It sends your search text, or level IDs when it
-  looks up names.
-- **Extreme demon ranks:** downloads the public [AREDL](https://aredl.net) list once a day, if you have
-  Geometry Dash levels.
-- **Level pictures:** asks [Level Thumbnails](https://levelthumbs.prevter.me) for a picture by level ID.
+Your clips are never uploaded, and there is no account or telemetry. New Best goes online only to fetch
+level pictures, level names and the extreme demon list, and to download OBS when you ask it to. The
+[privacy note](PRIVACY.md) says exactly what is sent and to whom.
 
 ## Building from source
 
@@ -113,9 +110,18 @@ npm run tauri build                     # the installer
 The mod in [`gd-mod/`](gd-mod) builds with the Geode SDK. Put the `.geode` file in `src-tauri/mod/` to
 include it in the installer. Core tests: `cd crates/newbest-core; cargo test`.
 
+## Made with AI
+
+The code in New Best was written by AI (Claude), directed and tested by bry400.
+
 ## Credits
 
-The installer includes [FFmpeg](https://ffmpeg.org) and [mpv](https://mpv.io), which have their own licenses
-(Settings > Licenses). OBS Studio is not included. New Best is not affiliated with RobTop Games.
+- Level pictures: [Level Thumbnails](https://levelthumbs.prevter.me)
+- Extreme demon ranks: [AREDL](https://aredl.net)
+- Level search backup: [GDHistory](https://history.geometrydash.eu)
+- The installer includes [FFmpeg](https://ffmpeg.org) and [mpv](https://mpv.io), which have their own
+  licenses (Settings > Licenses). [OBS Studio](https://obsproject.com) is not included.
+
+New Best is not made, endorsed by or affiliated with RobTop Games. Geometry Dash belongs to RobTop Games.
 
 Bugs and ideas: [open an issue](../../issues).
