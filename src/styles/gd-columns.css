@@ -18,7 +18,6 @@
 @container (min-width: 540px) {
   .gd-stack { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.gd-slot[data-panel="activity"] { grid-column: 1 / -1; }
 
 /* The "Cards" button and its list of switches. */
 .gd-cards-tools { position: relative; display: flex; justify-content: flex-end; }
@@ -43,13 +42,9 @@
 .gd-card-box { background: var(--panel); }
 .gd-side .lifted > div > section.gd-card-box { box-shadow: 0 22px 44px rgb(0 0 0 / 0.65); scale: 1.03; }
 .gd-card-box > * { position: relative; }
-/* Each card's own ground: a trace of pattern on the theme's panel. */
+/* Only two cards have a ground of their own: the finish line and the wishlist's stars. */
 .gd-card-box::before { content: ""; position: absolute; inset: 0; pointer-events: none; }
-.gd-card-box.activity::before { background: linear-gradient(rgb(var(--ink, 255 255 255) / 0.03) 1px, transparent 1px) 0 0 / 100% 18px; }
-.gd-card-box.bests::before { background: linear-gradient(rgb(var(--ink, 255 255 255) / 0.027) 1px, transparent 1px) 0 0 / 22px 22px, linear-gradient(90deg, rgb(var(--ink, 255 255 255) / 0.027) 1px, transparent 1px) 0 0 / 22px 22px; }
-.gd-card-box.roulette::before { bottom: auto; height: 48px; background: repeating-linear-gradient(90deg, rgb(var(--ink, 255 255 255) / 0.03) 0 14px, transparent 14px 28px); }
 .gd-card-box.closest::before { top: auto; height: 14px; background: repeating-conic-gradient(rgb(var(--ink, 255 255 255) / 0.07) 0 25%, transparent 0 50%) 0 0 / 14px 14px; }
-.gd-card-box.completions::before { top: 48px; background: repeating-linear-gradient(transparent 0 57px, rgb(var(--ink, 255 255 255) / 0.04) 57px 58px); }
 .gd-card-box.todo::before { background: radial-gradient(rgb(var(--ink, 255 255 255) / 0.13) 1px, transparent 1.6px) 0 0 / 27px 31px, radial-gradient(rgb(var(--ink, 255 255 255) / 0.08) 1px, transparent 1.6px) 11px 17px / 41px 37px; }
 
 .gd-card-box header { display: flex; align-items: center; gap: 4px; height: 48px; cursor: grab; touch-action: none; user-select: none; }
@@ -80,11 +75,6 @@
 .gd-week { margin-bottom: 4px; color: var(--muted); font-size: 11px; text-align: center; }
 .gd-days { animation: gd-card-in 0.22s ease-out; }
 .gd-days > * { aspect-ratio: 5 / 4; }
-.gd-card-box.activity { container-type: inline-size; }
-/* Across both columns the days are wide, not tall. */
-@container (min-width: 500px) {
-  .gd-days > * { aspect-ratio: auto; height: 30px; }
-}
 .gd-days button { display: grid; place-items: center; min-width: 0; padding: 0; font-size: 11px; font-weight: 500; color: var(--muted); background: var(--panel-2); border: 0; border-radius: var(--radius); }
 .gd-days button:disabled { opacity: 0.55; cursor: default; }
 .gd-days button.future:disabled { opacity: 0.28; }
