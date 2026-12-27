@@ -18,6 +18,7 @@ pub mod gd_history;
 pub mod gd_faces;
 pub mod gd_outlines;
 pub mod gd_plays;
+mod gd_tiny;
 pub mod gd_recap;
 pub mod gd_pictures;
 pub mod gd_import;

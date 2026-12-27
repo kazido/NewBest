@@ -10,6 +10,7 @@ use serde::Serialize;
 
 use crate::gd_plays::{CLIPS_OF_RUN, PLATFORMER};
 use crate::gd_stats::SaveLevel;
+use crate::gd_tiny::{Length, Pace};
 use crate::library::Library;
 use crate::Result;
 
@@ -88,6 +89,7 @@ struct Run {
     start_pos: bool,
     died: bool,
     counts: bool,
+    length: i64,
     best_before: Option<i64>,
     clip_id: Option<i64>,
 }
@@ -95,13 +97,20 @@ struct Run {
 /// A played level (ID, and name where the ID is 0) to the listed level it counts for.
 pub(crate) type Owners = HashMap<(i64, String), (i64, bool)>;
 
-#[derive(Default)]
 struct Level {
     out: Option<GdRecapLevel>,
     /// The best from 0 before this session.
     before: i64,
     /// Deaths from 0 at each percent.
     deaths: HashMap<i64, i64>,
+    length: Length,
+}
+
+/// The listed level a run counts for, or the level as played.
+fn level_key(run: &Run, owners: &Owners) -> (i64, String) {
+    let local = if run.source_id > 0 { String::new() } else { run.name.to_lowercase() };
+    let owner = owners.get(&(run.source_id, local.clone())).copied();
+    owner.map_or((run.source_id, local), |(id, _)| (id, String::new()))
 }
 
 impl Library {
@@ -111,6 +120,14 @@ impl Library {
         let events = self.recap_events()?;
 
         let mut reached: HashMap<(i64, String), i64> = HashMap::new();
+        let mut paces: HashMap<(i64, String), Pace> = HashMap::new();
+        for event in &events {
+            if let What::Run(run) = &event.what {
+                let key = level_key(run, &owners);
+                paces.entry(key).or_default().add(run.to - run.from, event.end_ms - event.start_ms, run.length);
+            }
+        }
+        let lengths: HashMap<_, _> = paces.into_iter().map(|(key, pace)| (key, pace.length())).collect();
         let mut sessions = Vec::new();
         let mut rest = events.as_slice();
         while let Some(first) = rest.first() {
@@ -142,8 +159,7 @@ impl Library {
                 attempts += 1;
                 let local = if run.source_id > 0 { String::new() } else { run.name.to_lowercase() };
                 let owner = owners.get(&(run.source_id, local.clone())).copied();
-                // The listed level, or the level as played.
-                let key = owner.map_or((run.source_id, local), |(id, _)| (id, String::new()));
+                let key = level_key(run, &owners);
                 let copy = owner.is_some_and(|o| o.1);
                 let at = *index.entry(key.clone()).or_insert_with(|| {
                     let level_id = owner.map(|o| o.0);
@@ -158,6 +174,7 @@ impl Library {
                             new_best_from: None,
                         }),
                         before: reached.get(&key).copied().unwrap_or(0),
+                        length: lengths[&key],
                         deaths: HashMap::new(),
                     });
                     levels.len() - 1
@@ -194,7 +211,7 @@ impl Library {
 
             for level in &mut levels {
                 if let Some(out) = level.out.as_mut() {
-                    out.new_best_from = out.best.filter(|b| b.to > level.before).map(|_| level.before);
+                    out.new_best_from = out.best.filter(|b| b.to > level.before && level.length.is_best(b.to)).map(|_| level.before);
                 }
             }
             let new_best = levels.iter().any(|l| l.out.as_ref().is_some_and(|o| o.new_best_from.is_some()));
@@ -253,7 +270,7 @@ impl Library {
             "SELECT start_ms, end_ms, source_id, name, start_percent, end_percent, start_pos OR practice, result = 'died',
                     noclip IS 0 AND length != {PLATFORMER} AND end_percent > start_percent,
                     best_before,
-                    ({CLIPS_OF_RUN} LIMIT 1)
+                    ({CLIPS_OF_RUN} LIMIT 1), length
              FROM gd_plays p WHERE NOT kept"
         ))?;
         let runs = stmt.query_map([], |r| {
@@ -270,6 +287,7 @@ impl Library {
                     counts: r.get(8)?,
                     best_before: r.get(9)?,
                     clip_id: r.get(10)?,
+                    length: r.get(11)?,
                 }),
             })
         })?;

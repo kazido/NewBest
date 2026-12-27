@@ -274,7 +274,9 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   const shownIn = (g: RunGroup) => (opened.has(sectionKey(g)) ? g.all : g.best);
   const beaten = !!level && isBeaten(level);
   // Once beaten, the runs without a clip are no longer listed.
-  const groups = useMemo(() => groupRuns(clips ?? [], beaten ? null : plays), [clips, plays, beaten]);
+  const groups = useMemo(() => groupRuns(clips ?? [], beaten ? null : plays, level?.bestPercent ?? null), [clips, plays, beaten, level?.bestPercent]);
+  // The bar draws only what clips show, unless the rest is asked for.
+  const drawn = useMemo(() => (showUnclipped || typeof page !== "number" ? parts : coveredParts(clips ?? [])), [parts, clips, page, showUnclipped]);
   // Kept while a clip is watched from the cleanup, so it comes back as left.
   const [cleaning, setCleaning] = useState(() => page !== null && rememberedCleanup() === page);
   useEffect(() => {
@@ -805,6 +807,9 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
       )}
       <div className={headline ? "gd-rest" : undefined}>
       {showRest && listed.map((g) => {
+        // Start positions with no clip at all have nothing to show. From 0
+        // stays: its bar is the best, whether or not that run has a clip.
+        if (!showUnclipped && g.title === OPENED && g.all.length === 0) return null;
         const toggles = g.best.length < g.all.length;
         return (
           <GdSection
@@ -819,10 +824,12 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
                 <GdProgressBar percent={best} labelled={beaten} />
               ) : g.title === OPENED && parts.length > 0 ? (
                 <GdCoverageBar
-                  parts={parts}
+                  parts={drawn}
+                  runs={parts}
+                  unclipped={showUnclipped}
                   onOpen={(clip) => {
                     // The player's previous/next then walk the bar.
-                    onOrder([...new Set(parts.map((p) => p.clips[0]))]);
+                    onOrder([...new Set(drawn.flatMap((p) => p.clips[0] ?? []))]);
                     onOpenClip(clip);
                   }}
                 />

@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use crate::gd_plays::PLATFORMER;
 use crate::gd_stats::SaveLevel;
+use crate::gd_tiny::Pace;
 use crate::library::Library;
 use crate::Result;
 
@@ -25,7 +26,7 @@ pub struct GdMark {
     pub attempts: i64,
 }
 
-/// A best from 0 that beat the one before it.
+/// A best from 0 that beat the one before it, far enough in to be worth naming.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GdRise {
@@ -63,10 +64,13 @@ impl Library {
         // Level to (time, percent, dated) of each run from 0 that counts.
         let mut runs: HashMap<i64, Vec<(i64, i64, bool)>> = HashMap::new();
 
+        let mut paces: HashMap<i64, Pace> = HashMap::new();
+
         let mut stmt = conn.prepare(&format!(
             "SELECT start_ms, source_id, name, end_percent, best_before, NOT kept,
                     start_percent = 0 AND start_pos = 0 AND practice = 0 AND noclip IS 0
-                        AND length != {PLATFORMER} AND end_percent > 0
+                        AND length != {PLATFORMER} AND end_percent > 0,
+                    end_percent - start_percent, end_ms - start_ms, length
              FROM gd_plays ORDER BY start_ms"
         ))?;
         let mut rows = stmt.query([])?;
@@ -75,6 +79,9 @@ impl Library {
             let level = owner(source_id, &name);
             if r.get(5)? {
                 mark(at, level.map(|o| o.0), &name, 1);
+            }
+            if let Some((level_id, _)) = level {
+                paces.entry(level_id).or_default().add(r.get(7)?, r.get(8)?, r.get(9)?);
             }
             if let Some((level_id, false)) = level {
                 if r.get(6)? {
@@ -124,10 +131,13 @@ impl Library {
         for (level_id, mut runs) in levels {
             runs.sort_unstable();
             let mut best = 0;
+            let level = paces.remove(&level_id).unwrap_or_default().length();
             for (at_ms, percent, dated) in runs {
                 if percent > best {
                     best = percent;
-                    rises.push(GdRise { level_id, at_ms, percent, dated });
+                    if level.is_best(percent) {
+                        rises.push(GdRise { level_id, at_ms, percent, dated });
+                    }
                 }
             }
         }
