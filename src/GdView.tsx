@@ -64,6 +64,7 @@ import type { MenuItem, MenuSwitch } from "./ContextMenu";
 import { VideoEditor } from "./VideoEditor";
 import { GdSection } from "./GdSection";
 import { GdPlayList } from "./GdPlayList";
+import { useShowUnclipped } from "./gdShowUnclipped";
 import { GdLevelDetails } from "./GdLevelDetails";
 import { GdGoldPercent } from "./GdGoldPercent";
 import { tagStyle } from "./tags";
@@ -253,6 +254,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   // A copy to check is pointed out on the settings, where copies are linked.
   const newCopies = !!stats.stats && stats.stats.suggestions.length > 0;
   const onTodo = !!level && !!overview?.todo.some((l) => l.level.levelId === level.level.levelId);
+  const [showUnclipped] = useShowUnclipped();
   const parts = useMemo(() => (typeof page === "number" ? coveredParts(clips ?? [], plays?.best) : []), [clips, plays, page]);
 
   useLevelAccent(accent && accent.page === page ? accent.color : null);
@@ -837,7 +839,7 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
                 selection={selectionTools.selection}
               />
             ))}
-            {g.plays.length > 0 && <GdPlayList plays={g.plays} />}
+            {showUnclipped && g.plays.length > 0 && <GdPlayList plays={g.plays} />}
           </GdSection>
         );
       })}
