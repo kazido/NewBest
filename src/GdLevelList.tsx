@@ -1,6 +1,7 @@
 import { keepInWindow } from "./keepInWindow";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Clip, GdLevelSummary } from "./api";
+import { Icon } from "./Icon";
 import { GdRowPicture } from "./GdRowPicture";
 import { GdTabs } from "./GdTabs";
 import { useEscapeCloses } from "./useEscapeCloses";
@@ -220,14 +221,14 @@ export function GdLevelList({
         onOpenPage(fresh || unmarked > 0 ? "import" : "none");
       }}
     >
-      <span className="gd-row-face" />
+      <span className="gd-row-face">
+        <Icon name="link" />
+      </span>
       <span className="gd-row-text">
         <span className="gd-row-name">{fresh ? `${unlinked.toLocaleString()} ${unlinked === 1 ? "clip" : "clips"} found` : "No level"}</span>
         <span className="gd-row-sub">{fresh ? "Click to link them to their levels" : "GD clips not linked to a level"}</span>
       </span>
-      <span className="gd-row-end">
-        <span className="gd-row-best none">{"\u2013"}</span>
-      </span>
+      <span className="gd-row-end">{fresh && <span className="gd-row-link">Link</span>}</span>
     </button>
   );
 

@@ -50,7 +50,7 @@ function storedOrder(): CardId[] {
   // "gdSideFirst" is from when there were only two cards.
   const saved = known(stored(ORDER) || stored("gdSideFirst"));
   const all = [...saved, ...CARD_IDS.filter((id) => !saved.includes(id))];
-  // The calendar starts across the top until it is moved.
+  // The calendar starts first until it is moved.
   return saved.includes("activity") ? all : ["activity", ...all.filter((id) => id !== "activity")];
 }
 

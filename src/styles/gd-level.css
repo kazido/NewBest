@@ -12,7 +12,17 @@
 
 .gd-details { display: flex; flex-direction: column; gap: 14px; margin-bottom: 24px; }
 .gd-details-row { display: flex; align-items: center; gap: 10px; }
-.gd-youtube-field { flex: 1; min-width: 0; }
+.gd-youtube-field { min-width: 0; }
+/* The YouTube link and thoughts drop down from the three lines; a dot marks
+   that something is in there. */
+.gd-more { position: relative; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; color: var(--muted); }
+.gd-more[aria-expanded="true"] { color: var(--text); }
+.gd-more.filled::after { content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent-bright); }
+.gd-drop { display: grid; grid-template-rows: 0fr; margin-top: -14px; opacity: 0; visibility: hidden; transition: grid-template-rows 0.24s, margin-top 0.24s, opacity 0.24s, visibility 0s 0.24s; }
+.gd-drop.open { grid-template-rows: 1fr; margin-top: 0; opacity: 1; visibility: visible; transition: grid-template-rows 0.24s, margin-top 0.24s, opacity 0.24s; }
+.gd-drop > div { min-height: 0; overflow: hidden; }
+:root[data-motion="off"] .gd-drop { transition: none; }
+@media (prefers-reduced-motion: reduce) { .gd-drop { transition: none; } }
 .gd-youtube-line { display: flex; gap: 8px; }
 .gd-youtube-line input { flex: 1; min-width: 0; }
 .gd-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
