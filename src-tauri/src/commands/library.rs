@@ -934,20 +934,18 @@ pub async fn gd_outlines(app: AppHandle, state: State<'_, AppState>, count: usiz
     .await
 }
 
-/// The groove of the game's progress bar, copied from the player's own install.
+/// The game's spike for the progress bars, cut from the player's own install.
 /// None if the game isn't found.
 #[tauri::command]
-pub async fn gd_bar_art(state: State<'_, AppState>) -> CommandResult<Option<PathBuf>> {
+pub async fn gd_spike(app: AppHandle, state: State<'_, AppState>) -> CommandResult<Option<PathBuf>> {
+    let tools = state.tools(&app).map_err(|e| e.to_string())?;
     let library = state.library.clone();
     blocking(move || {
-        let exe = gd_exe(&library)?;
-        let copy = icons_dir(&library).join("gd-bar.png");
-        if let Some(exe) = exe {
-            let art = Path::new(&exe).with_file_name("Resources").join("slidergroove2-uhd.png");
-            // A copy made before still serves when this one fails.
-            let _ = std::fs::copy(art, &copy);
-        }
-        Ok(copy.is_file().then_some(copy))
+        let file = icons_dir(&library).join("gd-spike.png");
+        Ok(match gd_exe(&library)? {
+            Some(exe) => newbest_core::gd_faces::spike(&tools, Path::new(&exe), &file),
+            None => file.is_file().then_some(file),
+        })
     })
     .await
 }

@@ -4,7 +4,6 @@ import App from "./App";
 import { ToastWindow } from "./ToastWindow";
 import "./styles.css";
 import { applyFont, applyMotion, applyTheme, loadLocalFont, storedFont, storedMotion, storedTheme } from "./useTheme";
-import { applyTexture } from "./texture";
 
 // The same page is loaded in two windows: the app itself, and the small
 // popup window (opened with "#toast" on the address).
@@ -14,7 +13,6 @@ const isToastWindow = window.location.hash === "#toast";
 applyTheme(storedTheme());
 applyMotion(storedMotion());
 applyFont(storedFont());
-applyTexture();
 loadLocalFont();
 
 // The popup window lives in its own page, so it hears about theme changes through storage.

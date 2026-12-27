@@ -56,6 +56,43 @@ pub fn faces(tools: &Tools, exe: &Path, dir: &Path) -> Result<HashMap<&'static s
     Ok(made)
 }
 
+/// The game's own spike, cut from the player's copy into `file` on first use
+/// and again after the game's artwork changes. None if it can't be had. A cut
+/// made before is still used when the game is gone.
+pub fn spike(tools: &Tools, exe: &Path, file: &Path) -> Option<PathBuf> {
+    static MAKING: Mutex<()> = Mutex::new(());
+    let _making = MAKING.lock().unwrap_or_else(|e| e.into_inner());
+    // A failure leaves the last cut, or nothing: the bar then draws its own.
+    let _ = cut_spike(tools, &exe.with_file_name("Resources"), file);
+    file.is_file().then(|| file.to_path_buf())
+}
+
+fn cut_spike(tools: &Tools, resources: &Path, file: &Path) -> Result<()> {
+    const PICTURE: &str = "spike_01_001.png";
+    let sheet = resources.join("GJ_GameSheet-uhd.png");
+    let list = resources.join("GJ_GameSheet-uhd.plist");
+    let changed = modified(&sheet)?.max(modified(&list)?);
+    if modified(file).is_ok_and(|made| made >= changed) {
+        return Ok(());
+    }
+    let sprite = Sprite::find(&std::fs::read_to_string(&list)?, PICTURE).ok_or_else(|| Error::ToolFailed {
+        tool: "Geometry Dash art",
+        message: format!("{PICTURE} is not in the game's files"),
+    })?;
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    // Written aside first, so half a picture is never left behind.
+    let aside = file.with_extension("making.png");
+    let side = sprite.reach();
+    let mut ffmpeg = command(&tools.ffmpeg);
+    ffmpeg.args(["-v", "error", "-y", "-i"]).arg(&sheet);
+    ffmpeg.args(["-vf", &format!("format=rgba,{}", sprite.filter((side, side))), "-frames:v", "1"]).arg(&aside);
+    run("ffmpeg", &mut ffmpeg)?;
+    std::fs::rename(&aside, file)?;
+    Ok(())
+}
+
 /// Cut the faces again if any is missing or older than the game's files.
 fn refresh(tools: &Tools, resources: &Path, dir: &Path) -> Result<()> {
     let sheet = resources.join(format!("{SHEET}.png"));

@@ -264,7 +264,7 @@ export const gdTimeIsWhole = (levelId: number, attempts: number) => invoke<boole
 export const gdCardSave = (path: string, png: Uint8Array) => invoke<void>("gd_card_save", { path, png: Array.from(png) });
 export const gdThumbSave = (path: string, jpg: Uint8Array) => invoke<void>("gd_thumb_save", { path, jpg: Array.from(jpg) });
 /** The game's progress bar picture, if the game is installed. */
-export const gdBarArt = () => invoke<string | null>("gd_bar_art");
+export const gdSpike = () => invoke<string | null>("gd_spike");
 /** The clips of a level, or with null the GD clips not linked to one. */
 export const gdLevelClips = (levelId: number | null) => invoke<Clip[]>("gd_level_clips", { levelId });
 /** The videos made for a level. Not runs, so not among its clips. */

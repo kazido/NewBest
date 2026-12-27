@@ -1,13 +1,14 @@
 // The cards beside the level list that only show what the levels already say.
 
 import { GdName } from "./GdName";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { fileUrl, type Clip, type GdLevelSummary, type GdMark, type GdRise } from "./api";
 import { formatRoughDate, plural, roughDateMs } from "./format";
 import { Difficulty, type Faces } from "./GdDifficulty";
 import { useLevelPicture } from "./gdLevelPictures";
 import { isBeaten } from "./gdLevelSort";
 import { knownLevelColor } from "./gdBannerPick";
+import { GdSpike } from "./GdSpike";
 import type { SidePanel } from "./GdSidePanels";
 
 const SHOWN = 3;
@@ -43,8 +44,11 @@ export function closestCard(levels: GdLevelSummary[], faces: Faces | null, onOpe
           </span>
           <span className="gd-best-label">{bestPercent}%</span>
         </span>
-        <span className="gd-lane-track">
-          <i style={{ width: `${bestPercent}%`, backgroundColor: laneColor(level.levelId) }} />
+        <span className="gd-lane-bar" style={{ "--level": laneColor(level.levelId) } as CSSProperties}>
+          <span className="gd-lane-track">
+            <i style={{ width: `${bestPercent}%`, backgroundColor: laneColor(level.levelId) }} />
+          </span>
+          {bestPercent! > 0 && <GdSpike percent={bestPercent!} />}
         </span>
       </button>
     )),
