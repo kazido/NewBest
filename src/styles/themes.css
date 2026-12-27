@@ -26,8 +26,8 @@
   --folder-border: rgb(214 219 230 / 0.3);
   --scroll: #333a47;
   --scroll-hover: #4f586a;
-  --radius: 6px;
-  --radius-lg: 8px;
+  --radius: 2px;
+  --radius-lg: 3px;
   color-scheme: dark;
   --font-body: Geist, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --font-heading: "Bricolage Grotesque", Geist, "Segoe UI", sans-serif;
@@ -79,7 +79,7 @@
   --pop: #2a2f3a; --pop-border: #4a5266;
   --folder-a: #434c5e; --folder-b: #2b303b; --folder-border: rgb(136 192 208 / 0.4);
   --scroll: #465068; --scroll-hover: #5f6c88;
-  --radius: 10px; --radius-lg: 12px;
+  --radius: 2px; --radius-lg: 3px;
 }
 
 /* ===== Pale themes. light.css keeps what sits on pictures and video dark. ===== */

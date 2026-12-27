@@ -137,11 +137,6 @@ export function Backdrop({ level }: { level: string }) {
   );
 }
 
-/** For a page with no shapes: the next level page draws a new set. */
-export function forgetBackdrop() {
-  held = null;
-}
-
 function Shapes({ pictures, layers }: Look) {
   return (
     <>
