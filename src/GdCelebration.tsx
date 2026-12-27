@@ -3,6 +3,7 @@
 // For a level beaten before, it starts without noticing there is no card, stops,
 // and goes to find the level in Completed.
 
+import { percentColor } from "./percentColor";
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { gdOverview, gdWins, gdWinSeen, onGdChanged, type GdWin } from "./api";
@@ -162,6 +163,7 @@ export function GdCelebration({ onShowList }: { onShowList: () => void }) {
         const done = value >= 100;
         percent.textContent = done ? "\u2713 100%" : `${value}%`;
         percent.className = done ? "gd-row-best done" : "gd-row-best";
+        percent.style.color = done ? "" : percentColor(value);
         bar.style.width = `${value}%`;
       };
       show(win.fromPercent);

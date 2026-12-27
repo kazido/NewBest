@@ -28,7 +28,7 @@
 .gd-cards-menu label:hover { background: var(--panel-2); }
 .gd-cards-menu input { appearance: none; flex: none; position: relative; width: 30px; height: 18px; margin: 0; padding: 0; border: 0; border-radius: 9px; background: var(--border); cursor: pointer; transition: background-color 0.18s; }
 .gd-cards-menu input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--text); transition: left 0.18s; }
-.gd-cards-menu input:checked { background: #2c9d62; }
+.gd-cards-menu input:checked { background: #68943a; }
 .gd-cards-menu input:checked::after { left: 15px; background: #fff; }
 
 /* A card's place. Switched off, it leaves the grid at once and fades behind the
@@ -83,16 +83,16 @@
 .gd-days button.today { opacity: 1; box-shadow: inset 0 0 0 1px var(--muted); }
 .gd-days button.flash { animation: gd-day-flash 0.7s ease 2; }
 /* Three greens: the more attempts, the brighter. */
-.gd-days button.s1 { --shade: #1d4a35; --on-shade: #fff; }
-.gd-days button.s2 { --shade: #2c8a58; --on-shade: #fff; }
-.gd-days button.s3 { --shade: #4fd48c; --on-shade: #05261a; }
-:root:is([data-theme="mint"], [data-theme="rose"]) .gd-days button.s1 { --shade: #8ccbab; --on-shade: #08301d; }
-:root:is([data-theme="mint"], [data-theme="rose"]) .gd-days button.s2 { --shade: #3f9a6c; --on-shade: #fff; }
-:root:is([data-theme="mint"], [data-theme="rose"]) .gd-days button.s3 { --shade: #0f5b37; --on-shade: #fff; }
+.gd-days button.s1 { --shade: #405d2b; --on-shade: #fff; }
+.gd-days button.s2 { --shade: #68943a; --on-shade: #fff; }
+.gd-days button.s3 { --shade: #9ede4f; --on-shade: #14240a; }
+:root:is([data-theme="mint"], [data-theme="rose"]) .gd-days button.s1 { --shade: #c0ea8d; --on-shade: #1c300a; }
+:root:is([data-theme="mint"], [data-theme="rose"]) .gd-days button.s2 { --shade: #719f38; --on-shade: #fff; }
+:root:is([data-theme="mint"], [data-theme="rose"]) .gd-days button.s3 { --shade: #466223; --on-shade: #fff; }
 .gd-days button.active, .gd-days button.active:hover:not(:disabled) { opacity: 1; background: var(--shade); color: var(--on-shade); cursor: pointer; }
 /* A beaten day glows. This block is all there is to the glow. */
-.gd-days button.beaten { z-index: 1; box-shadow: 0 0 0 1.5px #c9ffe0, 0 0 7px 1px rgb(80 255 160 / 0.75); animation: gd-day-glow 2.6s ease-in-out infinite; }
-:root:is([data-theme="mint"], [data-theme="rose"]) .gd-days button.beaten { box-shadow: 0 0 0 1.5px #fff, 0 0 0 3px #0fa45c, 0 0 7px 3px rgb(0 170 90 / 0.5); }
+.gd-days button.beaten { z-index: 1; box-shadow: 0 0 0 1.5px #e2f5ca, 0 0 7px 1px rgb(158 222 79 / 0.75); animation: gd-day-glow 2.6s ease-in-out infinite; }
+:root:is([data-theme="mint"], [data-theme="rose"]) .gd-days button.beaten { box-shadow: 0 0 0 1.5px #fff, 0 0 0 3px #6f9b37, 0 0 7px 3px rgb(111 155 55 / 0.5); }
 @keyframes gd-day-glow { 50% { filter: brightness(1.15); } }
 .gd-days button.active:is(:hover, :focus-visible) { translate: 0 -2px; box-shadow: 0 0 0 2px var(--text), 0 4px 8px rgb(0 0 0 / 0.4); }
 @keyframes gd-day-flash { 50% { box-shadow: 0 0 0 4px var(--text); } }

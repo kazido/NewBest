@@ -65,7 +65,7 @@ const BORDER = "#262a35";
 const TEXT = "#f4f6fa";
 const SOFT = "#cfd3dc";
 const MUTED = "#8b91a1";
-const GREEN = "#4fd18b";
+const GREEN = "#9ede4f";
 const GOLD = "#ffc857";
 const LILAC = "#b9a6ff";
 

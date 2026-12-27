@@ -8,6 +8,7 @@ import { useEscapeCloses } from "./useEscapeCloses";
 import { useMenu, type MenuSpec } from "./ContextMenu";
 import { useNotice } from "./Notice";
 import { Difficulty, type Faces } from "./GdDifficulty";
+import { percentColor } from "./percentColor";
 import { DEFAULT_VIEW, difficultyTiers, isBeaten, recentLabel, shownLevels, shownTab, TAB_NAMES, type LevelListView, type LevelTab } from "./gdLevelSort";
 import { playUiSound } from "./uiSounds";
 import { dropFreshWins, freshWins, replayWin, useWinStage } from "./gdWins";
@@ -284,7 +285,9 @@ export function GdLevelList({
             </span>
           </span>
           <span className="gd-row-end">
-            <span className={completions > 0 || bestPercent === 100 ? "gd-row-best done" : bestPercent === null ? "gd-row-best none" : "gd-row-best"}>
+            <span className={completions > 0 || bestPercent === 100 ? "gd-row-best done" : bestPercent === null ? "gd-row-best none" : "gd-row-best"}
+              style={completions > 0 || bestPercent === null || bestPercent === 100 ? undefined : { color: percentColor(bestPercent) }}
+            >
               {completions > 0 || bestPercent === 100 ? "\u2713 100%" : bestPercent !== null ? `${bestPercent}%` : "\u2013"}
             </span>
             {tried != null && <span className="gd-row-tries">{tried.toLocaleString()} {tried === 1 ? "attempt" : "attempts"}</span>}
