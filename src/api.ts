@@ -468,7 +468,6 @@ export const gdSetFavorite = (levelId: number, on: boolean) => invoke<void>("gd_
 /** Each level's total attempts by level ID; levels with none known are left out. */
 export const gdAttempts = () => invoke<Record<number, number>>("gd_attempts");
 export const gdSetAttempts = (levelId: number, total: number | null) => invoke<void>("gd_set_attempts", { levelId, total });
-export const gdSetPractice = (clipIds: number[], on: boolean) => retagging(invoke<void>("gd_set_practice", { clipIds, on }));
 export const gdSetNoclip = (clipIds: number[], on: boolean) => retagging(invoke<void>("gd_set_noclip", { clipIds, on }));
 export const gdLinkClips = (links: GdLink[]) => retagging(invoke<number>("gd_link_clips", { links }));
 export const getSettings = () => invoke<Settings>("get_settings");

@@ -312,7 +312,6 @@ pub fn run() {
             commands::library::gd_mark_working,
             commands::library::gd_attempts,
             commands::library::gd_set_noclip,
-            commands::library::gd_set_practice,
             commands::library::gd_set_percent,
             commands::library::gd_set_progress,
             commands::library::gd_clear_progress,

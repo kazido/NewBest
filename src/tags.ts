@@ -5,7 +5,7 @@ const COLORS: Record<string, string> = {
   "New best": "#4f8bff",
   "Worst fail": "#ff9f43",
   Choke: "#ff6b6b",
-  "Start position": "#9aa0b4",
+  "Start position": "#00e5ff",
 };
 
 export const tagColor = (name: string): string | undefined => COLORS[name];

@@ -52,7 +52,7 @@ export function GdAutoclipSettings() {
 
   return (
     <section>
-      <Heading hint="Geometry Dash clips saved by themselves. Beating a level is always clipped; practice and noclip runs never are.">Autoclip</Heading>
+      <Heading hint="Geometry Dash clips saved by themselves. Beating a level is always clipped; noclip runs never are.">Autoclip</Heading>
       <Line label="Long runs" hint="A run that covers at least this much of the level, from the start or a start position.">
         <Percent label="Long runs, percent" value={choices.longPercent} min={1} onCommit={(longPercent) => save({ longPercent })} />
         <Toggle checked={choices.longOn} onChange={(longOn) => save({ longOn })} />

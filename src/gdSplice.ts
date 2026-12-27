@@ -93,11 +93,10 @@ function percentAt(run: SpliceRun, seconds: number): number {
   return p0 + ((p1 - p0) * (seconds - t0)) / (t1 - t0);
 }
 
-/** Furthest first; then a run whose times are known, a real one, the newest. */
+/** Furthest first; then a run whose times are known, the newest. */
 const better = (a: SpliceRun, b: SpliceRun) =>
   b.to - a.to ||
   Number(a.estimated) - Number(b.estimated) ||
-  Number(a.clip.run?.practice) - Number(b.clip.run?.practice) ||
   b.clip.createdAtMs - a.clip.createdAtMs;
 
 /**

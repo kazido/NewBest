@@ -49,7 +49,7 @@ export function GdSetPercentDialog({ clip, onClose, onDone }: { clip: Clip; onCl
           </label>
         </div>
         <p className="muted small">
-          {!valid ? "0 to 100, with To after From." : b === 100 && a === 0 ? (run?.practice || run?.noclip ? "Practice and noclip runs never count." : "Counts as a completion.") : a > 0 ? "A run from a start position." : "A run from 0."}
+          {!valid ? "0 to 100, with To after From." : b === 100 && a === 0 && run?.noclip ? "Noclip runs never count." : a > 0 || run?.practice ? "A run from a start position." : b === 100 ? "Counts as a completion." : "A run from 0."}
         </p>
         {problem && <p className="bad">{problem}</p>}
         <div className="modal-actions">

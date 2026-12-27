@@ -66,14 +66,14 @@ impl Autoclip {
         if is_win(run, copy) {
             return true; // whatever is switched on
         }
-        if run.practice || run.noclip || run.length == PLATFORMER || reached(run) <= run.start_percent {
+        if run.noclip || run.length == PLATFORMER || reached(run) <= run.start_percent {
             return false;
         }
         let long = self.long_on && reached(run) - run.start_percent >= self.long_percent;
         // `new_best` is never practice or a start position. A run left from the
         // pause menu gets no new best from the game.
         let ended = run.result == "died" || run.result == "completed";
-        let best = self.best_on && !copy && ended && run.new_best && reached(run) >= self.best_percent;
+        let best = self.best_on && !copy && !run.practice && ended && run.new_best && reached(run) >= self.best_percent;
         long || best
     }
 }
@@ -224,8 +224,10 @@ mod tests {
     }
 
     #[test]
-    fn practice_noclip_and_platformers_never_clip() {
-        assert!(!BOTH.wants(&Capture { practice: true, ..run(0, 90) }, false));
+    fn noclip_and_platformers_never_clip() {
+        // Practice is a start position run: long ones clip, never as a new best.
+        assert!(BOTH.wants(&Capture { practice: true, ..run(0, 90) }, false));
+        assert!(!BOTH.wants(&Capture { practice: true, new_best: true, ..run(60, 90) }, false));
         assert!(!BOTH.wants(&Capture { noclip: true, ..run(0, 90) }, false));
         assert!(!BOTH.wants(&Capture { length: PLATFORMER, ..run(0, 90) }, false));
     }

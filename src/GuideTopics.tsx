@@ -75,7 +75,7 @@ export function GuideTopics({ faces, hotkey, onTracker, onClips, onSettings }: G
         <>
           <span className="ex-label">Progress from 0</span>
           {bar(0, 64)}
-          <span className="ex-label">Start positions and practice</span>
+          <span className="ex-label">Start positions</span>
           {bar(48, 100)}
         </>
       ),

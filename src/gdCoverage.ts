@@ -51,14 +51,11 @@ export function cover<T extends Range>(
 
 /** The covered stretches of a level, one for each run the video would use, plus
  *  what only recorded runs without a clip reach. Of runs that get equally far,
- *  one with a clip is taken. Practice runs are left out, as they are from the
- *  video. */
+ *  one with a clip is taken. */
 export function coveredParts(clips: Clip[], plays: GdPlay[] = []): Part[] {
   type Run = Range & { clip?: Clip; atMs: number };
   const runs: Run[] = [
-    ...runRanges(clips)
-      .filter((r) => !r.clip.run?.practice)
-      .map((r) => ({ ...r, atMs: r.clip.createdAtMs })),
+    ...runRanges(clips).map((r) => ({ ...r, atMs: r.clip.createdAtMs })),
     ...plays,
   ];
   const furthest = (a: Run, b: Run) => b.to - a.to || Number(!!b.clip) - Number(!!a.clip) || b.atMs - a.atMs;

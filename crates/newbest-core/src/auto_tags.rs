@@ -102,5 +102,5 @@ pub(crate) const VIEWS: &str = concat!(
      SELECT clip_id, 'Choke' FROM run_facts WHERE from_zero AND reached BETWEEN 90 AND 99
      UNION ALL
      SELECT clip_id, 'Start position' FROM run_facts
-     WHERE practice = 0 AND (start_percent > 0 OR (start_percent IS NULL AND start_pos));"
+     WHERE practice = 1 OR start_percent > 0 OR (start_percent IS NULL AND start_pos);"
 );

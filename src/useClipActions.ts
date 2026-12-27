@@ -4,7 +4,7 @@ import { useCopyClips, useNotice } from "./Notice";
 import { isGdClip } from "./gdLevelMatch";
 import { clipName } from "./format";
 import { errorMessage, hasPickedThumbnail, renameClip, revealInFolder, setClipThumbnail, setFavorite, type Clip } from "./api";
-import type { RunMark, Selection } from "./useClipSelection";
+import type { Selection } from "./useClipSelection";
 
 /** What every clip tile can do: the right-click menu, F2 / Delete, favorite and rename in place. */
 export function useClipActions(
@@ -42,12 +42,6 @@ export function useClipActions(
 
   const onContextMenu = (e: React.MouseEvent) => {
     const many = isSelected && selection.ids.size > 1;
-    const runSwitch = (label: string, hint: string, mark: RunMark) => ({
-      label,
-      hint,
-      on: selection.marked(clip, mark),
-      onChange: (on: boolean) => selection.setMark(clip, mark, on),
-    });
     showMenu(e, {
       icons: [
         { label: clip.favorite ? "Remove favorite" : "Favorite", icon: "star", on: clip.favorite, onClick: toggleFavorite },
@@ -56,7 +50,7 @@ export function useClipActions(
         { label: "Show in folder", icon: "folder", onClick: () => revealInFolder(clip.path).catch((err) => notify(errorMessage(err), "bad")) },
       ],
       switches: clip.run
-        ? [runSwitch("No clip", "Made with noclip, so it never counts", "noclip"), runSwitch("Practice", "Made in practice mode, so it never counts", "practice")]
+        ? [{ label: "No clip", hint: "Made with noclip, so it never counts", on: selection.isNoclip(clip), onChange: (on: boolean) => selection.setNoclip(clip, on) }]
         : [],
       items: [
         { label: isSelected ? "Deselect" : "Select", icon: "select", onClick: () => selection.toggle(clip) },

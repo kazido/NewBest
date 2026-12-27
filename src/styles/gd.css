@@ -1,6 +1,5 @@
 /* ===== Geometry Dash section (GdView.tsx) =====
-   Uses the theme's colors: --good for progress and completions, --practice for
-   practice runs. */
+   Uses the theme's colors: --good for progress and completions. */
 .gd {
   --gd-gutter: max(32px, calc((100% - 1600px) / 2));
   flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden;
@@ -265,7 +264,6 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
   background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius-lg);
 }
 .gd-run:hover .gd-thumb { border-color: rgb(var(--accent-rgb) / 0.7); }
-.gd-run.practice .gd-thumb { border-color: color-mix(in srgb, var(--practice) 55%, transparent); }
 .gd-run.selected .gd-thumb { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .gd-favorite { position: absolute; left: 7px; top: 3px; font-size: 17px; color: #fff; text-shadow: 0 1px 4px rgb(0 0 0 / 0.8); }
 .gd-percent { position: absolute; left: 6px; bottom: 6px; padding: 1px 6px; font-size: 12px; font-weight: 600; border-radius: var(--radius); background: rgb(0 0 0 / 0.7); color: #fff; font-variant-numeric: tabular-nums; }
@@ -285,7 +283,6 @@ button.gd-name-link:is(:hover, :focus-visible) { background-size: 100% 1px; tran
 .gd-filter-face > span { display: none; }
 .gd-run-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
 .gd-tag { font-size: 11px; padding: 1px 6px; border-radius: var(--radius); background: var(--panel-2); color: var(--muted); }
-.gd-run.practice .gd-tag { color: var(--practice); }
 
 /* Importer (GdImport.tsx) */
 .gd.gd-import { padding-bottom: 0; } /* the sticky bar sits flush at the bottom */

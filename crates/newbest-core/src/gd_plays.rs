@@ -251,8 +251,8 @@ fn note_level(conn: &Connection, a: &AttemptLine) -> Result<usize> {
 /// isn't on this level's page, so its run still shows here.
 fn read_rows(conn: &Connection, level_id: i64, source: &Source, rows: &mut Vec<Row>) -> Result<()> {
     let mut stmt = conn.prepare_cached(&format!(
-        "SELECT start_percent, end_percent, start_pos, end_ms, best_before,
-                practice = 0 AND noclip IS 0 AND length != {PLATFORMER} AND end_percent > start_percent,
+        "SELECT start_percent, end_percent, start_pos OR practice, end_ms, best_before,
+                noclip IS 0 AND length != {PLATFORMER} AND end_percent > start_percent,
                 EXISTS ({CLIPS_OF_RUN} AND r.level_id = ?3), had_clip
          FROM gd_plays p WHERE source_id = ?1 AND (?1 > 0 OR name = ?2)"
     ))?;
@@ -261,7 +261,7 @@ fn read_rows(conn: &Connection, level_id: i64, source: &Source, rows: &mut Vec<R
             play: GdPlay {
                 from: r.get(0)?,
                 to: r.get(1)?,
-                // A copy's run is never one from the level's start.
+                // Neither a copy's run nor practice is one from the level's start.
                 start_pos: r.get::<_, bool>(2)? || source.copy,
                 at_ms: r.get(3)?,
             },
@@ -412,7 +412,8 @@ mod tests {
         library.read_gd_plays(&path).unwrap();
         let plays = library.gd_level_plays(7, &[]).unwrap();
         let ends = |p: &[GdPlay]| p.iter().map(|p| (p.from, p.to)).collect::<Vec<_>>();
-        assert_eq!(ends(&plays.best), [(0, 85), (60, 100)]);
+        // The practice run is listed, as one from a start position.
+        assert_eq!(ends(&plays.best), [(0, 85), (0, 90), (60, 100)]);
         assert_eq!(plays.best[0].at_ms, 7000, "the newest of equals");
         assert_eq!(ends(&plays.new_bests), [(0, 40), (0, 85)]);
     }
@@ -484,6 +485,48 @@ mod tests {
         library.set_gd_noclip(&[1], true).unwrap();
         library.delete(1).unwrap();
         assert_eq!(library.gd_level_plays(7, &[]).unwrap(), GdPlays::default());
+    }
+
+    #[test]
+    fn practice_never_raises_the_best_or_beats_a_level() {
+        let win = line(1000, 7, 0, 100, r#","practice":true"#).replace("died", "completed");
+        let (library, path) = library("practice", &win);
+        library.set_gd_progress(&level(7), 20, None).unwrap();
+        library.read_gd_plays(&path).unwrap();
+        let unbeaten = || {
+            let levels = library.gd_overview().unwrap().levels;
+            assert_eq!((levels[0].best_percent, levels[0].beaten_date.clone(), levels[0].completions), (Some(20), None, 0));
+        };
+        unbeaten();
+        // It is listed as a start position run.
+        let plays = library.gd_level_plays(7, &[]).unwrap();
+        assert!(plays.best[0].start_pos && plays.new_bests.is_empty());
+
+        // The same with a clip of it.
+        library
+            .conn()
+            .execute(
+                "INSERT INTO clips (id, path, file_name, title, size_bytes, file_mtime_ms, created_at_ms, imported_at_ms,
+                    duration_ms, width, height, fps_num, fps_den, video_codec, container, audio_tracks, status)
+                 VALUES (1, 'a.mp4', 'a', 'a', 1, 0, 2500, 0, 1000, 1920, 1080, 60, 1, 'h264', 'mp4', 1, 'ok')",
+                [],
+            )
+            .unwrap();
+        let run = GdRun {
+            level: level(7),
+            attempt: Some(3),
+            start_percent: Some(0),
+            end_percent: Some(100),
+            practice: true,
+            start_pos: false,
+            result: Some("completed".into()),
+            new_best: false,
+            noclip: false,
+            by_hand: false,
+        };
+        library.set_gd_run(1, &run, 2000).unwrap();
+        unbeaten();
+        assert_eq!(library.get(1).unwrap().unwrap().tags, ["Start position"]);
     }
 
     #[test]

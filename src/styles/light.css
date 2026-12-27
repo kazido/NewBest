@@ -8,7 +8,7 @@
   color-scheme: dark;
   --bg: #16191f; --panel: #20242c; --border: #454c5a; --text: #fff; --muted: #d5d9e2;
   --accent: #fff; --accent-rgb: 255 255 255; --accent-bright: #fff; --accent-text: #fff; --on-accent: #111;
-  --good: #9ede4f; --bad: #ff8a80; --warning: #e0b341; --star: #ffc857; --media-gold: #ffc857; --practice: #00e5ff;
+  --good: #9ede4f; --bad: #ff8a80; --warning: #e0b341; --star: #ffc857; --media-gold: #ffc857;
   --page-accent: var(--level-accent, #9ede4f);
 }
 /* The level rows keep a shade of their theme. */

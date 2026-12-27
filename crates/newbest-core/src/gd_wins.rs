@@ -140,6 +140,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         let library = Library::open(&root.join("db"), &root.join("thumbs")).unwrap();
         assert!(WinLine::parse(&line(1, 40, 30, 5)).is_none());
+        let practice = line(1, 40, 0, 5).replace("\"result\"", "\"practice\":true,\"result\"");
+        assert!(WinLine::parse(&practice).is_none());
         for l in [line(1, 62, 0, 5), line(1, 62, 0, 6), line(2, 100, 0, 7)] {
             library.note_gd_win(WinLine::parse(&l).unwrap()).unwrap();
         }

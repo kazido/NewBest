@@ -908,10 +908,10 @@ function RunCard({
     };
   }, [large, clip.id, clip.thumbPath, clip.sizeBytes]);
   const picture = poster ?? clip.thumbPath;
-  const tags = [run?.noclip && "Noclip", run?.practice && "Practice", ...clip.tags].filter((t): t is string => !!t);
+  const tags = [run?.noclip && "Noclip", ...clip.tags].filter((t): t is string => !!t);
   return (
     <div
-      className={["gd-run", run?.practice && "practice", isSelected && "selected"].filter(Boolean).join(" ")}
+      className={["gd-run", isSelected && "selected"].filter(Boolean).join(" ")}
       data-extra={extra || undefined}
       role="button"
       tabIndex={0}

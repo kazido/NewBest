@@ -375,7 +375,7 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         auto f = m_fields.self();
         if (!f->open || !this->counts()) return;
         // A start position at 0% still isn't a run from the start.
-        bool startPos = this->fromStartPos();
+        bool startPos = this->fromStartPos() || f->practice || m_isPracticeMode;
         sessionFor(m_level).reached(startPos ? std::max(1, f->startPercent) : f->startPercent, percent);
     }
 
@@ -416,10 +416,10 @@ class $modify(LoggedPlayLayer, PlayLayer) {
         return m_fields->startPos || m_startPosObject != nullptr || m_isTestMode;
     }
 
-    // Whether this attempt can be a best: not practice, noclip or a platformer.
+    // Whether this attempt's reach is kept: not noclip or a platformer.
     bool counts() {
         auto f = m_fields.self();
-        return m_level && !f->practice && !m_isPracticeMode && !f->noclip && !m_level->isPlatformer();
+        return m_level && !f->noclip && !m_level->isPlatformer();
     }
 
     // A completion of the real level, start to end.

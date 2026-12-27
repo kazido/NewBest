@@ -250,8 +250,8 @@ impl Library {
         let conn = self.conn();
         let mut events = Vec::new();
         let mut stmt = conn.prepare(&format!(
-            "SELECT start_ms, end_ms, source_id, name, start_percent, end_percent, start_pos, result = 'died',
-                    practice = 0 AND noclip IS 0 AND length != {PLATFORMER} AND end_percent > start_percent,
+            "SELECT start_ms, end_ms, source_id, name, start_percent, end_percent, start_pos OR practice, result = 'died',
+                    noclip IS 0 AND length != {PLATFORMER} AND end_percent > start_percent,
                     best_before,
                     ({CLIPS_OF_RUN} LIMIT 1)
              FROM gd_plays p WHERE NOT kept"
@@ -355,6 +355,7 @@ mod tests {
         assert_eq!((seven.best.map(|r| r.to), seven.new_best_from), (Some(62), Some(50)));
         assert_eq!(seven.start_run.map(|r| (r.from, r.to)), Some((30, 90)));
         let other = &last.levels[1];
-        assert_eq!((other.level_id, other.best, other.start_run), (None, None, None), "practice is no progress");
+        assert_eq!((other.level_id, other.best), (None, None), "practice is no progress");
+        assert_eq!(other.start_run.map(|r| (r.from, r.to)), Some((0, 99)), "it is a start position run");
     }
 }

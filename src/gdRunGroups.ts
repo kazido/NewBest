@@ -22,7 +22,6 @@ interface Run {
   /** Null when the run began at a start position that was not recorded. */
   from: number | null;
   to: number;
-  practice: boolean;
   noclip: boolean;
   /** Played from 0 in normal mode: what counts as progress on the level. */
   whole: boolean;
@@ -34,12 +33,12 @@ function readRun(clip: Clip): Run | null {
   if (!run || to === null) return null;
   const from = run.startPercent ?? (run.startPos ? null : 0);
   const whole = from === 0 && !run.startPos && !run.practice && !run.noclip;
-  return { clip, atMs: clip.createdAtMs, from, to, practice: run.practice, noclip: run.noclip, whole };
+  return { clip, atMs: clip.createdAtMs, from, to, noclip: run.noclip, whole };
 }
 
 function playRun(play: GdPlay): Run {
   const whole = play.from === 0 && !play.startPos;
-  return { play, atMs: play.atMs, from: play.from, to: play.to, practice: false, noclip: false, whole };
+  return { play, atMs: play.atMs, from: play.from, to: play.to, noclip: false, whole };
 }
 
 const newestFirst = (a: Run, b: Run) => b.atMs - a.atMs;
@@ -53,7 +52,7 @@ const playsOf = (runs: Run[]) => runs.flatMap((r) => r.play ?? []);
  *  shows already. */
 function quietRuns(plays: GdPlays | null, clipped: Run[]): Run[] {
   if (!plays) return [];
-  const shown = (p: Run) => clipped.some((c) => c.from === p.from && c.to === p.to && c.whole === p.whole && !c.practice && !c.noclip);
+  const shown = (p: Run) => clipped.some((c) => c.from === p.from && c.to === p.to && c.whole === p.whole && !c.noclip);
   const clippedBest = Math.max(0, ...clipped.filter((c) => c.whole).map((c) => c.to));
   const furthest = plays.best.map(playRun).filter((r) => !r.whole || r.to > clippedBest);
   const newBests = plays.newBests.map(playRun);
@@ -63,7 +62,7 @@ function quietRuns(plays: GdPlays | null, clipped: Run[]): Run[] {
 
 /** The two sections a level page puts a bar beside. */
 export const PROGRESS = "Progress from 0";
-export const OPENED = "Start positions and practice";
+export const OPENED = "Start positions";
 
 export function groupRuns(clips: Clip[], plays: GdPlays | null = null): RunGroup[] {
   const read = clips.map((clip) => ({ clip, run: readRun(clip) }));
@@ -89,16 +88,15 @@ export function groupRuns(clips: Clip[], plays: GdPlays | null = null): RunGroup
   ].filter((g) => g.all.length > 0 || g.plays.length > 0);
 }
 
-/** The runs whose range does not fit inside another's. A practice run never
- *  stands in for a real one. */
+/** The runs whose range does not fit inside another's. */
 function widestRanges(runs: Run[]): Run[] {
   const span = (r: Run) => (r.from === null ? 0 : r.to - r.from);
   // Widest first, so whatever can hold a run is placed before it.
   const widest = [...runs].sort(
-    (a, b) => span(b) - span(a) || Number(a.practice) - Number(b.practice) || clipFirst(a, b) || newestFirst(a, b),
+    (a, b) => span(b) - span(a) || clipFirst(a, b) || newestFirst(a, b),
   );
   const holds = (outer: Run, inner: Run) =>
-    outer.from !== null && inner.from !== null && outer.from <= inner.from && outer.to >= inner.to && (!outer.practice || inner.practice);
+    outer.from !== null && inner.from !== null && outer.from <= inner.from && outer.to >= inner.to;
   const kept: Run[] = [];
   for (const run of widest) {
     if (!kept.some((top) => holds(top, run))) kept.push(run);
@@ -115,8 +113,8 @@ export interface ProgressStep {
   date?: string;
 }
 
-/** Each new best from 0, oldest first. Practice, start-position and noclip runs
- *  do not count. `plays` are new bests without a clip. */
+/** Each new best from 0, oldest first. Start position (and practice) and noclip
+ *  runs do not count. `plays` are new bests without a clip. */
 export function progressTimeline(clips: Clip[], beatenDate: string | null = null, plays: GdPlay[] = []): ProgressStep[] {
   const runs = [...clips.flatMap((c) => readRun(c) ?? []), ...plays.map(playRun)].filter((r) => r.whole);
   const steps: ProgressStep[] = [];

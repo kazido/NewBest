@@ -63,8 +63,8 @@ fn time_ms(time: SystemTime) -> i64 {
 }
 
 impl Library {
-    /// The level's deaths, from 0 and otherwise. Practice and noclip runs count
-    /// as neither. `saved_at` is when the save was written.
+    /// The level's deaths, from 0 and otherwise. Practice deaths are never from
+    /// 0, and noclip runs count as neither. `saved_at` is when the save was written.
     pub fn gd_level_deaths(
         &self,
         level_id: i64,
@@ -98,10 +98,10 @@ impl Library {
 
             // What was played from its own 0, then what started further in.
             let mut stmt = conn.prepare(&format!(
-                "SELECT IIF(result = 'completed', {CLEARED}, end_percent) AS at, start_pos = 0 AND start_percent = 0,
+                "SELECT IIF(result = 'completed', {CLEARED}, end_percent) AS at, start_pos = 0 AND start_percent = 0 AND practice = 0,
                         COUNT(*), SUM(end_ms > ?3), SUM(end_ms > ?4)
                  FROM gd_plays
-                 WHERE source_id = ?1 AND (?1 > 0 OR name = ?2) AND practice = 0 AND NOT kept
+                 WHERE source_id = ?1 AND (?1 > 0 OR name = ?2) AND NOT kept
                    AND noclip IS 0 AND length != {PLATFORMER}
                    AND (result = 'completed' OR (result = 'died' AND end_percent BETWEEN 0 AND 99))
                  GROUP BY 1, 2"
@@ -259,8 +259,9 @@ mod tests {
         assert_eq!((deaths.all[10], deaths.week[10]), (6, 2));
         assert_eq!((deaths.all[40], deaths.all[90], deaths.all[20]), (1, 1, 0));
         assert_eq!(deaths.all.iter().sum::<i64>(), 8);
-        // The start position run, and the linked copy's counted deaths.
-        assert_eq!((deaths.other[60], deaths.other[20], deaths.other.iter().sum::<i64>()), (1, 8, 9));
+        // The practice and start position runs, and the linked copy's counted deaths.
+        assert_eq!((deaths.other[50], deaths.other[60], deaths.other[20], deaths.other.iter().sum::<i64>()), (1, 1, 8, 10));
+        assert_eq!(deaths.all[50], 0);
         assert_eq!((deaths.cleared, deaths.cleared_week), (2, 1));
         // Without a save the log stands alone.
         assert_eq!(library.gd_level_deaths(7, &[], None, at(now)).unwrap().all[10], 3);

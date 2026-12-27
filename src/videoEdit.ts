@@ -128,6 +128,7 @@ export const withFades = (pieces: Piece[], on: boolean): Piece[] =>
 
 /** The clips whose percentages a template needs read before it can be laid out. */
 export function templateClips(tpl: Template, clips: Clip[]): Clip[] {
+  // Practice footage has checkpoint markers and often other music.
   if (tpl === "runs") return clips.filter((c) => c.run && !c.run.noclip && !c.run.practice);
   const ids = progressTimeline(clips).flatMap((s) => s.clip?.id ?? []);
   return ids.flatMap((id) => clips.find((c) => c.id === id) ?? []);

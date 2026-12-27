@@ -1,7 +1,6 @@
 :root {
   --warning: #e0b341;
   --star: #ffc857;
-  --practice: #00e5ff;
   --danger-text: #ff8a80;
   --media-gold: #ffc857;
   --bg: #101319;
@@ -88,7 +87,7 @@
   --radius: 14px; --radius-lg: 18px;
   --accent-bright: #000; --on-accent: #fff;
   --good: #456122; --bad: #98201a; --danger-text: #98201a; --warning: #6d4a00;
-  --star: #7a5300; --media-gold: #7a5300; --practice: #00606e;
+  --star: #7a5300; --media-gold: #7a5300;
 }
 :root[data-theme="mint"] {
   --bg: #d5e8df; --panel: #e6f2ed; --panel-2: #c6ded3; --border: #a3c4b6;

@@ -1122,18 +1122,6 @@ impl Library {
         )
     }
 
-    /// The same for practice. The player's choice wins over what the mod said.
-    pub fn set_gd_practice(&self, clip_ids: &[i64], on: bool) -> Result<()> {
-        self.mark_gd_runs(
-            &[
-                "UPDATE gd_runs SET hand_practice = ?2 WHERE clip_id = ?1",
-                "UPDATE gd_plays SET practice = ?2 WHERE start_ms IN (SELECT play_ms FROM gd_runs WHERE clip_id = ?1)",
-            ],
-            clip_ids,
-            on,
-        )
-    }
-
     /// A mark is made on the clip and on its recorded run, so it holds after the
     /// clip is deleted.
     fn mark_gd_runs(&self, updates: &[&str], clip_ids: &[i64], on: bool) -> Result<()> {
@@ -2651,9 +2639,9 @@ mod gd_tests {
         assert_eq!(tags(win), ["Completion", "Fluke"]);
         // Beating it again is neither.
         assert_eq!(tags(play(1, 30, 0, 100)), ["Completion"]);
-        // A practice run is no progress, and marking one corrects the others.
-        library.set_gd_practice(&[early], true).unwrap();
-        assert!(tags(early).is_empty());
+        // A practice run is no progress, and one corrects the others.
+        library.conn().execute("UPDATE gd_runs SET hand_practice = 1 WHERE clip_id = ?1", [early]).unwrap();
+        assert_eq!(tags(early), ["Start position"]);
         assert_eq!(tags(win), ["Completion"], "no earlier best is known");
 
         // From 50% or more it is no fluke; dying at 90% or later is a choke.
@@ -2787,7 +2775,7 @@ mod gd_tests {
         let d = add_clip(&library, "C:\\clips\\d.mp4");
         library.set_gd_run(d, &run(8, Some(60)), 40).unwrap();
         library.set_gd_percent(b, Some((10, 30))).unwrap();
-        library.set_gd_practice(&[c], true).unwrap();
+        library.conn().execute("UPDATE gd_runs SET hand_practice = 1 WHERE clip_id = ?1", [c]).unwrap();
         library.set_gd_copy(level.level_id, &copy, false).unwrap();
         assert_eq!(state(a), before.0);
         assert_eq!(state(b).0, 7);
@@ -2843,10 +2831,6 @@ mod gd_tests {
         library.set_gd_run(id, &full, 2).unwrap();
         assert!(clip().run.unwrap().noclip);
         library.set_gd_noclip(&[id], false).unwrap();
-        library.set_gd_practice(&[id], true).unwrap();
-        assert!(clip().run.unwrap().practice);
-        library.set_gd_practice(&[id], false).unwrap();
-        assert!(!clip().run.unwrap().practice);
         assert_eq!(totals(), (Some(100), 1));
         assert!(clip().tags.contains(&"Completion".to_string()));
 
