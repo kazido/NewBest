@@ -3,7 +3,7 @@ import { errorMessage, gdHistory, type Clip, type GdLevelSummary, type GdMark, t
 import { useActivityCard } from "./GdActivity";
 import { bestsCard, closestCard, completionsCard, useResumeCard, type Completion } from "./GdCards";
 import type { Faces } from "./GdDifficulty";
-import { GdRoulette, roulettePools } from "./GdRoulette";
+import { GdRoulette, rouletteLevels } from "./GdRoulette";
 import { GdSidePanels, type SidePanel } from "./GdSidePanels";
 import { useNotice } from "./Notice";
 
@@ -52,14 +52,14 @@ export function GdColumns({ className, version, challenges, levels, allLevels, a
 
   const activity = useActivityCard(version, history?.marks, allLevels, onOpenLevel);
   const resume = useResumeCard(levels, history?.marks, onOpenLevel);
-  const pools = challenges ? null : roulettePools(levels);
+  const spinnable = challenges ? null : rouletteLevels(levels);
   const panels = [
     closestCard(levels, faces, onOpenLevel),
     completionsCard(completions, attempts, onOpenLevel, onOpenClip),
     todo ? { id: "todo" as const, body: todo } : null,
     activity,
     history && bestsCard(levels, history.rises, onOpenLevel),
-    pools && { id: "roulette" as const, body: <GdRoulette pools={pools} onOpen={onOpenLevel} /> },
+    spinnable && { id: "roulette" as const, body: <GdRoulette list={spinnable} onOpen={onOpenLevel} /> },
     resume,
   ].filter((p): p is SidePanel => !!p);
 

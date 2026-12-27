@@ -6,7 +6,7 @@ import { useNotice } from "./Notice";
 import { playRatingSound } from "./uiSounds";
 
 /** Under a level page's header: favorite, your video, the day you beat it,
- *  then your rating and thoughts. */
+ *  then your rating. The link and thoughts drop down from the three lines. */
 export function GdLevelDetails({
   summary,
   faces,
@@ -26,6 +26,7 @@ export function GdLevelDetails({
   /** Missing while there is nothing to mark it by. */
   onFavorite?: (on: boolean) => void;
 }) {
+  const [open, setOpen] = useState(false);
   return (
     <div className="gd-details">
       <div className="gd-details-row">
@@ -42,12 +43,33 @@ export function GdLevelDetails({
             </svg>
           </button>
         )}
-        {known && <Youtube summary={summary} onChange={onChange} />}
+        {known && (
+          <button
+            className={summary.youtube || summary.thoughts ? "gd-more filled" : "gd-more"}
+            aria-expanded={open}
+            aria-label="YouTube link and thoughts"
+            title="YouTube link and thoughts"
+            onClick={() => setOpen(!open)}
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M5 7h14M5 12h14M5 17h14" />
+            </svg>
+          </button>
+        )}
       </div>
       {known && (
+        <div className={open ? "gd-drop open" : "gd-drop"} inert={!open}>
+          <div>
+            <div className="gd-notes">
+              <Youtube summary={summary} onChange={onChange} />
+              <Thoughts summary={summary} onChange={onChange} />
+            </div>
+          </div>
+        </div>
+      )}
+      {known && beaten && (
         <div className="gd-notes">
-          {beaten && <Stars summary={summary} faces={faces} onChange={onChange} />}
-          <Thoughts summary={summary} onChange={onChange} />
+          <Stars summary={summary} faces={faces} onChange={onChange} />
         </div>
       )}
       {beaten && (

@@ -109,9 +109,6 @@
 .gd-climb.mini .gd-steps { margin: 0; }
 
 /* Roulette */
-.gd-pools { display: flex; gap: 4px; margin-bottom: 10px; }
-.gd-pools button { flex: 1; color: var(--muted); background: transparent; }
-.gd-pools button[aria-pressed="true"] { color: var(--text); background: var(--panel-2); }
 .gd-reel { position: relative; display: block; width: 100%; height: 120px; padding: 0; overflow: hidden; background: var(--panel-2); border: 0; }
 .gd-reel:disabled { opacity: 1; cursor: default; }
 .gd-reel:hover:not(:disabled) { background: var(--panel-2); }
@@ -144,9 +141,8 @@
 .gd-lane-top, .gd-lane-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .gd-lane-top { justify-content: space-between; margin-bottom: 6px; }
 .gd-lane-name img, .gd-lane-name svg { flex: none; width: 20px; height: 20px; }
-.gd-lane-track { position: relative; display: block; height: 12px; margin-right: 14px; background: var(--panel-2); border-radius: var(--radius); }
+.gd-lane-track { position: relative; display: block; height: 12px; background: var(--panel-2); border-radius: var(--radius); }
 .gd-lane-track i { display: block; height: 100%; border-radius: var(--radius); animation: gd-card-grow 0.9s cubic-bezier(.2,.8,.2,1); }
-.gd-lane-track::after { content: ""; position: absolute; top: -4px; right: -14px; width: 10px; height: 20px; background: repeating-conic-gradient(#fff 0 25%, #111 0 50%) 0 0 / 10px 10px; }
 
 /* Latest completions: a ledger of dates. */
 .gd-entry { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; height: 58px; }
@@ -160,7 +156,7 @@
 .gd-ticket-open { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; height: 40px; padding: 0 10px; cursor: grab; touch-action: none; }
 .gd-ticket-open:hover:not(:disabled) { background: transparent; border-color: transparent; }
 .gd-ticket.lifted .gd-ticket-open { cursor: grabbing; }
-.gd-ticket-open b { flex: none; width: 16px; font-family: Pusab, var(--font-heading); font-weight: 400; color: var(--muted); text-align: center; }
+.gd-ticket-open b { flex: none; min-width: 26px; font-family: Pusab, var(--font-heading); font-weight: 400; color: var(--muted); text-align: center; }
 .gd-ticket-open .gd-side-name { margin-right: auto; }
 .gd-ticket-open svg { flex: none; color: var(--muted); }
 .gd-ticket-best { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
