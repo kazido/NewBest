@@ -28,6 +28,9 @@ const HIDDEN = "gdSideHidden";
 /** Between cards, as between the columns. */
 const GAP = 14;
 
+/** Each card spans as many one-pixel rows as it is tall, plus the gap. */
+const fit = (el: HTMLElement) => (el.style.gridRowEnd = `span ${el.offsetHeight ? el.offsetHeight + GAP : 1}`);
+
 function stored(key: string): string {
   try {
     return localStorage.getItem(key) ?? "";
@@ -65,11 +68,9 @@ export function GdSidePanels({ panels }: { panels: SidePanel[] }) {
   const ordered = [...panels].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   const shown = ordered.filter((p) => !hidden.includes(p.id)).map((p) => p.id);
 
-  // Each card spans as many one-pixel rows as it is tall, plus the gap.
   const present = panels.map((p) => p.id).join();
   useLayoutEffect(() => {
     const slots = [...(stack.current?.children ?? [])] as HTMLElement[];
-    const fit = (el: HTMLElement) => (el.style.gridRowEnd = `span ${el.offsetHeight ? el.offsetHeight + GAP : 1}`);
     slots.forEach(fit);
     const watch = new ResizeObserver((entries) => entries.forEach((e) => fit(e.target as HTMLElement)));
     slots.forEach((el) => watch.observe(el));
@@ -87,7 +88,15 @@ export function GdSidePanels({ panels }: { panels: SidePanel[] }) {
 
   const toggle = (id: CardId) => {
     const next = hidden.includes(id) ? hidden.filter((other) => other !== id) : [...hidden, id];
-    setHidden(next);
+    const slot = stack.current?.querySelector<HTMLElement>(`:scope > [data-panel="${id}"]`);
+    // A card going away fades where it stood, out of the others' way.
+    if (slot && next.includes(id)) Object.assign(slot.style, { left: `${slot.offsetLeft}px`, top: `${slot.offsetTop}px`, width: `${slot.offsetWidth}px` });
+    // The others slide from where they were to where they now belong.
+    glide(stack.current, () => {
+      flushSync(() => setHidden(next));
+      if (slot && !next.includes(id)) Object.assign(slot.style, { left: "", top: "", width: "" });
+      [...(stack.current?.children ?? [])].forEach((el) => !el.classList.contains("off") && fit(el as HTMLElement));
+    });
     keep(HIDDEN, next.join(","));
   };
 

@@ -14,7 +14,7 @@
 .gd-side { display: grid; align-content: start; gap: 14px; min-width: 0; container-type: inline-size; }
 /* Rows of one pixel, each card spanning its own height (GdSidePanels measures
    it), so cards of any height pack with no holes and keep their order. */
-.gd-stack { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1px; column-gap: 14px; }
+.gd-stack { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1px; column-gap: 14px; }
 @container (min-width: 540px) {
   .gd-stack { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -31,11 +31,11 @@
 .gd-cards-menu input:checked { background: #2c9d62; }
 .gd-cards-menu input:checked::after { left: 15px; background: #fff; }
 
-/* A card's place: closes up when the card is switched off. */
-.gd-slot { display: grid; align-self: start; min-width: 0; grid-template-rows: 1fr; transition: grid-template-rows 0.28s, opacity 0.28s, visibility 0s; animation: gd-hero-in 0.2s ease; }
+/* A card's place. Switched off, it leaves the grid at once and fades behind the
+   others while they slide into place (GdSidePanels). */
+.gd-slot { display: grid; align-self: start; min-width: 0; animation: gd-hero-in 0.24s ease; }
 .gd-slot > div { min-height: 0; min-width: 0; }
-.gd-slot.off { grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows 0.28s, opacity 0.28s, visibility 0s 0.28s; }
-.gd-slot.off > div { overflow: hidden; }
+.gd-slot.off { display: none; position: absolute; z-index: -1; opacity: 0; transition: opacity 0.2s ease, display 0.2s allow-discrete; }
 .gd-slot.lifted { position: relative; z-index: 10; }
 
 .gd-side section.gd-card-box { position: relative; display: block; overflow: hidden; padding: 0 14px 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); transition: box-shadow 0.2s, scale 0.2s, rotate 0.2s; }
