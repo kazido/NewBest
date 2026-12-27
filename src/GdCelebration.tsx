@@ -26,7 +26,7 @@ const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matche
 class Stopped extends Error {}
 
 /** The list's contents, and what else on the page follows from a win. */
-const LIST = ".gd-list > :not(.gd-list-tools)";
+const LIST = ".gd-rows > *";
 const AROUND = ".gd-side > *, .player-bar";
 
 /** Make a change to the page behind without anything popping: what matches
@@ -55,7 +55,7 @@ async function shift(change: () => void, dip: string) {
 
 /** What to dip as a level is let go: the lines under the list too, when it
  *  is about to empty and they would leave with it. */
-const released = () => (document.querySelectorAll(".gd-list .gd-row-box").length > 1 ? AROUND : `${AROUND}, .gd-list > .gd-list-none`);
+const released = () => (document.querySelectorAll(".gd-list .gd-row-box").length > 1 ? AROUND : `${AROUND}, .gd-rows > .gd-list-none`);
 
 /** What to dip when the list is about to show another tab than `tab`. */
 const unlessOn = (tab: string) => (document.querySelector(".gd-tabs .on")?.textContent === tab ? AROUND : `${LIST}, ${AROUND}`);

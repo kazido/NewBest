@@ -369,7 +369,6 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
     const completions = levels
       .filter((l) => l.beatenDate)
       .sort((a, b) => b.beatenDate!.localeCompare(a.beatenDate!))
-      .slice(0, LATEST_COMPLETIONS)
       // The first video of it, which is the one the date is about.
       .map((summary) => ({
         summary,
@@ -403,19 +402,26 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
           </header>
         )}
         <div className={banner ? "gd-home-body gd-bar-over" : "gd-bar-box"}>
-          <GdPlayerBar levels={overview.levels} others={overview.others} faces={faces} onOpen={onOpenPage} />
+          <GdPlayerBar
+            levels={overview.levels}
+            others={overview.others}
+            faces={faces}
+            onOpen={onOpenPage}
+            recap={
+                <GdRecap
+                  version={reloads}
+                  levels={[...overview.levels, ...overview.others]}
+                  clips={newest ?? []}
+                  faces={faces}
+                  onOpenLevel={onOpenPage}
+                  onOpenClip={(clip, list) => {
+                    onOrder(list);
+                    onOpenClip(clip);
+                  }}
+                />
+            }
+          />
         </div>
-        <GdRecap
-          version={reloads}
-          levels={[...overview.levels, ...overview.others]}
-          clips={newest ?? []}
-          faces={faces}
-          onOpenLevel={onOpenPage}
-          onOpenClip={(clip, list) => {
-            onOrder(list);
-            onOpenClip(clip);
-          }}
-        />
         <SetupNotice />
         {!challenges && <GdOffers version={reloads} faces={faces} onAdded={reload} />}
         {empty ? (
@@ -839,7 +845,6 @@ export function GdView({ page, onOpenPage, onOpenClip, onOrder, rootDir, onClipC
   );
 }
 
-const LATEST_COMPLETIONS = 3;
 
 /** Every GD clip in the library, newest first: the ones the overview counts. */
 async function allGdClips(): Promise<Clip[]> {

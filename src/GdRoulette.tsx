@@ -20,17 +20,13 @@ const anyOf = (list: Entry[]) => list[Math.floor(Math.random() * list.length)];
 // The last level landed on, so coming back shows it.
 let rememberedId: number | null = null;
 
-/** Three rows around one of the pool's levels. */
-function around(list: Entry[], id: number | null): Entry[] {
-  const at = Math.max(0, list.findIndex((e) => e.id === id));
-  return [-1, 0, 1].map((by) => list[(at + by + list.length) % list.length]);
-}
-
 export function GdRoulette({ list, onOpen }: { list: Entry[]; onOpen: (levelId: number) => void }) {
   const [spin, setSpin] = useState<Entry[] | null>(null);
   const [landed, setLanded] = useState(rememberedId);
   const reel = useRef<HTMLSpanElement>(null);
-  const rows = spin ?? around(list, landed);
+  // Only the name landed on; nothing at all until the first spin.
+  const found = list.find((e) => e.id === landed);
+  const rows = spin ?? (found ? [found] : []);
 
   const land = (id: number) => {
     setLanded((rememberedId = id));
@@ -38,14 +34,12 @@ export function GdRoulette({ list, onOpen }: { list: Entry[]; onOpen: (levelId: 
   };
 
   const go = () => {
-    const now = rows[1];
-    const winner = anyOf(list.length > 1 ? list.filter((e) => e.id !== now.id) : list);
+    const winner = anyOf(list.length > 1 ? list.filter((e) => e.id !== found?.id) : list);
     const still = document.documentElement.dataset.motion === "off" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (still) return land(winner.id);
-    const [before, , after] = around(list, winner.id);
-    const strip = [...rows, ...Array.from({ length: SPINS }, () => anyOf(list)), before, winner, after];
+    const strip = [found ?? anyOf(list), ...Array.from({ length: SPINS }, () => anyOf(list)), winner];
     flushSync(() => setSpin(strip));
-    const run = reel.current!.animate([{ translate: "0 0" }, { translate: `0 ${-(strip.length - 3) * ROW}px` }], {
+    const run = reel.current!.animate([{ translate: "0 0" }, { translate: `0 ${-(strip.length - 1) * ROW}px` }], {
       duration: 2600,
       easing: "cubic-bezier(.12,.75,.15,1.02)",
       fill: "forwards",
@@ -53,26 +47,33 @@ export function GdRoulette({ list, onOpen }: { list: Entry[]; onOpen: (levelId: 
     run.onfinish = () => {
       flushSync(() => land(winner.id));
       run.cancel();
-      (reel.current?.children[1] as HTMLElement | undefined)?.animate([{ scale: 1 }, { scale: 1.12 }, { scale: 1 }], 320);
+      (reel.current?.children[0] as HTMLElement | undefined)?.animate([{ scale: 1 }, { scale: 1.12 }, { scale: 1 }], 320);
     };
   };
 
   return (
     <>
-      <button className="gd-reel" aria-label={spin ? "Spinning" : `Open ${rows[1].name}`} disabled={spin !== null} onClick={() => onOpen(rows[1].id)}>
-        <span ref={reel}>
-          {rows.map((e, i) => (
-            <span key={i}>
-              <GdName name={e.name} rank={e.rank} />
-            </span>
-          ))}
-        </span>
-      </button>
+      <div className={rows.length > 0 ? "gd-reel-box open" : "gd-reel-box"}>
+        <div>
+          {rows.length > 0 && (
+            <button className="gd-reel" aria-label={spin ? "Spinning" : `Open ${rows[0].name}`} disabled={spin !== null} onClick={() => onOpen(rows[0].id)}>
+              <span ref={reel}>
+                {rows.map((e, i) => (
+                  <span key={i}>
+                    <GdName name={e.name} rank={e.rank} />
+                  </span>
+                ))}
+              </span>
+            </button>
+          )}
+        </div>
+      </div>
+      {/* Drawn on the heading's line (gd-columns.css). */}
       <button className="gd-spin" disabled={spin !== null} onClick={go}>
         Spin
       </button>
       <span className="gd-said" aria-live="polite">
-        {spin === null && landed !== null ? rows[1].name : ""}
+        {spin === null && found ? found.name : ""}
       </span>
     </>
   );

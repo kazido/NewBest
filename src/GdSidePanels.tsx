@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { glide, moveIn, sortDrag } from "./gdCardDrag";
 import { useEscapeCloses } from "./useEscapeCloses";
+import { useMoreBelow } from "./GdThreeRows";
 
-export const CARD_IDS = ["closest", "completions", "todo", "activity", "bests", "roulette", "resume"] as const;
+export const CARD_IDS = ["closest", "completions", "todo", "activity", "bests", "resume", "roulette"] as const;
 export type CardId = (typeof CARD_IDS)[number];
 
 export const CARD_TITLES: Record<CardId, string> = {
@@ -65,6 +66,9 @@ export function GdSidePanels({ panels }: { panels: SidePanel[] }) {
   const [hidden, setHidden] = useState(() => known(stored(HIDDEN)));
   const [menu, setMenu] = useState(false);
   const stack = useRef<HTMLDivElement>(null);
+  const side = useRef<HTMLElement>(null);
+  // In a window too short for every card, this column scrolls.
+  const below = useMoreBelow(side);
   const ordered = [...panels].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   const shown = ordered.filter((p) => !hidden.includes(p.id)).map((p) => p.id);
 
@@ -90,7 +94,7 @@ export function GdSidePanels({ panels }: { panels: SidePanel[] }) {
     const next = hidden.includes(id) ? hidden.filter((other) => other !== id) : [...hidden, id];
     const slot = stack.current?.querySelector<HTMLElement>(`:scope > [data-panel="${id}"]`);
     // A card going away fades where it stood, out of the others' way.
-    if (slot && next.includes(id)) Object.assign(slot.style, { left: `${slot.offsetLeft}px`, top: `${slot.offsetTop}px`, width: `${slot.offsetWidth}px` });
+    if (slot && next.includes(id)) Object.assign(slot.style, { left: `${slot.offsetLeft}px`, top: `${slot.offsetTop - GAP}px`, width: `${slot.offsetWidth}px` });
     // The others slide from where they were to where they now belong.
     glide(stack.current, () => {
       flushSync(() => setHidden(next));
@@ -108,7 +112,7 @@ export function GdSidePanels({ panels }: { panels: SidePanel[] }) {
   };
 
   return (
-    <aside className="gd-side">
+    <aside ref={side} className={below ? "gd-side more" : "gd-side"}>
       <CardsMenu open={menu} setOpen={setMenu} choices={ordered.map((p) => p.id)} hidden={hidden} onToggle={toggle} />
       <div className="gd-stack" ref={stack}>
         {ordered.map((p) => {
@@ -156,7 +160,8 @@ export function Grip() {
   );
 }
 
-/** Which cards are shown. A card with nothing to show can't be ticked into view. */
+/** Which cards are shown, from a button in the side rail. A card with nothing to
+ *  show can't be ticked into view. */
 function CardsMenu({
   open,
   setOpen,
@@ -171,6 +176,16 @@ function CardsMenu({
   onToggle: (id: CardId) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [rail, setRail] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => setRail(document.getElementById("rail-slot")), []);
+  // Fixed beside the button: the rail would clip it.
+  useLayoutEffect(() => {
+    if (!open || !box.current || !list.current) return;
+    const r = box.current.getBoundingClientRect();
+    list.current.style.left = `${r.right + 6}px`;
+    list.current.style.top = `${Math.max(6, r.bottom - list.current.offsetHeight)}px`;
+  }, [open]);
   useEscapeCloses(open, () => setOpen(false));
   useLayoutEffect(() => {
     if (!open) return;
@@ -178,12 +193,17 @@ function CardsMenu({
     window.addEventListener("pointerdown", away);
     return () => window.removeEventListener("pointerdown", away);
   }, [open, setOpen]);
-  return (
+  if (!rail) return null;
+  return createPortal(
     <div className="gd-cards-tools" ref={box}>
-      <button className="gd-cards-button" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button className="rail-item" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="10" rx="1" /><rect x="14" y="3" width="7" height="6" rx="1" />
+          <rect x="14" y="13" width="7" height="8" rx="1" /><rect x="3" y="17" width="7" height="4" rx="1" />
+        </svg>
         Cards
       </button>
-      <div className={open ? "gd-cards-menu open" : "gd-cards-menu"}>
+      <div ref={list} className={open ? "gd-cards-menu open" : "gd-cards-menu"}>
         {choices.map((id) => (
           <label key={id}>
             {CARD_TITLES[id]}
@@ -191,6 +211,7 @@ function CardsMenu({
           </label>
         ))}
       </div>
-    </div>
+    </div>,
+    rail,
   );
 }

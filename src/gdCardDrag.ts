@@ -6,6 +6,9 @@ import { flushSync } from "react-dom";
 
 /** Pointer travel before a press becomes a drag. */
 const SLOP = 5;
+/** How near a list's edge a held row scrolls it, and by how much. */
+const EDGE = 24;
+const STEP = 8;
 
 const moving = () =>
   document.documentElement.dataset.motion !== "off" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -45,6 +48,10 @@ export function sortDrag(e: ReactPointerEvent, item: HTMLElement, move: (to: num
   let lastX = e.clientX;
   let tilt = 0;
   let dragging = false;
+  // A short list, or a column too short for its cards, scrolls with the held one.
+  const list = item.closest<HTMLElement>(".gd-three, .gd-side");
+  // As far as it goes before the held one is moved, which would stretch it.
+  let furthest = 0;
   // The one the pointer was last over: a place is taken once on reaching it, so
   // cards reflowing under a still pointer don't swap back and forth.
   let over: Element | undefined;
@@ -57,8 +64,16 @@ export function sortDrag(e: ReactPointerEvent, item: HTMLElement, move: (to: num
       if (Math.hypot(ev.clientX - startX, ev.clientY - startY) <= SLOP) return;
       dragging = true;
       item.getAnimations().forEach((a) => a.cancel());
+      furthest = list ? list.scrollHeight - list.clientHeight : 0;
       item.classList.add("lifted");
       lifted?.();
+    }
+    if (list && furthest > 0) {
+      const r = list.getBoundingClientRect();
+      const by = ev.clientY < r.top + EDGE ? -STEP : ev.clientY > r.bottom - EDGE ? STEP : 0;
+      const from = list.scrollTop;
+      list.scrollTop = Math.min(furthest, from + by);
+      startY -= list.scrollTop - from;
     }
     follow(ev);
     tilt = Math.max(-2, Math.min(2, tilt * 0.7 + (ev.clientX - lastX) * 0.2));

@@ -93,19 +93,24 @@ async function stillThere(place: Place): Promise<boolean> {
 
 // ----- Scroll positions, so back and forward return to where you were -----
 const SCROLLERS = ".content :is(.grid-scroll, .gd, .settings, .guide, .storage)";
-const scrolled = new Map<string, number>();
+/** The level list and the cards, which scroll inside their page. */
+const INNER = [".content .gd-rows", ".content .gd-side"];
+const scrolled = new Map<string, number[]>();
 const pageKey = (p: Place) => JSON.stringify([p.view, p.folder, p.level ?? null]);
+const scrollers = () => [SCROLLERS, ...INNER].map((selector) => document.querySelector(selector));
 
 function rememberScroll(place: Place) {
   // With a clip open the page behind it is gone, and was remembered on the way in.
   if (place.clipId !== null) return;
-  scrolled.set(pageKey(place), document.querySelector(SCROLLERS)?.scrollTop ?? 0);
+  scrolled.set(pageKey(place), scrollers().map((el) => el?.scrollTop ?? 0));
 }
 
 function restoreScroll(place: Place) {
-  const top = place.clipId === null ? scrolled.get(pageKey(place)) : undefined;
-  const scroller = top ? document.querySelector(SCROLLERS) : null;
-  if (scroller) scroller.scrollTop = top!;
+  const tops = place.clipId === null ? scrolled.get(pageKey(place)) : undefined;
+  if (!tops) return;
+  scrollers().forEach((el, i) => {
+    if (el && tops[i]) el.scrollTop = tops[i];
+  });
 }
 
 // ----- Transitions between places -----

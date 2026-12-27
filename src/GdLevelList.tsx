@@ -101,6 +101,8 @@ export function GdLevelList({
   }, [stageTab]);
   const change = (next: Partial<LevelListView>) => {
     setRows((rememberedRows[kept] = STEP));
+    // Another tab or search starts at its top.
+    document.querySelector(".gd-rows")?.scrollTo(0, 0);
     setView((v) => (remembered[kept] = { ...v, ...next }));
   };
   const shown = useMemo(() => shownLevels(levels, view), [levels, view]);
@@ -149,7 +151,7 @@ export function GdLevelList({
   const addRows = () => setRows((n) => (rememberedRows[kept] = n + STEP));
   useEffect(() => {
     if (!more.current) return;
-    const watch = new IntersectionObserver(([entry]) => entry.isIntersecting && addRows(), { rootMargin: "600px" });
+    const watch = new IntersectionObserver(([entry]) => entry.isIntersecting && addRows(), { root: scrollerOf(more.current), rootMargin: "600px" });
     watch.observe(more.current);
     return () => watch.disconnect();
   }, [rows, shown.length]);
@@ -260,6 +262,8 @@ export function GdLevelList({
         </button>
       </div>
 
+      {/* Scrolls on its own beside the cards (gd-columns.css). */}
+      <div className="gd-rows">
       {fresh && linkRow}
 
       {shown.slice(0, rows).map((summary) => {
@@ -324,8 +328,15 @@ export function GdLevelList({
       {!fresh && linkRow}
 
       {shown.some((s) => s.level.levelId > 0) && <p className="gd-list-none muted">Level pictures from Level Thumbnails</p>}
+      </div>
     </section>
   );
+}
+
+/** The box the rows scroll in, or the window when the page scrolls as a whole. */
+function scrollerOf(el: Element) {
+  const rows = el.closest(".gd-rows");
+  return rows && getComputedStyle(rows).overflowY === "auto" ? rows : null;
 }
 
 function FilterButton({

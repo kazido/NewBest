@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { errorMessage, gdHistory, type Clip, type GdLevelSummary, type GdMark, type GdRise } from "./api";
 import { useActivityCard } from "./GdActivity";
 import { bestsCard, closestCard, completionsCard, useResumeCard, type Completion } from "./GdCards";
@@ -7,6 +7,7 @@ import type { Faces } from "./GdDifficulty";
 import { GdRoulette, rouletteLevels } from "./GdRoulette";
 import { GdSidePanels, type SidePanel } from "./GdSidePanels";
 import { useNotice } from "./Notice";
+import { useFillWindow } from "./useFillWindow";
 
 interface Props {
   className?: string;
@@ -52,6 +53,8 @@ export function GdColumns({ className, version, challenges, levels, allLevels, a
   }, [version, notify]);
 
   useLevelColorChanges();
+  const box = useRef<HTMLDivElement>(null);
+  const fill = useFillWindow(box);
   const activity = useActivityCard(version, history?.marks, allLevels, onOpenLevel);
   const resume = useResumeCard(levels, history?.marks, onOpenLevel);
   const spinnable = challenges ? null : rouletteLevels(levels);
@@ -61,12 +64,12 @@ export function GdColumns({ className, version, challenges, levels, allLevels, a
     todo ? { id: "todo" as const, body: todo } : null,
     activity,
     history && bestsCard(levels, history.rises, onOpenLevel),
-    spinnable && { id: "roulette" as const, body: <GdRoulette list={spinnable} onOpen={onOpenLevel} /> },
     resume,
+    spinnable && { id: "roulette" as const, body: <GdRoulette list={spinnable} onOpen={onOpenLevel} /> },
   ].filter((p): p is SidePanel => !!p);
 
   return (
-    <div className={["gd-columns-box", className].filter(Boolean).join(" ")}>
+    <div ref={box} className={["gd-columns-box", fill && "filled", className].filter(Boolean).join(" ")} style={fill ? ({ "--fill": `${fill}px` } as CSSProperties) : undefined}>
       <div className="gd-columns">
         {children}
         <GdSidePanels panels={panels} />

@@ -434,6 +434,11 @@ button.gd-play:hover:not(:disabled) { filter: brightness(1.08); }
 
 /* The latest session on the front page, and the recap it opens (GdRecap.tsx). */
 .gd-recap-line { display: flex; align-items: center; gap: 14px; width: fit-content; max-width: 100%; margin: 0 auto 20px; padding: 8px 14px; border-radius: var(--radius-lg); background: var(--panel); white-space: nowrap; overflow: hidden; }
+/* In the player bar, on two lines beside Play. */
+.player-bar .gd-recap-line { display: grid; grid-template-columns: repeat(5, auto); justify-content: end; gap: 2px 10px; align-items: baseline; margin: 0; padding: 4px 10px; text-align: left; background: transparent; border-color: transparent; }
+.player-bar .gd-recap-line strong { grid-column: 1 / -1; }
+.player-bar .gd-recap-line svg { align-self: center; }
+@container (max-width: 900px) { .player-bar .gd-recap-line > span { display: none; } }
 .gd-recap-new { color: var(--media-gold); }
 .gd-recap { display: flex; flex-direction: column; gap: 14px; width: min(560px, 90vw); max-height: 86vh; }
 .gd-recap header { display: flex; align-items: center; justify-content: space-between; text-align: center; }

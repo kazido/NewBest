@@ -4,6 +4,7 @@ import type { Clip, GdLevelSummary } from "./api";
 import { glide, sortDrag } from "./gdCardDrag";
 import { GdRowPicture } from "./GdRowPicture";
 import { Grip } from "./GdSidePanels";
+import { ThreeRows } from "./GdThreeRows";
 
 /** The wishlist: levels you hope to beat. Drag a row (or Alt and the arrow keys) to reorder. */
 export function GdTodoList({
@@ -49,7 +50,7 @@ export function GdTodoList({
 
   return (
     <>
-      <div ref={box}>
+      <ThreeRows boxRef={box}>
         {shown.map(({ level, bestPercent }, index) => (
           <div key={level.levelId} className="gd-ticket" data-sort data-tilt>
             <GdRowPicture levelId={level.levelId} clips={clips.filter((c) => c.run?.level.levelId === level.levelId)} />
@@ -94,7 +95,7 @@ export function GdTodoList({
             </button>
           </div>
         ))}
-      </div>
+      </ThreeRows>
       <button className="gd-todo-add" onClick={onAdd}>
         + Add level
       </button>

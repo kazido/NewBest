@@ -10,8 +10,8 @@ import { isBeaten } from "./gdLevelSort";
 import { knownLevelColor } from "./gdBannerPick";
 import { GdSpike, upToSpike } from "./GdSpike";
 import type { SidePanel } from "./GdSidePanels";
+import { ThreeRows } from "./GdThreeRows";
 
-const SHOWN = 3;
 /** Left alone this long, a level is one to pick back up. */
 const IDLE_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -30,12 +30,11 @@ function laneColor(levelId: number) {
 export function closestCard(levels: GdLevelSummary[], faces: Faces | null, onOpen: (levelId: number) => void): SidePanel | null {
   const closest = levels
     .filter((l) => l.working && !isBeaten(l) && l.bestPercent !== null)
-    .sort((a, b) => b.bestPercent! - a.bestPercent!)
-    .slice(0, SHOWN);
+    .sort((a, b) => b.bestPercent! - a.bestPercent!);
   if (closest.length === 0) return null;
   return {
     id: "closest",
-    body: closest.map(({ level, bestPercent }) => (
+    body: <ThreeRows>{closest.map(({ level, bestPercent }) => (
       <button key={level.levelId} className="gd-lane" onClick={() => onOpen(level.levelId)}>
         <span className="gd-lane-top">
           <span className="gd-lane-name">
@@ -51,7 +50,7 @@ export function closestCard(levels: GdLevelSummary[], faces: Faces | null, onOpe
           {bestPercent! > 0 && <GdSpike percent={bestPercent!} />}
         </span>
       </button>
-    )),
+    ))}</ThreeRows>,
   };
 }
 
@@ -79,7 +78,7 @@ export function completionsCard(
   const videos = completions.flatMap((c) => c.clip ?? []);
   return {
     id: "completions",
-    body: completions.map(({ summary: { level, beatenDate }, clip }) => (
+    body: <ThreeRows>{completions.map(({ summary: { level, beatenDate }, clip }) => (
       <button key={level.levelId} className="gd-entry" onClick={() => (clip ? onOpenClip(clip, videos) : onOpen(level.levelId))}>
         <DateBlock date={beatenDate!} />
         <span className="gd-side-text">
@@ -91,7 +90,7 @@ export function completionsCard(
           )}
         </span>
       </button>
-    )),
+    ))}</ThreeRows>,
   };
 }
 
@@ -121,8 +120,7 @@ export function bestsCard(levels: GdLevelSummary[], rises: GdRise[], onOpen: (le
     .map(({ level }) => ({ level, rises: rises.filter((r) => r.levelId === level.levelId) }))
     // One best alone is no climb.
     .filter((c) => c.rises.length > 1)
-    .sort((a, b) => b.rises[b.rises.length - 1].atMs - a.rises[a.rises.length - 1].atMs)
-    .slice(0, SHOWN);
+    .sort((a, b) => b.rises[b.rises.length - 1].atMs - a.rises[a.rises.length - 1].atMs);
   if (climbs.length === 0) return null;
   const jump = ({ rises }: (typeof climbs)[number]) => (
     <span className="gd-jump">
@@ -133,7 +131,7 @@ export function bestsCard(levels: GdLevelSummary[], rises: GdRise[], onOpen: (le
   return {
     id: "bests",
     body: (
-      <>
+      <ThreeRows>
         <button className="gd-climb" onClick={() => onOpen(first.level.levelId)}>
           <span className="gd-climb-top">
             <GdName className="gd-side-name" name={first.level.name} rank={first.level.aredlRank} />
@@ -157,7 +155,7 @@ export function bestsCard(levels: GdLevelSummary[], rises: GdRise[], onOpen: (le
             {jump(c)}
           </button>
         ))}
-      </>
+      </ThreeRows>
     ),
   };
 }

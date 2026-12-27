@@ -1,5 +1,6 @@
 import { GdName } from "./GdName";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { errorMessage, gdSessions, type Clip, type GdLevelSummary, type GdRecapLevel, type GdRecapRun, type GdSession } from "./api";
 import { formatDate, formatPlaytime, plural } from "./format";
 import { Difficulty, type Faces } from "./GdDifficulty";
@@ -56,14 +57,16 @@ export function GdRecap(props: Props) {
         {bests > 0 && <span className="gd-recap-new">{plural(bests, "new best")}</span>}
         <Chevron />
       </button>
-      {shown >= 0 && (
+      {/* On the page itself: the player bar would hold it under what follows. */}
+      {shown >= 0 && createPortal(
         <Recap
           {...props}
           session={sessions[shown]}
           onEarlier={shown + 1 < sessions.length ? () => open(sessions[shown + 1].startMs) : undefined}
           onLater={shown > 0 ? () => open(sessions[shown - 1].startMs) : undefined}
           onClose={() => open(null)}
-        />
+        />,
+        document.body,
       )}
     </>
   );
